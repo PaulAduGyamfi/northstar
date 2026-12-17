@@ -83,8 +83,22 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
   // whose words sit in its own `div.application-label`, apart from the field, so a custom question's
   // field has no <label> and a standard one's wraps the whole block. The nearest ancestor holding
   // exactly one such label as a direct child, itself or its parent the question block, names the
-  // control; Lever's required mark (✱) is left out. Anything else gives no label here.
-  const questionLabelOf = (el: DomElement): string => {
+  // control, with Lever's required mark (✱) left out. Null when no such block names it (the usual
+  // order then applies); "" when one does but can't name it alone, so it maps to nothing: the
+  // label is hidden, the block holds more than one control or group, or the control's own label
+  // doesn't hold the block's words.
+  const answerable = (e: DomElement): string | null => {
+    const tag = e.tagName.toLowerCase();
+    const type = clean(e.getAttribute("type")).toLowerCase();
+    if (tag === "select" || tag === "textarea") return `@${tag}`;
+    if (tag !== "input" || ["hidden", "submit", "button", "reset", "image"].includes(type)) {
+      return null;
+    }
+    return type === "radio" || type === "checkbox" ? `name:${e.getAttribute("name") ?? ""}` : "@";
+  };
+  const starless = (s: string | null | undefined): string =>
+    clean((s ?? "").replace(/\u2731/g, " ")).toLowerCase();
+  const questionLabelOf = (el: DomElement, own: string): string | null => {
     let up = el.parentElement ?? null;
     for (let depth = 0; up && depth < 8; depth++) {
       const kids = up.children;
@@ -97,37 +111,52 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
           count++;
         }
       }
-      if (count > 1) return "";
+      if (count > 1) return null;
       if (found) {
         const block =
           hasClass(up, "application-question") ||
           (up.parentElement ? hasClass(up.parentElement, "application-question") : false);
-        return block ? clean((found.textContent ?? "").replace(/\u2731/g, " ")) : "";
+        if (!block) return null;
+        if (isHidden(found) || isHidden(up)) return "";
+        // One control, or one group of radios or boxes sharing a name, under the label's holder.
+        const inside = up.getElementsByTagName?.("*");
+        if (!inside) return "";
+        const controls = new Set<string>();
+        for (let i = 0; i < inside.length; i++) {
+          const e = inside[i];
+          const key = e ? answerable(e) : null;
+          if (key === "@" || key === "@select" || key === "@textarea") controls.add(`${key}${i}`);
+          else if (key) controls.add(key);
+        }
+        if (controls.size !== 1) return "";
+        const words = clean((found.textContent ?? "").replace(/\u2731/g, " "));
+        if (own && !starless(own).includes(words.toLowerCase())) return "";
+        return words;
       }
-      if (hasClass(up, "application-question")) return "";
+      if (hasClass(up, "application-question")) return null;
       up = up.parentElement ?? null;
     }
-    return "";
+    return null;
   };
   // A control's own label, in ADR-0034's order: its <label>, aria-label, aria-labelledby, then
   // its placeholder.
   const labelOf = (el: DomElement): string => {
-    const question = questionLabelOf(el);
-    if (question) return question;
     const own = el.labels && el.labels.length > 0 ? clean(el.labels[0]?.textContent) : "";
-    return (
+    const usual =
       own ||
       clean(el.getAttribute("aria-label")) ||
       labelledBy(el) ||
-      clean(el.getAttribute("placeholder"))
-    );
+      clean(el.getAttribute("placeholder"));
+    return questionLabelOf(el, usual) ?? usual;
   };
   // A radio or checkbox group's label: the nearest ancestor marked as the group
   // (role="radiogroup" or "group": its aria-label or aria-labelledby), else the legend of the
   // fieldset around it. A member's own aria-label names that member's option, never the group.
   const groupLabelOf = (el: DomElement): string => {
-    const question = questionLabelOf(el);
-    if (question) return question;
+    const usual = usualGroupLabelOf(el);
+    return questionLabelOf(el, usual) ?? usual;
+  };
+  const usualGroupLabelOf = (el: DomElement): string => {
     let up = el.parentElement ?? null;
     for (let depth = 0; up && depth < 10; depth++) {
       const role = up.getAttribute("role");
@@ -207,7 +236,16 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
         if (!usable(name) || nameKinds.get(name) === "mixed") {
           // An optional box whose name only a hidden input shares (Lever's marketing consent,
           // NS-468) is left alone: it is never ticked, so the form needn't be refused for it.
-          if (!required && usable(name) && shownKinds.get(name) !== "mixed") continue;
+          // Only while unticked: a box the page ticked would be sent without Paul seeing it.
+          if (
+            !required &&
+            usable(name) &&
+            shownKinds.get(name) !== "mixed" &&
+            !el.hasAttribute("checked") &&
+            el.checked !== true
+          ) {
+            continue;
+          }
           unreachable++;
           continue;
         }
