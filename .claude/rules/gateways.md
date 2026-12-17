@@ -494,3 +494,7 @@ shown `button[type="button"]#btn-submit` reading "Submit application"), does the
 button, and only while the read before the click finds the same shape. The hidden-frame reading
 holds on every site. Never press it elsewhere, and never treat a shown hCaptcha frame as anything
 but Paul's.
+
+NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
+of its `application-question` block (never from two, or from one outside such a block), and leaves
+out, never fills, an optional box whose name only a hidden input shares.

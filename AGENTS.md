@@ -5003,3 +5003,11 @@ has exactly one shown `button[type="button"]#btn-submit` reading "Submit applica
 (`leverSubmits`) opens as a form, and the driver presses that button. Elsewhere the shape is
 still refused. The hCaptcha reading holds on every site, as invisible reCAPTCHA's already did; a
 form that changes shape between open and the click presses nothing (`submit_shape_changed`).
+
+## NS-468 Lever's question labels
+
+`collectGenericPage` names a control, or a radio or checkbox group, first by the nearest ancestor
+holding exactly one `div.application-label` child when it or its parent is an
+`application-question` block (Lever's recorded shape), with the ✱ mark left out. An optional box
+whose name only a hidden input shares is left out, never filled. A select reads at most 500
+choices, so a longer list is `too_many_options`, never a refused answer.
