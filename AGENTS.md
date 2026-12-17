@@ -5008,6 +5008,8 @@ form that changes shape between open and the click presses nothing (`submit_shap
 
 `collectGenericPage` names a control, or a radio or checkbox group, first by the nearest ancestor
 holding exactly one `div.application-label` child when it or its parent is an
-`application-question` block (Lever's recorded shape), with the ✱ mark left out. An optional box
-whose name only a hidden input shares is left out, never filled. A select reads at most 500
+`application-question` block (Lever's recorded shape), with the ✱ mark left out, and only when that
+label is shown, the block holds one control or group and the control's own label holds its words
+(else no label). An optional box whose name only a hidden input shares is left out, never filled,
+while it is unticked. A select reads at most 500
 choices, so a longer list is `too_many_options`, never a refused answer.

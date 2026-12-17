@@ -496,5 +496,6 @@ holds on every site. Never press it elsewhere, and never treat a shown hCaptcha 
 but Paul's.
 
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
-of its `application-question` block (never from two, or from one outside such a block), and leaves
-out, never fills, an optional box whose name only a hidden input shares.
+of its `application-question` block (never from two, one outside such a block, a hidden one, one
+over more than one control, or one the field's own label contradicts), and leaves out, never fills,
+an optional unticked box whose name only a hidden input shares; a ticked one refuses the form.

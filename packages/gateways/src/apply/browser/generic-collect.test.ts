@@ -1,8 +1,10 @@
+import { genericOptionLimit } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import type { DomElement } from "./collect.js";
 import {
   checkGenericCollected,
   collectGenericPage,
+  GENERIC_COLLECT_LIMITS,
   GenericCollectedError,
 } from "./generic-collect.js";
 import { doc, el, type FakeElement } from "./test/dom.js";
@@ -510,6 +512,10 @@ describe("Lever's question blocks", () => {
       textContent: words,
     });
     for (const k of kids) k.parentElement = n;
+    // Every element below it, as the browser's getElementsByTagName("*") gives them.
+    const below = (e: FakeElement): FakeElement[] =>
+      ((e as { children?: FakeElement[] }).children ?? []).flatMap((c) => [c, ...below(c)]);
+    n.getElementsByTagName = () => below(n);
     return n;
   };
   const label = (words: string) => node("div", "application-label full-width", [], words);
@@ -562,6 +568,52 @@ describe("Lever's question blocks", () => {
       "Own words",
       "Its own label",
     ]);
+  });
+
+  it("gives no label, so nothing maps, when the block's label is hidden, it holds two controls, or the field's own label says otherwise", () => {
+    const hiddenWords = el("textarea", { name: "hidden" });
+    node("li", "application-question", [
+      node("div", "", [
+        node("div", "application-label hidden", [], "Are you 18?"),
+        field(hiddenWords),
+      ]),
+    ]);
+    const first = el("input", { type: "text", name: "first" });
+    const second = el("input", { type: "text", name: "second" });
+    node("li", "application-question", [
+      node("div", "", [label("Authorized to work?"), field(first), field(second)]),
+    ]);
+    const other = el(
+      "input",
+      { type: "text", name: "other" },
+      { label: "Have you been convicted?" },
+    );
+    node("li", "application-question", [node("label", "", [label("Are you 18?"), field(other)])]);
+    const result = read([[hiddenWords, first, second, other]]);
+    expect(result.ok && result.page.fields.map((f) => f.label)).toEqual([null, null, null, null]);
+  });
+
+  it("refuses a form whose optional box beside its hidden twin is already ticked", () => {
+    const ticked = el(
+      "input",
+      { type: "checkbox", name: "consent[marketing]", checked: "" },
+      { label: "Share my profile with partners", checked: true },
+    );
+    expect(
+      read([
+        [
+          el("input", { name: "first" }, { label: "First name" }),
+          el("input", { type: "hidden", name: "consent[marketing]" }),
+          ticked,
+        ],
+      ]),
+    ).toEqual({ ok: false, problem: "unreachable_field" });
+  });
+
+  it("keeps every list's choice limit below the reader's own bound, so a cut list never passes as whole", () => {
+    expect(
+      Math.max(genericOptionLimit("select", "Country"), genericOptionLimit("select", "School")),
+    ).toBeLessThan(GENERIC_COLLECT_LIMITS.options);
   });
 
   it("leaves alone an optional box sharing its name with a hidden input, but refuses a required one", () => {
