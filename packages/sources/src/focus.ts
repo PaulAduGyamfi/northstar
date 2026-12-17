@@ -16,7 +16,9 @@ const MIN_NAME_CHARS = 8;
 // A title's site part after its last separator: " — Google Careers", " | Acme", " - Acme".
 const SITE_SUFFIX = /\s+[—–|-]\s+[^—–|]{1,80}$/;
 
-// A page's title and `og:title` sit in its head, well inside this.
+// Where to stop looking when a page marks no end to its head: a page's title and `og:title` sit
+// in its head, and its head ends at its own `</head>` or `<body` (Google's careers pages put
+// about 1 MB of inline styles before their title, so a fixed size alone would miss it).
 const HEAD_CHARS = 256 * 1024;
 // A meta tag longer than this is no title tag.
 const MAX_TAG_CHARS = 2000;
@@ -24,11 +26,13 @@ const MAX_TAG_CHARS = 2000;
 const clean = (s: string): string => decodeEntities(s).replace(/\s+/g, " ").trim();
 
 // The page's own names for its job: `og:title`, its `<title>` and that title without its site
-// part. Empty when it has none long enough. Only the page's first `HEAD_CHARS` are searched, each
-// tag found by a forward scan (`indexOf`), never a pattern that could backtrack over the page.
+// part. Empty when it has none long enough. Only the page's head is searched (see `HEAD_CHARS`),
+// each tag found by a forward scan (`indexOf`), never a pattern that could backtrack over the page.
 export function pageNames(html: string): { names: string[]; title: string | null } {
-  const head = html.slice(0, HEAD_CHARS);
-  const lower = head.toLowerCase();
+  const whole = html.toLowerCase();
+  const ends = [whole.indexOf("</head>"), whole.indexOf("<body")].filter((i) => i >= 0);
+  const head = html.slice(0, ends.length > 0 ? Math.min(...ends) : HEAD_CHARS);
+  const lower = whole.slice(0, head.length);
   const found: string[] = [];
   // The first ">" after a tag's start is the same for every start before it, so it is looked up
   // again only once a start has passed it: one pass over the head however many tags it opens.
