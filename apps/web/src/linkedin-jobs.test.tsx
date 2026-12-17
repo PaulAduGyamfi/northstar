@@ -260,7 +260,9 @@ it("explains unresolved postings even when there are no ranked results", () => {
   );
   expect(html).toContain("399 emails");
   expect(html).toContain("14 without a direct company link");
-  expect(html).toContain("8 awaiting a company link check");
+  expect(html).toContain("8 without a company link");
+  expect(html).toContain("open the posting on LinkedIn and choose Save this job");
+  expect(html).not.toMatch(/Chrome extension|Sign in to LinkedIn in Chrome/);
   expect(html).toContain("6 linked but missing full details");
   expect(html).toContain("https://www.linkedin.com/jobs/view/321/");
   expect(html).not.toContain("Jobs found for you");

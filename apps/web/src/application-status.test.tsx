@@ -91,6 +91,39 @@ describe("application status and timing", () => {
     expect(pickupLabel({ ...sending, pickedUpAt: undefined }, start + 1)).toBeNull();
   });
 
+  it("replaces pickup with the recorded submission or stop time", () => {
+    const end = "2026-12-11T15:25:00.000Z";
+    const app = { ...queued, pickup: undefined, pickedUpAt: at, updatedAt: end };
+    const now = Date.parse(end);
+    expect(pickupLabel({ ...app, status: "submitted" }, now)).toMatchObject({
+      label: "Submitted at",
+      at: end,
+    });
+    expect(
+      pickupLabel({ ...app, status: "confirmed", submittedAt: end, updatedAt: at }, now),
+    ).toMatchObject({ label: "Submitted at", at: end });
+    expect(pickupLabel({ ...app, status: "needs_human" }, now)).toMatchObject({
+      label: "Stopped at",
+      at: end,
+    });
+    expect(
+      pickupLabel(
+        {
+          ...app,
+          status: "submitting",
+          openFailure: {
+            deadLetterId: "one",
+            attempts: 1,
+            kind: "apply",
+            reasonCode: "timeout",
+            deadAt: end,
+          },
+        },
+        now,
+      ),
+    ).toMatchObject({ label: "Stopped at", at: end });
+  });
+
   it("shows one timer in a row or the progress strip, keeping any other reason visible", () => {
     const waiting: ApplicationView = {
       ...queued,

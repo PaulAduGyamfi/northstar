@@ -1,8 +1,8 @@
 import {
-  DEFAULT_MODEL,
   type LlmGateway,
   LlmTransportError,
   MissingFixture,
+  modelOf,
   type Route,
 } from "@northstar/llm";
 import { z } from "zod";
@@ -51,7 +51,7 @@ export function defineEval<I, O, E>(spec: {
       const report: EvalReport = {
         route: spec.route.name,
         promptVersion: spec.route.prompt.version,
-        model: spec.route.model ?? DEFAULT_MODEL,
+        model: modelOf(spec.route),
         passed: 0,
         total: rawCases.length,
         inputTokens: 0,

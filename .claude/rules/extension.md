@@ -8,22 +8,13 @@ paths:
 `apps/extension` exists since NS-128 ("Save to Northstar"). Plain TypeScript compiled by `tsc`,
 no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
 
-- `manifest.test.ts` pins `activeTab`, `scripting`, `storage`, the local API and
-  `https://www.linkedin.com/*` for Check now. Keep the local Northstar content script
-  separate from Udemy and Claude progress sync. Justify any new permission in the plan.
-- ADR-0068 permits one LinkedIn lookup run per trusted Check now click on local Activity
-  or Jobs. Recheck the top frame, exact local origin and route. Require the initiating
-  session's scan ID and the extension key for `/jobs/linkedin/resolve`. Construct URLs
-  from API-issued numeric IDs only. Use background requests without tabs or redirects.
-  Verify posting metadata in inert HTML. Stop on cancellation, sign-in or challenge.
-  Never click Apply or start lookups on a timer. ADR-0069 permits the selected
-  posting's description, title, company and location alongside its validated employer
-  link. Never send unrelated text or a page dump to Northstar during a check.
-  Under ADR-0070, only an issued ID with `hasCompanyLink: true` may return
-  details without a fresh Apply link. Send `url: null` for API revalidation.
-  A single matching JobPosting in the static response can supply a description.
-  Never use structured data for the Apply URL or visit the employer from Chrome
-  during the check. Saved employer reads belong to the API.
+- `manifest.test.ts` pins `activeTab`, `scripting`, `storage` and the local API, with no
+  LinkedIn host (NS-476). Keep Udemy and Claude progress sync in their own content scripts.
+  Justify any new permission in the plan.
+- Nothing loads a LinkedIn page the user isn't viewing (ADR-0076, superseding ADR-0068). No
+  background request, no lookup started from a Northstar page, no host permission for it.
+  `no-background-linkedin.test.ts` fails when a source that calls `fetch` names LinkedIn or
+  the service worker takes a connection. LinkedIn alerts come from Gmail (ADR-0063).
 - On **Save this job**, use a visible, unambiguous **Apply on company website**
   action for the selected posting. Unwrap LinkedIn safety links locally. Keep
   `src/employer-url.ts` in sync with the domain helper and its parity test.

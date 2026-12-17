@@ -94,16 +94,14 @@ separately. Authenticated alert cards provide company discovery hints and feed
 evidence for matched employer postings. They bypass the classification, application
 status and reply flow below.
 
-A trusted **Check now** click also starts a [browser lookup](../adr/0068-linkedin-company-links.md).
-The extension exchanges a session-bound scan ID and its own key for one unresolved
-posting ID at a time, including previous imports in the 30-day window. It reads
-the company link and [job details](../adr/0069-linkedin-job-details.md) from the
-background response. The API can validate a saved link if the Apply action is absent.
-In parallel, the API [checks saved postings](../adr/0070-linkedin-recovery.md)
+Nothing opens LinkedIn in the background ([ADR-0076](../adr/0076-no-background-linkedin.md)).
+A user who opens a posting on LinkedIn can save it with the extension, which reads the company
+link and [job details](../adr/0069-linkedin-job-details.md) from that open tab only.
+On **Check now** the API [checks saved postings](../adr/0070-linkedin-recovery.md)
 against existing jobs, reads missing details from public employer postings and
-retries missing grades locally. Scheduled Gmail checks never start these visits.
-Jobs filters unresolved alerts before pagination and refreshes as links and details
-arrive. A link alone cannot trigger scoring or an application.
+retries missing grades locally. Scheduled Gmail checks never start these reads.
+Jobs filters unresolved alerts before pagination and refreshes as details arrive.
+A link alone cannot trigger scoring or an application.
 
 ```mermaid
 sequenceDiagram
