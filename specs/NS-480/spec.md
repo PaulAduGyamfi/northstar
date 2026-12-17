@@ -24,12 +24,12 @@ tokens:
 |---|---|---|---|---|---|
 | top (default) | `claude-opus-5-5` | 400 | 2000 | 20 | 500 |
 | mid | `claude-sonnet-5-5` | 200 | 1000 | 10 | 250 |
-| small | `claude-haiku-5-5` | 10 | 50 | 0.5 | 12.5 |
+| small | `claude-haiku-5-5` (prompts ≤ 100K) | 10 | 50 | 1 | 12.5 |
 
-- The top and mid rows are `packages/llm/src/pricing.ts` today.
-- The small row's input and output prices come from the Anthropic model table (claude-api skill,
-  cached 2026-11-03). Its cache rates use `pricing.ts`'s own ratios (read 0.05× input, write
-  1.25× input). NS-475 adds the authoritative row; once it merges, this table is checked against it.
+All three rows are `packages/llm/src/pricing.ts` since NS-475 (#1204, ADR-0076), checked against
+Anthropic's model table (cached 2026-11-03). Haiku's cache read is 0.1× its input. The draft of
+this spec assumed 0.5 before NS-475 merged; the small-tier totals below moved by under a tenth of a
+cent. No prompt here is near 100K tokens, so Haiku's long-prompt card doesn't apply.
 
 Cost of one recording run per route, at each tier ("calls" is the number of fixtures):
 
