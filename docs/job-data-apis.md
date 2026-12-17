@@ -169,6 +169,8 @@ late). Avoid TheirStack unless it can exclude LinkedIn and Indeed.
 
 **Couldn't verify:** any vendor's full terms; Active Jobs DB's and Adzuna's date filters;
 Adzuna's and The Muse's limits; OpenWeb Ninja's terms; Techmap's sources.
+Fantastic.jobs' and Adzuna's terms were read in full on 2026-12-17: see
+[`job-data-apis-terms.md`](job-data-apis-terms.md) (NS-478).
 
 ## Jobright (jobright.ai)
 
