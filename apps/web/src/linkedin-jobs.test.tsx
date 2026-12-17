@@ -97,7 +97,9 @@ it("never treats an email or pasted URL as a scored or queueable job", () => {
   expect(html).toContain("Open posting");
   expect(html).toContain(employer.url);
   expect(html).not.toContain("Not scored yet");
-  expect(html).toContain("Check now");
+  // NS-484: Check now no longer looks a posting up, so the row never promises it will.
+  expect(html).not.toContain("Check now");
+  expect(html).toContain('<span class="job-linkedin">From an alert</span>');
   expect(html).toContain("A score needs the job description");
   expect(html).toContain("Save this job in the extension");
   expect(html).not.toContain("See the job");
@@ -259,16 +261,16 @@ it("explains unresolved postings even when there are no ranked results", () => {
     <JobsFound path="/jobs?view=recent" block={null} initial={initial} />,
   );
   expect(html).toContain("399 emails");
-  expect(html).toContain("14 without a direct company link");
+  expect(html).toContain("No company link yet · 14 postings");
   expect(html).toContain("8 without a company link");
-  expect(html).toContain("open the posting on LinkedIn and choose Save this job");
+  expect(html).toContain("shows its details once you open the posting and choose Save this job");
   expect(html).not.toMatch(/Chrome extension|Sign in to LinkedIn in Chrome/);
   expect(html).toContain("6 linked but missing full details");
   expect(html).toContain("https://www.linkedin.com/jobs/view/321/");
   expect(html).not.toContain("Jobs found for you");
 });
 
-it("shows saved and LinkedIn provenance together with a single grade, list and count", () => {
+it("shows saved provenance with a single grade, list and count, and no alert label without an alert", () => {
   const html = render([
     { ...ready, saved: true, linkedin: true, state: "ready", rank: 1 },
     { ...employer, id: "other" },
@@ -278,7 +280,8 @@ it("shows saved and LinkedIn provenance together with a single grade, list and c
   expect(html).toContain("3 jobs found");
   expect(html).not.toContain("added-by-you");
   expect(html.match(/class="job-saved"/g)).toHaveLength(2);
-  expect(html.match(/class="job-linkedin"/g)).toHaveLength(1);
+  // NS-484: "From an alert" only on a job an alert email brought, never on one saved by hand.
+  expect(html).not.toContain('class="job-linkedin"');
   expect(html.match(/class="grade-ring"/g)).toHaveLength(3);
   expect(html).not.toMatch(/>Strong match</i);
   expect(html).toContain("The job posting has closed");

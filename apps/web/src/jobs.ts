@@ -451,7 +451,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null, checkingDetails = f
         ? "Checking for the job description…"
         : j.alert?.capturedDraft
           ? "Open the company posting to check the missing details."
-          : "A score needs the job description. Try Check now or open the company posting and choose Save this job in the extension.",
+          : "A score needs the job description. Open the posting and choose Save this job in the extension.",
     why: waiting ? [] : whyLines(j.why),
     link: safeLink(j.url),
     page: j.id ? jobPage(j.id) : null,
@@ -550,7 +550,7 @@ export const JOB_FILTERS = {
   source: {
     "": "All sources",
     saved: "Saved by you",
-    linkedin: "LinkedIn",
+    linkedin: "Job alert emails",
     direct: "Employer boards only",
   },
   work: { "": "All work types", remote: "Remote", hybrid: "Hybrid", onsite: "On-site" },

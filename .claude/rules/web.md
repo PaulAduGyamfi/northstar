@@ -85,6 +85,12 @@ are CSS variables in `apps/web/app/globals.css`.
   `packages/domain/src/part-names.ts`, which the API's feed lines use; `part-names-parity.test.ts`
   fails when they differ, so change both. Likewise `NOT_BUILT` (`src/system.ts`, NS-313) is a copy
   of `packages/domain`'s `NOT_BUILT_SWITCHES`, held equal by `unbuilt-switches-parity.test.ts`.
+- No job sources on screen (NS-484; Paul: sources are confidential). No visible text names a
+  job-data provider or how Northstar finds jobs: say "Northstar found new jobs" or "a company
+  hiring for roles like yours". `src/no-sources.test.ts` reads the web app, the service worker, the
+  extension and the domain lines shown as sent, and fails on `SOURCE_DENYLIST` (code only, never
+  on screen). A job's posting link, its employer, the site to apply on, Paul's own profile and his
+  Gmail stay visible.
 - Simple for everyone (NS-328, #574: "so simple a 13-year-old and an 80-year-old can use it").
   The same test holds every visible sentence, and the domain lines shown as sent, to
   `src/readability.ts`. A sentence of 4 or more words fails when it is over 20 words, or has a word

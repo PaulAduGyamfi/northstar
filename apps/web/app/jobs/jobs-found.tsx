@@ -227,8 +227,8 @@ export function JobsFound({
             ? filters.source === "saved"
               ? "Jobs you saved, including older postings and drafts."
               : filters.source === "linkedin"
-                ? "Jobs from LinkedIn alerts and links you saved."
-                : "Recent matches, LinkedIn jobs and your saved postings."
+                ? "Jobs from your job alert emails and links you saved."
+                : "Recent matches, jobs from your alert emails and your saved postings."
             : JOBS_INTRO[view]}
         </p>
         <JobControls search={search} onQuery={changeQuery} searching={searching} />
@@ -279,9 +279,7 @@ export function JobsFound({
             </p>
           </div>
         ) : scanning ? (
-          <p role="status">
-            Checking for jobs… LinkedIn jobs show up here once we find a company link.
-          </p>
+          <p role="status">Checking for jobs… New matches show up here as they arrive.</p>
         ) : view === "fresh" ? (
           <p>No fresh matches in this view.</p>
         ) : view === "older" ? (
@@ -321,7 +319,7 @@ function AlertBreakdown({
     <details className={`alert-breakdown ${styles.alerts}`}>
       <summary>
         <Mail size={17} aria-hidden="true" />
-        LinkedIn alerts
+        Job alert emails
         <span>{checking ? "Checking…" : `${summary.unique.toLocaleString("en-US")} postings`}</span>
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
@@ -342,18 +340,18 @@ function AlertBreakdown({
       )}
       {!checking && p.unchecked > 0 && (
         <p className="muted">
-          To add a company link, open the posting on LinkedIn and choose Save this job in the
-          extension.
+          A job from an alert email shows its details once you open the posting and choose Save this
+          job in the extension.
         </p>
       )}
       {p.scoring > 0 && <p>Ready for scoring · {p.scoring} without a fit score</p>}
       {missing > 0 && (
         <details>
-          <summary>LinkedIn only · {missing} without a direct company link</summary>
+          <summary>No company link yet · {missing} postings</summary>
           <p>
-            {p.skipped} checked without a usable link. Easy Apply and links that require sign-in may
-            stay here. Open a posting and choose Save this job in the extension to capture it
-            manually.
+            {p.skipped} checked without a usable link. Postings with no company page and links that
+            require sign-in may stay here. Open a posting and choose Save this job in the extension
+            to capture it manually.
           </p>
           {missing > p.examples.length && <p>Showing the latest {p.examples.length}.</p>}
           <ul>

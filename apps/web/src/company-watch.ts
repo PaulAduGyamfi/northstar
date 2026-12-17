@@ -50,9 +50,9 @@ const SITE: Record<string, string> = {
 
 // The company's name as the link gives it, and where its jobs are listed.
 export function watchName(w: WatchRow): string {
-  if (w.kind === "hn_hiring") return "Hacker News: Who is hiring? (each month)";
+  if (w.kind === "hn_hiring") return "A monthly hiring list you added";
   // Feeds are added with the command only; their address is no name.
-  if (w.kind === "feed") return "A job feed you added";
+  if (w.kind === "feed") return "A job list you added";
   // A Workday board is `<tenant>.wd<N>/<site>`: the tenant is the company's own name.
   const name = w.kind === "workday" ? (w.board.split(".")[0] ?? w.board) : w.board;
   const site = SITE[w.kind];

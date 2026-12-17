@@ -88,8 +88,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 // company (db.md: no board name), so the line can't name it either.
 function board(p: Payload): string {
   const ats = name(p, "ats");
-  if (ats === "hn_hiring") return "the Hacker News hiring posts";
-  if (ats === "feed") return "a job feed";
+  if (ats === "hn_hiring" || ats === "feed") return "a job list";
   return "a company's job list";
 }
 
@@ -99,8 +98,7 @@ function board(p: Payload): string {
 function siteThing(p: Payload): string | null {
   const ats = name(p, "ats");
   if (!ats) return null;
-  if (ats === "hn_hiring") return "a Hacker News hiring post";
-  if (ats === "feed") return "a job feed";
+  if (ats === "hn_hiring" || ats === "feed") return "a job list";
   if (siteName(ats) === UNKNOWN_SITE) return null;
   return "the company's job site";
 }
@@ -343,8 +341,8 @@ const TEMPLATES: Record<string, Template> = {
   "source.unwatched": (p, e) => `${who(e.actor)} stopped watching ${board(p)}`,
   // Automatic discovery (NS-317): always tier 3, checked every hour.
   // Since NS-330 also from Common Crawl's public index (`via: "crawl"`).
-  "source.discovered": (p) =>
-    `Northstar found ${board(p)} ${p.via === "crawl" ? "in a public web index" : "in a job posting"} and started checking it every hour`,
+  "source.discovered": () =>
+    "Northstar found a company's job list and started checking it every hour",
 
   "job.ingested": (p) => {
     // From the company's job site (NS-328 slice 4j). A board read and a pasted link both store

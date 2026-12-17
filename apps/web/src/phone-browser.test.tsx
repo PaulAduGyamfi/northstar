@@ -137,6 +137,8 @@ it("keeps both source labels, fit evidence and actions usable on a narrow Jobs r
           rank: 1,
           saved: true,
           linkedin: true,
+          // NS-484: the second label ("From an alert") shows only for a job an alert email brought.
+          alert: { postingId: "1001", seen: "2026-12-15T12:00:00Z" },
           state: "ready",
           application: null,
           title: "Director of community partnerships and public programs",

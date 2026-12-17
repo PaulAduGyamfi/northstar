@@ -110,7 +110,7 @@ export const alertHelp = {
   connect: { detail: "Connect Gmail to read new job alerts.", link: settings },
   reconnect: { detail: "Reconnect Gmail to resume reading job alerts.", link: settings },
   reads_paused: { detail: "Gmail checks are paused.", link: switches },
-  feeds_paused: { detail: "Job feeds are paused.", link: switches },
+  feeds_paused: { detail: "New jobs from job lists and alert emails are paused.", link: switches },
 };
 
 export function alertMessage(scan: AlertScan): Detail {
@@ -127,7 +127,7 @@ export function alertMessage(scan: AlertScan): Detail {
     scan.state === "done" &&
     scan.total !== undefined &&
     (pending || recovery?.checked || recovery?.state === "running")
-      ? `Gmail · ${scan.total} LinkedIn ${scan.total === 1 ? "email" : "emails"} checked`
+      ? `Gmail · ${scan.total} job alert ${scan.total === 1 ? "email" : "emails"} checked`
       : status.detail;
   const link = help ? status.link : showLink;
   // Details can arrive from a saved company URL. The combined count already
@@ -150,7 +150,7 @@ export function alertMessage(scan: AlertScan): Detail {
   else if (recovery?.state === "paused" && !help)
     detail += " · Checks for saved postings are paused.";
   if (pending && !help)
-    detail += ` · ${pending} ${pending === 1 ? "posting needs" : "postings need"} a link or job details. Open one on LinkedIn and save it with the extension.`;
+    detail += ` · ${pending} ${pending === 1 ? "posting needs" : "postings need"} a link or job details. Open a posting and save it with the extension to add its details.`;
   return { detail, link };
 }
 
@@ -160,8 +160,8 @@ function mailMessage({ state, checked, total, listings }: AlertScan): Detail {
       return {
         detail:
           checked !== undefined && total
-            ? `Gmail · ${checked} of ${total} LinkedIn emails checked`
-            : "Checking Gmail for LinkedIn alerts from the past 30 days.",
+            ? `Gmail · ${checked} of ${total} job alert emails checked`
+            : "Checking Gmail for job alert emails from the past 30 days.",
         link: listings
           ? {
               href: ALERTS_HREF,
@@ -171,13 +171,13 @@ function mailMessage({ state, checked, total, listings }: AlertScan): Detail {
       };
     case "done":
       if (total === 0 && !listings) {
-        return { detail: "No LinkedIn alerts found in Gmail in the past 30 days." };
+        return { detail: "No job alert emails found in Gmail in the past 30 days." };
       }
       if (total === undefined || listings === undefined) {
-        return { detail: "Gmail checked for LinkedIn alerts from the past 30 days." };
+        return { detail: "Gmail checked for job alert emails from the past 30 days." };
       }
       return {
-        detail: `Gmail · ${total} LinkedIn ${total === 1 ? "email" : "emails"} checked · ${listings} ${listings === 1 ? "listing" : "listings"} in 30 days`,
+        detail: `Gmail · ${total} job alert ${total === 1 ? "email" : "emails"} checked · ${listings} ${listings === 1 ? "listing" : "listings"} in 30 days`,
         link: listings ? { href: ALERTS_HREF, label: "View listings" } : undefined,
       };
     case "failed":
