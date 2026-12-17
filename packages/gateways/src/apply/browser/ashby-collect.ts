@@ -316,7 +316,9 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     if (!has(group, C.checkboxGroup) || inside.length === 0) return null;
     const holder = group.parentElement;
     const path = holder?.getAttribute("data-field-path") ?? null;
-    if (!holder || !usable(path) || has(holder, C.entry)) return null;
+    // Never one of Ashby's own system fields (the location box's path is its locator).
+    if (!holder || !usable(path) || path.startsWith("_systemfield_") || has(holder, C.entry))
+      return null;
     const holders = all(root, "[data-field-path]").filter(
       (e) => e.getAttribute("data-field-path") === path,
     );

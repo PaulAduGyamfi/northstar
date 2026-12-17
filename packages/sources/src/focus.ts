@@ -29,7 +29,9 @@ const clean = (s: string): string => decodeEntities(s).replace(/\s+/g, " ").trim
 // part. Empty when it has none long enough. Only the page's head is searched (see `HEAD_CHARS`),
 // each tag found by a forward scan (`indexOf`), never a pattern that could backtrack over the page.
 export function pageNames(html: string): { names: string[]; title: string | null } {
-  const whole = html.toLowerCase();
+  // ASCII letters only, so every place found here is the same place in `html` (a full lowercase
+  // can change a string's length, as "İ" does).
+  const whole = html.replace(/[A-Z]+/g, (m) => m.toLowerCase());
   const ends = [whole.indexOf("</head>"), whole.indexOf("<body")].filter((i) => i >= 0);
   const head = html.slice(0, ends.length > 0 ? Math.min(...ends) : HEAD_CHARS);
   const lower = whole.slice(0, head.length);

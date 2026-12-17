@@ -590,10 +590,14 @@ describe.runIf(RUNS)("collectAshbyPage's checkbox questions found by their path 
       "two options saying the same words",
       pathCheckboxes("q-where", "Where?", ["Seattle Office", "Seattle Office"]),
     ],
+    [
+      "one of Ashby's own system field paths",
+      pathCheckboxes("_systemfield_location", "Where?", OFFICES),
+    ],
     ["a path another element also carries", `${WHERE}<div data-field-path="q-where"></div>`],
     [
-      "a box to answer beside the fieldset",
-      WHERE.replace("</fieldset>", '</fieldset><input type="text" name="q-where-other">'),
+      "another question beside the fieldset in its holder",
+      WHERE.replace("</fieldset>", `</fieldset>${text("q-other", "Other", false)}`),
     ],
   ])(
     "refuses %s",
