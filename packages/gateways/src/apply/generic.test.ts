@@ -292,6 +292,22 @@ describe("submitApplication with a general filler package", () => {
     ]);
   });
 
+  it("refuses a career site's package before asking the Gate while headless sending is frozen (NS-477)", async () => {
+    const world = fakeWorld({ genericOpen: form });
+    // The freeze itself: the port unbound, as the worker binds it.
+    const { headlessAllowed: _lifted, ...frozen } = world.ports;
+    const result = await submitApplication(frozen, {
+      candidateId,
+      decisionId: randomUUID(),
+      package: pkg(),
+    });
+    expect([result.ok ? "ok" : result.error.kind, world.submissions.length, world.checks]).toEqual([
+      "HostNotAllowed",
+      0,
+      [],
+    ]);
+  });
+
   it("refuses a package for a site Paul applies to himself before asking the Gate (NS-393)", async () => {
     const world = fakeWorld({ genericOpen: form });
     const host = "apply.deloitte.com";

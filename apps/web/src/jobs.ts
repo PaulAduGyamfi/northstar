@@ -79,6 +79,8 @@ const Job = z.object({
   duplicateOf: DuplicateOf.nullable().optional(),
   // Why the queue leaves out this strong match (NS-374 finding 6). Optional: an older API sends none.
   notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable().optional(),
+  // NS-477: Paul presses Submit on this job's own site and the extension fills the form.
+  pressSubmit: z.literal(true).optional(),
 });
 export type JobView = z.infer<typeof Job>;
 
@@ -315,6 +317,8 @@ export type JobRow = {
   duplicate: ReturnType<typeof duplicateLine>;
   // NS-374 finding 6: why Northstar won't prepare this strong match by itself.
   notQueued: string | null;
+  // NS-477: how this job is sent, when Paul presses Submit himself.
+  pressSubmit?: string | null;
 };
 
 // "You already applied to this company" (NS-354): Northstar won't prepare the job by itself, and
@@ -409,6 +413,11 @@ export const TOO_OLD =
 // Calendar are connected, so the queue waits for that.
 export const NEEDS_GOOGLE =
   "Northstar will prepare this job once Gmail and Calendar are connected. Connect them in Settings.";
+// NS-477: headless sending covers only Greenhouse, Ashby, Lever and SmartRecruiters. On any other
+// site Northstar prepares everything, the extension fills the form, and Paul presses Submit.
+export const PRESS_SUBMIT = "You'll press Submit; the extension fills it.";
+export const pressSubmitLine = (j: { pressSubmit?: true }): string | null =>
+  j.pressSubmit === true ? PRESS_SUBMIT : null;
 export const notQueuedLine = (j: {
   notQueued?: "cant_prepare" | "too_old" | "needs_google" | null;
   application?: unknown;
@@ -462,6 +471,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null, checkingDetails = f
     sameCompany: sameCompanyLine(j),
     duplicate: duplicateLine(j),
     notQueued: notQueuedLine(j),
+    pressSubmit: pressSubmitLine(j),
   };
 }
 

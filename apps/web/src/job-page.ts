@@ -5,6 +5,7 @@ import {
   fitWords,
   jobPage,
   notQueuedLine,
+  pressSubmitLine,
   postedWords,
   safeLink,
   sameCompanyLine,
@@ -71,6 +72,8 @@ export const JobDetailBody = z.object({
   // NS-409. Optional: an API served before it sends none.
   duplicateOf: DuplicateOf.nullable().optional(),
   notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable().optional(),
+  // NS-477. Optional: an API served before it sends none.
+  pressSubmit: z.literal(true).optional(),
 });
 export type JobDetailView = z.infer<typeof JobDetailBody>;
 
@@ -137,6 +140,8 @@ export type JobPageView = {
   // The same role as a job he already applied to (NS-409), with a link to that application.
   duplicate: ReturnType<typeof duplicateLine>;
   notQueued: string | null;
+  // NS-477: Paul presses Submit on the job's own site; the extension fills the form.
+  pressSubmit: string | null;
 };
 
 const isStatus = (s: string): s is keyof typeof STATUS_WORDS => Object.hasOwn(STATUS_WORDS, s);
@@ -180,5 +185,6 @@ export function jobPageView(j: JobDetailView): JobPageView {
     sameCompany: j.state === "ready" ? sameCompanyLine(j) : null,
     duplicate: j.state === "ready" ? duplicateLine(j) : null,
     notQueued: j.state === "ready" ? notQueuedLine(j) : null,
+    pressSubmit: pressSubmitLine(j),
   };
 }

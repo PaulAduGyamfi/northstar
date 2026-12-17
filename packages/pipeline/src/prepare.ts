@@ -19,7 +19,7 @@ import {
   type ApplicationPackage,
   type ApplicationStatus,
   BY_HAND_REASON,
-  byHandUrlOf,
+  handApplyUrlOf,
   type CandidateId,
   type ContactDetails,
   classifyQuestion,
@@ -147,10 +147,12 @@ export async function preparePackage(
     if (filedRound !== null) return filedRound;
   }
 
-  // A site Paul applies to himself (NS-393): Northstar never opens it, so no form is read and
+  // A site Paul applies to himself (NS-393), or since NS-477 a Copilot page (headless sending is
+  // frozen to Greenhouse, Ashby and Lever): Northstar never opens it, so no form is read and
   // nothing is filed with the Gate. Once his contact and this job's resume are ready, it stops
-  // for him with `apply_by_hand`. The same rule the queue asks (`preparableKind`).
-  if (byHandUrlOf(inputs.sources) !== null) {
+  // for him with `apply_by_hand`, and the extension fills the form. The same rule the queue asks
+  // (`preparableKind`).
+  if (handApplyUrlOf(inputs.sources) !== null) {
     const reasons: Record<string, number> = {};
     if (!inputs.contact) reasons.no_contact = 1;
     if (!inputs.resume?.pdfSha256) reasons[resumeStop(inputs)] = 1;

@@ -28,6 +28,7 @@ import {
   TOO_OLD,
   WATCH_COMPANIES_LINK,
   whyLines,
+  pressSubmitLine,
 } from "./jobs";
 
 // The jobs page's words (NS-130 slice 10). Invented companies only.
@@ -194,6 +195,7 @@ describe("jobRow", () => {
       sameCompany: null,
       duplicate: null,
       notQueued: null,
+      pressSubmit: null,
     });
   });
 
@@ -726,5 +728,14 @@ describe("job browsing", () => {
         "suggested",
       ),
     ).toBe(false);
+  });
+});
+
+describe("a job Paul submits himself (NS-477)", () => {
+  it("says the extension fills it and he presses Submit, only when the API says so", () => {
+    expect([pressSubmitLine({ pressSubmit: true }), pressSubmitLine({})]).toEqual([
+      "You'll press Submit; the extension fills it.",
+      null,
+    ]);
   });
 });

@@ -80,6 +80,7 @@ import {
   readBriefTarget,
   readByHandTarget,
   readCantPrepare,
+  readPressSubmitJobs,
   readCareerDnaHistory,
   readCheckIns,
   readCompanyDomains,
@@ -671,6 +672,8 @@ try {
     recordPrefill: async (input) =>
       (await recordByHandPrefill(db, { candidateId: await candidateId(), ...input })).ok,
     grants: createByHandGrants(Date.now),
+    // A Copilot page's host (NS-477): never one whose terms forbid automated use.
+    allowsVisit: (host) => termsFor(`https://${host}/`).terms !== "prohibited",
   });
   // Employer accounts (NS-124), read from the tenant registry; since NS-322 slice 5 also Paul's
   // "I already have an account here", stored under his own contact address as `user`.
@@ -1485,6 +1488,8 @@ try {
     cantPrepare: async (jobIds) =>
       readCantPrepare(db, await candidateId(), jobIds, {
         mayOpen: queueMayOpen((url) => termsFor(url).terms !== "prohibited"),
+        // A Copilot page (NS-477): the terms check alone, as the worker's queue asks it.
+        allowsVisit: (url) => termsFor(url).terms !== "prohibited",
       }),
     // NS-423: the worker's queue holds an Oracle posting back until the stored Google reads are
     // set up (the same client and vault key the worker needs); Jobs says so instead of nothing.
@@ -1495,7 +1500,10 @@ try {
             mayOpen: queueMayOpen(
               oracleWaitsForReads((url) => termsFor(url).terms !== "prohibited", false),
             ),
+            allowsVisit: (url) => termsFor(url).terms !== "prohibited",
           }),
+    // NS-477: jobs Paul applies to himself, the extension filling the form.
+    pressSubmit: async (jobIds) => readPressSubmitJobs(db, await candidateId(), jobIds),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
     applications: async () => readJobApplications(db, await candidateId(), true),
     // One job for its own page (the job queue, slice 1): read-only.

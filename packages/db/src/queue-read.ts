@@ -3,6 +3,7 @@ import {
   type CandidateId,
   isTerminal,
   type PreparableSource,
+  handApplyUrlOf,
   preparableKind,
 } from "@northstar/domain";
 import { aliasedTable, and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
@@ -75,7 +76,12 @@ export async function readQueueCandidates(
 // `maxAgeDays` (#794 item 31): a job whose posting date, else first-seen date, is older than this
 // many days by the Gate's clock is left out and counted as `tooOld`. An old posting is likely
 // filled or closed even before the liveness check says so. Unset, no job is too old.
-export type QueuePassOptions = { mayOpen?: (url: string) => boolean; maxAgeDays?: number };
+// `allowsVisit` (NS-477): the terms check alone, for a Copilot page Paul opens himself.
+export type QueuePassOptions = {
+  mayOpen?: (url: string) => boolean;
+  allowsVisit?: (url: string) => boolean;
+  maxAgeDays?: number;
+};
 
 // The given jobs' sources, as `preparableKind` reads them (NS-380). Read-only, the candidate's own.
 async function readSourcesOf(
@@ -104,6 +110,19 @@ async function readSourcesOf(
   return bySource;
 }
 
+// Which of the given jobs Paul applies to himself, with the extension filling the form (NS-477): a
+// by-hand site's posting or a Copilot page (`handApplyUrlOf`), over the same sources in the same
+// order as the package step. Jobs says "You'll press Submit". Read-only, ids only.
+export async function readPressSubmitJobs(
+  db: Db,
+  candidateId: CandidateId,
+  jobIds: readonly string[],
+): Promise<Set<string>> {
+  const ids = [...jobIds];
+  const sources = await readSourcesOf(db, candidateId, ids);
+  return new Set(ids.filter((id) => handApplyUrlOf(sources.get(id) ?? []) !== null));
+}
+
 // Which of the given jobs no application package can be built for (NS-374 finding 6): the
 // queueing rule's own `preparableKind` over the same sources in the same order, with the caller's
 // `mayOpen`. Jobs shows why such a strong match never becomes an application. Read-only, ids only.
@@ -111,7 +130,7 @@ export async function readCantPrepare(
   db: Db,
   candidateId: CandidateId,
   jobIds: readonly string[],
-  options: { mayOpen?: (url: string) => boolean } = {},
+  options: { mayOpen?: (url: string) => boolean; allowsVisit?: (url: string) => boolean } = {},
 ): Promise<Set<string>> {
   const ids = [...new Set(jobIds)];
   const sources = await readSourcesOf(db, candidateId, ids);

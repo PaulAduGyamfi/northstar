@@ -73,11 +73,12 @@ export function JobListItem({
           {note}
         </p>
       )}
-      {row.duplicate || row.sameCompany || row.notQueued ? (
+      {row.duplicate || row.sameCompany || row.notQueued || row.pressSubmit ? (
         <div className="job-list-notes">
           <DuplicateNotice match={row.duplicate} label={row.title} />
           {row.sameCompany === null ? null : <p className="muted">{row.sameCompany}</p>}
           {row.notQueued === null ? null : <p className="muted">{row.notQueued}</p>}
+          {row.pressSubmit ? <p className="muted">{row.pressSubmit}</p> : null}
         </div>
       ) : null}
       <div className="job-list-footer">

@@ -64,6 +64,18 @@ describe("readByHandTarget", () => {
     expect(await readByHandTarget(db, candidateId, applicationId)).toEqual({
       stopped: true,
       site: "google",
+      fillAt: null,
+      company: "Example Corp",
+    });
+  });
+
+  it("names a Copilot page and where the extension may fill it (NS-477)", async () => {
+    await addSource("https://careers.example.com/jobs/7");
+    await stop({ apply_by_hand: 1 });
+    expect(await readByHandTarget(db, candidateId, applicationId)).toEqual({
+      stopped: true,
+      site: "employer",
+      fillAt: { host: "careers.example.com", pathPrefix: "" },
       company: "Example Corp",
     });
   });

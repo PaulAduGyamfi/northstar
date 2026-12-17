@@ -1027,6 +1027,7 @@ export {
   countQueuedToday,
   MAX_QUEUE_READ,
   readCantPrepare,
+  readPressSubmitJobs,
   readJobsAtAppliedCompanies,
   readQueueCandidates,
   readQueuePass,

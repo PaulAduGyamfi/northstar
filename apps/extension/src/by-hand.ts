@@ -35,9 +35,12 @@ export function byHandSite(url: string): ByHandSite | null {
 }
 
 // What `POST /applications/by-hand-values` answers (apps/api/src/by-hand.ts).
+// Since NS-477 `site` may be `employer`: a Copilot page (a company's own career site, Workday,
+// Oracle, Workable), filled only where `fillAt` says, as for a general filler handoff.
 export type ByHandValues = {
   applicationId: string;
-  site: ByHandSite;
+  site: ByHandSite | "employer";
+  fillAt?: { host: string; pathPrefix: string } | null;
   contact: { firstName: string; lastName: string; email: string; phone: string | null } | null;
   answers: { label: string; value: string }[];
 };
@@ -381,8 +384,19 @@ export function looksLikeValues(body: unknown): body is ByHandValues {
       typeof c.lastName === "string" &&
       typeof c.email === "string" &&
       (c.phone === null || typeof c.phone === "string"));
+  const at = b.fillAt as Record<string, unknown> | null | undefined;
+  // A Copilot page must say where it may be filled; a by-hand site never does.
+  const siteOk =
+    b.site === "employer"
+      ? typeof at === "object" &&
+        at !== null &&
+        typeof at.host === "string" &&
+        at.host !== "" &&
+        typeof at.pathPrefix === "string"
+      : (b.site === "google" || b.site === "deloitte" || b.site === "apple") &&
+        (at === null || at === undefined);
   return (
-    (b.site === "google" || b.site === "deloitte" || b.site === "apple") &&
+    siteOk &&
     contactOk &&
     Array.isArray(b.answers) &&
     b.answers.every(

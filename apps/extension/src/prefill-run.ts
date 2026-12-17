@@ -112,6 +112,11 @@ export async function runPrefill(rawCode: string, ports: PrefillPorts): Promise<
   if (!res.ok) {
     const error =
       body !== null && typeof body === "object" && "error" in body ? String(body.error) : "";
+    // Not a handoff's grant: it may be a Copilot application's (NS-477), whose page can be on any
+    // site. The handoff store reads nothing for a grant it never issued, so the code is still good.
+    if (error === "grant_invalid") {
+      return runByHand(code.handoffId, code.grant, checked.settings, ports);
+    }
     return prefillMessage(error);
   }
   // A job site the general filler opened (NS-411, ADR-0051): its approved answers by label.
@@ -159,8 +164,17 @@ async function runByHand(
   // Read again after the network wait: the tab Paul is on now is the one checked and filled.
   const tab = await ports.activeTab().catch(() => undefined);
   if (tab?.id === undefined || tab.url === undefined) return NO_TAB_MESSAGE;
-  const at = byHandTarget(tab.url);
-  if (at === null || byHandSite(tab.url) !== body.site) return byHandMessage("wrong_site");
+  // A Copilot page (NS-477) only on the host and path the server named; a by-hand site only on
+  // that site's own target.
+  const at =
+    body.site === "employer"
+      ? body.fillAt
+        ? labelFillTarget(tab.url, body.fillAt)
+        : null
+      : byHandSite(tab.url) === body.site
+        ? byHandTarget(tab.url)
+        : null;
+  if (at === null) return byHandMessage("wrong_site");
   const result = await ports.injectByLabel(tab.id, byHandEntries(body), at).catch(() => null);
   if (result === null) return NOT_FILLED_MESSAGE;
   if (result.moved) return byHandMessage("moved");

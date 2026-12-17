@@ -528,10 +528,12 @@ describe("prepareGenericPackage", () => {
 });
 
 describe("preparePackage for a job with no job-site source", () => {
-  it("hands it to the general filler, recording nothing", async () => {
+  // Headless sending is frozen to Greenhouse, Ashby and Lever (NS-477): a career site's job stops
+  // for Paul, who presses Submit there himself while the extension fills the form.
+  it("sends a career site's job to the Copilot: it stops for Paul, filing nothing (NS-477)", async () => {
     await storeProfile();
     const result = await preparePackage(db, { candidateId, applicationId });
-    expect([result, await needsHumanEvents()]).toEqual([{ kind: "generic" }, []]);
+    expect(result).toEqual({ kind: "needs_human", reasons: { apply_by_hand: 1 }, recorded: true });
   });
 });
 

@@ -8,6 +8,7 @@ import {
 } from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
 import { renderResumeDocx } from "@northstar/profile";
+import { liftHeadlessFreezeForTests } from "@northstar/domain";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { CHROMIUM, IN_CI } from "./test/ats-pages.js";
 import { CAREER_HOST, routedGenericLaunch, stubCareerSite } from "./test/career-pages.js";
@@ -28,13 +29,18 @@ let host = CAREER_HOST;
 let db: Db;
 let close: () => Promise<void>;
 let site: ReturnType<typeof stubCareerSite>;
+// These tests cover the general filler's kept code while headless sending is frozen to Greenhouse,
+// Ashby and Lever (NS-477): the freeze is lifted for each test and put back after it.
+let restoreFreeze: () => void = () => {};
 beforeEach(async () => {
+  restoreFreeze = liftHeadlessFreezeForTests();
   ({ db, close } = await createTestDb());
   host = CAREER_HOST;
   site = stubCareerSite();
   await site.start();
 });
 afterEach(async () => {
+  restoreFreeze();
   try {
     // Every request the driver's guard let through went to the career site and nowhere else (the
     // guard runs first and aborts what it refuses before this test's route sees it).

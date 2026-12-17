@@ -3,6 +3,7 @@ import {
   ApplicationId,
   type ApplicationStatus,
   byHandHost,
+  headlessSendSite,
   type CallOutcome,
   type CandidateId,
   coverLetterFileName,
@@ -82,6 +83,14 @@ export async function submitGeneric(
   const targeted = genericTarget(pkg);
   if (!targeted.ok) return targeted;
   const { host, target, tenant } = targeted.value;
+  // Headless sending is frozen to the job sites with a provable receipt (NS-477, ADR-0077): a
+  // package approved for any other site before the freeze is refused here, before the Gate is asked
+  // or anything is claimed, so nothing is sent with no one at the screen. Only the sender asks:
+  // `genericTarget` stays shared with the fill-only path (NS-459), which Paul runs himself.
+  if (!(ports.headlessAllowed ?? headlessSendSite)(pkg.applyUrl)) {
+    span.setAttribute("northstar.apply.headless_frozen", true);
+    return err({ kind: "HostNotAllowed" });
+  }
 
   // 1. The Gate, now: the id must approve exactly this package, past its undo window.
   const contentSha256 = genericPackageSha256(pkg);

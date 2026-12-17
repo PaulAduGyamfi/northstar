@@ -3,7 +3,7 @@
 Status: draft
 Requirements: APPLY-001, APPLY-006, APPLY-009 (#1198, parent #1191, Paul's SaaS Phase 1)
 Rules that apply: ADR-0002, ADR-0003, ADR-0034, ADR-0048, ADR-0051, the new freeze ADR (draft,
-`docs/adr/0076-headless-sending-on-four-job-sites.md`), `.claude/rules/db.md`
+`docs/adr/0077-headless-sending-on-four-job-sites.md`), `.claude/rules/db.md`
 
 ## Why
 Directive A on #1198: Northstar sends an application with no one at the screen only where it can
@@ -15,7 +15,7 @@ resume and answers, the extension fills the form by label, and the person presse
 - **The rule, in one place.** `packages/domain` gets `headlessSendSite(applyUrl)`: true only for
   Ashby's host and a hosted Lever posting (`hostedAdapter` = `lever`). Greenhouse keeps its own
   deterministic path. SmartRecruiters has no headless path today and stays as it is (out of the
-  queue, `cant_prepare`). `HEADLESS_SEND_FROZEN = true` gates the other sites' code; nothing is
+  queue, `cant_prepare`). `headlessSendFrozen()` (true outside tests of the kept code) gates the other sites' code; nothing is
   deleted.
 - **Routing.** `copilotUrlOf(sources)` is the page a job would have sent headless on
   (`oracleApplyUrlOf`, else `genericApplyUrlOf`) when that page isn't a headless send site.
