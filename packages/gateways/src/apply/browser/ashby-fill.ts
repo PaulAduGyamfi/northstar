@@ -76,6 +76,23 @@ export function ashbyValueOf(arg: { locator: string }, d?: AshbyDoc): GenericVal
     if (entries.length !== 1 || !entries[0])
       return { count: entries.length, text: null, chosen: [] };
     found = all(entries[0], "input").filter((e) => e.getAttribute("role") === "combobox");
+    // A checkbox question found by its path (NS-466): the boxes of its one checkbox fieldset.
+    if (found.length === 0) {
+      // Inlined: this function runs in the page from its own source.
+      const boxes = (entry: AshbyNode): AshbyNode[] => {
+        const sets = Array.from(entry.querySelectorAll("fieldset")).filter((f) =>
+          (f.getAttribute("class") ?? "")
+            .split(/\s+/)
+            .includes("ashby-application-form-input-checkbox-group"),
+        );
+        const set = sets[0];
+        if (sets.length !== 1 || !set) return [];
+        return Array.from(set.querySelectorAll("input")).filter(
+          (e) => (e.getAttribute("type") ?? "").toLowerCase() === "checkbox",
+        );
+      };
+      found = boxes(entries[0]);
+    }
   } else {
     found = all(doc, "[name]").filter((e) => e.getAttribute("name") === arg.locator);
     if (found.length === 0)
@@ -138,7 +155,31 @@ export function ashbyChoose(
   );
   const app = apps[0];
   if (apps.length !== 1 || !app) return -1;
-  const members = all(doc, "[name]").filter((e) => e.getAttribute("name") === arg.locator);
+  // A checkbox question found by its path (NS-466): its boxes by place in its one fieldset.
+  let members: AshbyNode[];
+  if (arg.locator.startsWith("path:")) {
+    const path = arg.locator.slice("path:".length);
+    const entries = all(doc, "[data-field-path]").filter(
+      (e) => e.getAttribute("data-field-path") === path,
+    );
+    if (entries.length !== 1 || !entries[0]) return -1;
+    // Inlined: this function runs in the page from its own source.
+    const boxes = (entry: AshbyNode): AshbyNode[] => {
+      const sets = Array.from(entry.querySelectorAll("fieldset")).filter((f) =>
+        (f.getAttribute("class") ?? "")
+          .split(/\s+/)
+          .includes("ashby-application-form-input-checkbox-group"),
+      );
+      const set = sets[0];
+      if (sets.length !== 1 || !set) return [];
+      return Array.from(set.querySelectorAll("input")).filter(
+        (e) => (e.getAttribute("type") ?? "").toLowerCase() === "checkbox",
+      );
+    };
+    members = boxes(entries[0]);
+  } else {
+    members = all(doc, "[name]").filter((e) => e.getAttribute("name") === arg.locator);
+  }
   if (members.length === 0) return 0;
   if (members.some((e) => !app.contains(e) || e.closest(".ashby-survey-form-container") !== null)) {
     return -1;

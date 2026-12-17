@@ -305,9 +305,53 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     return null;
   };
 
+  // A checkbox fieldset whose boxes don't share one name of their own (NS-466, Plaid's
+  // 2026-12-17 recording): each box is named by its option's own words (two questions offering
+  // the same options share them) and has an id that changes on every load. Its question is the
+  // plain element holding it, whose `data-field-path` is the page's one with that path and is what
+  // the title's `for` names; that element holds nothing to answer outside the fieldset. The
+  // question is then found by that path and its boxes by place (`path:<field path>`). Null for
+  // any other shape.
+  const readPathCheckboxes = (group: AshbyElement, inside: AshbyElement[]): Raw | null => {
+    if (!has(group, C.checkboxGroup) || inside.length === 0) return null;
+    const holder = group.parentElement;
+    const path = holder?.getAttribute("data-field-path") ?? null;
+    if (!holder || !usable(path) || has(holder, C.entry)) return null;
+    const holders = all(root, "[data-field-path]").filter(
+      (e) => e.getAttribute("data-field-path") === path,
+    );
+    if (holders.length !== 1) return null;
+    // Everything to answer in the holder is one of the fieldset's own controls.
+    if (all(holder, ANSWERABLE).some((e) => !inside.includes(e))) return null;
+    const title = groupTitle(group);
+    if (!title || title.getAttribute("for") !== path) return null;
+    const labels = all(group, "label");
+    const options: string[] = [];
+    for (const input of inside) {
+      if (tag(input) !== "input" || type(input) !== "checkbox") return null;
+      const id = input.getAttribute("id");
+      const own = id ? labels.filter((l) => l.getAttribute("for") === id) : [];
+      const option = words(own[0]);
+      if (own.length !== 1 || option === "" || input.getAttribute("name") !== option) return null;
+      options.push(option);
+    }
+    // Picked by place: two boxes saying the same words would be a guess.
+    if (new Set(options).size !== options.length) return null;
+    return {
+      locator: `path:${path}`,
+      kind: "checkbox_group",
+      required: required(title, false),
+      label: words(title),
+      options,
+      maxLength: null,
+    };
+  };
+
   // One radio or checkbox fieldset: every input of its kind under one shared name, each with its
   // own label, and nothing else to answer inside it.
-  const readGroup = (group: AshbyElement, inside: AshbyElement[]): Raw | null => {
+  const readGroup = (group: AshbyElement, inside: AshbyElement[]): Raw | null =>
+    readNamedGroup(group, inside) ?? readPathCheckboxes(group, inside);
+  const readNamedGroup = (group: AshbyElement, inside: AshbyElement[]): Raw | null => {
     const radio = has(group, C.radioGroup);
     const want = radio ? "radio" : "checkbox";
     const names = new Set(inside.map((e) => e.getAttribute("name")));

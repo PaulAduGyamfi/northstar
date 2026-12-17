@@ -143,3 +143,26 @@ export const education = (
       `<button class="ashby-application-form-input-education-add">+ Add Education</button>`,
   );
 };
+
+// A checkbox question shaped like Plaid's 2026-12-17 recording (NS-466): a plain element holding
+// the field path (no Ashby class), the fieldset with the required title inside it whose `for` is
+// the path, and each box named by its option's own words, with an id that changes every load.
+export const pathCheckboxes = (
+  path: string,
+  label: string,
+  options: string[],
+  shape: { names?: string[]; titleFor?: string; idPrefix?: string } = {},
+) =>
+  `<div data-field-path="${path}" data-field-entry-id="${path}-entry">` +
+  `<fieldset class="_container_x1 _fieldEntry_x2 ashby-application-form-input-checkbox-group">` +
+  `${title(label, true, shape.titleFor ?? path)}${options
+    .map((o, i) => {
+      const id = `${shape.idPrefix ?? "a1b2"}-${path}-${i}`;
+      return (
+        `<div class="ashby-application-form-input-checkbox-group-option">` +
+        `<span class="ashby-application-form-input-checkbox-group-option-checkbox">` +
+        `<input type="checkbox" id="${id}" name="${shape.names?.[i] ?? o}"></span>` +
+        `<label class="ashby-application-form-input-checkbox-group-option-label" for="${id}">${o}</label></div>`
+      );
+    })
+    .join("")}</fieldset></div>`;
