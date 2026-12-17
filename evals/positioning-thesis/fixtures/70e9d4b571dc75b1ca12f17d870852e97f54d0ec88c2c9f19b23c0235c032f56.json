@@ -1,0 +1,50 @@
+{
+  "requestSha256": "70e9d4b571dc75b1ca12f17d870852e97f54d0ec88c2c9f19b23c0235c032f56",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci7Zq9WbBg19BkR9fkWzv",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"candidates\":[{\"text\":\"Backend engineer who builds logistics software in Go, including the route-planning service I built for 40 depots at Example Logistics.\",\"atomIds\":[\"atom-1\"]},{\"text\":\"Backend engineer at Example Logistics solving route-planning problems with Go and Postgres, proven by a service built for 40 depots.\",\"atomIds\":[\"atom-1\"]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 154,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 154,
+          "output_tokens": 132,
+          "cache_read_input_tokens": 1024,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 132,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

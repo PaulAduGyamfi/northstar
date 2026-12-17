@@ -1,0 +1,36 @@
+{
+  "requestSha256": "c39c2bb5f4c3a093b059099995ef137966a470e44b44b964290aaeb1a13a4c6f",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZZG52inpqndQLPFggV",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"isJobPosting\":true,\"title\":\"Data Engineer\",\"company\":\"Hooli\",\"location\":\"New York\",\"remote\":\"hybrid\",\"salaryMin\":140000,\"salaryMax\":170000,\"salaryCurrency\":\"USD\",\"salaryPeriod\":null,\"seniority\":null,\"requirements\":[\"SQL\",\"Airflow\",\"Python\"],\"niceToHaves\":[],\"postedText\":null}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 120,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1500,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 132,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

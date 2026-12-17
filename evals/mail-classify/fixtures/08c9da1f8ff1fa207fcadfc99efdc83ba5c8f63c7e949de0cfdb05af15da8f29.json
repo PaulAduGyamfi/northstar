@@ -1,0 +1,36 @@
+{
+  "requestSha256": "08c9da1f8ff1fa207fcadfc99efdc83ba5c8f63c7e949de0cfdb05af15da8f29",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZY7qeweTz7Y8mJ2reP",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"kind\":\"offer\",\"company\":\"Stark Systems\",\"role\":\"Senior Engineer\",\"requisition\":null,\"stageSignal\":\"offer\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 119,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1405,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 50,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

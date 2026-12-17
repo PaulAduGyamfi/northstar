@@ -1,7 +1,10 @@
 {
-  "passed": 6,
+  "passed": 5,
   "total": 6,
-  "model": "claude-opus-5-5",
+  "model": "claude-sonnet-5-5",
   "promptVersion": 3,
-  "date": "2026-11-27"
+  "date": "2026-12-17",
+  "inputTokens": 2068,
+  "outputTokens": 836,
+  "costUsd": 0.018529
 }

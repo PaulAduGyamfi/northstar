@@ -1,0 +1,50 @@
+{
+  "requestSha256": "a9e314eb6f97f9f3619bf27b05c06e5158a1476c30940f7c40aa93ce90e578c3",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci7ZoU31ZqF5dBS4KB6RL",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"title\":\"Fixing the deploy pipeline\",\"situation\":{\"text\":\"It was slow. This was the deploy pipeline at Example Media.\",\"quotes\":[\"It was slow.\"]},\"task\":{\"text\":\"I had to fix it.\",\"quotes\":[\"Fix it.\"]},\"action\":{\"text\":\"I fixed it.\",\"quotes\":[\"I fixed it.\"]},\"result\":{\"text\":\"It got better.\",\"quotes\":[\"It got better.\"]},\"atomIds\":[\"5a0e8f3c-0000-4000-8000-000000000004\"],\"competencies\":[\"ownership\"],\"followUps\":[\"What was slow about the deploy pipeline, and who felt it?\",\"What did you actually change to fix it, and what was different afterward?\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 267,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1786,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 267,
+          "output_tokens": 233,
+          "cache_read_input_tokens": 1786,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 233,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

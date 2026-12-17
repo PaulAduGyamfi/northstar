@@ -1,0 +1,50 @@
+{
+  "requestSha256": "c2b71845ee4b08e9a406535dface769f2dcc339e4b5544e1a6cd6c7e85cc2166",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci7ZqHiwjKKeka7KoFnMW",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"candidates\":[{\"text\":\"Data engineer at Example Health who helped migrate 12 nightly pipelines from cron to Airflow, keeping the data teams rely on running on a modern scheduler.\",\"atomIds\":[\"atom-1\"]},{\"text\":\"Data engineer who protects trust in healthcare data, writing the SQL data-quality checks for the claims warehouse at Example Health.\",\"atomIds\":[\"atom-2\"]},{\"text\":\"Data engineer at Example Health building reliable pipelines in Airflow and SQL, from helping migrate 12 nightly pipelines to writing claims warehouse data-quality checks.\",\"atomIds\":[\"atom-1\",\"atom-2\"]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 163,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 163,
+          "output_tokens": 231,
+          "cache_read_input_tokens": 1024,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 231,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

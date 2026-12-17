@@ -1,0 +1,36 @@
+{
+  "requestSha256": "77860b5972a3875e638af1f576056f60f76447dc24e94cf20b1324341675fc10",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZZLAM2R44mPJXN4Bqv",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"isJobPosting\":true,\"title\":\"Contract QA Engineer\",\"company\":\"Acme Robotics\",\"location\":null,\"remote\":\"remote\",\"salaryMin\":65,\"salaryMax\":80,\"salaryCurrency\":\"USD\",\"salaryPeriod\":\"hour\",\"seniority\":null,\"requirements\":[\"Test automation with Playwright\"],\"niceToHaves\":[],\"postedText\":null}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 118,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1500,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 132,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

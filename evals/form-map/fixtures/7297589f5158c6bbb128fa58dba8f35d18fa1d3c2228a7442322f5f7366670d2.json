@@ -1,0 +1,36 @@
+{
+  "requestSha256": "7297589f5158c6bbb128fa58dba8f35d18fa1d3c2228a7442322f5f7366670d2",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7Zf43ed7B9cven3EmoE",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"picks\":[{\"field\":0,\"key\":5},{\"field\":1,\"key\":6},{\"field\":2,\"key\":null}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 335,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1208,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 43,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

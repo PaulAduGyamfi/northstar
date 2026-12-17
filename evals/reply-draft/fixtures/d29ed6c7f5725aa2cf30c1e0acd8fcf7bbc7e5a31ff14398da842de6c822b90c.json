@@ -1,0 +1,50 @@
+{
+  "requestSha256": "d29ed6c7f5725aa2cf30c1e0acd8fcf7bbc7e5a31ff14398da842de6c822b90c",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci7ZkBw43kKf6LGhvVdUP",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"Hi Dana,\",\"cites\":[]},{\"text\":\"Thank you for the invitation.\",\"cites\":[]},{\"text\":\"I'll send my availability shortly.\",\"cites\":[]},{\"text\":\"Best regards,\",\"cites\":[]}],\"followUps\":[]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 322,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2011,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 322,
+          "output_tokens": 99,
+          "cache_read_input_tokens": 2011,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 99,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

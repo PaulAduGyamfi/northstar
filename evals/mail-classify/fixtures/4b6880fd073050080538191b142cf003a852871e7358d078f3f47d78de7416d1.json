@@ -1,0 +1,36 @@
+{
+  "requestSha256": "4b6880fd073050080538191b142cf003a852871e7358d078f3f47d78de7416d1",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZWpowYWmFHgfs9EVZi",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"kind\":\"assessment\",\"company\":\"Globex\",\"role\":null,\"requisition\":null,\"stageSignal\":\"technical\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 142,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1405,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 42,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

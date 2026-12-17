@@ -1,0 +1,36 @@
+{
+  "requestSha256": "57ddd3718cacf8d9710e1af042778d17adddc2dd81a767784b9b8a33a7846b32",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZaAN1j2XHmNzWuhJnF",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"isJobPosting\":true,\"title\":\"Frontend Engineer\",\"company\":\"Oscorp\",\"location\":\"Remote - US\",\"remote\":\"remote\",\"salaryMin\":null,\"salaryMax\":null,\"salaryCurrency\":null,\"salaryPeriod\":null,\"seniority\":null,\"requirements\":[\"React\",\"Accessibility\"],\"niceToHaves\":[],\"postedText\":\"Posted on November 18, 2026\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 117,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1500,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 141,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

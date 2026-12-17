@@ -1,0 +1,50 @@
+{
+  "requestSha256": "378713ab44b677d40ad46a98f4931b48688ba10631b26087edb6bb45913d52de",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci7ZrgMFyGKShZBNywWgi",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"paragraphs\":[{\"sentences\":[{\"text\":\"I moved the admin dashboard from JavaScript to TypeScript.\",\"cites\":[{\"id\":\"a-ts\",\"quote\":\"Moved the admin dashboard from JavaScript to TypeScript.\"}]}]}],\"followUps\":[\"What did you do during the dashboard's move to TypeScript, for example which parts you converted or how you handled the types?\",\"How did the move to TypeScript turn out for the dashboard or your team?\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 221,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1858,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 221,
+          "output_tokens": 162,
+          "cache_read_input_tokens": 1858,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 162,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

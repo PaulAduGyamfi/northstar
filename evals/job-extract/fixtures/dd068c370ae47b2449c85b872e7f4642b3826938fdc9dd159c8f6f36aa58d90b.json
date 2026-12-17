@@ -1,0 +1,36 @@
+{
+  "requestSha256": "dd068c370ae47b2449c85b872e7f4642b3826938fdc9dd159c8f6f36aa58d90b",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZaEkBzoR66GYznPEay",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"isJobPosting\":true,\"title\":\"Staff Engineer, Payments\",\"company\":\"Globex\",\"location\":null,\"remote\":null,\"salaryMin\":null,\"salaryMax\":null,\"salaryCurrency\":null,\"salaryPeriod\":null,\"seniority\":\"Staff\",\"requirements\":[\"8+ years building distributed systems\",\"Experience with idempotent payment flows\",\"Strong written communication\",\"Mentoring senior engineers\"],\"niceToHaves\":[\"Card network experience\"],\"postedText\":null}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 153,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1500,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 167,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

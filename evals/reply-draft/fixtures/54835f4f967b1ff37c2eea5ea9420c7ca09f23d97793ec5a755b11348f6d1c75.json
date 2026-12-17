@@ -1,0 +1,50 @@
+{
+  "requestSha256": "54835f4f967b1ff37c2eea5ea9420c7ca09f23d97793ec5a755b11348f6d1c75",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci7Zjr7SF7aArxMD6r4NG",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"Hi Dana, thanks for reaching out.\",\"cites\":[]},{\"text\":\"I built the card payments flow at Globex for 12 merchants.\",\"cites\":[{\"id\":\"a-payments\",\"quote\":\"Built the card payments flow at Globex for 12 merchants.\"}]},{\"text\":\"I also wrote the on-call runbook for the payments team.\",\"cites\":[{\"id\":\"a-runbook\",\"quote\":\"Wrote the on-call runbook for the payments team.\"}]},{\"text\":\"I'd be glad to talk more.\",\"cites\":[]}],\"followUps\":[]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 364,
+      "cache_creation_input_tokens": 2011,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2011,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 364,
+          "output_tokens": 199,
+          "cache_read_input_tokens": 0,
+          "cache_creation_input_tokens": 2011,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 2011,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 199,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}
