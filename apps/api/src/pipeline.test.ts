@@ -869,6 +869,10 @@ describe("estimated worker pickup on the application list and timeline", () => {
       expect(item).not.toHaveProperty("pickup");
       expect(item.progress.step).toBe("sending");
     }
+    row = { ...ROW, status: "confirmed", submittedAt: at };
+    for (const item of [await listRow(), await timelineRow()]) {
+      expect(item.submittedAt).toBe(at.toISOString());
+    }
   });
 
   it("omits timing after any stop, a lost heartbeat, a failed read or a hold", async () => {

@@ -133,6 +133,7 @@ const OpenFailure = z.object({
 export type OpenFailureView = z.infer<typeof OpenFailure>;
 
 const Application = z.object({
+  submittedAt: z.iso.datetime({ offset: true }).optional().catch(undefined),
   pickedUpAt: z.iso.datetime({ offset: true }).optional().catch(undefined),
   readySince: z.iso.datetime({ offset: true }).optional().catch(undefined),
   // A best-effort check time from the worker. Older servers may omit it.

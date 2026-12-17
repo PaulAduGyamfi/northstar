@@ -4466,7 +4466,7 @@ Exists now:
   - It makes `.env` and `.env.app` from `.env.example`'s two parts when either is missing (`wx`,
     mode 600). A file that exists is never made again.
   - It fills only a line still holding `change-me`: the database owner's password (also in
-    `DATABASE_MIGRATION_URL`), the storage key, `DATABASE_URL`'s password, and the sign-in key's
+    `DATABASE_MIGRATION_URL`), `DATABASE_URL`'s password, and the sign-in key's
     SHA-256. The key itself is printed once, only after its file is written, and "Sign in with the
     sign-in key shown above." follows the link.
   - Also `VAULT_MASTER_KEY_FILE`: `~/.northstar/vault.key`, 32 random bytes, folder 700 and file
@@ -4569,7 +4569,7 @@ values and omit square brackets around optional arguments. Respect all Paul-only
 | repo root | `pnpm stop` | stop the local stack (`docker compose -f docker-compose.yml stop`) and keep the data; never `down -v`. Paul only: agents ask |
 | repo root | `pnpm beta:check` | read-only setup check (NS-295, `pnpm --filter @northstar/worker check`): one plain line per item with the command that fixes each problem: the settings files (names only, never a value), the database and its updates (migration 0118's count), Temporal, Paul's profile (resume, contact, factual answers, preferences, watched boards), the worker's settings and every safety switch. Fails only on what Northstar can't start without. Paul only: it reads his settings and database; agents never run it |
 | repo root | `pnpm --filter @northstar/worker fill-only <job-url…>` | fill-only runs (NS-459): for each link, save the job, queue it, tailor, read the form, prepare and file the package, open the form in the browser and fill every field, then stop before the final press. Prints one row per job: site type, where it stopped, reason codes and the browser steps, never a value; screenshots go to the gitignored `private/fill-only/<run>/`. Refuses while a saved application rule exists and pauses the built-in "Your profile only" rule for the run, so nothing it files is approved by itself, and takes each application it created back out of the queue (Applications → Put it back prepares one again, then it waits for Paul's own approval: no rule sends a job he removed); the rule stays paused if one can't leave. Account and Oracle steps are never opened. Paul only: his real profile, database, network and browser; agents never run it |
-| repo root | `docker compose -f docker-compose.yml up -d --wait` | local stack: Postgres+pgvector :5432, Temporal :7233 (UI :8233), SeaweedFS S3 :8333, Grafana :3000 + OTLP :4317/:4318, all on 127.0.0.1. Agents must use this exact form (runs outside the sandbox) |
+| repo root | `docker compose -f docker-compose.yml up -d --wait` | local stack: Postgres+pgvector :5432, Temporal :7233 (UI :8233), both on 127.0.0.1. Agents must use this exact form (runs outside the sandbox) |
 | repo root | `docker compose -f docker-compose.yml ps` | each service's health and ports |
 | repo root | `docker compose down` | stop the stack, **keep the data** (Paul runs it; agents ask). Never `down -v` (deletes every volume) |
 | repo root | `pnpm --filter @northstar/db db:generate` | new migration from `packages/db/src/schema.ts` (no database needed); prints "No schema changes" when migrations match |

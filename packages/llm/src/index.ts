@@ -61,5 +61,12 @@ export {
 } from "./guard.js";
 export type { CallRecord, LlmOutcome } from "./outcome.js";
 export { costUsd, type TokenUsage } from "./pricing.js";
-export { DEFAULT_MODEL, type Effort, type Route } from "./route.js";
+export {
+  DEFAULT_MODEL,
+  type Effort,
+  MODEL_TIERS,
+  type ModelTier,
+  modelOf,
+  type Route,
+} from "./route.js";
 export { untrustedBlock } from "./untrusted.js";

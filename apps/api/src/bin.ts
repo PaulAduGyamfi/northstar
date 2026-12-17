@@ -35,7 +35,6 @@ import {
   finishAccountHandoff,
   hasTenantSecret,
   isSubsystemOn,
-  knownLinkedInUrl,
   linkAlert,
   listApplications,
   listConsentRecords,
@@ -50,7 +49,6 @@ import {
   loadDbConfig,
   markAccountPaulOwned,
   markAppliedByHand,
-  nextAlertLink,
   nextAtomForInterview,
   offerCoverLetter,
   pageSha256,
@@ -735,26 +733,18 @@ try {
     readPasses: async () => readLoopPasses(db, await candidateId()),
   });
   const scan = createManualScan(pollBoards, scanAlerts);
-  const linkScan = createLinkScan(
-    {
-      configured: extensionTokenSha256 !== null,
-      now: Date.now,
-      live: (session) => sessions.isLive(session),
-      allowed: async () => {
-        const owner = await candidateId();
-        return (
-          (await isSubsystemOn(db, owner, "source:feed")) &&
-          (await isSubsystemOn(db, owner, "google_reads"))
-        );
-      },
-      recover: async (context) => recoverLinkedInJobs(db, await candidateId(), context),
-      known: async (id, now) => knownLinkedInUrl(db, await candidateId(), id, now),
-      next: async (started, now) => nextAlertLink(db, await candidateId(), started, now),
-      record: async (id, url, now, details) =>
-        importLinkedInPosting(db, await candidateId(), id, url, now, details),
+  const linkScan = createLinkScan({
+    now: Date.now,
+    live: (session) => sessions.isLive(session),
+    allowed: async () => {
+      const owner = await candidateId();
+      return (
+        (await isSubsystemOn(db, owner, "source:feed")) &&
+        (await isSubsystemOn(db, owner, "google_reads"))
+      );
     },
-    () => scan.linkedin()?.state === "running",
-  );
+    recover: async (context) => recoverLinkedInJobs(db, await candidateId(), context),
+  });
   const manualScan = manualScanEndpoints(
     scan,
     async () => alertLinkCounts(db, await candidateId(), new Date()),

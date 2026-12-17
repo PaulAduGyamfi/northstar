@@ -20,7 +20,7 @@ Make the user easy to find and compelling once found, so recruiters come to them
 | ID | Pri | Phase | Requirement |
 |---|---|---|---|
 | GRD-001 | M | P3 | **Profile Grade** (0–100 and letter) composed of: Discoverability, Credibility (proof: shipped projects, metrics, recommendations), Consistency, Freshness, Target-role alignment. Weighting visible. |
-| GRD-002 | M | P3 | Every point lost maps to a concrete fix with estimated impact ("+6: add metrics to 3 Mastercard bullets on LinkedIn"). |
+| GRD-002 | M | P3 | Every point lost maps to a concrete fix with estimated impact ("+6: add metrics to 3 Initech bullets on LinkedIn"). |
 | GRD-003 | M | P3 | Fixes for text (headline, About, README) come with drafted replacements in the user's voice; **user applies them** (we don't write to LinkedIn). GitHub README changes can be opened as PRs on the user's repo after approval. |
 | GRD-004 | S | P3 | Grade history chart; correlate with inbound recruiter volume (05, REC-*). |
 

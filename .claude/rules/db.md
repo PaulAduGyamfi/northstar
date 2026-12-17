@@ -1002,8 +1002,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   linkedin-alerts.ts for atomic receipts and feed attribution. Store no mail bodies or URLs
   from email. Select the four card fields explicitly in the mail writer.
   Migration 0177 stores validated employer URLs. Migration 0178 tracks misses and
-  saves made before import by owner and posting ID (ADR-0068). Use `alert-links.ts`
-  for Check now lookups. With trusted posting identity and scoped details, use
+  saves made before import by owner and posting ID. Since NS-476 nothing looks LinkedIn
+  up in the background (ADR-0076); `nextAlertLink` has no caller left. With trusted
+  posting identity and scoped details from a save on an open tab, use
   saveLinkedInJob to add the employer source and fill missing fields under the
   owner lock (ADR-0069). Never turn a URL alone into a job match.
 - Migration 0180 adds a role name to saved resume sources and permits self-reported

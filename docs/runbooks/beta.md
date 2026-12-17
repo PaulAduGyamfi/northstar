@@ -113,7 +113,7 @@ Company logos help identify employers. If a logo is unavailable, look for the in
 - **Jobs** shows scan progress and the full list of matches. **Check now** checks watched
   boards that are due and searches Gmail for [LinkedIn job alerts](#linkedin-job-alerts).
   **Scan details** opens Status. Expand **Why this match** for the
-  reasons behind a score or use **Add a job by link** to add a posting.
+  reasons behind a score or use **Add a job** to add a posting.
 - **Applications** has **Live**, **Queue** and **List** views. In **Queue**, select the star
   to prioritize preparation. A filled yellow star marks a priority job. Select it again to
   clear it. The star disappears once the application is waiting for approval.
@@ -131,6 +131,9 @@ Company logos help identify employers. If a logo is unavailable, look for the in
   this way rather than closing the window, so nothing is left running.
 - To also stop the database and services (for example before shutting the computer down), run
   `pnpm stop`. Your data is kept.
+- Northstar no longer runs a file store or Grafana (NS-473). If you started it before that, run
+  `docker compose -f docker-compose.yml down --remove-orphans` once (never with `-v`) to remove
+  their old containers. Your data is kept.
 - If something goes wrong, Northstar prints one plain sentence saying what to do. pnpm sometimes
   adds a line of its own underneath, such as `ELIFECYCLE Command failed with exit code 1`. You can
   ignore that line: the sentence above it is the one that matters.
@@ -152,7 +155,8 @@ finish. See [AI costs and limits](../cost-model.md) for details.
 
 1. **Checking for new jobs.** Turn on **Check company job lists for new jobs**. Within a minute,
    Northstar starts checking watched boards, scoring new jobs and alerting you to fresh ones.
-   Close any separate `jobs run` terminal to avoid checking the same boards twice.
+   A separate `jobs run` terminal is safe: only one check runs at a time, and the other says
+   another check is running.
    `WORKER_BOARD_POLL=off` starts this off.
 2. **Preparing applications.** Turn on **Get applications ready for good jobs**. Within 10
    minutes Northstar starts preparing strong matches. It tailors your resume and fills in the
@@ -213,64 +217,48 @@ no employer boards are due. It reuses successful imports and retries missed emai
 The scheduled inbox check reads up to 20 messages every 15 minutes, newest first.
 Scheduled checks and the manual inbox command never open LinkedIn.
 
-**Before checking company links**, be aware that the Chrome extension requests
-LinkedIn postings in the background. LinkedIn may associate visits with your
-account. Automated reads may violate its terms and lead to account restrictions.
-Disabling the extension prevents LinkedIn visits. **Check now** can still read a
-saved public employer posting or the employer's recruiting platform. Those sites
-can see the request, including your IP address. Northstar sends no browser cookies.
+**Northstar never opens LinkedIn in the background** (NS-476, ADR-0076). An alert
+gives a posting's LinkedIn ID, not always the employer's link. To add the company
+link and the job's details, open the posting on LinkedIn yourself and choose
+**Save this job** in the extension. It reads only that open tab, after your click.
+**Check now** can still read a saved public employer posting or the employer's
+recruiting platform. Those sites can see the request, including your IP address.
+Northstar sends no browser cookies.
 
 1. [Set up the extension](../../README.md#chrome-extension) in Chrome. After an update,
-   run `pnpm start` to rebuild `apps/extension/dist` and start Northstar. If Chrome
-   loaded a different folder, load this checkout's `apps/extension/dist` instead.
-   Click **Reload** in `chrome://extensions`, confirm version **0.5.3** and refresh
-   the local Northstar page. Check that Chrome allows the extension to access
-   Northstar and `https://www.linkedin.com`.
-2. In the same Chrome profile, open `http://northstar.localhost:3100` and click
-   **Check now**. The extension checks one posting at a time in the background,
-   including earlier imports missing a company link or description. A saved link
-   lets it recover details even when LinkedIn omits the Apply button.
-   The extension never opens a tab or runs LinkedIn's page scripts. If a link
-   or description needs those scripts, open the posting and use **Save this job**.
-3. Follow the radar as Northstar also checks saved postings. Select the listing count
-   to open **Jobs → For you**. Under **Filters → Source**, select
-   **All sources** or **LinkedIn** and choose **Apply filters**. The
-   **Employer boards only** filter hides jobs also found in alerts. Results appear
-   as company links arrive.
+   run `pnpm start` to rebuild `apps/extension/dist` and start Northstar.
+   Click **Reload** in `chrome://extensions` and confirm version **0.6.0**. It no
+   longer asks for access to `https://www.linkedin.com`.
+2. Click **Check now** on **Jobs** or **Activity**. Northstar reads Gmail and checks
+   saved employer postings for missing details.
+3. Select the listing count to open **Jobs → For you**. Under **Filters → Source**,
+   select **All sources** or **LinkedIn** and choose **Apply filters**. The
+   **Employer boards only** filter hides jobs also found in alerts.
 
-**Stop checking links** cancels both the LinkedIn and saved employer checks.
-Closing the initiating tab stops only the LinkedIn check. Gmail and board scans
-run independently. Scheduled inbox checks never start either lookup.
+**Stop checking links** cancels the saved employer checks. Gmail and board scans
+run independently. Scheduled inbox checks never start them.
 
-**Open posting** goes straight to the employer. The extension reads a
-clear **Apply on company website** link without clicking Apply. Open **LinkedIn alerts → LinkedIn only** for up to 20 recent
-postings without an employer link. Waiting counts include unchecked links and
-missing details. Scoring is a separate step.
-**Received** refers to the email date. The extension also reads the description,
-title, company and location when available in the selected posting.
-With a saved resume and preferences, each complete job gains its grade and
-**Why this match** while the scan continues. **See the job** opens the
+**Open posting** goes straight to the employer. Open **LinkedIn alerts → LinkedIn
+only** for up to 20 recent postings without an employer link, each linked to
+LinkedIn for you to open and save. Scoring is a separate step.
+**Received** refers to the email date. With a saved resume and preferences, each
+complete job gains its grade and **Why this match**. **See the job** opens the
 description. **Prepare an application** adds the job to the usual queue.
-A link alone never starts an application. The radar counts usable
-alert destinations across the 30 days. The list also includes board jobs and
+A link alone never starts an application. The list also includes board jobs and
 combines duplicates before showing up to 25 jobs per page.
 
-- **Company link but no job details** — Update Northstar and the extension together.
-  **Check now** retries active imports and incomplete saves from the last 30 days
-  even with no new mail. Northstar can reuse an existing job when its role,
-  company and posting match. Otherwise it looks for a public job description.
-  If the page needs scripts or a sign-in, open the company posting yourself and
-  choose **Save this job** there. A link alone cannot support a grade.
+- **No company link** — Open the posting on LinkedIn and choose **Save this job**.
+  A later import of the same posting reuses the saved link.
+- **Company link but no job details** — **Check now** retries incomplete saves from
+  the last 30 days. Northstar can reuse an existing job when its role, company and
+  posting match. Otherwise it looks for a public job description on the employer's
+  site. If the page needs scripts or a sign-in, open the company posting yourself
+  and choose **Save this job** there. A link alone cannot support a grade.
 - **No grade on a complete job** — Check your saved resume and job preferences.
   Once both are saved, choose **Check now**. Northstar retries missing grades
   for recent, complete LinkedIn imports locally without another visit.
-- **Company link check stopped** — Open LinkedIn yourself to check for a sign-in
-  or verification request. After resolving it, select **Check now** again.
-  Completed links remain available. A later check tries unseen postings first.
 - **Extension unavailable** — Check the extension key in Options, then reload
-  the extension and refresh Northstar. You can also use **Save this job** on an
-  individual posting. If the extension finds the company link, a later import
-  can reuse it.
+  the extension and refresh Northstar.
 - **No alerts found** — Confirm that the connected Gmail account has recent
   messages from LinkedIn Job Alerts outside Spam and Trash.
 - **Check failed or paused** — Follow the link to **Status** or **Google settings**.
@@ -284,14 +272,14 @@ combines duplicates before showing up to 25 jobs per page.
   Discovery prioritizes employer names among indexed boards and still checks
   your search preferences. You can also add an employer's board manually.
   A later inbox pass checks for a unique employer, role and location match.
-  A match can supply job details when the extension can't read them.
+  A match can supply job details for a posting you haven't saved.
 
-Pausing job feeds or Google reads stops new alert reads and company lookups.
+Pausing job feeds or Google reads stops new alert reads and saved posting checks.
 Pausing the radar animation only changes the display. See the
 [Gmail import rules](../adr/0063-linkedin-email-alerts.md),
-[browser lookup rules](../adr/0068-linkedin-company-links.md),
-[job detail and scoring rules](../adr/0069-linkedin-job-details.md) and
-[saved posting checks](../adr/0070-linkedin-recovery.md).
+[job detail and scoring rules](../adr/0069-linkedin-job-details.md),
+[saved posting checks](../adr/0070-linkedin-recovery.md) and
+[why nothing opens LinkedIn in the background](../adr/0076-no-background-linkedin.md).
 
 ## Steps you run yourself
 
@@ -360,7 +348,7 @@ When available, turn on **Your last report** to compare levels or open **What ch
 Select a role in **Top roles** to see skill gaps and **View jobs**. In **Job requirements**,
 use the arrows to compare matched and missing requirements for each posting. Under **Next
 steps**, look for strengths missing from your resume or open **Build new skills** and choose
-**Make it a growth track** to save a suggestion in Grow.
+**Make it a growth track** to save a suggestion in **Growth plan**.
 
 **Growth plan** (under **Career DNA**) tracks time on the skills you're building. Open **Growth plan**, then **Add
 your skills and projects** (or **Change your skills and projects** once you have some). Give each
@@ -368,20 +356,21 @@ one a name, say what it is and how much it matters, and add a next step, a goal 
 the way if you like. Press **Save**. Below the list, **How much time you have** sets the hours you
 can spend each week.
 
-With Northstar running and **Save to Northstar** set up in Chrome, Grow can also track progress.
+With Northstar running and **Save to Northstar** set up in Chrome, **Growth plan** can also
+track progress.
 
 - Watch lessons in the Udemy course player to update **Udemy courses** automatically.
   To refresh manually, choose **Sync Udemy course** in the extension. Finished sections
   can unlock skills.
 - The extension updates **AI projects** automatically on `claude.ai/artifact/` pages,
   `claude.site` and its subdomains. On other HTTPS project pages, choose **Sync AI project**
-  in the extension to read visible progress. You can also paste a link into Grow and
+  in the extension to read visible progress. You can also paste a link into **Growth plan** and
   choose **Track project**. **Sync now** checks the saved link for updates.
 - **Remove** drops the project and its track but keeps past check-ins. Later syncs won't
   restore it. Paste the link again and choose **Track project** to start a new track.
 
-Each Monday, press **Plan my week** on Grow, so Grow has a plan to count against and last week has
-a review.
+Each Monday, press **Plan my week** on **Growth plan**, so it has a plan to count against and
+last week has a review.
 
 If you prefer the terminal, the same lists still work from a file (`data/growth.txt`, one skill per
 line, as `profile growth tracks set` describes) with
@@ -400,8 +389,8 @@ Northstar with Ctrl-C and run `pnpm start` again.
 ## Testing everything
 
 **Applications can go to real employers during a test.** Keep **Sending applications**
-paused until you're ready. To review applications yourself, open **Account** → **Sending
-without asking** and turn off both **Applications made only from your details** and any
+paused until you're ready. To review applications yourself, open **Account** → **Automation**
+→ **Sending without asking** and turn off both **Applications made only from your details** and any
 rule you set under **Your own rule**. Check for previously approved applications before
 resuming.
 
@@ -441,14 +430,17 @@ resuming.
   application page has the tailored resume to download and **Fill the form with the extension**.
   Sign in to the site, then paste the code into the extension on that tab; it fills the boxes it
   knows and never presses a button. When you're done, choose **I applied**.
-- **Workday:** not ready yet. Its sign-up pages haven't been recorded, so Northstar doesn't
-  prepare these, and preparing one yourself stops before anything opens.
+- **Workday:** once Gmail and Calendar are connected, Northstar prepares a Workday job whose links
+  all name one application page. Its account step usually stops for you under **Finish it
+  yourself**, since what Workday shows after each button isn't recorded yet. Other sites behind
+  an account wall are still left out.
 - **Oracle:** Northstar signs in with the code the site emails you, fills every section after
   your OK and presses Submit once. It can't yet tell whether the site took it, so after sending it
   shows under **Finish it yourself** for you to check it went through. See "Oracle sites" below.
-- **Lever, SmartRecruiters and Workable:** Northstar can't prepare these yet and leaves them out.
+- **Lever and Workable:** Northstar prepares a link it can tie to one posting's own application
+  form. **SmartRecruiters:** Northstar can't prepare these yet and leaves them out.
 
-**What to tick in Review.** Open **Show the resume** and **Show the answers** before you approve.
+**What to tick in Review.** Open **Open the resume** and **Show the answers** before you approve.
 An application to a company's own career site is approved on its own card. Its answers may list
 saved answers to sensitive questions with a box beside each. Tick only the ones you're happy for a
 later page to get, then choose **Add the ticked answers**. It waits for your OK again.
@@ -461,7 +453,8 @@ under **Account** → **Profile & documents** → **Cover letter**.
 
 - **A question your saved answers don't cover.** With answer drafts on and a Claude key, Northstar
   drafts an answer. The application's page lists it under **Answers this job needs**: review each
-  draft or write your own, then choose **Approve this answer**. In Review, **Show the answer**
+  draft or write your own, then choose **Save and use this answer** (or **Save and remember
+  this answer** to reuse it). In Review, **Show the answer**
   has **Edit**, and the edited one waits for your OK again. A question only this job asks shows as
   "The job's question: …" and is never used for another job.
 - **A question that needs one of your settings.** The page lists **Answers to add in Settings**,
@@ -608,8 +601,9 @@ is sent. They need your Claude key in `.env.app`.
    `funnel inbox` and `funnel interviews` yourself. Follow step 5 of "Turning things on": the read
    sign-in in `.env.app`, then **Account** → **Connections** → **Gmail and Calendar** →
    **Connect Gmail and Calendar**. Check the connection with `pnpm beta:check`. Allow 20 minutes.
-4. **Re-record each AI helper once, so its cost is watched (#724).** No helper still runs on
-   hand-written examples. But no saved baseline has its cost yet, so CI can't catch a helper that
+4. **Re-record each AI helper once, so its cost is watched (#724).** Three helpers still run on
+   hand-written examples: `cover-letter`, `form-map` and `interview-brief-summary`. Record them too.
+   And no saved baseline has its cost yet, so CI can't catch a helper that
    suddenly costs much more. For each helper, run one command, then hand the changed files
    (`evals/<name>/`) to an agent for a pull request (`main` takes changes only through one):
    `pnpm --filter evals eval <name> --record --update-baseline`
@@ -636,23 +630,24 @@ is sent. They need your Claude key in `.env.app`.
    what Workday shows after each button (signed in, a wrong password, "check your email"). Seeing
    it once means making a real account under your name on a Workday career site you pick. Say yes
    or no on the issue, and name the site. About 20 minutes with an agent.
-9. **Review two decisions (ADR-0058 and ADR-0008).** Read [Daylight](../adr/0058-daylight.md)
-   and [the observability stack](../adr/0008-observability-stack.md). Say which to accept or
-   what to change. About 10 minutes.
-10. **Decide which AI helpers to turn on.** Their real recordings are in already. Say on each
-    issue whether to turn it on. About 5 minutes each.
-    - Resume rewording (#149).
-    - Model help with job matching (#158).
-    - Model help picking a sign-in code from an email (#164).
-    - Drafting your one-line summary (#166).
+9. **Accept the decisions that have shipped.** [The acceptance batch](../adr/acceptance-batch-2026-12.md)
+   lists every decision still marked Proposed or with no status, with where its code is. Say
+   which to accept. Two need a choice: [the observability stack](../adr/0008-observability-stack.md)
+   is only partly built, and [the obsidian look](../adr/0045-obsidian-dark-look-and-three-tab-dock.md)
+   was replaced by Daylight. About 15 minutes.
+10. **AI helpers.** Picking a sign-in code from an email (#164) and drafting your one-line
+    summary (#166) are on by default with a Claude key; pause either on Status. Resume rewording
+    (#149) stays off while **Applications made only from your details** is on, so a reworded
+    resume always waits for your OK. Pause that rule to turn rewording on. Model help with job
+    matching (#158) has its recordings but nothing turns it on yet.
 11. **Grade 50 recruiter emails (#266).** Give 50 real recruiter emails your own A–F grade, so
     Northstar can measure how often it agrees with you. An agent makes the empty file in
     `evals/**/private/` (never committed); you paste the emails in yourself. Never paste them into
     a GitHub issue, and never run `--live` or `--record` on that file. About an hour.
-12. **Pick how alike two jobs must be (#469).** This waits on an agent building the test set,
-    who adds its one recording command here. Then put an OpenAI key in `.env.app`, run that
-    command (less than a cent) and pick the number from its report. Then turn on **Spot the same
-    job posted twice** under **Account** → **Automation**. About 15 minutes.
+12. **Pick how alike two jobs must be (#469).** Put an OpenAI key in `.env.app`, run
+    `pnpm --filter evals eval dupes --record` (less than a cent) and pick the number from its
+    report. Then turn on **Spot the same job posted twice** under **Account** → **Automation**.
+    About 15 minutes.
 13. **Let an agent tighten the shell-command guard (#381, really NS-264).** Agents may not change
     `.claude/hooks/` without you. Say yes or no on the issue; if yes, approve the edit when it
     asks. About 5 minutes.

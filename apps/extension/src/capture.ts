@@ -92,7 +92,7 @@ export function pageCapture(page: Snapshot): Page | null {
   return { ...posting, title: title.length <= MAX_TITLE ? title : "", text };
 }
 
-// On an explicit save use the same scoped job description as Check now.
+// On an explicit save read the selected posting's scoped job description from the open tab.
 // Preserve the usual active-tab capture when no structured posting is available.
 export async function captureTab(tabId: number, raw?: string): Promise<Page | null> {
   const page = raw ? URL.parse(raw) : null;

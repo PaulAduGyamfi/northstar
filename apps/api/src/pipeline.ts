@@ -169,6 +169,7 @@ const Application = z.object({
   updatedAt: z.string(),
   // Where it is right now (NS-318 slice 2b); null when that couldn't be read.
   progress: Progress.nullable(),
+  submittedAt: z.iso.datetime().optional(),
   pickedUpAt: z.iso.datetime().optional(),
   readySince: z.iso.datetime().optional(),
   pickup: z.object({ at: z.iso.datetime(), kind: z.enum(["estimated", "scheduled"]) }).optional(),
@@ -255,6 +256,7 @@ const toApplication = (
   fitBand: a.fitBand,
   createdAt: a.createdAt.toISOString(),
   updatedAt: a.updatedAt.toISOString(),
+  ...(a.submittedAt ? { submittedAt: a.submittedAt.toISOString() } : {}),
   ...(a.pickedUpAt ? { pickedUpAt: a.pickedUpAt.toISOString() } : {}),
   ...(a.status === "awaiting_approval" && blocker?.queuedApproval
     ? { readySince: blocker.queuedApproval.effectiveAt.toISOString() }

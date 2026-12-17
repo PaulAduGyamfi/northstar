@@ -18,4 +18,4 @@ One language across browser, extension, server and Playwright; Zod schemas share
 
 ## Alternatives
 - Python workers (richer scraping/ML ecosystem) + TS frontend: splits types and skills; not needed — the heavy lifting is LLM calls and Playwright, both first-class in TS.
-- Java/Spring (product owner's Mastercard background): strong, but slower iteration for this shape of product.
+- Java/Spring (product owner's enterprise background): strong, but slower iteration for this shape of product.

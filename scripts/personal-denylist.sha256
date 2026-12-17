@@ -1,0 +1,7 @@
+# SHA-256 of each lowercased word or phrase from Paul's real life that must not appear in this
+# public repo (NS-472). Words are split on anything but letters and digits and joined by one
+# space. Add one: printf %s "<phrase>" | sha256sum. Never write the word itself here.
+07863e7a6a2154ba864a71b0818c5ed32f78999430254b2e272d461fcd0d34eb
+fb3a60deac6c58b0ace4b31767c18aa166a35da32c4082d4a25ec6b70b80ffad
+078c963c78c53db5201005f510a866973147cebe4e388c91fb4a9bd04924e105
+94c3485e81b976a8434fd7ab63b35b889716bdaa8b3fa7e3b7915a03b228a88d

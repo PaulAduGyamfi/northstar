@@ -141,7 +141,7 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 
 - **Job preferences.** Under **Account → Job preferences**, try “FDE” for Forward Deployed Engineer or “ICU nurse” for a specialty. Search places by city, borough, state or country. “Dallas, Texas” and “Dallas TX” both find Dallas, TX. You can add your own label. **Save choices** includes text still in the search boxes. Search runs locally using [O*NET® job titles](docs/occupation-data.md), [U.S. Census places](scripts/generate-preference-places.py) and [GeoNames](docs/geonames.md).
 - **Employer boards.** Northstar checks Greenhouse, Lever, Ashby, SmartRecruiters, Workable and Workday on per-board schedules. It finds new companies through saved postings, Common Crawl's public web index, Hacker News and public feeds.
-- **Gmail and Chrome.** [Import LinkedIn alerts](#linkedin-job-alerts-in-gmail) into Jobs, use **Add a job by link** or [save a posting from Chrome](#chrome-extension).
+- **Gmail and Chrome.** [Import LinkedIn alerts](#linkedin-job-alerts-in-gmail) into Jobs, use **Add a job** or [save a posting from Chrome](#chrome-extension).
 - **Fit and duplicates.** Expand **Why this match** to see the reasons for a score. Northstar checks posting IDs, URLs and text for duplicates. Optional OpenAI embeddings flag possible duplicates for review.
 - **Company logos.** Northstar uses bundled logos or an authenticated logo service. An initial stands in when no logo is available.
 
@@ -238,11 +238,11 @@ pnpm start
 
 ### Resume setup
 
-In **Account → Resume**, save your current file under a role name before uploading another. **Use this resume** changes the active base across roles for future preparation. **Forget profile** removes the shortcut and keeps existing attachments.
+In **Account → Resume and tailoring**, save your current file under a role name before uploading another. **Use this resume** changes the active base across roles for future preparation. **Forget profile** removes the shortcut and keeps existing attachments.
 
 In **Review**, open the resume to keep edits, restore your own wording or turn off added skills when present. A saved choice rebuilds the job resume. A waiting request keeps its file, so decline it and prepare again to use changes. Northstar can draft a letter when a supported form requires a letter file. Review shows which letter is attached.
 
-In **Account → Resume**, choose a PDF, Word document (`.docx`), text file or Markdown file up to 5 MB and select **Add**. Use a searchable copy for scans. Keep Northstar running while you use other pages. If an older import kept only the text, upload the PDF or DOCX again to preserve its layout.
+In **Account → Resume and tailoring**, choose a PDF, Word document (`.docx`), text file or Markdown file up to 5 MB and select **Add**. Use a searchable copy for scans. Keep Northstar running while you use other pages. If an older import kept only the text, upload the PDF or DOCX again to preserve its layout.
 
 - **Tailor the wording.** Word edits require LibreOffice (`soffice` on your path) for local layout checks. Check availability under Resume or Status. Without it, Northstar uses the original DOCX.
 - **Send the original.** Enable **Use my file without tailoring** to attach your PDF or DOCX unchanged. The setting persists across uploads. Northstar still reads the file to build your profile. If a draft with an edited resume is awaiting approval, turn it down and prepare it again to use the original.
@@ -261,11 +261,11 @@ In **Account → Resume**, choose a PDF, Word document (`.docx`), text file or M
 ### LinkedIn job alerts in Gmail
 
 1. Follow the [Google read setup](docs/runbooks/beta.md#turning-things-on). Go to **Account → Connections → Gmail and Calendar** and connect the mailbox that receives your alerts. Read access is enough for importing.
-2. [Set up the Chrome extension](#chrome-extension) and choose **Check now** on Activity or Jobs. Northstar checks Gmail for alerts from the last 30 days, even if no employer boards are due. The extension checks earlier imports, directly saved LinkedIn jobs and new arrivals in that window for missing company links and job details.
-3. Watch the radar for progress. The extension reads one LinkedIn posting at a time without opening tabs or clicking Apply. If the **Apply on company website** link is missing, Northstar can still use the description with a previously verified link. In parallel, Northstar checks saved links against existing jobs and can read missing details from the public employer posting, even without Chrome. **Stop checking links** cancels both checks. Gmail and board scans continue.
-4. In **Jobs → For you**, open **Filters** and choose **All sources** or **LinkedIn** under **Source**, then **Apply filters**. If a listing still has only a link, select **Open posting** and use **Save this job** in Chrome on the employer's page. Expand **LinkedIn alerts → LinkedIn only** to open postings without an external destination. Importing a job never starts an application.
+2. Choose **Check now** on Activity or Jobs. Northstar checks Gmail for alerts from the last 30 days, even if no employer boards are due.
+3. Watch the radar for progress. Northstar never opens LinkedIn in the background. It checks saved company links against existing jobs and can read missing details from the public employer posting. **Stop checking links** cancels that check. Gmail and board scans continue.
+4. In **Jobs → For you**, open **Filters** and choose **All sources** or **LinkedIn** under **Source**, then **Apply filters**. If a listing still has only a link, select **Open posting** and use **Save this job** in Chrome on the employer's page. Expand **LinkedIn alerts → LinkedIn only** to open postings without an external destination, then use **Save this job** in the [Chrome extension](#chrome-extension) on that open posting to add its company link and details. Importing a job never starts an application.
 
-LinkedIn can associate visits with your account. Automated access may violate its terms and lead to account restrictions. Sign-in, verification or a redirect stops the LinkedIn check. Disabling the extension prevents LinkedIn visits. **Check now** can still [read saved employer postings](docs/adr/0070-linkedin-recovery.md) without browser cookies. Scheduled inbox checks only import and match alerts.
+Northstar reads your alerts from Gmail and never loads LinkedIn pages you aren't viewing ([ADR-0076](docs/adr/0076-no-background-linkedin.md)). **Check now** can still [read saved employer postings](docs/adr/0070-linkedin-recovery.md) without browser cookies. Scheduled inbox checks only import and match alerts.
 
 **No listings?** Check that alerts arrived directly in the connected mailbox, outside Spam and Trash. Forwarded messages and unsupported email formats can be skipped. Open **Scan details** on the radar to check Status for paused Google reads or job feeds. See [alert troubleshooting and matching rules](docs/runbooks/beta.md#linkedin-job-alerts).
 
@@ -276,7 +276,7 @@ LinkedIn can associate visits with your account. Automated access may violate it
 3. In the extension's options, paste the corresponding **Extension key** and choose **Save settings**. Keep the key private.
 4. Open a specific posting and select **Save this job**. On LinkedIn, the extension uses the visible **Apply on company website** link when it identifies one clear destination. For Easy Apply or a missing link, save from the employer's job page if available.
 
-**Updating from an earlier version?** Restart the updated Northstar with `pnpm start`. If Chrome uses this checkout's `apps/extension/dist`, you can skip the ZIP. Click **Reload** in `chrome://extensions`, confirm version **0.5.3** and access to `www.linkedin.com`, then refresh the Northstar tab. Select **Check now** to retry missing details and grades on eligible imports from the last 30 days. Updating the extension alone won't run this check.
+**Updating from an earlier version?** Restart the updated Northstar with `pnpm start`. If Chrome uses this checkout's `apps/extension/dist`, you can skip the ZIP. Click **Reload** in `chrome://extensions`, confirm version **0.6.0** (it no longer asks for access to `www.linkedin.com`), then refresh the Northstar tab. Select **Check now** to retry missing details and grades on eligible imports from the last 30 days. Updating the extension alone won't run this check.
 
 On other supported sites, you can still review and save up to 50 detected job cards at once.
 
