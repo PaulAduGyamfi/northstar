@@ -19,6 +19,7 @@ import {
   oracleSettingAllowed,
   oracleShapeProblems,
   parseGenericPackage,
+  takesOwnChoice,
   valueKeyId,
 } from "./generic-package.js";
 
@@ -743,5 +744,44 @@ describe("an address key (NS-391 slice 4b)", () => {
 
   it("needs no tick, as a contact detail needs none", () => {
     expect(laterValueNeedsTick({ source: "address", field: "city" })).toBe(false);
+  });
+});
+
+describe("Paul's own answer on a checkbox group (NS-489)", () => {
+  const box = (options: string[]): GenericFormPage => ({
+    actionHost: "careers.example.com",
+    method: "post",
+    fields: [
+      {
+        locator: "ack",
+        kind: "checkbox_group",
+        required: true,
+        label: "Stay Connected",
+        options,
+        maxLength: null,
+      },
+    ],
+  });
+  const tick: MappedField = {
+    locator: "ack",
+    key: { source: "this_application" },
+    optionIndex: 0,
+    value: "I understand.",
+  };
+
+  it("takes a group of one box like a pick-one field, and no larger group", () => {
+    expect([
+      takesOwnChoice({ kind: "checkbox_group", options: ["I understand."] }),
+      takesOwnChoice({ kind: "checkbox_group", options: ["I understand.", "Email me."] }),
+      takesOwnChoice({ kind: "radio_group", options: ["Yes", "No"] }),
+      takesOwnChoice({ kind: "text", options: [] }),
+    ]).toEqual([true, false, true, false]);
+  });
+
+  it("passes the package check on one box and refuses it on two", () => {
+    expect(mapProblems(box(["I understand."]), [tick])).toEqual([]);
+    expect(mapProblems(box(["I understand.", "Email me."]), [tick])).toEqual([
+      "own_answer_kind:ack",
+    ]);
   });
 });

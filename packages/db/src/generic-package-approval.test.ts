@@ -1913,6 +1913,7 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
     fieldName = "why",
     question = QUESTION,
     canonicalId = fieldAnswerId(fieldName, question),
+    shortText = "I want to build checkouts here.",
   ): Promise<void> {
     const filed = await fileAnswerDraft(db, {
       candidateId,
@@ -1922,7 +1923,7 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
       canonicalId,
       kind: "this_application",
       question,
-      shortText: "I want to build checkouts here.",
+      shortText,
       longText: null,
       confidence: 0,
       storyIds: [],
@@ -1993,6 +1994,58 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
       kind: "InvalidRequest",
       fields: ["package.firstPage.fields.2"],
     });
+  });
+
+  // A required acknowledgement box (NS-489): one checkbox Paul ticks by choosing its option.
+  const ACK_QUESTION = "Stay Connected | Please add our address to your safe sender list.";
+  const ACK_OPTION = "I understand that next steps will be sent via email.";
+  const ackPage = (options: string[]): GenericFormPage => ({
+    ...PAGE,
+    fields: [
+      ...PAGE.fields,
+      {
+        locator: "ack",
+        kind: "checkbox_group",
+        required: true,
+        label: ACK_QUESTION,
+        options,
+        maxLength: null,
+      },
+    ],
+  });
+  const ACK: MappedField = {
+    locator: "ack",
+    key: { source: "this_application" },
+    optionIndex: 0,
+    value: ACK_OPTION,
+  };
+
+  it("ticks a single required box with Paul's chosen option, and never as profile-only (NS-489)", async () => {
+    await approveOwn(
+      "ack",
+      ACK_QUESTION,
+      genericChoiceAnswerId("ack", ACK_QUESTION, [ACK_OPTION]),
+      ACK_OPTION,
+    );
+    const fields = [NAME, AUTHORIZED, ACK, CV];
+    expect(
+      await storedFacts(genericPkg(fields, { firstPage: { page: ackPage([ACK_OPTION]), fields } })),
+    ).toMatchObject({ profileOnly: false });
+  });
+
+  it("refuses Paul's answer on a box in a group of several (NS-489)", async () => {
+    const options = [ACK_OPTION, "Also send me marketing email."];
+    await approveOwn(
+      "ack",
+      ACK_QUESTION,
+      genericChoiceAnswerId("ack", ACK_QUESTION, options),
+      ACK_OPTION,
+    );
+    const fields = [NAME, AUTHORIZED, ACK, CV];
+    expect(
+      await refusal(genericPkg(fields, { firstPage: { page: ackPage(options), fields } })),
+      // The shared package check (own_answer_kind) refuses it before the Gate's own reading.
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.firstPage.fields"] });
   });
 
   it("never takes it on a later page", async () => {
