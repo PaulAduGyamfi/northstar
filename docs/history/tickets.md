@@ -1,0 +1,291 @@
+# History: Ticket notes
+
+Moved word for word from AGENTS.md by NS-471. This is what each ticket built, in the
+order it was written. The rules agents follow are in AGENTS.md; where this file and
+AGENTS.md disagree, AGENTS.md and the code win.
+
+## Immediate preparation retry (NS-433)
+
+Explicit wake requests use the existing pipeline ID with Temporal ALLOW_DUPLICATE and
+USE_EXISTING, so a closed attempt restarts and concurrent clicks share the active run. Scheduled
+starts retain REJECT_DUPLICATE. A fresh enabled pipeline heartbeat is required before wake.
+
+## Inline answer state (NS-435)
+
+The questions API returns a draft plus a separate persisted approval decision and effective state.
+A waiting request alone is never approval. Legacy approval saves re-read the matching decision;
+NS-446 confirmed local input has a separate persisted savedAnswer. The browser reconciles success
+and lost responses against GET /applications/questions.
+
+## Grow project removal (NS-438)
+
+`growth_ai_project_removal` (migration 0167) stores normalized URLs removed by the user.
+Project mutations hold the candidate row lock through linked-track and check-in changes.
+Only the session Add endpoint passes `restoreRemoved`; extension snapshots cannot restore a link.
+
+## NS-459 fill-only runs
+
+`fillOnlyApplication` (`packages/gateways`, `src/apply/fill-only.ts`) drives a stored package
+through the same `drive` / `driveGeneric` as a submission, with `fillOnlyPress`, which always
+throws `FillOnlyStop` after every value is typed and read back. Its ports are only the files and
+the browser: no approval, claim, press record, status move, handoff or breaker. Account and
+Oracle packages stop before any browser opens. A real submission that ever reached `filled` throws
+`ApplyInvariantError`. `readRoundPackage` (`packages/db`) gives the newest round's stored package,
+hash-checked. The worker's `fill-only` command binds both; never give it a press that acts.
+It takes every application it created back out of the queue as Paul's removal, so no rule sends
+that job later; Put it back waits for his own approval.
+
+## NS-437 launch ownership
+
+The launcher checks port 3100 before setup, then requires startup messages on the pipes of its
+three own child processes and a successful web probe. `readyLine` matches API/worker JSON and
+the Next production Ready banner; it never accepts a foreign listener alone. Child exit/stop
+cancels readiness probing. Port preflight does not reserve the port: early child exit handles
+the race and stops only this launch's children. Tests include a real synthetic loopback listener.
+
+## NS-121 live Ashby handoff
+
+For a supported check after the single approved Submit press, the signed-in user can complete
+a reCAPTCHA or email check in the app. The API and worker must share a trusted local OS user
+and temporary directory. The two checks share a two-minute deadline. Never log or save a code
+or puzzle image. Suppress the verification screenshot and retain only the receipt excerpt.
+Keep NS-436's receipt and press rules. On timeout, check the handoff before any retry.
+
+For a plain Yes/No office attendance question, the generic mapper and approval gate both use
+`officeAttendance` from the domain package. Hybrid and on-site support attendance only. They
+do not authorize a specific schedule, relocation or a different city.
+
+## NS-436 Ashby post-click evidence
+
+The Ashby browser regression covers preparation through proof and timeline on a routed synthetic
+SPA. `validation_failed` and `unconfirmed` are fixed diagnostic outcomes, not retry permission.
+Both preserve `no_confirmation` and the recorded press. Never infer submission from a network
+success, or clear the claim because a field is marked invalid. ADR-0059 and migration 0169 apply.
+
+## NS-439 aged pending decisions
+
+`readPackageSignals` retains an old outcome beyond seven days only for the latest package of an
+`awaiting_approval` application with no `apply_submission` history. Gate undo/withdrawal rules
+and the cursor page bound stay intact. ADR-0057 records the narrow recovery exception; do not
+extend it to attempted submissions or manufacture approvals.
+
+## Source coverage (SRC-005, SRC-006, SRC-010)
+
+See ADR-0060. Both board poll entry points record channel evidence even for known links.
+The Jobs source filter **Employer boards only** uses `direct=true` and intersects
+direct-only evidence with open jobs. Filter and sort the full view before pagination.
+Keep application queue priority independent of the browsing order.
+
+## Preserving imported résumé layouts (ADR-0062)
+
+For PDF and DOCX imports retain the candidate-scoped original via migration 0171. The existing pdfSha256 field can name a Word attachment. Carry the format through preparation, approval, previews and upload. The editor in packages/profile/src/tailor/layout.ts only accepts verified in-place changes. Otherwise submit the approved, untouched original. Require a fresh upload for legacy PDF and DOCX sources. Text and Markdown keep the generated PDF. Never expose document bytes or source text in logs or traces.
+
+## LinkedIn job alerts (SRC-002, SRC-004–006, INB-001–002)
+
+Scheduled reads and the inbox command import alerts separately from application mail.
+Check now runs the read-only 30-day `scan-alerts` command alongside the board poll.
+Never follow a URL from email. Test only with synthetic fixtures (ADR-0063).
+
+[ADR-0068](docs/adr/0068-linkedin-company-links.md) permits one browser lookup run
+per trusted Check now click on local Activity or Jobs. `alert-link-scan.ts` requires
+a live session's scan ID plus extension authentication. Issue one posting ID at a time,
+including earlier imports missing a company link or description. No timer or scheduled
+worker starts a run.
+Use background requests only. Parse the response in an inert template without opening
+tabs or running page scripts. Stop on sign-in, challenge, redirect or cancellation.
+[ADR-0069](docs/adr/0069-linkedin-job-details.md) permits the selected posting's
+description, title, company and location alongside a validated employer link.
+Save and score each complete posting in one transaction and publish progress as
+counts. Never create a new scored job from a link alone.
+Migration 0178 preserves captures made before import and tracks unsuccessful checks.
+Filter unresolved listings before pagination and show usable destinations as they arrive.
+
+[ADR-0070](docs/adr/0070-linkedin-recovery.md) covers incomplete imports and saves
+from the past 30 days. Check now retries missing scores locally and checks saved
+employer postings even without Chrome. Reuse a unique matching job first. For
+public employer reads use `readEmployerPosting` with `postingFetch` only. No redirects,
+cookies, page scripts, prohibited sites, model calls or applications. Recheck the
+owner, destination and scan permissions before saving. Stop checking links cancels
+both lookups. Chrome receives only a `hasCompanyLink` flag for its issued posting ID.
+
+## Confirmed application input (NS-446)
+
+`application_answer` (migration 0173, ADR-0064) stores a session user's confirmed exact field input
+for one application. `saveApplicationAnswer` withdraws a superseded pending answer request and
+retains its id for provenance, never calling generated text user-authored. `readFieldAnswers`
+reads these immediately; assembly still checks exact question/choices and length. The web's
+Save and use this answer requests preparation after durable save. A failed wake does not lose
+input. Form handoffs use `retryHandoff` with `notSent: false`; an ambiguous submission never
+retries automatically. Final immutable package approval, undo and gateway checks stay unchanged.
+
+## NS-442 document readiness
+
+`document-readiness.ts` checks DOCX archives through `zipWithinLimit` before JSZip, returns flags
+only, and never returns metadata values. Other formats and unreadable archives are unchecked,
+not clean. The bounded `soffice --version` probe is cached for one minute in the API process; it
+establishes tool availability, not successful verification of any specific file. Settings upload
+preflight is advisory; original-file retention and the existing approval checks stay unchanged.
+
+## NS-447 active resume removal
+
+Session-only `/profile/resume/remove` retires only the displayed current resume source; imports
+and retirement serialize on the candidate row. A stale source cannot remove its replacement.
+Current profile and usable-tailor readers exclude retired sources, but historical facts, files,
+reports and approved package attachments stay intact. Never implement this as hard deletion.
+The upload form clears a file only after confirmed added/unchanged, and local selection removal
+never calls the retirement endpoint. No new approval or sending permissions are granted.
+
+## NS-444 duplicate resolution and source drafts
+
+Migration 0174 stores candidate-scoped, append-only duplicate confirmations. Confirmation and
+dismissal lock the same suggestion and cannot coexist, even through SQL. Resolved pairs leave
+review; confirmed pairs still feed the existing duplicate queue holds. Never cancel or merge
+existing applications when resolving a pair. The Jobs list and job details show Link and skip and
+Not the same job for an unresolved match with an existing application. Only a user can link
+a suggestion. Automatic and manual queue creation and Put it back lock the suggestion before checking
+for a confirmed link to a standing application. Rejected or withdrawn applications do not
+hold the other job. Jobs paginates sourced drafts alongside manually saved jobs, names missing
+fields and uses the existing guarded fill path. Preserve source evidence and never invent
+missing posting fields.
+
+## NS-448 public GitHub growth evidence
+
+See ADR-0065.
+
+On a sync click the extension sends the current public repo URL and an optional saved GitHub
+name. A separate click on a profile selects that name. Without it, reuse a previous choice for
+this repo or an unambiguous saved login. Otherwise save only public stats with no author credit. No page DOM, private token, extra host permission, or extension-key profile
+read. `/growth/github-sync` fetches bounded unauthenticated data from `api.github.com` only;
+`GET /growth/github` is session-only. Forks and whole-repo language shares/stars are stats, not
+skills. Project sync checks two recent commits. An explicit commit or pull request page
+selects that milestone. For pull requests inspect at most five matching commits from the
+first 100 and keep up to two with code changes. Check author identity and detail SHA.
+For all reads,
+merge commits, generated/vendor files and removed-only edits contribute no language evidence.
+No source patches, commit messages, real names or emails are stored/logged. This is attributed
+activity, not proven authorship, proficiency, or resume facts.
+
+Migration 0175 holds append-only snapshots. Active Grow project IDs are stable evidence citation
+IDs; removed projects never sync back automatically. Stats-only sync retains manual project
+names, notes and completion; attributed evidence merges with manual evidence under the same ID.
+`readGrowthEvidence` supplies real Career DNA/direction readers and sync requests a report refresh.
+Career DNA displays source links, latest stored stats, and explicit partial-read states. Generic
+GitHub percentages and README checkboxes never imply completion. Public sync has a 40-request/hour
+budget, bounded cache, 512 KiB response cap and per-read deadline; tests use synthetic network data.
+
+## NS-452 background resume imports
+
+`resumeUploadEndpoints` shares one import slot for the local profile. The web app uses
+`POST /profile/resume-start` and `GET /profile/resume-status` with a session-bound random
+upload ID. The synchronous endpoint remains available. Keep validation, document review,
+model controls, provenance checks and Career DNA handling intact. The API keeps up to 32
+status records in memory, expiring completed results after 30 minutes. A restart loses
+pending work and status. Only the saved profile establishes what was imported. A missed
+response is never a reason to report success or automatically submit the file again.
+
+## NS-453 resume recovery
+
+Use the original text for every provenance check. If the only failures are optional
+links where the model added an HTTP(S) scheme to an exact standalone bare address,
+a new candidate may omit those fields and must pass the full check before storage.
+Report the omission count. Never store a completely empty extraction. The background
+route allows one extra guarded attempt after a rejected extraction or invalid model
+output. Never retry a refusal, a pause or an uncertain write. Report only fixed
+failure categories and item numbers.
+
+## NS-454 verified resume details and original attachments
+
+Only the background upload enables `recoverVerified`. Discard the rejected candidate
+and check the full replacement against the same source before writing. Never infer
+a relationship for an ambiguous key, promote a numeric fragment, or replace a profile
+with an empty recovery. Report affected entry counts only. Keep CLI imports strict.
+The signed-in resume preference uses append-only `profile.resume_mode_changed` events.
+In original-only mode require retained PDF/DOCX bytes, the imported text hash and raw
+source lines. Skip fitting and rewording. Check the current attachment hash again in
+preparation and at the gateway. Never change an existing approval's attachment.
+
+Saved jobs (NS-338): POST /jobs/remove-saved changes list membership only. Read the latest
+save/removal by event position before limiting the list. Omit removed drafts until explicitly
+saved again. Neither removal nor a possible duplicate changes an existing application.
+
+## Daily workflow audit
+
+- NS-443 uses effective pending Google writes and current worker health in Inbox, Interviews
+  and Review. Grant status alone never proves that a writer is running. Keep count retry read-only.
+- NS-448 and ADR-0066 add self-reported work samples (migration 0176). Keep links local and
+  unfetched, with removal history. These are separate from GitHub attribution and resume facts.
+  Migration 0180 includes self-reported certifications and named base resumes. Only the owner
+  can switch to a named original under the candidate lock. Review keeps its pinned file.
+
+## Batch application notifications and offer a personal cover letter (NS-427)
+
+Schedule one application approval notification per hour. Keep Approve for a single item. Group submitted applications and checked receipts at the first pass from 19:00 in ALERT_TIME_ZONE or UTC. Include unchecked receipts in attention. Offer a letter in Activity after two distinct drafts and remember dismissal.
+
+## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
+
+Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.
+
+## Validate stored plans and report read failures consistently (NS-430)
+
+Complete the setup audit by validating weekly growth plans, returning 503 for unavailable database reads and routing runtime settings through configuration loaders.
+
+## Check Applications overflow in real Chromium (NS-431)
+
+Verify that Live, Queue and List stay within 320, 390 and 1280 pixel viewports, including the full segmented control. Use the actual view with compiled CSS in an offline browser.
+Install Chromium with `pnpm --filter @northstar/gateways exec playwright-core install chromium` before running the browser tests.
+
+## Review scanned résumé text locally before importing (NS-455)
+
+Detect pages with no text and image pages with fewer than 40 non-space text characters. Read up to four such pages with bounded local tools and present an editable review before profile extraction. Preserve the original attachment. Reject missing, protected, oversized and unreadable input without updating the profile. A searchable copy is still required for independent attachment checks before sending.
+Use optional Linux prlimit, Poppler pdftoppm and English Tesseract via pipes. Limit each process to 512 MiB, eight CPU seconds and ten elapsed seconds, with a 25-second scan budget. Keep only hashes and review tickets in memory for 30 minutes. Reviewed text follows the existing profile extraction route. No OCR service or new network access.
+
+## Hold forms with required Greenhouse disclosures before approval (NS-457)
+
+Inspect the separate demographic, compliance and data consent groups on Greenhouse forms. Keep voluntary questions optional. Stop required external disclosures before package assembly and at approval, and offer a link to finish by hand.
+
+## Suggest likely reposts from local job details (NS-458)
+
+Compare recent roles with existing applications before scoring. Offer one clear match for user review. Never merge based on the local score. Preserve dismissals and application history across detectors.
+
+## Guided setup and reusable answers (ADR-0075)
+
+Activity and My profile use the same signed-in editors. The setup cookie controls
+visibility only. Migration 0185 adds country-scoped sponsorship answers. Keep
+single-job confirmation separate from explicit reuse. Re-read the current group
+and retain the ordinary preparation, disclosure, approval and send checks.
+Store only the selected source and confirmed facts as story evidence, never
+the model's suggested wording as an answer written by the user.
+
+## NS-465 postings after a list of other jobs
+
+A page with no JobPosting data that lists other jobs first (Google's careers pages) is sent to
+`job-extract` from its own job's heading on (`postingFocus`, `packages/sources/src/focus.ts`): the
+last line equal to the page's own title, `og:title` or the title without its site part, with at
+least 500 characters after it, and the page's title first. It only cuts the page's own text, and
+the cut text is what is stored as the description and checked for provenance.
+
+## NS-466 Ashby checkbox questions found by their path
+
+`collectAshbyPage` reads a checkbox question whose boxes are named by their option's words and
+whose ids change on every load (Plaid) as one `checkbox_group` with locator `path:<field path>`
+(`readPathCheckboxes`), under the recorded shape only. `ashbyChoose` and `ashbyValueOf` find its
+boxes by place in that question's one checkbox fieldset.
+
+## NS-467 Lever's invisible hCaptcha and its Submit button
+
+`collectPage` reads hCaptcha as a challenge only when one of its frames is shown, or the widget has
+no frame. On `jobs.lever.co` only, a form whose one submit is the hidden CAPTCHA button and which
+has exactly one shown `button[type="button"]#btn-submit` reading "Submit application"
+(`leverSubmits`) opens as a form, and the driver presses that button. Elsewhere the shape is
+still refused. The hCaptcha reading holds on every site, as invisible reCAPTCHA's already did; a
+form that changes shape between open and the click presses nothing (`submit_shape_changed`).
+
+## NS-468 Lever's question labels
+
+`collectGenericPage` names a control, or a radio or checkbox group, first by the nearest ancestor
+holding exactly one `div.application-label` child when it or its parent is an
+`application-question` block (Lever's recorded shape), with the ✱ mark left out, and only when that
+label is shown, the block holds one control or group and the control's own label holds its words
+(else no label). An optional box whose name only a hidden input shares is left out, never filled,
+while it is unticked. A select reads at most 500
+choices, so a longer list is `too_many_options`, never a refused answer.
