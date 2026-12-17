@@ -131,6 +131,9 @@ Company logos help identify employers. If a logo is unavailable, look for the in
   this way rather than closing the window, so nothing is left running.
 - To also stop the database and services (for example before shutting the computer down), run
   `pnpm stop`. Your data is kept.
+- Northstar no longer runs a file store or Grafana (NS-473). If you started it before that, run
+  `docker compose -f docker-compose.yml down --remove-orphans` once (never with `-v`) to remove
+  their old containers. Your data is kept.
 - If something goes wrong, Northstar prints one plain sentence saying what to do. pnpm sometimes
   adds a line of its own underneath, such as `ELIFECYCLE Command failed with exit code 1`. You can
   ignore that line: the sentence above it is the one that matters.

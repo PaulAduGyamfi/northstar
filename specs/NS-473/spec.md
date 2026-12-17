@@ -36,7 +36,10 @@ checks, and they suggest features that don't exist.
 
 ## Failure modes
 None at run time: nothing used them. A volume made by an earlier `pnpm start` stays on Paul's
-machine until he removes it; `docker compose stop` no longer names it.
+machine until he removes it; `docker compose stop` no longer names it. So does a `storage` or
+`lgtm` container an earlier start left (both were `restart: unless-stopped`, loopback only): the
+runbook tells Paul to remove them once with `docker compose -f docker-compose.yml down
+--remove-orphans` (never `-v`). The launcher is not changed to remove orphans by itself.
 
 ## Out of scope
 - Phase 2's managed storage and telemetry.

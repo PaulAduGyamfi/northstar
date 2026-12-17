@@ -4466,7 +4466,7 @@ Exists now:
   - It makes `.env` and `.env.app` from `.env.example`'s two parts when either is missing (`wx`,
     mode 600). A file that exists is never made again.
   - It fills only a line still holding `change-me`: the database owner's password (also in
-    `DATABASE_MIGRATION_URL`), the storage key, `DATABASE_URL`'s password, and the sign-in key's
+    `DATABASE_MIGRATION_URL`), `DATABASE_URL`'s password, and the sign-in key's
     SHA-256. The key itself is printed once, only after its file is written, and "Sign in with the
     sign-in key shown above." follows the link.
   - Also `VAULT_MASTER_KEY_FILE`: `~/.northstar/vault.key`, 32 random bytes, folder 700 and file

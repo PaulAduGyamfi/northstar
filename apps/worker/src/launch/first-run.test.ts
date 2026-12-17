@@ -212,6 +212,7 @@ describe("prepareSettings and the sending browser (#794)", () => {
 });
 
 describe("prepareSettings on a later run (#794)", () => {
+  // An owner file made before NS-473 still has the old storage key line; it is never touched.
   const FILLED_OWNER = "POSTGRES_PASSWORD=mine\nS3_SECRET_KEY=change-me\n";
 
   it("never touches a .env that exists, placeholders and all", async () => {
