@@ -31,6 +31,12 @@ requests (which no `context.route` sees) can reach the hosts a test names. `apps
   defaults, and allows dropping another default: the general filler's test drops Playwright's own
   `--disable-features=` list to replace it with a longer one, which keeps the proxy.
 - `packages/gateways/test/tsconfig.json` typechecks the guard file (`typecheck` runs it).
+- A dropped `--disable-features=` default is allowed only when `args` carries a longer list
+  starting with it (MediaRouter's local UDP discovery would come back otherwise).
+- One test in each app shows a launch with no proxy is refused there, so a dropped setup file or a
+  second copy of playwright-core fails. The WebRTC control runs with `--no-proxy-server`.
+- `turbo.json`'s `@northstar/web#test` inputs name the guard files, since web doesn't depend on
+  `@northstar/gateways` and its cached pass would otherwise survive a guard change.
 
 ## Acceptance criteria
 

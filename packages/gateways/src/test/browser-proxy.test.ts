@@ -60,8 +60,28 @@ describe("the test browser's proxy guard", () => {
       proxyProblem({
         proxy: { server: "http://127.0.0.1:1" },
         ignoreDefaultArgs: ["--disable-features=Translate"],
+        args: ["--disable-features=Translate,LocalNetworkAccessChecks"],
       }),
-    ]).toEqual([null, null, null, null]);
+      proxyProblem({
+        proxy: { server: "http://127.0.0.1:1" },
+        ignoreDefaultArgs: ["--disable-background-networking"],
+      }),
+    ]).toEqual([null, null, null, null, null]);
+  });
+
+  it("refuses a dropped disabled-features list with no longer one in its place", () => {
+    const server = "http://127.0.0.1:1";
+    expect([
+      proxyProblem({ proxy: { server }, ignoreDefaultArgs: ["--disable-features=Translate"] }),
+      proxyProblem({
+        proxy: { server },
+        ignoreDefaultArgs: ["--disable-features=Translate"],
+        args: ["--disable-features=Translate"],
+      }),
+    ]).toEqual([
+      "disabled features left out with no longer list in their place",
+      "disabled features left out with no longer list in their place",
+    ]);
   });
 
   it("takes a loopback proxy", () => {

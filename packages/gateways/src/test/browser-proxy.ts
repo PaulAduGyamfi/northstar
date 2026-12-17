@@ -71,16 +71,20 @@ export function proxyProblem(options: unknown): string | null {
   if (args.some((arg) => typeof arg === "string" && PROXY_SWITCHES.some((s) => arg.startsWith(s))))
     return "an argument that changes the proxy";
   // Leaving out all defaults, or any proxy switch among them, may drop the proxy. Leaving out
-  // another one (the general filler's own `--disable-features=` list, replaced by a longer one)
-  // keeps it.
+  // Playwright's `--disable-features=` list turns features back on (MediaRouter's local UDP
+  // discovery, which no proxy holds), so it may go only when `args` carries a list that starts
+  // with it (the general filler's test adds one feature). Other defaults keep the proxy.
   const ignored = launch?.ignoreDefaultArgs;
-  if (
-    ignored === true ||
-    (Array.isArray(ignored) &&
-      ignored.some(
-        (arg) => typeof arg !== "string" || PROXY_SWITCHES.some((s) => arg.startsWith(s)),
-      ))
-  )
+  const dropsProxy = (arg: unknown) =>
+    typeof arg !== "string" || PROXY_SWITCHES.some((s) => arg.startsWith(s));
+  if (ignored === true || (Array.isArray(ignored) && ignored.some(dropsProxy)))
     return "default arguments left out, which may drop the proxy";
+  const kept = (arg: string) =>
+    args.some((a) => typeof a === "string" && a.startsWith(arg) && a.length > arg.length);
+  if (
+    Array.isArray(ignored) &&
+    ignored.some((arg) => arg.startsWith("--disable-features=") && !kept(arg))
+  )
+    return "disabled features left out with no longer list in their place";
   return null;
 }

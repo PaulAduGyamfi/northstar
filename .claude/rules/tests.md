@@ -21,14 +21,15 @@ paths:
   No sleeps; use fake timers or Temporal's test environment.
 - In `packages/gateways`, `apps/worker` and `apps/web` a real Chromium in a test launches with
   `proxy: { server: <a closed loopback port> }` (`deadProxy()` in each app's `src/test/`; any
-  bypass list loopback only, such as `127.0.0.1` for a stub app; no `--proxy` argument, and no
-  proxy switch in `ignoreDefaultArgs`) and routes on the context, never only the page: without a
+  bypass list loopback only, such as `127.0.0.1` for a stub app; no `--proxy` argument, no
+  proxy switch in `ignoreDefaultArgs`, and a dropped `--disable-features=` list only with a longer
+  one in `args`) and routes on the context, never only the page: without a
   proxy, Linux Chromium takes `HTTPS_PROXY` from the environment, and its own requests bypass
   `page.route`. The shared setup file `packages/gateways/test/browser-proxy-guard.ts` (in all
   three `setupFiles`, typechecked by `packages/gateways/test/tsconfig.json`) fails any launch
   that doesn't (NS-491). The one exception is a named positive control in `POSITIVE_CONTROLS`
-  (`src/test/browser-proxy.ts`): today generic-browser-e2e's WebRTC and WebTransport controls,
-  which must run with no proxy and talk only to a local listener. Never add a name without saying
+  (`packages/gateways/src/test/browser-proxy.ts`): today generic-browser-e2e's WebRTC and
+  WebTransport controls, which run with `--no-proxy-server` and talk only to a local listener. Never add a name without saying
   in the PR why the control needs no proxy.
 - Fixtures are synthetic: `example.com` emails, invented people and companies, fake keys
   (`test-key`). **The repo is public**, so never paste a real email, resume or job thread.
