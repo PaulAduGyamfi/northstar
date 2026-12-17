@@ -78,4 +78,9 @@ describe("postingFocus", () => {
     const html = `<html><head></head><body><title>Backend Engineer — Globex</title></body></html>`;
     expect(pageNames(html).names).toEqual([]);
   });
+
+  it("cuts a title exactly when a letter before it lowercases to two characters", () => {
+    const html = `<html><head><meta name="x" content="İİİİ"><title>Backend Engineer — Globex</title></head></html>`;
+    expect(pageNames(html).title).toBe("Backend Engineer — Globex");
+  });
 });
