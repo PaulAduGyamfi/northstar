@@ -4,6 +4,7 @@ import { build } from "esbuild";
 import { chromium } from "playwright-core";
 import { expect, it } from "vitest";
 import { canUseStory } from "../app/settings/stories/story-helper";
+import { deadProxy } from "./test/dead-proxy.js";
 
 it("offers help for writing prompts but leaves facts and choices alone", () => {
   const ask = (question: string) => canUseStory({ question, maxLength: null });
@@ -36,7 +37,7 @@ it("keeps the source and notes separate from the edited answer and waits for con
     write: false,
     outdir: "out",
   });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
   try {
     const page = await browser.newPage({ offline: true, viewport: { width: 320, height: 850 } });
     page.setDefaultTimeout(12000);

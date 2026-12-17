@@ -10,6 +10,9 @@ export default defineConfig({
     // package at once (NS-430). Slower, never different.
     maxWorkers: "50%",
     globalSetup: ["../../packages/db/dist/test/global-setup.js"],
+    // Every test file starts with the browser proxy guard (NS-491): a real Chromium launched
+    // without a dead loopback proxy fails, unless it is a named positive control.
+    setupFiles: ["../../packages/gateways/test/browser-proxy-guard.ts"],
     // Each database test's beforeEach opens a PGlite from that snapshot: 3.5-10 s on a busy CI
     // runner (8.6 s on main's run for NS-229), past the default 10 s hook limit. Only the setup
     // gets longer; every assertion is unchanged.

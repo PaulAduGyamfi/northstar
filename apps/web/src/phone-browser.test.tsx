@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { JobListItem } from "../app/jobs/job-list-item";
 import { ApplicationsView } from "../app/pipeline/applications-view";
+import { deadProxy } from "./test/dead-proxy.js";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -25,7 +26,7 @@ async function webStyles() {
 
 it("keeps every Applications switch inside the phone without sideways scrolling", async () => {
   const styles = await webStyles();
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
   try {
     const page = await browser.newPage({ offline: true });
     for (const view of ["live", "queue", "list"] as const) {
@@ -87,7 +88,7 @@ it("stars, cancels removal, removes and restores one queue item", async () => {
       },
     ],
   });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
   try {
     const page = await browser.newPage({ offline: true });
     page.setDefaultTimeout(2500);
@@ -161,7 +162,7 @@ it("keeps both source labels, fit evidence and actions usable on a narrow Jobs r
       />
     </ul>,
   );
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
   try {
     const page = await browser.newPage({ offline: true });
     await page.setContent(

@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
 import { expect, it } from "vitest";
+import { deadProxy } from "./test/dead-proxy.js";
 
 // The actual answer forms and fetch adapter, with a fake employer and a local, offline browser.
 it("keeps another draft through a job-only save, and remembers only after explicit consent", async () => {
@@ -42,7 +43,7 @@ it("keeps another draft through a job-only save, and remembers only after explic
       },
     ],
   });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
   try {
     const page = await browser.newPage({ offline: true, viewport: { width: 320, height: 900 } });
     page.setDefaultTimeout(4500);

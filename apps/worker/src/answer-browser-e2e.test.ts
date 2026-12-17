@@ -20,6 +20,7 @@ import { chromium } from "playwright-core";
 import { createServer as createVite } from "vite";
 import { describe, expect, it } from "vitest";
 import { CHROMIUM, IN_CI } from "./test/ats-pages.js";
+import { deadProxy } from "./test/dead-proxy.js";
 
 // Actual React event handlers -> session HTTP API -> Gate transaction. Only the employer's
 // question and Next router refresh are supplied by a harness; no model or employer is contacted.
@@ -154,8 +155,11 @@ describe("confirmed application answer in a real browser", () => {
           await close();
           throw error;
         });
+        const proxy = await deadProxy();
         const browser = await chromium
           .launch({
+            // The app is on 127.0.0.1, which Playwright otherwise sends to the proxy too.
+            proxy: { server: proxy, bypass: "127.0.0.1" },
             executablePath: CHROMIUM,
             headless: true,
             args: ["--no-sandbox"],

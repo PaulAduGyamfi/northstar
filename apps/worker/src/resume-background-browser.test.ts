@@ -8,6 +8,7 @@ import { chromium } from "playwright-core";
 import { createServer as createVite } from "vite";
 import { expect, it } from "vitest";
 import { CHROMIUM, IN_CI } from "./test/ats-pages.js";
+import { deadProxy } from "./test/dead-proxy.js";
 
 // NS-452, UX-015. Simulate the Next layout boundary: switching pages unmounts both the
 // form and the page's status, but keeps the root upload provider alive.
@@ -94,6 +95,8 @@ it.runIf(CHROMIUM !== null || IN_CI)(
     const cache = await mkdtemp(join(tmpdir(), "resume-vite-"));
     const app = await harness(cache);
     const browser = await chromium.launch({
+      // The app is on 127.0.0.1, which Playwright otherwise sends to the proxy too.
+      proxy: { server: await deadProxy(), bypass: "127.0.0.1" },
       executablePath: CHROMIUM,
       headless: true,
       args: ["--no-sandbox"],
