@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId, feedLine, UNDO_WINDOW_MS } from "@northstar/domain";
+import { ApplicationId, CandidateId, feedLine, UNDO_WINDOW_MS } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
@@ -21,6 +21,7 @@ import { application, domainEvent, job, jobSource } from "./schema.js";
 import { setProfileSetting } from "./settings-write.js";
 import { saveTailoredResume } from "./tailor-write.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
+import { transitionApplication } from "./transition-application.js";
 
 // A package's inputs and the needs-you event (NS-227 slice 5). Synthetic data only.
 
@@ -494,6 +495,40 @@ describe("recordPackageNeedsHuman", () => {
       { ok: true, value: { recorded: false } },
       1,
     ]);
+  });
+
+  it("writes the same stop again once the application has moved since, and only once (NS-492)", async () => {
+    const input = { candidateId, applicationId, reasons: { no_phone: 1 }, basis: BASIS };
+    await recordPackageNeedsHuman(db, input);
+    const moved = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "package_ready",
+      actor: "system",
+      reason: "Moved for a test",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `application:${applicationId}:test:package_ready`,
+    });
+    if (!moved.ok) throw new Error(moved.error.kind);
+    const again = await recordPackageNeedsHuman(db, input);
+    const third = await recordPackageNeedsHuman(db, input);
+    expect([again, third, (await events()).length]).toEqual([
+      { ok: true, value: { recorded: true } },
+      { ok: true, value: { recorded: false } },
+      2,
+    ]);
+  });
+
+  it("writes nothing more when a stop's reasons flip between runs with no move (NS-492)", async () => {
+    const a = { candidateId, applicationId, reasons: { no_phone: 1 }, basis: BASIS };
+    const b = { ...a, reasons: { no_contact: 1 }, basis: "b".repeat(64) };
+    for (let i = 0; i < 4; i++) {
+      await recordPackageNeedsHuman(db, a);
+      await recordPackageNeedsHuman(db, b);
+    }
+    expect((await events()).length).toBe(2);
   });
 
   it("refuses a code that isn't a short snake_case word, a bad basis and another's application", async () => {

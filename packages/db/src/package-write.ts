@@ -1,5 +1,5 @@
 import type { CandidateId } from "@northstar/domain";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, like } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { application, domainEvent } from "./schema.js";
@@ -49,7 +49,8 @@ export async function recordPackageNeedsHuman(
     entries.every(([code, n]) => CODE.test(code) && Number.isInteger(n) && n >= 1 && n <= 1000);
   if (!valid) return { ok: false, error: { kind: "InvalidNeedsHuman" } };
   const total = entries.reduce((sum, [, n]) => sum + n, 0);
-  const key = `application:${input.applicationId}:package_needs_human:${input.basis}`;
+  const aggregate = `application:${input.applicationId}`;
+  const firstKey = `${aggregate}:package_needs_human:${input.basis}`;
   return inSpan(
     "db.package.needs_human",
     { "northstar.application.id": input.applicationId, "northstar.package.items": total },
@@ -66,23 +67,53 @@ export async function recordPackageNeedsHuman(
             ),
           );
         if (!owned) return { ok: false, error: { kind: "InvalidNeedsHuman" } } as const;
-        const [seen] = await tx
-          .select({ id: domainEvent.id })
-          .from(domainEvent)
-          .where(
-            and(
-              eq(domainEvent.candidateId, input.candidateId),
-              eq(domainEvent.idempotencyKey, key),
-            ),
-          );
-        if (seen) return { ok: true, value: { recorded: false } } as const;
+        // NS-492: the progress reader drops a stop once any `application.*` event follows it, so
+        // the same stop met again after a move (Paul's removal and put back, a fill-only run) is
+        // written again, or the application reads as still being prepared forever. Its key names
+        // the newest move, so it is written at most once per move: never once per pass, even
+        // for a stop whose reasons flip between runs. The first stop keeps the key it always had.
+        const seenAt = async (key: string) => {
+          const [row] = await tx
+            .select({ position: domainEvent.position })
+            .from(domainEvent)
+            .where(
+              and(
+                eq(domainEvent.candidateId, input.candidateId),
+                eq(domainEvent.idempotencyKey, key),
+              ),
+            );
+          return row?.position;
+        };
+        let key = firstKey;
+        const first = await seenAt(firstKey);
+        if (first !== undefined) {
+          const [moved] = await tx
+            .select({ id: domainEvent.id, position: domainEvent.position })
+            .from(domainEvent)
+            .where(
+              and(
+                eq(domainEvent.candidateId, input.candidateId),
+                eq(domainEvent.aggregate, aggregate),
+                like(domainEvent.type, "application.%"),
+              ),
+            )
+            .orderBy(desc(domainEvent.position))
+            .limit(1);
+          if (moved === undefined || moved.position < first) {
+            return { ok: true, value: { recorded: false } } as const;
+          }
+          key = `${firstKey}:after:${moved.id}`;
+          if ((await seenAt(key)) !== undefined) {
+            return { ok: true, value: { recorded: false } } as const;
+          }
+        }
         // A concurrent call with the same basis may insert first; the savepoint keeps this
         // transaction usable when its insert then loses on the idempotency key.
         try {
           await tx.transaction(async (inner) => {
             await appendEvent(inner, span, {
               candidateId: input.candidateId,
-              aggregate: `application:${input.applicationId}`,
+              aggregate,
               type: "package.needs_human",
               actor: "system",
               // The feed line: fixed words and a number.

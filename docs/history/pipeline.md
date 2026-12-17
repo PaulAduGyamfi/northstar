@@ -230,3 +230,9 @@ Where the two disagree, AGENTS.md and the code win.
   in the main frame, on the job's own site (Google held to its careers path), and never touches a
   box already typed in, a password, a file or a button. It never clicks or submits. The
   extension's `byHandSite` copy is held equal by `packages/domain`'s `by-hand-parity.test.ts`.
+
+NS-492: `recordPackageNeedsHuman` writes the same stop again once an `application.*` event (a
+removal and put back, a fill-only run) came after it, keyed on that event, so the app shows
+**Needs you** instead of **Filling in the form** forever. At most once per move: a stop whose
+reasons flip between runs with no move writes no more than before (security review). Stop A, B, A
+with no move still reads as B.

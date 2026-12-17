@@ -15,8 +15,8 @@ export type ApplicationProgressFacts = {
   tailored: boolean;
   // The package step's stop (`package.needs_human`, NS-227) when it is the newest of the
   // application's own steps: no status move since. Reason codes and counts only, as stored. A stop
-  // is recorded once per inputs basis, so one repeated on identical inputs after a move (say,
-  // turned down and prepared again) writes nothing new and reads as cleared: a known gap.
+  // met again on identical inputs after a move (say, removed and put back) is written again
+  // (NS-492), so it reads as the stop it is, never as a cleared one.
   needs: Record<string, number> | null;
 };
 
