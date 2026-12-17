@@ -1075,13 +1075,46 @@ describe("Lever's application form", () => {
       await outcome("https://hcaptcha.com.example.net/getcaptcha", "POST"),
       await outcome("http://api.hcaptcha.com/getcaptcha", "POST"),
       await outcome(`https://${LEVER_HOST}/example/track`, "POST"),
+      await outcome("https://api.hcaptcha.com:8443/getcaptcha/abc", "POST"),
+      await outcome("https://api.hcaptcha.com./getcaptcha/abc", "POST"),
     ];
+    // A navigation to hCaptcha, even a frame's, is never let through as one of its requests.
+    const navigation = fakeRoute(
+      "https://api.hcaptcha.com/getcaptcha",
+      true,
+      { frame: "iframe" },
+      "POST",
+    );
+    await handler(navigation.route);
     await driver.close();
     const after = await outcome("https://api.hcaptcha.com/getcaptcha/abc", "POST");
-    expect([before, after]).toEqual([
-      ["through", "through", "aborted", "aborted", "aborted"],
+    expect([before, navigation.result.aborted !== null, after]).toEqual([
+      ["through", "through", "aborted", "aborted", "aborted", "aborted", "aborted"],
+      true,
       "aborted",
     ]);
+  });
+
+  it("stops letting hCaptcha's requests through once the driver is stopped for its last picture", async () => {
+    const context = fakeContext();
+    const driver = createGenericDriver({
+      context,
+      page: leverPage(LEVER_HOST, LEVER_APPLY),
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    await driver.open(LEVER_APPLY);
+    await driver.screenshot?.();
+    const handler = context.handler();
+    if (!handler) throw new Error("no guard");
+    const { route, result } = fakeRoute(
+      "https://api.hcaptcha.com/getcaptcha/abc",
+      false,
+      undefined,
+      "POST",
+    );
+    await handler(route);
+    expect(result.aborted).toBe("blockedbyclient");
   });
 
   it("keeps hCaptcha's requests to the one-POST rule on any other hosted job site", async () => {
