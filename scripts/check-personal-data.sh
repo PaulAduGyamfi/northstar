@@ -4,6 +4,7 @@
 #   - email addresses, except example.com / example.org / *.example and GitHub/Anthropic noreply
 #   - US-style phone numbers
 #   - files that look like inbox exports or real resumes
+#   - words from Paul's real life listed (as hashes) in scripts/personal-denylist.sha256
 # False positive? Use an example.com address or an obviously fake number. Don't skip the hook.
 set -euo pipefail
 
@@ -37,5 +38,11 @@ for f in "$@"; do
     status=1
   fi
 done
+
+# Words from Paul's real life (past employers, side projects), kept as SHA-256 hashes so the
+# list republishes nothing (NS-472). Python ships with pre-commit, which runs this script.
+if (($# > 0)) && ! python3 "$(dirname "$0")/check-denylist.py" "$@"; then
+  status=1
+fi
 
 exit $status

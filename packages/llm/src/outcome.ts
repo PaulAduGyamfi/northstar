@@ -1,5 +1,5 @@
 import { costUsd } from "./pricing.js";
-import { DEFAULT_MODEL, type Route } from "./route.js";
+import { modelOf, type Route } from "./route.js";
 import type { BetaMessage } from "./sdk-types.js";
 
 // What one call cost and did (OBV-003, NFR-AIQ-003). Ids, versions and numbers only, never text.
@@ -53,7 +53,7 @@ export function callRecord<I, O>(
     route: route.name,
     promptId: route.prompt.id,
     promptVersion: route.prompt.version,
-    modelRequested: route.model ?? DEFAULT_MODEL,
+    modelRequested: modelOf(route),
     modelServed: message.model,
     effort: route.effort,
     ...tokens,
