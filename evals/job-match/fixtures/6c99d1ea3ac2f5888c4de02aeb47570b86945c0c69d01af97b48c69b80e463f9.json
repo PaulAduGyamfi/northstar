@@ -1,0 +1,36 @@
+{
+  "requestSha256": "6c99d1ea3ac2f5888c4de02aeb47570b86945c0c69d01af97b48c69b80e463f9",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZbcuxtchSsrY8boiB4",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"matches\":[{\"requirement\":0,\"atomId\":\"atom-1\",\"quote\":\"Wrote the design docs and the public API guide\"}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 158,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 995,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 155,
+      "output_tokens_details": {
+        "thinking_tokens": 106
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

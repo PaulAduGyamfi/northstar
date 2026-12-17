@@ -45,6 +45,8 @@ export function verificationExtractRoute(): Route<VerificationExtractInput, Veri
   const prompt = loadPrompt("verification-extract", VERIFICATION_EXTRACT_VERSION);
   return {
     name: "verification-extract",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "small",
     prompt,
     // Picking one of a few strings from a short email: low effort, with the eval as the check.
     effort: "low",

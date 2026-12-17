@@ -1,0 +1,36 @@
+{
+  "requestSha256": "803465013dc5b14fdfb6f44d856da5e707bc28c14b4e7f55576638adbaedb941",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZabkzAx5aKhZHixx14",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"isJobPosting\":true,\"title\":\"Senior Data Scientist\",\"company\":null,\"location\":null,\"remote\":\"remote\",\"salaryMin\":null,\"salaryMax\":null,\"salaryCurrency\":null,\"salaryPeriod\":null,\"seniority\":\"Senior\",\"requirements\":[\"Causal inference\",\"Python\"],\"niceToHaves\":[],\"postedText\":null}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 93,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1500,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 125,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

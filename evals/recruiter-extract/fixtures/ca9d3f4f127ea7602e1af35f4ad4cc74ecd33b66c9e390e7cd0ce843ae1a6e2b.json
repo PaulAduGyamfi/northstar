@@ -1,0 +1,36 @@
+{
+  "requestSha256": "ca9d3f4f127ea7602e1af35f4ad4cc74ecd33b66c9e390e7cd0ce843ae1a6e2b",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZeX9nLqgYb9LX4tBZk",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"roleTitle\":null,\"seniority\":null,\"company\":null,\"location\":null,\"remote\":null,\"salaryMin\":null,\"salaryMax\":null,\"salaryCurrency\":null,\"salaryPeriod\":null,\"agency\":null,\"personalizedQuote\":null,\"redFlags\":[{\"kind\":\"vague_role\",\"quote\":\"I have an exciting opportunity at a fast-growing company\"}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 104,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2174,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 136,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "requestSha256": "0f74be6bb82ea4cf7e18f2034249b25275ab6b5d943cbb88bb323b3f0143b4ac",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZeMYLHEUXZqkL61asa",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"roleTitle\":\"Backend Engineer\",\"seniority\":null,\"company\":\"Initech\",\"location\":\"Chicago\",\"remote\":\"onsite\",\"salaryMin\":null,\"salaryMax\":null,\"salaryCurrency\":null,\"salaryPeriod\":null,\"agency\":false,\"personalizedQuote\":null,\"redFlags\":[]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 136,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2174,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 114,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

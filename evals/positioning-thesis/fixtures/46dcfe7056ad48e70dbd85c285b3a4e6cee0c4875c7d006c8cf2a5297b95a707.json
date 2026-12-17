@@ -1,0 +1,50 @@
+{
+  "requestSha256": "46dcfe7056ad48e70dbd85c285b3a4e6cee0c4875c7d006c8cf2a5297b95a707",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci7ZqTT5yohUbUe4zv3hP",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"candidates\":[{\"text\":\"Mobile engineer at Example Retail who builds iOS apps in Swift, proven by rebuilding the checkout flow of the iOS app.\",\"atomIds\":[\"atom-1\"]},{\"text\":\"I solve checkout problems for retail shoppers on mobile, shown by rebuilding the iOS app's checkout flow in Swift at Example Retail.\",\"atomIds\":[\"atom-1\"]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 131,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 131,
+          "output_tokens": 146,
+          "cache_read_input_tokens": 1024,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 146,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

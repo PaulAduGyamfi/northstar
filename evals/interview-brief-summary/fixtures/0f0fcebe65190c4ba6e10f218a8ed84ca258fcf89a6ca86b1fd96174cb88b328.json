@@ -1,0 +1,50 @@
+{
+  "requestSha256": "0f0fcebe65190c4ba6e10f218a8ed84ca258fcf89a6ca86b1fd96174cb88b328",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci7ZsJHytP1JTnMymTAwZ",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"The role is Machine Learning Engineer at Hooli.\",\"lines\":[1]},{\"text\":\"Hooli was founded in 2012 and has 40 engineers in Berlin.\",\"lines\":[2]},{\"text\":\"Your experience matches the ask for 3+ years training models in Python.\",\"lines\":[3]},{\"text\":\"Prepare for the gap on experience serving models on GPUs.\",\"lines\":[4]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 145,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1113,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 145,
+          "output_tokens": 149,
+          "cache_read_input_tokens": 1113,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 149,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

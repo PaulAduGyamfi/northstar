@@ -24,6 +24,8 @@ export function jobExtractRoute(): Route<JobExtractInput, JobExtract> {
   const prompt = loadPrompt("job-extract", JOB_EXTRACT_VERSION);
   return {
     name: "job-extract",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "small",
     prompt,
     // Copying fields off one page: low effort; the eval set is the check (ADR-0006).
     effort: "low",

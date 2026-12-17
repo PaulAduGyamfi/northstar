@@ -1,0 +1,36 @@
+{
+  "requestSha256": "f555833b521199c207b4dcdd224e72405186587a70f2a08594abec2f188254fb",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZYyPSNNb6V6mRytAHF",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"isJobPosting\":true,\"title\":\"Senior Backend Engineer\",\"company\":\"Globex\",\"location\":\"Remote (US)\",\"remote\":\"remote\",\"salaryMin\":150000,\"salaryMax\":180000,\"salaryCurrency\":\"USD\",\"salaryPeriod\":\"year\",\"seniority\":\"Senior\",\"requirements\":[\"5+ years with TypeScript or Go\",\"Designing REST APIs\"],\"niceToHaves\":[\"Payments experience\"],\"postedText\":null}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 150,
+      "cache_creation_input_tokens": 1500,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 1500,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 156,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "requestSha256": "20ccd578bbf10ac2c1fbf6100231c0beaa1e60ba45fcbe0d91210220a0e725c9",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7Ze1JfY6A2kraiigWht",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"roleTitle\":\"Senior Backend Engineer\",\"seniority\":\"Senior\",\"company\":\"Initech\",\"location\":null,\"remote\":\"remote\",\"salaryMin\":160000,\"salaryMax\":190000,\"salaryCurrency\":\"USD\",\"salaryPeriod\":\"year\",\"agency\":false,\"personalizedQuote\":\"I read your post on idempotent payment retries\",\"redFlags\":[]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 151,
+      "cache_creation_input_tokens": 2174,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2174,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 130,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

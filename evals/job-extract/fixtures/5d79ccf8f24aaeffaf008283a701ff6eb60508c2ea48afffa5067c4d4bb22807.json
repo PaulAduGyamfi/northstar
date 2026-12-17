@@ -1,0 +1,36 @@
+{
+  "requestSha256": "5d79ccf8f24aaeffaf008283a701ff6eb60508c2ea48afffa5067c4d4bb22807",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZapPzmqgYs4PYyMvqW",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"isJobPosting\":true,\"title\":\"DevOps Engineer\",\"company\":\"Umbrella Labs\",\"location\":null,\"remote\":null,\"salaryMin\":null,\"salaryMax\":null,\"salaryCurrency\":null,\"salaryPeriod\":null,\"seniority\":null,\"requirements\":[\"CI/CD pipelines\"],\"niceToHaves\":[],\"postedText\":null}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 141,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1500,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 296,
+      "output_tokens_details": {
+        "thinking_tokens": 167
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}
