@@ -3,11 +3,13 @@ import { portalTenant } from "./generic-package.js";
 import { hostedFormMatches, hostedPostingPath } from "./hosted-form.js";
 import {
   ashbyApplyUrlOf,
+  copilotFillAt,
   copilotUrlOf,
   genericApplyUrlOf,
   greenhouseSourceOf,
   handApplyUrlOf,
   headlessSendSite,
+  liftHeadlessFreezeForTests,
   oracleApplyUrlOf,
   preparableKind,
 } from "./preparable.js";
@@ -413,5 +415,66 @@ describe("headless sending on four job sites only (NS-477)", () => {
       preparableKind([page], { mayOpen, allowsVisit: () => true }),
       preparableKind([page], { mayOpen: () => true, allowsVisit: () => false }),
     ]).toEqual(["by_hand", null]);
+  });
+});
+
+describe("SmartRecruiters jobs go to the Copilot with no fill (NS-488)", () => {
+  const sr = {
+    ats: "smartrecruiters",
+    url: "https://jobs.smartrecruiters.com/Initech/1001-platform-engineer",
+    postingId: "1001",
+  };
+  const posting = "https://jobs.smartrecruiters.com/Initech/1001";
+
+  it("prepares a SmartRecruiters posting by hand at its own posting page", () => {
+    expect([preparableKind([sr]), copilotUrlOf([sr]), handApplyUrlOf([sr])]).toEqual([
+      "by_hand",
+      posting,
+      posting,
+    ]);
+  });
+
+  it("reads a careers. link and a board's copy of the same posting as one page", () => {
+    const careers = { ...sr, url: "https://careers.smartrecruiters.com/Initech/1001" };
+    const board = { ...sr, url: posting };
+    expect(copilotUrlOf([careers, board, page])).toBe(posting);
+  });
+
+  it("prepares nothing for two postings, a mismatched id, a non-posting page or another ATS", () => {
+    const other = { ...sr, url: "https://jobs.smartrecruiters.com/Globex/2002", postingId: "2002" };
+    expect(
+      [
+        [sr, other],
+        [{ ...sr, postingId: "1002" }],
+        [{ ...sr, url: "https://jobs.smartrecruiters.com/Initech" }],
+        [{ ...sr, url: "https://jobs.smartrecruiters.com/Initech/1001/apply" }],
+        [{ ...sr, url: "http://jobs.smartrecruiters.com/Initech/1001" }],
+        [{ ...sr, url: "https://evil.example.com/Initech/1001" }],
+        [sr, lever],
+      ].map((sources) => [preparableKind(sources), copilotUrlOf(sources)]),
+    ).toEqual(Array(7).fill([null, null]));
+  });
+
+  it("never offers the extension's fill on SmartRecruiters' hosts", () => {
+    expect(
+      [
+        posting,
+        "https://careers.smartrecruiters.com/Initech/1001",
+        "https://jobs.smartrecruiters.com./Initech/1001",
+      ].map(copilotFillAt),
+    ).toEqual([null, null, null]);
+  });
+
+  it("keeps SmartRecruiters unpreparable while a test lifts the freeze", () => {
+    const restore = liftHeadlessFreezeForTests();
+    try {
+      expect([preparableKind([sr]), copilotUrlOf([sr])]).toEqual([null, null]);
+    } finally {
+      restore();
+    }
+  });
+
+  it("leaves a SmartRecruiters posting out when its terms check refuses it", () => {
+    expect(preparableKind([sr], { allowsVisit: () => false })).toBeNull();
   });
 });

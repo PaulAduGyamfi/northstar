@@ -547,6 +547,23 @@ describe("preparePackage for a job with no job-site source", () => {
     const result = await preparePackage(db, { candidateId, applicationId });
     expect(result).toEqual({ kind: "needs_human", reasons: { apply_by_hand: 1 }, recorded: true });
   });
+
+  // SmartRecruiters has no headless path (NS-488): its posting stops for Paul the same way.
+  it("sends a SmartRecruiters posting to Paul, filing nothing (NS-488)", async () => {
+    await storeProfile();
+    const pg = (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
+    await withTriggersOff(db, () =>
+      pg.exec(
+        "update job_source set url = 'https://jobs.smartrecruiters.com/Initech/1001', " +
+          "ats = 'smartrecruiters', ats_posting_id = '1001', method = 'ats_api'",
+      ),
+    );
+    const result = await preparePackage(db, { candidateId, applicationId });
+    expect([
+      result,
+      (await db.select().from(genericPackageSchema.genericApplicationPackage)).length,
+    ]).toEqual([{ kind: "needs_human", reasons: { apply_by_hand: 1 }, recorded: true }, 0]);
+  });
 });
 
 // A job whose only page is on a Workday career site (ADR-0039, NS-322): the package carries the

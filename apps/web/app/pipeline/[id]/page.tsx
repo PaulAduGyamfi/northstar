@@ -28,6 +28,7 @@ import {
   detailAction,
   latestStopLine,
   nextStep,
+  offersFill,
   TimelineBody,
   watchPickup,
 } from "../../../src/pipeline";
@@ -445,8 +446,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                     </a>
                   </li>
                 ) : null}
-                {/* NS-402: a one-time code the extension fills the job site's form with. */}
-                {byHand ? (
+                {/* NS-402: a one-time code the extension fills the job site's form with. Never on
+                    a page the extension may not fill (NS-488: SmartRecruiters). */}
+                {byHand && !(found.kind === "ok" && !offersFill(found.body)) ? (
                   <li>
                     <ByHandCode applicationId={id} />
                   </li>

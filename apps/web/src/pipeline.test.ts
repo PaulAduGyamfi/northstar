@@ -10,6 +10,7 @@ import {
   filterQuery,
   latestStopLine,
   nextStep,
+  offersFill,
   PIPELINE_EMPTY,
   parseFilters,
   pipelineAction,
@@ -371,5 +372,21 @@ describe("timelineItems (the 2026-12-10 click-through)", () => {
         item("apply_submission.needs_human", "The application needs you"),
       ]).map((i) => i.line),
     ).toEqual(["Sending the application", "Sent the application", "The application needs you"]);
+  });
+});
+
+describe("offersFill (NS-488)", () => {
+  it("offers the extension's fill unless the API says the page may not be filled", () => {
+    expect([offersFill({}), offersFill({ noFill: true })]).toEqual([true, false]);
+  });
+
+  it("reads the API's no-fill mark from the timeline", () => {
+    const body = TimelineBody.parse({
+      application: app({}),
+      items: [],
+      byHandUrl: "https://jobs.smartrecruiters.com/Initech/1001",
+      noFill: true,
+    });
+    expect(offersFill(body)).toBe(false);
   });
 });

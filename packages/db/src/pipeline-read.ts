@@ -5,6 +5,7 @@ import {
   ashbyPageOf,
   byHandUrlOf,
   type CandidateId,
+  copilotFillAt,
   copilotUrlOf,
   feedLine,
   handApplyUrlOf,
@@ -206,9 +207,13 @@ export async function readApplicationTimeline(
   // NS-393: the posting on a site Paul applies to himself (`byHandUrlOf` over the job's sources,
   // oldest first as the package step reads them), or since NS-477 its Copilot page, else null
   // (`handApplyUrlOf`). The job's own URL may be a feed's. `copilot`: the page is a Copilot one,
-  // where the extension fills the form and Paul presses Submit.
+  // where the extension fills the form and Paul presses Submit (never one it may not fill at all,
+  // `copilotFillAt`, NS-488).
   byHandUrl: string | null;
   copilot: boolean;
+  // NS-488: a page Paul applies on himself that the extension may not fill at all
+  // (SmartRecruiters' shared host, `copilotFillAt` null), so no fill is offered for it.
+  noFill: boolean;
 } | null> {
   return inSpan("db.pipeline.timeline", {}, async (span) => {
     const claims = latestClaims(db, candidateId);
@@ -260,11 +265,15 @@ export async function readApplicationTimeline(
       .where(and(eq(jobSource.candidateId, candidateId), eq(jobSource.jobId, jobId)))
       .orderBy(jobSource.fetchedAt, jobSource.id);
     const { postingUrl, ...applicationRow } = row;
+    const byHandSiteUrl = byHandUrlOf(sources);
+    const copilotPage = byHandSiteUrl === null ? copilotUrlOf(sources) : null;
+    const fillable = copilotPage !== null && copilotFillAt(copilotPage) !== null;
     return {
       application: toRow(applicationRow),
       postingUrl: ashbyPageOf(sources) ?? hostedApplyUrlOf(sources) ?? postingUrl,
       byHandUrl: handApplyUrlOf(sources),
-      copilot: byHandUrlOf(sources) === null && copilotUrlOf(sources) !== null,
+      copilot: fillable,
+      noFill: copilotPage !== null && !fillable,
       // Shown oldest first.
       items: events.reverse().map((e) => ({
         occurredAt: e.occurredAt,

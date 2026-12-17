@@ -1,6 +1,6 @@
 # NS-488: Send SmartRecruiters jobs to the extension Copilot
 
-Status: draft
+Status: implemented
 Requirements: APPLY-001, SRC-012, NFR-SEC-004
 Rules that apply: ADR-0078 (headless sending on four job sites), ADR-0048 (by-hand fill),
 ADR-0051 (`fillAt`), ADR-0003 (no evasion), `.claude/rules/ticket-rules.md`
@@ -26,17 +26,19 @@ he pastes one apply-page URL and a later slice pins its path.
   target there (`readByHandTarget` gives `site: null`, `fillAt: null`).
 - No screen says the extension fills a SmartRecruiters job: Jobs' "You'll press Submit; the
   extension fills it." and the pipeline page's `copilot` line need a page the extension may
-  fill (`copilotFillAt` not null).
+  fill (`copilotFillAt` not null). The application page doesn't offer "Fill the form with the
+  extension" there either: the timeline's `noFill` (db → API → web `offersFill`) hides it.
 - With the freeze lifted (tests only), nothing changes for SmartRecruiters: there is still no
   headless path, so it is unpreparable.
 
 ## Acceptance criteria
-- [ ] `preparable.test.ts`: a SmartRecruiters posting is `by_hand` at its canonical URL; two
+- [x] `preparable.test.ts`: a SmartRecruiters posting is `by_hand` at its canonical URL; two
   postings, a mismatched posting id, a non-posting URL, or a mixed ATS job are null.
-- [ ] `copilotFillAt` is null for `jobs.smartrecruiters.com` and `careers.smartrecruiters.com`.
-- [ ] db: `readPressSubmitJobs` leaves a SmartRecruiters job out; `readByHandTarget` gives no
+- [x] `copilotFillAt` is null for `jobs.smartrecruiters.com` and `careers.smartrecruiters.com`.
+- [x] db: `readPressSubmitJobs` leaves a SmartRecruiters job out; `readByHandTarget` gives no
   `fillAt`; the pipeline timeline's `copilot` is false for it.
-- [ ] `/verify` passes in domain, db, pipeline.
+- [x] api: the timeline passes `noFill`; web: `offersFill` hides the fill on such a page.
+- [x] `/verify` passes in domain, db, pipeline, api, web.
 
 ## Failure modes
 Nothing new is fetched or opened. A source Northstar can't read as one posting leaves the job

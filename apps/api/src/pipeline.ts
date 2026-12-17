@@ -40,6 +40,8 @@ export type PipelinePorts = {
     byHandUrl?: string | null;
     // NS-477: the by-hand page is a Copilot one (the extension fills it, Paul presses Submit).
     copilot?: boolean;
+    // NS-488: the by-hand page is one the extension may not fill at all.
+    noFill?: boolean;
   } | null>;
   // The funnel and breakdowns (NS-208), computed from the status histories.
   metrics: () => Promise<PipelineMetrics>;
@@ -462,6 +464,8 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       // NS-393: where Paul applies himself (Google careers, Deloitte, Apple); absent or null otherwise.
       byHandUrl: z.string().nullable().optional(),
       copilot: z.boolean().optional(),
+      // NS-488: Paul applies on this page himself and the extension may not fill it.
+      noFill: z.literal(true).optional(),
       // Paul turned its package down and can send it back to be prepared (NS-293).
       canPrepareAgain: z.boolean(),
       // Paul removed it from his queue and may put it back (NS-417).
@@ -503,6 +507,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
           postingUrl: found.postingUrl,
           byHandUrl: found.byHandUrl,
           ...(found.copilot ? { copilot: true } : {}),
+          ...(found.noFill ? { noFill: true as const } : {}),
           ...(appFailures.length > 0 ? { openFailures: appFailures.map(toOpenFailure) } : {}),
         },
       };

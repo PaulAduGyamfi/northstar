@@ -205,6 +205,10 @@ export function timelineItems<T extends { type: string }>(items: readonly T[]): 
   return items.filter((i) => !REPEATS_A_MOVE.has(i.type));
 }
 
+// NS-488: whether the application page offers the extension's fill on a page Paul applies on
+// himself: never where the API says the extension may not fill it (SmartRecruiters).
+export const offersFill = (body: { noFill?: true }): boolean => body.noFill !== true;
+
 export const TimelineBody = z.object({
   application: Application,
   items: z.array(Item),
@@ -213,6 +217,9 @@ export const TimelineBody = z.object({
   byHandUrl: z.string().nullable().optional(),
   // NS-477: the page is a Copilot one: the extension fills it and Paul presses Submit.
   copilot: z.boolean().optional(),
+  // NS-488: Paul applies on this page himself and the extension may not fill it, so the page offers
+  // no fill. Optional: an older API sends none, and its fill button refuses such a page anyway.
+  noFill: z.literal(true).optional(),
   // Paul turned its package down and can send it back to be prepared (NS-293). Optional so a
   // page served before the API's NS-293 still reads (no button then).
   canPrepareAgain: z.boolean().optional(),

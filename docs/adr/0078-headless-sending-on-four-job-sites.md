@@ -22,7 +22,9 @@ headless path there.
 1. Headless sending is frozen to Greenhouse, Ashby, Lever and SmartRecruiters
    (`headlessSendSite`, `packages/domain`). Today that is Greenhouse's adapter, Ashby's host and a
    hosted Lever posting; SmartRecruiters has no headless path and stays out of the queue until one
-   with a receipt exists.
+   with a receipt exists. Amended by NS-488 (Paul, 2026-12-17): a SmartRecruiters posting goes to
+   Paul like item 2's jobs, but with no extension fill (`copilotFillAt` is null there) until a
+   recorded one-click page lets the fill be held to one posting.
 2. Every other site's job (Workday, Oracle, Workable, iCIMS, a company's own career site) goes to
    the extension Copilot: Northstar tailors the resume and prepares the answers, the job stops for
    Paul with `apply_by_hand`, the extension fills the form by label on his click (ADR-0048, with
