@@ -303,6 +303,15 @@ describe("GET /applications/timeline", () => {
     expect([res.status, JSON.parse(res.body).byHandUrl]).toEqual([200, byHandUrl]);
   });
 
+  it("says a SmartRecruiters posting gets no extension fill, and says nothing otherwise (NS-488)", async () => {
+    const byHandUrl = "https://jobs.smartrecruiters.com/Initech/1001";
+    ports.timeline = async () => ({ application: ROW, items: [], byHandUrl, noFill: true });
+    const marked = JSON.parse((await get(`/applications/timeline?id=${A1}`)).body);
+    ports.timeline = async () => ({ application: ROW, items: [], byHandUrl, noFill: false });
+    const plain = JSON.parse((await get(`/applications/timeline?id=${A1}`)).body);
+    expect([marked.noFill, Object.hasOwn(plain, "noFill")]).toEqual([true, false]);
+  });
+
   it("returns the application and its timeline", async () => {
     const res = await get(`/applications/timeline?id=${A1}`);
     expect([res.status, JSON.parse(res.body)]).toEqual([

@@ -1,0 +1,50 @@
+{
+  "requestSha256": "bb7061c46cb003a1f22dcc021c1f24f6576789851f5aac311e094f8789ac10a5",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci7Zs5b19q4NTiSzQBN6G",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"The role is Senior Backend Engineer at Globex.\",\"lines\":[1]},{\"text\":\"Globex builds payment rails for small banks across Europe.\",\"lines\":[2]},{\"text\":\"Your experience matches the asks for 5+ years building backend services in Go and designing PostgreSQL schemas.\",\"lines\":[6,7]},{\"text\":\"Prepare for the gap in experience running Kafka in production.\",\"lines\":[8]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 201,
+      "cache_creation_input_tokens": 1113,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 1113,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 201,
+          "output_tokens": 156,
+          "cache_read_input_tokens": 0,
+          "cache_creation_input_tokens": 1113,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 1113,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 156,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

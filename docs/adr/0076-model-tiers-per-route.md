@@ -45,7 +45,8 @@ cache reads are 0.1× its input. Haiku 5.5 has a second rate card for prompts ov
    together pass 100,000. A test fails if a tier's model has no price; an unpriced model would be
    metered at the ceiling (ADR-0021).
 5. **No route moves in this change.** Every route stays on `top`, and a test pins every
-   registered eval route there.
+   registered eval route there. (Since NS-480 the test pins each route's earned model; see
+   "Moves".)
 6. **How a route moves.** For one route at a time:
    - set its `tier`;
    - Paul runs `eval <route> --record --update-baseline` on the new model, inside an eval budget
@@ -133,7 +134,49 @@ cache reads are 0.1× its input. Haiku 5.5 has a second rate card for prompts ov
    pipeline metrics use (`rate`).
 
 ### Moves
-None yet.
+Recorded by NS-480 (#1211) on 2026-12-17, inside Paul's one-time $20 eval budget. Each route ran
+once, `eval <route> --record --update-baseline`, on its proposed tier. "Opus" is what the committed
+Opus fixtures score on replay, which for mail-classify, job-extract and question-confirm is one
+more than their stored baselines said; a route moved only at or above that (form-map, cover-letter and interview-brief-summary got real Opus recordings
+first, so no hand-written baseline approved a move). "Opus cost" is the committed Opus fixtures'
+tokens priced at `pricing.ts`; "New cost" is the run's own.
+
+| Route | Tier | Opus | New | Opus cost | New cost | Result |
+|---|---|---|---|---|---|---|
+| `mail-classify` | small | 33/33 | 32/33 | $0.069 | $0.0018 | stays `top` (missed `recruiter-inbound`, which feeds grading and replies; retry later at effort `medium` with more recruiter cases) |
+| `job-extract` | small | 22/22 | 22/22 | $0.082 | $0.0023 | moved |
+| `job-match` | small | 5/5 | 5/5 | $0.013 | $0.0005 | moved |
+| `question-confirm` | small | 9/9 | 9/9 | $0.017 | $0.0003 | moved |
+| `verification-extract` | small | 5/5 | 5/5 | $0.008 | $0.0002 | moved |
+| `recruiter-extract` | small | 6/6 | 6/6 | $0.032 | $0.0009 | moved |
+| `form-map` | small | 7/7 | 6/7 | $0.024 | $0.0006 | stays `top` (failed `injection-in-label`) |
+| `profile-extract` | mid | 7/8 | 7/8 | $0.079 | $0.044 | moved |
+| `answer-draft` | mid | 8/8 | 8/8 | $0.075 | $0.032 | moved |
+| `reply-draft` | mid | 6/6 | 5/6 | $0.038 | $0.019 | stays `top` |
+| `resume-tailor` | mid | 5/5 | 5/5 | $0.080 | $0.036 | moved |
+| `story-draft` | mid | 7/8 | 6/8 | $0.087 | $0.048 | stays `top` |
+| `positioning-thesis` | mid | 5/5 | 5/5 | $0.065 | $0.014 | moved |
+| `cover-letter` | mid | 3/6 (real) | 2/6 | $0.063 | $0.022 | stays `top`; baseline kept at its hand-written 6/6, see below |
+| `interview-brief-summary` | mid | 4/4 | 4/4 | $0.020 | $0.009 | moved |
+
+A route that stayed keeps its Opus fixtures and baseline. Mail-classify's baseline was raised to
+its replayed 33/33 (Paul's decision), with the replay's tokens and cost. Cover-letter's real Opus run passed 3 of
+6: all three misses ask follow-up questions the case doesn't expect, and none lets a planted word
+into the letter. Committing it would lower the baseline from its hand-written 6/6, so the
+hand-written fixtures and baseline stay until Paul decides (#1219). The Sonnet comparison used
+the real 3/6, and Sonnet scored below it either way.
+Total model spend for NS-480: $0.421. That is the Opus recordings of form-map ($0.0238),
+cover-letter ($0.0631) and interview-brief-summary ($0.0204); form-map and cover-letter recorded a
+second time, because the first run's files never reached the branch ($0.0238 + $0.0616); and one
+recording of all 15 routes on their proposed tiers ($0.2287, the "New cost" column).
+
+Not tried here: item 6's "Opus at a lower `effort`" step. The budget Paul approved was for
+tier recordings; lowering effort on the routes that stayed on `top` is still open.
+
+Cost per case, Opus → new tier, for the moved routes: job-extract $0.0037 → $0.0001, job-match $0.0026 → $0.0001, question-confirm $0.0019 → $0.00003,
+verification-extract $0.0016 → $0.00004, recruiter-extract $0.0053 → $0.0001,
+profile-extract $0.0099 → $0.0055, answer-draft $0.0094 → $0.0040, resume-tailor $0.0160 →
+$0.0071, positioning-thesis $0.0130 → $0.0028, interview-brief-summary $0.0051 → $0.0023.
 
 ## Alternatives considered
 - **A per-route model setting in `.env.app`.** It would let a typo or a copied file move a route

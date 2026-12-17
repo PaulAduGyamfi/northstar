@@ -17,6 +17,8 @@ export function recruiterExtractRoute(): Route<RecruiterExtractInput, RecruiterF
   const prompt = loadPrompt("recruiter-extract", RECRUITER_EXTRACT_VERSION);
   return {
     name: "recruiter-extract",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "small",
     prompt,
     // Copy-exact extraction from one short email, like mail-classify (ADR-0006).
     effort: "low",

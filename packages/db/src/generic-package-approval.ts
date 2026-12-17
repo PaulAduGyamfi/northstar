@@ -26,7 +26,6 @@ import {
   isOracleCareersHost,
   isOracleSource,
   isResumeLabel,
-  isSingleChoiceKind,
   knownWording,
   labelReuse,
   laterValueNeedsTick,
@@ -39,6 +38,7 @@ import {
   portalTenant,
   postalAddressFieldOf,
   postalAddressOption,
+  takesOwnChoice,
   type ValueKey,
   workdayApplication,
   yesNoOption,
@@ -338,9 +338,10 @@ function labelIsPauls(
         labelReuse(label, key.code, company) !== "new"
       );
     }
-    // A reviewed text answer may count as profile-only. A choice requires package review too.
+    // A reviewed text answer may count as profile-only. A choice requires package review too,
+    // and so does a ticked acknowledgement box (NS-489): only a text box counts.
     case "this_application":
-      return !isSingleChoiceKind(kind);
+      return kind === "text" || kind === "textarea";
     // Already held to a box labelled for that file (labelTakes); the letter checked above.
     case "file":
       return true;
@@ -435,7 +436,8 @@ function resolves(
       // withdrawn): only on the first page and while its question still matches. Text may fill
       // {company}; a choice must still have the exact approved option list and value.
       if (field === undefined || field.label === null) return false;
-      const singleChoice = isSingleChoiceKind(field.kind);
+      // A pick-one field, or a group of one box Paul ticks by choosing its option (NS-489).
+      const singleChoice = takesOwnChoice({ kind: field.kind, options: choice?.options ?? [] });
       if (field.kind !== "text" && field.kind !== "textarea" && !singleChoice) return false;
       const label = field.label;
       const row = inputs.fieldAnswers.find(

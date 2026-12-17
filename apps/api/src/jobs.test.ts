@@ -1378,6 +1378,8 @@ describe("jobs Paul added (NS-338)", () => {
     expect(saved.jobs).toMatchObject([{ id: "mine", title: "Accountant", fit: null }]);
     expect(saved.jobs[0]).not.toHaveProperty("alert");
     expect((await body("?view=recent&source=linkedin")).jobs).toMatchObject([{ id: "found" }]);
+    // The address's public value filters the same jobs as the old internal one (NS-486).
+    expect((await body("?view=recent&source=alerts")).jobs).toMatchObject([{ id: "found" }]);
   });
 
   it("keeps one ranked save and its evidence when two alerts point to the same job", async () => {

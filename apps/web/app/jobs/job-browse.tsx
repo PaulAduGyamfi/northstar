@@ -163,9 +163,9 @@ export function JobControls({
         <div className={styles.panelBottom}>
           <span>
             {source === "direct"
-              ? "Only jobs found on employer boards. Jobs also seen in feeds or LinkedIn alerts are excluded."
-              : source === "linkedin"
-                ? "Jobs from LinkedIn alerts or postings saved from LinkedIn."
+              ? "Only jobs from companies’ own job pages."
+              : source === "alerts"
+                ? "Jobs from your job alert emails and postings you saved from them."
                 : source === "saved"
                   ? "Only jobs you saved in Northstar or with the extension."
                   : "Filters apply to all pages in this view."}

@@ -79,6 +79,8 @@ const Job = z.object({
   duplicateOf: DuplicateOf.nullable().optional(),
   // Why the queue leaves out this strong match (NS-374 finding 6). Optional: an older API sends none.
   notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable().optional(),
+  // NS-477: Paul presses Submit on this job's own site and the extension fills the form.
+  pressSubmit: z.literal(true).optional(),
 });
 export type JobView = z.infer<typeof Job>;
 
@@ -315,6 +317,8 @@ export type JobRow = {
   duplicate: ReturnType<typeof duplicateLine>;
   // NS-374 finding 6: why Northstar won't prepare this strong match by itself.
   notQueued: string | null;
+  // NS-477: how this job is sent, when Paul presses Submit himself.
+  pressSubmit?: string | null;
 };
 
 // "You already applied to this company" (NS-354): Northstar won't prepare the job by itself, and
@@ -409,6 +413,12 @@ export const TOO_OLD =
 // Calendar are connected, so the queue waits for that.
 export const NEEDS_GOOGLE =
   "Northstar will prepare this job once Gmail and Calendar are connected. Connect them in Settings.";
+// NS-477: headless sending covers only Greenhouse, Ashby and Lever. On any other site Northstar
+// prepares everything, the extension fills the form, and Paul presses Submit. SmartRecruiters
+// (NS-488) gets no fill yet, so the API never marks its jobs and this line never shows for them.
+export const PRESS_SUBMIT = "You'll press Submit; the extension fills it.";
+export const pressSubmitLine = (j: { pressSubmit?: true }): string | null =>
+  j.pressSubmit === true ? PRESS_SUBMIT : null;
 export const notQueuedLine = (j: {
   notQueued?: "cant_prepare" | "too_old" | "needs_google" | null;
   application?: unknown;
@@ -442,7 +452,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null, checkingDetails = f
         ? "Checking for the job description…"
         : j.alert?.capturedDraft
           ? "Open the company posting to check the missing details."
-          : "A score needs the job description. Try Check now or open the company posting and choose Save this job in the extension.",
+          : "A score needs the job description. Open the posting and choose Save this job in the extension.",
     why: waiting ? [] : whyLines(j.why),
     link: safeLink(j.url),
     page: j.id ? jobPage(j.id) : null,
@@ -462,6 +472,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null, checkingDetails = f
     sameCompany: sameCompanyLine(j),
     duplicate: duplicateLine(j),
     notQueued: notQueuedLine(j),
+    pressSubmit: pressSubmitLine(j),
   };
 }
 
@@ -540,7 +551,7 @@ export const JOB_FILTERS = {
   source: {
     "": "All sources",
     saved: "Saved by you",
-    linkedin: "LinkedIn",
+    alerts: "Job alert emails",
     direct: "Employer boards only",
   },
   work: { "": "All work types", remote: "Remote", hybrid: "Hybrid", onsite: "On-site" },
@@ -556,7 +567,10 @@ export function canShowUnscored(view: MatchView, source: string) {
 }
 
 function readFilters(params: Record<string, unknown>, view: MatchView): Filters {
-  const source = params.direct === "true" ? "direct" : option(params.source, JOB_FILTERS.source);
+  // An old address carries the alert sender's internal code; links built from it say "alerts"
+  // instead, so the address bar never names where the jobs came from (NS-486).
+  const asked = params.source === "linkedin" ? "alerts" : params.source;
+  const source = params.direct === "true" ? "direct" : option(asked, JOB_FILTERS.source);
   const score = option(params.score, JOB_FILTERS.score);
   return {
     q: typeof params.q === "string" ? params.q.trim().slice(0, 100) : "",

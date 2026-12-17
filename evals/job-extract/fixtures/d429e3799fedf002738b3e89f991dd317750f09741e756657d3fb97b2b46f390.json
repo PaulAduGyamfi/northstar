@@ -1,0 +1,36 @@
+{
+  "requestSha256": "d429e3799fedf002738b3e89f991dd317750f09741e756657d3fb97b2b46f390",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZZRnSGf8V8DACvbY89",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"isJobPosting\":true,\"title\":\"Site Reliability Engineer\",\"company\":\"Stark Systems\",\"location\":\"London\",\"remote\":null,\"salaryMin\":95000,\"salaryMax\":95000,\"salaryCurrency\":\"GBP\",\"salaryPeriod\":null,\"seniority\":null,\"requirements\":[\"On-call experience\"],\"niceToHaves\":[],\"postedText\":null}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 105,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1500,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 129,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

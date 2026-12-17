@@ -540,15 +540,73 @@ describe("prepareGenericPackage", () => {
 });
 
 describe("preparePackage for a job with no job-site source", () => {
-  it("hands it to the general filler, recording nothing", async () => {
+  // Headless sending is frozen to Greenhouse, Ashby and Lever (NS-477): a career site's job stops
+  // for Paul, who presses Submit there himself while the extension fills the form.
+  it("sends a career site's job to the Copilot: it stops for Paul, filing nothing (NS-477)", async () => {
     await storeProfile();
     const result = await preparePackage(db, { candidateId, applicationId });
-    expect([result, await needsHumanEvents()]).toEqual([{ kind: "generic" }, []]);
+    expect(result).toEqual({ kind: "needs_human", reasons: { apply_by_hand: 1 }, recorded: true });
+  });
+
+  // SmartRecruiters has no headless path (NS-488): its posting stops for Paul the same way.
+  it("sends a SmartRecruiters posting to Paul, filing nothing (NS-488)", async () => {
+    await storeProfile();
+    const pg = (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
+    await withTriggersOff(db, () =>
+      pg.exec(
+        "update job_source set url = 'https://jobs.smartrecruiters.com/Initech/1001', " +
+          "ats = 'smartrecruiters', ats_posting_id = '1001', method = 'ats_api'",
+      ),
+    );
+    const result = await preparePackage(db, { candidateId, applicationId });
+    expect([
+      result,
+      (await db.select().from(genericPackageSchema.genericApplicationPackage)).length,
+    ]).toEqual([{ kind: "needs_human", reasons: { apply_by_hand: 1 }, recorded: true }, 0]);
   });
 });
 
 // A job whose only page is on a Workday career site (ADR-0039, NS-322): the package carries the
 // account step, under the tenant's own address. Synthetic tenant and host.
+// A round the general filler opened before headless sending was frozen (NS-477), left by a crash.
+describe("a crashed career-site round after the freeze (NS-477)", () => {
+  const pg = () => (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
+  // The general filler's own run, crashed by a trigger on `table` and `when`, then dropped again.
+  async function crash(on: string): Promise<void> {
+    await pg().exec(`
+      create function test_crash() returns trigger language plpgsql as $$
+      begin raise exception 'test crash'; end $$;
+      create trigger test_crash ${on} execute function test_crash();`);
+    const crashed = await prepare(reader({ kind: "form", page: PAGE }).read).then(
+      () => false,
+      () => true,
+    );
+    const table = on.includes("approval_request") ? "approval_request" : "application";
+    await pg().exec(`drop trigger test_crash on ${table}; drop function test_crash();`);
+    if (!crashed || (await status()) !== "package_ready") throw new Error("no crash");
+  }
+
+  it("sends a round that never filed back to queued, then stops for Paul to apply himself", async () => {
+    await storeProfile();
+    await crash("before insert on approval_request for each row");
+    const result = await preparePackage(db, { candidateId, applicationId });
+    expect([
+      result.kind,
+      await status(),
+      (await listPendingApprovals(db, candidateId)).length,
+    ]).toEqual(["needs_human", "queued", 0]);
+  });
+
+  it("moves a round that filed on to wait for Paul, as before the freeze", async () => {
+    await storeProfile();
+    await crash(
+      "before update on application for each row when (new.status = 'awaiting_approval')",
+    );
+    const result = await preparePackage(db, { candidateId, applicationId });
+    expect([result.kind, await status()]).toEqual(["resumed", "awaiting_approval"]);
+  });
+});
+
 describe("prepareGenericPackage on a job site with an account wall (NS-322)", () => {
   const WD_HOST = "acme.wd5.myworkdayjobs.com";
   const WD_POSTING = `https://${WD_HOST}/careers/job/Remote/Engineer_R1`;
@@ -567,6 +625,22 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
 
   const storedAccount = async () =>
     (await db.select().from(genericPackageSchema.genericApplicationPackage))[0]?.package.account;
+
+  it("sends a Workday job to the Copilot, registering no account and filing nothing (NS-477)", async () => {
+    await storeProfile();
+    const result = await preparePackage(db, { candidateId, applicationId });
+    const client = (
+      db as unknown as {
+        $client: { query(q: string): Promise<{ rows: { n: number }[] }> };
+      }
+    ).$client;
+    const tenants = await client.query("select count(*)::int as n from employer_tenant");
+    expect([
+      result,
+      tenants.rows[0]?.n,
+      (await db.select().from(genericPackageSchema.genericApplicationPackage)).length,
+    ]).toEqual([{ kind: "needs_human", reasons: { apply_by_hand: 1 }, recorded: true }, 0, 0]);
+  });
 
   it("files a manual approval for a Workday application without reading protected fields", async () => {
     await storeProfile();

@@ -23,11 +23,12 @@ import { webConfig } from "../../../src/config";
 import { letterLine } from "../../../src/dead-letters";
 import { HandoffsBody, handoffCards, safeHref, stopReasonSummary } from "../../../src/handoffs";
 import { JobGrade } from "../../../src/job-grade";
-import { jobPage } from "../../../src/jobs";
+import { jobPage, PRESS_SUBMIT } from "../../../src/jobs";
 import {
   detailAction,
   latestStopLine,
   nextStep,
+  offersFill,
   TimelineBody,
   watchPickup,
 } from "../../../src/pipeline";
@@ -433,6 +434,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 </p>
               )
             ) : null}
+            {byHand && found.kind === "ok" && found.body.copilot === true ? (
+              <p className="muted">{PRESS_SUBMIT}</p>
+            ) : null}
             {links.length > 0 || byHand ? (
               <ul className="need-links">
                 {byHand ? (
@@ -442,8 +446,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                     </a>
                   </li>
                 ) : null}
-                {/* NS-402: a one-time code the extension fills the job site's form with. */}
-                {byHand ? (
+                {/* NS-402: a one-time code the extension fills the job site's form with. Never on
+                    a page the extension may not fill (NS-488: SmartRecruiters). */}
+                {byHand && !(found.kind === "ok" && !offersFill(found.body)) ? (
                   <li>
                     <ByHandCode applicationId={id} />
                   </li>

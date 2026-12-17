@@ -1340,7 +1340,12 @@ export function starterPorts(
     // A page the sending step would refuse is never queued (NS-380, NS-423): it would use a
     // day's slot first.
     queue: (candidateId, dailyCap) =>
-      queueReadyJobs(db, candidateId, { dailyCap, mayOpen: starterMayOpen(oracleReady) }),
+      queueReadyJobs(db, candidateId, {
+        dailyCap,
+        mayOpen: starterMayOpen(oracleReady),
+        // A Copilot page (NS-477): Paul opens it, so only its terms decide.
+        allowsVisit: (url) => termsFor(url).terms !== "prohibited",
+      }),
     work: (candidateId) => readPipelineWork(db, candidateId),
     startPipeline: (input, at) => startJobPipeline(temporal(), input, at),
     startSubmission: (input) => startSubmission(temporal(), input),

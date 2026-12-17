@@ -1,0 +1,50 @@
+{
+  "requestSha256": "b5497832a233448b30270c56dd2b825a5ea585e13676119143e50f0dc0854204",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci7ZsPosT4JDkx9K23Jqw",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"The role is Software Engineer.\",\"lines\":[1]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 73,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1113,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 73,
+          "output_tokens": 34,
+          "cache_read_input_tokens": 1113,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 34,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

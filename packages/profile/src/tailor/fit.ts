@@ -16,7 +16,7 @@ export const RESUME_MAX_PAGES = 1;
 // a line count. Fewer lines never take more pages: the tailor's drop order (its tiers, NS-424)
 // depends on the master, the job and Paul's choices, never on the budget, so a smaller budget
 // drops a superset of lines, and a binary search over the line budget finds the
-// largest that fits in a handful of renders. Never below one line: a resume that can't fit even
+// largest that fits in a handful of layouts. Never below one line: a resume that can't fit even
 // then comes back with its page count, so the caller sees it.
 export async function tailorToPages(
   master: MasterResume,
@@ -42,13 +42,15 @@ export async function tailorToPages(
   const render = async (resume: TailoredResume): Promise<FittedResume> => {
     return { resume, pdf: await renderResumePdf(resume, master) };
   };
-  const all = await render(build(Math.max(1, master.atoms.length)));
-  if (all.pdf.pages <= maxPages) return all;
+  const all = build(Math.max(1, master.atoms.length));
+  // Count pages with the PDF's own layout and no drawing (NS-482): only the resume returned is
+  // rendered, so a long master costs one render, not three.
+  const pages = await pageCounter(master, all);
+  if (pages(all) <= maxPages) return render(all);
   // Invariant: `best` fits (or is the one-line fallback); every budget above `high` doesn't.
-  const best = await render(build(1));
-  if (best.pdf.pages > maxPages) return best;
-  const pages = await pageCounter(master, all.resume);
-  let chosen = best.resume;
+  const best = build(1);
+  if (pages(best) > maxPages) return render(best);
+  let chosen = best;
   let low = 2;
   let high = master.atoms.length - 1;
   while (low <= high) {
@@ -59,7 +61,7 @@ export async function tailorToPages(
       low = mid + 1;
     } else high = mid - 1;
   }
-  return chosen === best.resume ? best : render(chosen);
+  return render(chosen);
 }
 
 // The pre-send score with its ATS check run on the text our own reader gets back from the

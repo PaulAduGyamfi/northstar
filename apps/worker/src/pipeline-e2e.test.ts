@@ -21,7 +21,11 @@ import {
   writeProfileImport,
 } from "@northstar/db";
 import { createTestDb, setGateClock, withTriggersOff } from "@northstar/db/testing";
-import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
+import {
+  CandidateId,
+  type GenericApplicationPackage,
+  liftHeadlessFreezeForTests,
+} from "@northstar/domain";
 import type { FetchDeps } from "@northstar/sources";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPipelineActivities } from "./activities/pipeline.js";
@@ -330,6 +334,12 @@ describe("the job pipeline end to end (NS-280)", () => {
 });
 
 describe("an Oracle job through the job pipeline (NS-391 slices 4b and 4c)", () => {
+  // Oracle's kept code, while headless sending is frozen to Greenhouse, Ashby and Lever (NS-477).
+  let restoreFreeze: () => void = () => {};
+  beforeEach(() => {
+    restoreFreeze = liftHeadlessFreezeForTests();
+  });
+  afterEach(() => restoreFreeze());
   it("queues it, files its package and starts its submission run without opening the site", async () => {
     // The same job (its one source row), posted on an employer's Oracle site instead of Greenhouse.
     const oracle =

@@ -85,6 +85,15 @@ are CSS variables in `apps/web/app/globals.css`.
   `packages/domain/src/part-names.ts`, which the API's feed lines use; `part-names-parity.test.ts`
   fails when they differ, so change both. Likewise `NOT_BUILT` (`src/system.ts`, NS-313) is a copy
   of `packages/domain`'s `NOT_BUILT_SWITCHES`, held equal by `unbuilt-switches-parity.test.ts`.
+- No job sources on screen (NS-484; Paul: sources are confidential). No visible text names a
+  job-data provider or how Northstar finds jobs: say "Northstar found new jobs" or "a company
+  hiring for roles like yours". `src/no-sources.test.ts` reads the web app, the service worker, the
+  extension and the domain lines shown as sent, and fails on `SOURCE_DENYLIST` (code only, never
+  on screen). A job's posting link, its employer, the site to apply on, Paul's own profile and his
+  Gmail stay visible.
+  Since NS-486 the same holds for the app's own links and addresses: the alert-email filter is
+  `source=alerts` (an old address still works and is rewritten), and the test reads every internal
+  link the app writes. A posting link the user opens to save the job stays as it is.
 - Simple for everyone (NS-328, #574: "so simple a 13-year-old and an 80-year-old can use it").
   The same test holds every visible sentence, and the domain lines shown as sent, to
   `src/readability.ts`. A sentence of 4 or more words fails when it is over 20 words, or has a word
@@ -578,7 +587,7 @@ are CSS variables in `apps/web/app/globals.css`.
   `whyLines` (codes in words, an unknown one left out): the checks, must-haves backed of total and
   the unmatched must-haves the API sends. Never show which atom backs a requirement or Paul's
   dealbreaker words on the page; `jobs why <id>` keeps those.
-  Jobs offers "Add a job by link" in a disclosure. Activity also offers `AddJobForm` under
+  Jobs offers "Add a job" in a disclosure. Activity also offers `AddJobForm` under
   "Setup & notifications" when the feed is readable and empty. Since NS-323 the form saves
   only through `POST /jobs/add` and words the answer with `addedView` (`src/add-job.ts`).
   Never fetch the pasted link from the browser or show the server's ingest reason.

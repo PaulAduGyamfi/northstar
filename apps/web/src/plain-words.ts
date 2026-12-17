@@ -47,8 +47,8 @@ export const SITES: Record<string, string> = {
   smartrecruiters: "SmartRecruiters",
   workable: "Workable",
   workday: "Workday",
-  hn_hiring: "Hacker News hiring posts",
-  feed: "job feeds",
+  hn_hiring: "a monthly hiring list",
+  feed: "job lists and alert emails",
 };
 
 // What each model route does for Paul (its `agent:<route>` switch), by the route's name: one per

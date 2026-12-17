@@ -91,7 +91,12 @@ export async function queueReadyJobs(
   candidateId: CandidateId,
   // `mayOpen`: the caller's `termsFor` check (packages/sources), so a job whose only page is on a
   // prohibited site is never queued (NS-380).
-  options: { dailyCap: number; mayOpen?: (url: string) => boolean },
+  // `allowsVisit` (NS-477): the terms check alone, for a Copilot page Paul opens himself.
+  options: {
+    dailyCap: number;
+    mayOpen?: (url: string) => boolean;
+    allowsVisit?: (url: string) => boolean;
+  },
 ): Promise<QueueResult> {
   if (!Number.isInteger(options.dailyCap) || options.dailyCap < 1) {
     throw new RangeError("dailyCap must be a whole number of at least 1");
@@ -100,6 +105,7 @@ export async function queueReadyJobs(
   const cap = Math.min(options.dailyCap, MAX_QUEUE_DAILY_CAP);
   const pass = await readQueuePass(db, candidateId, {
     mayOpen: queueMayOpen(options.mayOpen),
+    ...(options.allowsVisit ? { allowsVisit: options.allowsVisit } : {}),
     maxAgeDays: MAX_QUEUE_AGE_DAYS,
   });
   const candidates = pass.jobIds;

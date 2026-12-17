@@ -11,7 +11,9 @@ import {
 } from "./by-hand-fill-write.js";
 import type { Db } from "./db.js";
 import { recordPackageNeedsHuman } from "./package-write.js";
+import { readApplicationTimeline } from "./pipeline-read.js";
 import { readApplicationProgress } from "./progress-read.js";
+import { readPressSubmitJobs } from "./queue-read.js";
 import { domainEvent, jobSource } from "./schema.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 
@@ -38,14 +40,27 @@ afterEach(async () => {
   await close();
 });
 
-async function addSource(url: string, ats: "greenhouse" | null = null) {
+async function addSource(url: string, ats: "greenhouse" | null = null, method = "jsonld") {
   await db.insert(jobSource).values({
     candidateId,
     jobId,
     url,
-    method: "jsonld",
+    method,
     ats,
     atsPostingId: ats === null ? null : "123",
+  });
+}
+
+// A SmartRecruiters board's copy of one posting (NS-488), read through its API.
+const SMARTRECRUITERS = "https://jobs.smartrecruiters.com/Initech/1001";
+async function addSmartRecruitersSource() {
+  await db.insert(jobSource).values({
+    candidateId,
+    jobId,
+    url: SMARTRECRUITERS,
+    method: "ats_api",
+    ats: "smartrecruiters",
+    atsPostingId: "1001",
   });
 }
 
@@ -64,6 +79,38 @@ describe("readByHandTarget", () => {
     expect(await readByHandTarget(db, candidateId, applicationId)).toEqual({
       stopped: true,
       site: "google",
+      fillAt: null,
+      company: "Example Corp",
+    });
+  });
+
+  it("never fills a Copilot page whose host only a feed item or pasted text names (NS-477)", async () => {
+    await addSource("https://careers.example.com/jobs/7", null, "text");
+    await stop({ apply_by_hand: 1 });
+    expect(await readByHandTarget(db, candidateId, applicationId)).toMatchObject({
+      site: null,
+      fillAt: null,
+    });
+  });
+
+  it("names a Copilot page and where the extension may fill it (NS-477)", async () => {
+    await addSource("https://careers.example.com/jobs/7");
+    await stop({ apply_by_hand: 1 });
+    expect(await readByHandTarget(db, candidateId, applicationId)).toEqual({
+      stopped: true,
+      site: "employer",
+      fillAt: { host: "careers.example.com", pathPrefix: "" },
+      company: "Example Corp",
+    });
+  });
+
+  it("never gives a fill target on a SmartRecruiters posting (NS-488)", async () => {
+    await addSmartRecruitersSource();
+    await stop({ apply_by_hand: 1 });
+    expect(await readByHandTarget(db, candidateId, applicationId)).toEqual({
+      stopped: true,
+      site: null,
+      fillAt: null,
       company: "Example Corp",
     });
   });
@@ -191,5 +238,42 @@ describe("readNewestBankAnswers", () => {
     await banked("conflict", "policy");
     const ids = (await readNewestBankAnswers(db, candidateId)).map((b) => b.canonicalId);
     expect(ids).toEqual(["about-yourself", "conflict"]);
+  });
+});
+
+describe("readPressSubmitJobs (NS-477)", () => {
+  it("names a Copilot job only when its page's terms allow a visit", async () => {
+    await addSource("https://careers.example.com/jobs/7");
+    expect([
+      [...(await readPressSubmitJobs(db, candidateId, [jobId], () => true))],
+      [...(await readPressSubmitJobs(db, candidateId, [jobId], () => false))],
+    ]).toEqual([[jobId], []]);
+  });
+});
+
+describe("SmartRecruiters jobs are never said to be filled by the extension (NS-488)", () => {
+  it("leaves a SmartRecruiters job out of You'll press Submit", async () => {
+    await addSmartRecruitersSource();
+    expect([...(await readPressSubmitJobs(db, candidateId, [jobId], () => true))]).toEqual([]);
+  });
+
+  it("gives its posting as the page Paul applies on, marked as one with no fill", async () => {
+    await addSmartRecruitersSource();
+    const timeline = await readApplicationTimeline(db, candidateId, applicationId);
+    expect([timeline?.byHandUrl, timeline?.copilot, timeline?.noFill]).toEqual([
+      SMARTRECRUITERS,
+      false,
+      true,
+    ]);
+  });
+
+  it("still names a career site's Copilot page on the timeline", async () => {
+    await addSource("https://careers.example.com/jobs/7");
+    const timeline = await readApplicationTimeline(db, candidateId, applicationId);
+    expect([timeline?.byHandUrl, timeline?.copilot, timeline?.noFill]).toEqual([
+      "https://careers.example.com/jobs/7",
+      true,
+      false,
+    ]);
   });
 });

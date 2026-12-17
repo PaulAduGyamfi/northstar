@@ -371,4 +371,6 @@ rewording, takes every application it created back out of the queue before resum
 (never resume it over one left queued), and prints codes only (screenshots to `private/fill-only/`). Since NS-461 a prepare stop at
 `not_a_form` prints the read's checked reason (`readStop`) as its cause, and since NS-463 a stop
 for Paul prints the saved answers it waits on by key and how many questions the application page
-offers (`questionsCause`): keys and a count only, never a label.
+offers (`questionsCause`): keys and a count only, never a label. Since NS-487 it also counts the
+required fields the page lists but can't offer by reason code (`unavailable:no_option=1`; a
+non-code prints `other`), and a failed read of the cause prints `read_failed:<error class>` (`stopCause`).

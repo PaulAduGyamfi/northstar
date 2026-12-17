@@ -20,7 +20,7 @@ import {
   writeProfileImport,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, liftHeadlessFreezeForTests } from "@northstar/domain";
 import {
   dbOracleSteps,
   dbPorts,
@@ -99,7 +99,11 @@ let close: () => Promise<void>;
 let candidateId: CandidateId;
 let applicationId: string;
 
+// These tests cover Oracle's kept code while headless sending is frozen to Greenhouse, Ashby and
+// Lever (NS-477): the freeze is lifted for each test and put back after it.
+let restoreFreeze: () => void = () => {};
 beforeEach(async () => {
+  restoreFreeze = liftHeadlessFreezeForTests();
   exporter.reset();
   ({ db, close } = await createTestDb());
   const seeded = await seedApplication(db, "queued");
@@ -162,7 +166,10 @@ beforeEach(async () => {
     pdf: new TextEncoder().encode("%PDF-1.7 synthetic"),
   });
 });
-afterEach(() => close());
+afterEach(async () => {
+  restoreFreeze();
+  await close();
+});
 
 const NO_NETWORK = {
   lookup: async (): Promise<never> => {

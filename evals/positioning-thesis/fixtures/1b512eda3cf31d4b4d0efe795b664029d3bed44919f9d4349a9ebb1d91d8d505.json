@@ -1,0 +1,50 @@
+{
+  "requestSha256": "1b512eda3cf31d4b4d0efe795b664029d3bed44919f9d4349a9ebb1d91d8d505",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci7ZpsJWsnHJCUj9pYcWb",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"candidates\":[{\"text\":\"Software engineer building payments systems for fintech teams, including card-authorization services in Java handling 3,000 requests per second.\",\"atomIds\":[\"atom-1\"]},{\"text\":\"Engineer who speeds up checkout for payments teams, cutting checkout latency by 38% by moving fraud checks off the request path.\",\"atomIds\":[\"atom-3\"]},{\"text\":\"Founding Engineer at Sample Labs shipping production AI agents for claims triage with Python, after building card-authorization services at Example Payments.\",\"atomIds\":[\"atom-2\",\"atom-1\"]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 216,
+      "cache_creation_input_tokens": 1024,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 1024,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 216,
+          "output_tokens": 201,
+          "cache_read_input_tokens": 0,
+          "cache_creation_input_tokens": 1024,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 1024,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 201,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

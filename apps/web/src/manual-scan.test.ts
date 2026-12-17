@@ -48,7 +48,7 @@ it("reports skipped or failed Gmail checks independently of a successful board c
 it("distinguishes an empty mailbox search from alerts that yield no listings", () => {
   const empty = scanMessage("done", null, "UTC", { state: "done", total: 0, listings: 0 });
   const noListings = scanMessage("done", null, "UTC", { state: "done", total: 5, listings: 0 });
-  expect(empty.detail).toContain("No LinkedIn");
+  expect(empty.detail).toContain("No job alert emails found");
   expect(noListings.detail).toContain("5");
   expect(noListings.detail).toContain("0 listings");
   expect(ManualStatus.safeParse({ state: "done" }).success).toBe(true);
@@ -125,7 +125,9 @@ it("asks the user to save a posting that still needs a link and keeps Gmail reco
     return scanMessage(result.phase, null, "UTC", result.linkedin);
   };
   expect(message().detail).toContain("4 postings need a link or job details");
-  expect(message().detail).toContain("Open one on LinkedIn and save it with the extension");
+  expect(message().detail).toContain(
+    "Open a posting and save it with the extension to add its details.",
+  );
   expect(message().detail).not.toMatch(/Chrome|reload/);
   expect(message().link).toBeUndefined();
   expect(message({ state: "reconnect" }).link?.href).toBe("/settings/google");

@@ -82,6 +82,9 @@ export type JobsPorts = {
   // NS-423: of those it could otherwise prepare, the jobs the queue holds back only until the stored
   // Google reads are set up (an Oracle posting's code sign-in needs them). Absent means none.
   needsGoogle?: (jobIds: string[]) => Promise<Set<string>>;
+  // NS-477: which jobs Paul applies to himself, the extension filling the form (a by-hand site or a
+  // Copilot page, readPressSubmitJobs). Absent, or a failed read: no job says so.
+  pressSubmit?: (jobIds: string[]) => Promise<Set<string>>;
   // Paul fills a draft's title and company (NS-338 slice 3, setJobField). Absent: 503.
   fill?: (input: { jobId: string; title: string; company: string }) => Promise<FillAnswer>;
   // One Fit Score pass after a fill, as after `jobs set`; a failure never fails the fill.
@@ -178,6 +181,9 @@ const Job = z.object({
     .nullable(),
   // Why the queue leaves out this strong match (NS-374 finding 6), or null.
   notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable(),
+  // NS-477: Paul presses Submit himself on this job's site; the extension fills the form. Only
+  // present when true.
+  pressSubmit: z.literal(true).optional(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   location: z.string().nullable(),
@@ -376,6 +382,9 @@ const Detail = z.object({
   appliedAtCompany: z.boolean(),
   duplicateOf: Job.shape.duplicateOf,
   notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable(),
+  // NS-477: Paul presses Submit himself on this job's site; the extension fills the form. Only
+  // present when true.
+  pressSubmit: z.literal(true).optional(),
 });
 
 type DuplicateOf = z.infer<typeof Job.shape.duplicateOf>;
@@ -589,7 +598,11 @@ function jobsFeed(
 
 const Browse = z.object({
   sort: z.enum(["fit", "newest", "company"]).optional(),
-  source: z.enum(["linkedin", "saved"]).optional(),
+  // "alerts" is the address's public value (NS-486); the internal code still works for old links.
+  source: z
+    .enum(["alerts", "linkedin", "saved"])
+    .transform((v) => (v === "linkedin" ? "alerts" : v))
+    .optional(),
   work: Job.shape.remote.unwrap().optional(),
   score: z.enum(["70", "80", "90", "unscored"]).optional(),
   age: z.enum(["1", "7", "14"]).optional(),
@@ -611,7 +624,7 @@ function browseJobs(
   const minimum = score && score !== "unscored" ? Number(score) : undefined;
   const grade = ({ j }: FeedRow) => (j?.fit ? Math.round(j.fit.score) : -1);
   const filtered = rows.filter((row) => {
-    if (source === "linkedin" && !row.alert && !(row.j && linkedin(row.j))) return false;
+    if (source === "alerts" && !row.alert && !(row.j && linkedin(row.j))) return false;
     if (source === "saved" && !(row.j && saved.has(row.j.id))) return false;
     if (work && (!row.j || remoteOf.get(row.j.id) !== work)) return false;
     if (row.age > maxHours) return false;
@@ -819,6 +832,13 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         cantPrepare = new Set();
         needsGoogle = new Set();
       }
+      let pressSubmit = new Set<string>();
+      try {
+        pressSubmit = (await ports.pressSubmit?.([...visible])) ?? new Set();
+      } catch {
+        // The list still answers; no job says how it is sent.
+        pressSubmit = new Set();
+      }
       const notQueued = new Map<string, NotQueued>();
       for (const j of queueBand) {
         if (ageHours(j.postedAt, j.firstSeenAt, now) > MAX_QUEUE_AGE_DAYS * 24) {
@@ -849,6 +869,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         appliedAtCompany: appliedAt.has(j.id),
         duplicateOf: duplicateOf(j.id, applied.has(j.id), twins, named),
         notQueued: notQueued.get(j.id) ?? null,
+        ...(pressSubmit.has(j.id) ? { pressSubmit: true as const } : {}),
         title: text(j.title),
         company: text(j.company),
         location: text(j.location),
@@ -1099,6 +1120,12 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           }
         }
       }
+      let pressSubmit = false;
+      try {
+        pressSubmit = (await ports.pressSubmit?.([id]))?.has(id) ?? false;
+      } catch {
+        pressSubmit = false;
+      }
       return {
         ok: true,
         body: {
@@ -1134,6 +1161,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           appliedAtCompany,
           duplicateOf: duplicate,
           notQueued,
+          ...(pressSubmit ? { pressSubmit: true as const } : {}),
         },
       };
     },

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { pdfToText } from "../text.js";
 import { renderResumeDocx } from "./docx.js";
 import { preSendScoreFromPdf, tailorToPages } from "./fit.js";
-import { renderResumePdf } from "./pdf.js";
+import { pageCounter, renderResumePdf } from "./pdf.js";
 import { HEADERS, resumeTitle } from "./render.js";
 import { tailorResume } from "./tailor.js";
 import { sampleJob, sampleMaster } from "./test/master.js";
@@ -270,6 +270,31 @@ describe("tailorToPages (TLR-001)", () => {
     const two = await tailorToPages(long, job, { maxPages: 2 });
     expect(two.pdf.pages).toBeLessThanOrEqual(2);
     expect(lineCount(two.resume)).toBeGreaterThan(lineCount(one.resume));
+  });
+
+  it("counts the same pages as the rendered PDF on each side of a page break (NS-482)", async () => {
+    const long = longMaster();
+    const pages = await pageCounter(long, tailorResume(long, job, { maxLines: LONG }));
+    const counted: number[] = [];
+    for (const maxLines of [20, 21, 45, 46]) {
+      const resume = tailorResume(long, job, { maxLines });
+      counted.push(pages(resume));
+      expect([maxLines, pages(resume)]).toEqual([
+        maxLines,
+        (await renderResumePdf(resume, long)).pages,
+      ]);
+    }
+    // The budgets sit on the fixture's page breaks, so a counter off by a line would show.
+    expect(counted).toEqual([1, 2, 2, 3]);
+  });
+
+  it("comes back as one line with its rendered page count when even that overflows", async () => {
+    const long = longMaster();
+    const fitted = await tailorToPages(long, job, { maxPages: 0 });
+    expect([lineCount(fitted.resume), fitted.pdf.pages]).toEqual([
+      1,
+      (await renderResumePdf(tailorResume(long, job, { maxLines: 1 }), long)).pages,
+    ]);
   });
 
   it("keeps every line when the whole resume already fits", async () => {

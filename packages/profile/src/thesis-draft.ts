@@ -73,6 +73,8 @@ export function positioningThesisRoute(): Route<ThesisProfile, ThesisCandidates>
   const prompt = loadPrompt("positioning-thesis", POSITIONING_THESIS_VERSION);
   return {
     name: "positioning-thesis",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "mid",
     prompt,
     // A short piece of careful writing from given evidence: medium, with the eval as the check.
     effort: "medium",

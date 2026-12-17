@@ -49,6 +49,8 @@ export function renderBrief(input: BriefSummaryInput): string {
 export function briefSummaryRoute(): Route<BriefSummaryInput, BriefSummary> {
   return {
     name: "interview-brief-summary",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "mid",
     prompt: loadPrompt("interview-brief-summary", BRIEF_SUMMARY_VERSION),
     // Short plain writing from given lines, checked by code afterwards.
     effort: "medium",

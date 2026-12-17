@@ -33,7 +33,6 @@ export function JobListItem({
   const fit = job.alert && !job.id ? null : job.fit;
   const note = fit && fitNote(fit, job.why);
   const location = jobLocation(job);
-  const linkedin = job.linkedin || !!job.alert;
   return (
     <li id={added?.anchor} className={added ? "job-list-item added-job" : "job-list-item"}>
       <Monogram name={job.company ?? job.title ?? ""} />
@@ -46,7 +45,7 @@ export function JobListItem({
               Saved by you
             </span>
           )}
-          {linkedin && <span className="job-linkedin">LinkedIn</span>}
+          {job.alert && <span className="job-alert">From an alert</span>}
         </div>
         {row.page === null ? (
           <span className="job-list-title">{row.title}</span>
@@ -73,11 +72,12 @@ export function JobListItem({
           {note}
         </p>
       )}
-      {row.duplicate || row.sameCompany || row.notQueued ? (
+      {row.duplicate || row.sameCompany || row.notQueued || row.pressSubmit ? (
         <div className="job-list-notes">
           <DuplicateNotice match={row.duplicate} label={row.title} />
           {row.sameCompany === null ? null : <p className="muted">{row.sameCompany}</p>}
           {row.notQueued === null ? null : <p className="muted">{row.notQueued}</p>}
+          {row.pressSubmit ? <p className="muted">{row.pressSubmit}</p> : null}
         </div>
       ) : null}
       <div className="job-list-footer">

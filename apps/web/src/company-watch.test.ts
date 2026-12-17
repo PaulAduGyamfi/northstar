@@ -32,15 +32,15 @@ describe("watchName (NS-298)", () => {
     expect(watchName(ROW)).toBe("acme on Greenhouse");
   });
 
-  it("names the monthly Hacker News thread in words", () => {
+  it("names the monthly hiring list in plain words, never its source (NS-484)", () => {
     expect(watchName({ ...ROW, kind: "hn_hiring", board: "whoishiring" })).toBe(
-      "Hacker News: Who is hiring? (each month)",
+      "A monthly hiring list you added",
     );
   });
 
-  it("names a feed in words, not by its address", () => {
+  it("names a job list Paul added in words, not by its address", () => {
     expect(watchName({ ...ROW, kind: "feed", board: "https://example.com/jobs.xml" })).toBe(
-      "A job feed you added",
+      "A job list you added",
     );
   });
 

@@ -1,0 +1,36 @@
+{
+  "requestSha256": "1cc07616426b199a2365d2c2496273b87640afc30bfd13aabd76437397bd5ec4",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci7ZaioQNa9wx1V53BKs6",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"isJobPosting\":true,\"title\":\"Backend Engineer\",\"company\":\"Stark Systems\",\"location\":null,\"remote\":null,\"salaryMin\":140000,\"salaryMax\":160000,\"salaryCurrency\":\"USD\",\"salaryPeriod\":null,\"seniority\":null,\"requirements\":[\"Go\"],\"niceToHaves\":[],\"postedText\":null}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 145,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1500,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 122,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

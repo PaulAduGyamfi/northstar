@@ -3,8 +3,13 @@ import { portalTenant } from "./generic-package.js";
 import { hostedFormMatches, hostedPostingPath } from "./hosted-form.js";
 import {
   ashbyApplyUrlOf,
+  copilotFillAt,
+  copilotUrlOf,
   genericApplyUrlOf,
   greenhouseSourceOf,
+  handApplyUrlOf,
+  headlessSendSite,
+  liftHeadlessFreezeForTests,
   oracleApplyUrlOf,
   preparableKind,
 } from "./preparable.js";
@@ -88,8 +93,8 @@ describe("preparableKind", () => {
     );
   });
 
-  it("names a job with no ATS whose page the filler may open", () => {
-    expect(preparableKind([page])).toBe("generic");
+  it("sends a job with no ATS whose page the filler may open to the Copilot (NS-477)", () => {
+    expect(preparableKind([page])).toBe("by_hand");
   });
 
   it("names nothing for a no-ATS job whose only page is http or an address", () => {
@@ -111,7 +116,7 @@ describe("preparableKind", () => {
     const mayOpen = (url: string) => !url.startsWith("https://www.example.org/");
     expect([preparableKind([signIn], { mayOpen }), preparableKind([page], { mayOpen })]).toEqual([
       null,
-      "generic",
+      "by_hand",
     ]);
   });
 
@@ -241,12 +246,12 @@ describe("Oracle postings (NS-391 slice 4b)", () => {
       preparableKind([oracle]),
       oracleApplyUrlOf([oracle]),
       genericApplyUrlOf([oracle]),
-    ]).toEqual(["oracle", oracle.url, null]);
+    ]).toEqual(["by_hand", oracle.url, null]);
   });
 
   it("keeps the Oracle posting when the job also has a plain careers page", () => {
     expect([preparableKind([page, oracle]), genericApplyUrlOf([page, oracle])]).toEqual([
-      "oracle",
+      "by_hand",
       null,
     ]);
   });
@@ -275,7 +280,8 @@ describe("Oracle postings (NS-391 slice 4b)", () => {
     const sources = [page, branded, { ...oracle, url: canonical }];
     expect(oracleApplyUrlOf([branded])).toBe(canonical);
     expect(oracleApplyUrlOf(sources)).toBe(canonical);
-    expect(preparableKind(sources)).toBe("oracle");
+    expect(preparableKind(sources)).toBe("by_hand");
+    expect(copilotUrlOf(sources)).toBe(canonical);
     expect(preparableKind(sources, { mayOpen: (url) => url !== canonical })).toBeNull();
     expect(genericApplyUrlOf(sources)).toBeNull();
     expect(portalTenant(branded.url)).toBeNull();
@@ -284,7 +290,7 @@ describe("Oracle postings (NS-391 slice 4b)", () => {
   it("keeps conflicting postings and unbound board links out of both submission paths", () => {
     const url = oracle.url.replace(".fa.us2.", ".fa.");
     const source = { ...oracle, url };
-    expect(preparableKind([source])).toBe("oracle");
+    expect(preparableKind([source])).toBe("by_hand");
     for (const other of [
       { ...source, url: url.replace("1001", "2001") },
       { ...source, url: url.replace("acme", "other") },
@@ -312,19 +318,33 @@ it("keeps a Workday requisition on its approved site and removes referral parame
 describe("hosted applications", () => {
   const id = "00000000-0000-4000-8000-000000000011";
   it.each([
-    { ats: "lever", postingId: id, url: `https://jobs.lever.co/globex/${id}`, suffix: "/apply" },
-    { ats: "lever", postingId: id, url: `https://jobs.eu.lever.co/globex/${id}`, suffix: "/apply" },
+    {
+      ats: "lever",
+      postingId: id,
+      url: `https://jobs.lever.co/globex/${id}`,
+      suffix: "/apply",
+      kind: "generic",
+    },
+    {
+      ats: "lever",
+      postingId: id,
+      url: `https://jobs.eu.lever.co/globex/${id}`,
+      suffix: "/apply",
+      kind: "generic",
+    },
     {
       ats: "workable",
       postingId: "globex/A210",
       url: "https://apply.workable.com/globex/j/A210",
       suffix: "/apply/",
+      // Workable has no proven receipt: its job goes to the Copilot (NS-477).
+      kind: "by_hand",
     },
-  ])("checks posting identity and canonicalizes $url", ({ suffix, ...source }) => {
+  ])("checks posting identity and canonicalizes $url", ({ suffix, kind, ...source }) => {
     const apply = source.url + suffix;
     const sources = [source, { ...source, url: `${apply}?utm_source=jobs#apply` }, page];
     expect(genericApplyUrlOf(sources)).toBe(apply);
-    expect(preparableKind(sources)).toBe("generic");
+    expect(preparableKind(sources)).toBe(kind);
     expect(preparableKind(sources, { mayOpen: () => false })).toBeNull();
     expect(portalTenant(apply)).toBeNull();
     expect(hostedPostingPath(apply)).toBe(new URL(source.url).pathname);
@@ -348,5 +368,113 @@ describe("hosted applications", () => {
       { ...source, url: source.url.replace(".co/", ".co./").replace(".com/", ".com./") },
     ])
       expect(genericApplyUrlOf([bad])).toBeNull();
+  });
+});
+
+describe("headless sending on four job sites only (NS-477)", () => {
+  it("sends headless only on Ashby's host and a hosted Lever posting", () => {
+    expect(
+      [
+        `https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application`,
+        "https://jobs.lever.co/globex/abc/apply",
+        "https://jobs.eu.lever.co/globex/abc/apply",
+        "https://apply.workable.com/globex/j/A210/apply/",
+        "https://acme.wd5.myworkdayjobs.com/en-US/External/job/X_REF1/apply",
+        "https://careers.example.com/jobs/7",
+        "http://jobs.ashbyhq.com/globex",
+      ].map(headlessSendSite),
+    ).toEqual([true, true, true, false, false, false, false]);
+  });
+
+  it("names a career site's page as the Copilot's and keeps Ashby's headless", () => {
+    expect([copilotUrlOf([page]), copilotUrlOf([ashby]), copilotUrlOf([gh])]).toEqual([
+      page.url,
+      null,
+      null,
+    ]);
+  });
+
+  it("names a Workday requisition as the Copilot's page", () => {
+    const url =
+      "https://acme.wd5.myworkdayjobs.com/en-US/External/job/US---City/Engineer_REF123/apply";
+    const source = { ats: "workday", postingId: "REF123", url };
+    expect([copilotUrlOf([source]), preparableKind([source])]).toEqual([url, "by_hand"]);
+  });
+
+  it("takes a by-hand site's posting before a Copilot page", () => {
+    const google = { ats: null, url: "https://careers.google.com/jobs/results/1", postingId: null };
+    expect([handApplyUrlOf([google, page]), handApplyUrlOf([page])]).toEqual([
+      google.url,
+      page.url,
+    ]);
+  });
+
+  it("decides a Copilot page by the terms check alone, never the filler's account checks", () => {
+    const mayOpen = () => false;
+    expect([
+      preparableKind([page], { mayOpen, allowsVisit: () => true }),
+      preparableKind([page], { mayOpen: () => true, allowsVisit: () => false }),
+    ]).toEqual(["by_hand", null]);
+  });
+});
+
+describe("SmartRecruiters jobs go to the Copilot with no fill (NS-488)", () => {
+  const sr = {
+    ats: "smartrecruiters",
+    url: "https://jobs.smartrecruiters.com/Initech/1001-platform-engineer",
+    postingId: "1001",
+  };
+  const posting = "https://jobs.smartrecruiters.com/Initech/1001";
+
+  it("prepares a SmartRecruiters posting by hand at its own posting page", () => {
+    expect([preparableKind([sr]), copilotUrlOf([sr]), handApplyUrlOf([sr])]).toEqual([
+      "by_hand",
+      posting,
+      posting,
+    ]);
+  });
+
+  it("reads a careers. link and a board's copy of the same posting as one page", () => {
+    const careers = { ...sr, url: "https://careers.smartrecruiters.com/Initech/1001" };
+    const board = { ...sr, url: posting };
+    expect(copilotUrlOf([careers, board, page])).toBe(posting);
+  });
+
+  it("prepares nothing for two postings, a mismatched id, a non-posting page or another ATS", () => {
+    const other = { ...sr, url: "https://jobs.smartrecruiters.com/Globex/2002", postingId: "2002" };
+    expect(
+      [
+        [sr, other],
+        [{ ...sr, postingId: "1002" }],
+        [{ ...sr, url: "https://jobs.smartrecruiters.com/Initech" }],
+        [{ ...sr, url: "https://jobs.smartrecruiters.com/Initech/1001/apply" }],
+        [{ ...sr, url: "http://jobs.smartrecruiters.com/Initech/1001" }],
+        [{ ...sr, url: "https://evil.example.com/Initech/1001" }],
+        [sr, lever],
+      ].map((sources) => [preparableKind(sources), copilotUrlOf(sources)]),
+    ).toEqual(Array(7).fill([null, null]));
+  });
+
+  it("never offers the extension's fill on SmartRecruiters' hosts", () => {
+    expect(
+      [
+        posting,
+        "https://careers.smartrecruiters.com/Initech/1001",
+        "https://jobs.smartrecruiters.com./Initech/1001",
+      ].map(copilotFillAt),
+    ).toEqual([null, null, null]);
+  });
+
+  it("keeps SmartRecruiters unpreparable while a test lifts the freeze", () => {
+    const restore = liftHeadlessFreezeForTests();
+    try {
+      expect([preparableKind([sr]), copilotUrlOf([sr])]).toEqual([null, null]);
+    } finally {
+      restore();
+    }
+  });
+
+  it("leaves a SmartRecruiters posting out when its terms check refuses it", () => {
+    expect(preparableKind([sr], { allowsVisit: () => false })).toBeNull();
   });
 });

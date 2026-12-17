@@ -326,7 +326,8 @@ CI also runs repository scans, boundary and parity tests, replay evaluations and
 | [docs/runbooks/beta.md](docs/runbooks/beta.md) | Day-to-day operator runbook, first-time setup, and troubleshooting |
 | [docs/cost-model.md](docs/cost-model.md) | AI usage, metered rates, limits and a planning example |
 | [docs/roadmap.md](docs/roadmap.md) | Phased delivery roadmap |
-| [AGENTS.md](AGENTS.md) | Coding-agent guide, architecture layout, and command reference |
+| [AGENTS.md](AGENTS.md) | Coding-agent rules, repo layout and the main commands |
+| [docs/history/](docs/history/) | What each ticket built, by area, and the full command table |
 
 ---
 

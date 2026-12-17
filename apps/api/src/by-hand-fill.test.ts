@@ -47,7 +47,7 @@ let valueReads: number;
 
 beforeEach(async () => {
   clock = 1_000_000;
-  target = { stopped: true, site: "google", company: "Acme" };
+  target = { stopped: true, site: "google", fillAt: null, company: "Acme" };
   recorded = [];
   recordWorks = true;
   valueReads = 0;
@@ -79,6 +79,7 @@ beforeEach(async () => {
         return true;
       },
       grants,
+      allowsVisit: (host) => host !== "blocked.example.com",
     }),
     ...prefillEndpoints({
       readPackage: async () => ({ ok: false, error: { kind: "NotFound" } }),
@@ -132,7 +133,7 @@ describe("POST /applications/by-hand-grant", () => {
   });
 
   it("issues nothing for an application whose newest stop isn't apply_by_hand", async () => {
-    target = { stopped: false, site: "google", company: "Acme" };
+    target = { stopped: false, site: "google", fillAt: null, company: "Acme" };
     const res = await askGrant(APP);
     expect([res.status, JSON.parse(res.body), grants.keys()]).toEqual([
       409,
@@ -142,7 +143,7 @@ describe("POST /applications/by-hand-grant", () => {
   });
 
   it("issues nothing for an application whose job has no by-hand posting", async () => {
-    target = { stopped: true, site: null, company: "Acme" };
+    target = { stopped: true, site: null, fillAt: null, company: "Acme" };
     expect((await askGrant(APP)).status).toBe(409);
   });
 
@@ -162,6 +163,32 @@ describe("POST /applications/by-hand-grant", () => {
   });
 });
 
+describe("a Copilot page (NS-477)", () => {
+  const careers = { host: "careers.example.com", pathPrefix: "" };
+
+  it("serves where the extension may fill a Copilot page", async () => {
+    target = { stopped: true, site: "employer", fillAt: careers, company: "Acme" };
+    const res = await readValues({ applicationId: APP, grant: await issued() });
+    const body = JSON.parse(res.body) as { site: string; fillAt: unknown };
+    expect([res.status, body.site, body.fillAt]).toEqual([200, "employer", careers]);
+  });
+
+  it("issues nothing for a Copilot page whose site's terms forbid automated use", async () => {
+    target = {
+      stopped: true,
+      site: "employer",
+      fillAt: { host: "blocked.example.com", pathPrefix: "" },
+      company: "Acme",
+    };
+    expect([(await askGrant(APP)).status, grants.keys()]).toEqual([409, []]);
+  });
+
+  it("issues nothing for a Copilot page with no place to fill", async () => {
+    target = { stopped: true, site: "employer", fillAt: null, company: "Acme" };
+    expect((await askGrant(APP)).status).toBe(409);
+  });
+});
+
 describe("POST /applications/by-hand-values", () => {
   it("serves the site, contact and answers once a live grant is given, after recording the fill", async () => {
     const grant = await issued();
@@ -171,6 +198,7 @@ describe("POST /applications/by-hand-values", () => {
       {
         applicationId: APP,
         site: "google",
+        fillAt: null,
         contact: CONTACT,
         answers: [
           { label: "Will you now or in the future require visa sponsorship?", value: "No" },
@@ -214,7 +242,7 @@ describe("POST /applications/by-hand-values", () => {
 
   it("serves nothing when the stop cleared since the grant", async () => {
     const grant = await issued();
-    target = { stopped: false, site: "google", company: "Acme" };
+    target = { stopped: false, site: "google", fillAt: null, company: "Acme" };
     const res = await readValues({ applicationId: APP, grant });
     expect([res.status, recorded]).toEqual([409, []]);
   });

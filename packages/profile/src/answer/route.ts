@@ -28,6 +28,8 @@ export function answerDraftRoute(): Route<AnswerDraftInput, AnswerDraft> {
   const prompt = loadPrompt("answer-draft", ANSWER_DRAFT_VERSION);
   return {
     name: "answer-draft",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "mid",
     prompt,
     // Keep-his-words drafting from given material: medium, with the eval as the check (ADR-0006).
     effort: "medium",

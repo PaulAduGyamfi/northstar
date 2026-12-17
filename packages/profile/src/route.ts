@@ -11,6 +11,8 @@ export function profileExtractRoute(): Route<{ text: string }, ProfileExtract> {
   const prompt = loadPrompt("profile-extract", PROFILE_EXTRACT_VERSION);
   return {
     name: "profile-extract",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "mid",
     prompt,
     // Extraction, not judgment: medium is enough; the eval set is the check (ADR-0006).
     effort: "medium",

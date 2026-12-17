@@ -3,8 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLlmGateway, createReplayClient } from "@northstar/llm";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { fieldsSubset } from "./graders.js";
 import { writeHandwrittenFixtures } from "./handwrite.js";
-import { testCases, testEval } from "./test/test-eval.js";
+import { testCases, testEval, testRoute } from "./test/test-eval.js";
+import { defineEval } from "./types.js";
 
 const OUTPUTS = [
   { label: "remote", confidence: 0.9 },
@@ -32,6 +35,21 @@ describe("writeHandwrittenFixtures", () => {
     const replay = createLlmGateway({ client: createReplayClient(dir), now: () => 0 });
     const replayed = await testEval.run(replay, testCases);
     expect(replayed.cases).toEqual(written.cases);
+  });
+
+  it("stamps each fixture with the model its route's tier names", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "handwritten-"));
+    const smallEval = defineEval({
+      route: { ...testRoute, tier: "small" },
+      inputSchema: z.object({ jobText: z.string() }),
+      expectedSchema: z.object({ label: z.enum(["remote", "onsite"]) }),
+      grader: fieldsSubset,
+    });
+    await writeHandwrittenFixtures(smallEval, testCases, OUTPUTS, dir, "test note");
+    const models = readdirSync(dir).map(
+      (f) => JSON.parse(readFileSync(join(dir, f), "utf8")).response.model,
+    );
+    expect(models).toEqual(["claude-haiku-5-5", "claude-haiku-5-5", "claude-haiku-5-5"]);
   });
 
   it("refuses to write where a recorded fixture already is", async () => {

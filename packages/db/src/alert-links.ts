@@ -1,5 +1,5 @@
 import { type CandidateId, employerJobUrl } from "@northstar/domain";
-import { and, desc, eq, isNotNull, isNull, lt, not, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, not, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
 import { notRemovedFromSaved } from "./job-added-write.js";
@@ -36,12 +36,7 @@ function selectedPosting(url: string, id: string) {
   return selected && (!selected.length || (selected.length === 1 && selected[0] === id));
 }
 
-async function legacyPosting(
-  db: Db,
-  owner: CandidateId,
-  now: Date,
-  query: { started: Date } | { id: string },
-) {
+async function legacyPosting(db: Db, owner: CandidateId, now: Date, query: { id: string }) {
   // Keep source and liveness reads bounded even with many earlier saves.
   const batch = 32;
   for (let offset = 0; ; offset += batch) {
@@ -63,12 +58,7 @@ async function legacyPosting(
           eq(job.candidateId, owner),
           recentJob(now),
           sql`(${job.url} like 'https://www.linkedin.com/jobs/%' or ${job.url} like 'https://linkedin.com/jobs/%')`,
-          "id" in query
-            ? eq(legacyId, query.id)
-            : and(
-                isNotNull(legacyId),
-                or(isNull(postingCheck.checkedAt), lt(postingCheck.checkedAt, query.started)),
-              ),
+          eq(legacyId, query.id),
           isNull(postingCheck.jobId),
           notRemovedFromSaved,
           not(expiredFeed(now)),
@@ -107,7 +97,6 @@ const needsPosting = sql<boolean>`(${job.status} = 'draft' or coalesce(${job.des
 type DetailQuery = {
   id?: string;
   excluded?: readonly string[];
-  started?: Date;
   includeComplete?: boolean;
 };
 async function storedPostings(
@@ -204,12 +193,6 @@ async function storedPostings(
           or(isNull(leads.jobId), isNull(checks.jobId), eq(leads.jobId, checks.jobId)),
           or(isNull(legacy.jobId), eq(legacy.jobId, sourceId)),
           or(isNull(jobSource.jobId), eq(jobSource.jobId, sourceId)),
-          query.started
-            ? and(
-                or(isNotNull(leads.employerUrl), isNotNull(checks.employerUrl)),
-                or(isNull(checks.checkedAt), lt(checks.checkedAt, query.started)),
-              )
-            : undefined,
           or(
             isNull(sourceId),
             and(
@@ -299,52 +282,6 @@ export async function unscoredLinkedInJobs(db: Db, owner: CandidateId, now: Date
         employerJobUrl(postingUrl(row.url, row.sources)),
     )
     .map((row) => row.jobId);
-}
-
-// Pick one posting at a time from the live window. This also picks up older
-// successful email imports for which the worker correctly skips another read.
-// Misses move to the back of the next run rather than starving unseen cards.
-export async function nextAlertLink(db: Db, owner: CandidateId, started: Date, now: Date) {
-  const [next] = await db
-    .select({ postingId: alertLead.postingId, checkedAt: postingCheck.checkedAt })
-    .from(alertLead)
-    .leftJoin(
-      postingCheck,
-      and(
-        eq(postingCheck.candidateId, alertLead.candidateId),
-        eq(postingCheck.postingId, alertLead.postingId),
-      ),
-    )
-    .where(
-      and(
-        visibleListings(owner, now),
-        isNull(alertLead.jobId),
-        // Known links (including older link-only cards) pass through
-        // storedPostings so closed, removed or stale jobs stay excluded.
-        isNull(alertLead.employerUrl),
-        isNull(postingCheck.jobId),
-        or(isNull(postingCheck.checkedAt), lt(postingCheck.checkedAt, started)),
-      ),
-    )
-    .orderBy(
-      sql`${postingCheck.checkedAt} asc nulls first`,
-      desc(alertLead.lastSeen),
-      desc(alertLead.postingId),
-    )
-    .limit(1);
-  if (next && !next.checkedAt) return next.postingId;
-  const [saved, captured] = await Promise.all([
-    legacyPosting(db, owner, now, { started }),
-    storedPostings(db, owner, now, 1, { started }),
-  ]);
-  // Older Save this job captures share the retry order. A long tail of
-  // expired email destinations must not starve an earlier incomplete save.
-  let first: { postingId: string; checkedAt: Date | null } | undefined = next;
-  for (const row of [saved, ...captured]) {
-    if (row && (!first || (row.checkedAt?.getTime() ?? 0) < (first.checkedAt?.getTime() ?? 0)))
-      first = row;
-  }
-  return first?.postingId ?? null;
 }
 
 // The extension's explicit Save and the one-ID-at-a-time check both use the

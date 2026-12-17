@@ -181,6 +181,8 @@ export function fakeWorld(script: {
   };
 
   const ports: ApplyPorts = {
+    // The frozen sites' kept code stays covered (NS-477): the freeze has its own test.
+    headlessAllowed: () => true,
     verifyApproval: async (input) => {
       const a = approvals.get(input.decisionId);
       if (!a) return err({ kind: "NotFound" as const });
