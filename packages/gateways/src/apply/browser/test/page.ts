@@ -184,11 +184,16 @@ export function fakePage(script: {
 }
 
 // A route for one request, recording whether the driver aborted it or let it through.
-export function fakeRoute(url: string, navigation: boolean, frame: unknown = MAIN_FRAME) {
+export function fakeRoute(
+  url: string,
+  navigation: boolean,
+  frame: unknown = MAIN_FRAME,
+  method = "GET",
+) {
   const result = { aborted: null as string | null, fellBack: false };
   const route: DriverRoute = {
     request: () => ({
-      method: () => "GET",
+      method: () => method,
       url: () => url,
       isNavigationRequest: () => navigation,
       frame: () => frame,
