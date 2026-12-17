@@ -398,9 +398,7 @@ describe("runPrefill on a Copilot page (NS-477)", () => {
   };
   // The handoff read doesn't know a Copilot application's grant, then the by-hand read serves it.
   const copilotFetch = async (url: string) =>
-    url.endsWith("/handoffs/package")
-      ? json(403, { error: "grant_invalid" })
-      : json(200, VALUES);
+    url.endsWith("/handoffs/package") ? json(403, { error: "grant_invalid" }) : json(200, VALUES);
 
   it("falls back to the by-hand read when the handoff read doesn't know the code", async () => {
     const p = ports({ fetch: copilotFetch, activeTab: async () => ({ id: 7, url: CAREERS }) });
@@ -425,7 +423,9 @@ describe("runPrefill on a Copilot page (NS-477)", () => {
       fetch: copilotFetch,
       activeTab: async () => ({ id: 7, url: "https://elsewhere.example.org/apply" }),
     });
-    expect(await runPrefill(CODE, p)).toBe("This tab isn't on that job's site, so nothing was filled.");
+    expect(await runPrefill(CODE, p)).toBe(
+      "This tab isn't on that job's site, so nothing was filled.",
+    );
     expect(p.injectByLabel).not.toHaveBeenCalled();
   });
 

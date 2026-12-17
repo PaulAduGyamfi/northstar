@@ -1,9 +1,9 @@
 import {
   APPLICATION_STATUSES,
   type CandidateId,
+  handApplyUrlOf,
   isTerminal,
   type PreparableSource,
-  handApplyUrlOf,
   preparableKind,
 } from "@northstar/domain";
 import { aliasedTable, and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";

@@ -205,9 +205,7 @@ type Refusal = { ok: false; status: 404 | 409; error: string };
 async function checkTarget(
   ports: ByHandPorts,
   applicationId: string,
-): Promise<
-  { ok: true; target: ByHandTarget & { site: ByHandSite | "employer" } } | Refusal
-> {
+): Promise<{ ok: true; target: ByHandTarget & { site: ByHandSite | "employer" } } | Refusal> {
   const target = await ports.target(applicationId);
   if (target === null) return { ok: false, status: 404, error: "not_found" };
   if (!target.stopped || target.site === null)

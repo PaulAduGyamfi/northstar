@@ -7,8 +7,8 @@ import {
   setFeatureSetting,
 } from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
-import { renderResumeDocx } from "@northstar/profile";
 import { liftHeadlessFreezeForTests } from "@northstar/domain";
+import { renderResumeDocx } from "@northstar/profile";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { CHROMIUM, IN_CI } from "./test/ats-pages.js";
 import { CAREER_HOST, routedGenericLaunch, stubCareerSite } from "./test/career-pages.js";

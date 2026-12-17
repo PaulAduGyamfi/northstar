@@ -23,7 +23,6 @@ import {
 } from "@northstar/db/testing";
 import { CandidateId, type GenericApplicationPackage, taggedAddress } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { preparePackage } from "./prepare.js";
 import { prepareApplication } from "./prepare-application.js";
 import { oracleQuestionRule, prepareOraclePackage } from "./prepare-oracle.js";
 

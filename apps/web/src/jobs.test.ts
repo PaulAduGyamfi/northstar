@@ -19,6 +19,7 @@ import {
   NEEDS_GOOGLE,
   NO_JOBS,
   postedWords,
+  pressSubmitLine,
   queueResultWords,
   reasonWords,
   roleHeading,
@@ -28,7 +29,6 @@ import {
   TOO_OLD,
   WATCH_COMPANIES_LINK,
   whyLines,
-  pressSubmitLine,
 } from "./jobs";
 
 // The jobs page's words (NS-130 slice 10). Invented companies only.
