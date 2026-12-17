@@ -1012,6 +1012,12 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             detail = "field_hash_changed";
             throw new DriverError("the form changed since it was opened");
           }
+          // Which button is pressed was decided at open (NS-467): a form that turned into Lever's
+          // shape, or stopped being it, since then presses nothing.
+          if ((now.leverPress === true) !== (opened.leverPress === true)) {
+            detail = "submit_shape_changed";
+            throw new DriverError("the form changed since it was opened");
+          }
           return null;
         };
         stage = "precheck_form";

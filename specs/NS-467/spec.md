@@ -23,7 +23,12 @@ Lever's own script uses to send the form.
    form's one submit is that hidden CAPTCHA button and there is exactly one such Lever button.
    It then presses that button (`button[type="button"]#btn-submit` inside the form) instead of
    the submit selector. Every other check (`open`'s, the read again before the click, the
-   read-back of values) is unchanged. On any other host the same shape is still refused.
+   read-back of values) is unchanged, and the read just before the click must find the same
+   shape (`submit_shape_changed` otherwise), so the button chosen at open is the one pressed. On
+   any other host the same shape is still refused.
+
+Item 1 holds on every site, as the invisible reCAPTCHA reading already did: an hCaptcha nobody
+is shown is no challenge to a person, and pressing the site's own button solves nothing.
 
 A challenge the site shows after the press is still a challenge: Paul's, never solved (ADR-0003).
 

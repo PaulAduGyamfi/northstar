@@ -2839,8 +2839,8 @@ Exists now:
     (`northstar.apply.form_problem`). Since NS-256 `fillAndSubmit` also reads the form again just
     before the click: a challenge that now shows comes back as a challenge (Paul's handoff), and a
     page off the hosts, a changed form count or a `formProblem` throws (a `driver_error`
-    handoff); nothing is pressed either way. An `h-captcha` widget is a CAPTCHA even when marked
-    invisible (the conservative reading of ADR-0003; Paul may relax it). No new reason code: that
+    handoff); nothing is pressed either way. An `h-captcha` widget was a CAPTCHA even when marked
+    invisible until NS-467, which reads it as one only when one of its frames is shown or it has none. No new reason code: that
     needs a migration.
   - Since NS-316 (slice 2) it fills Greenhouse's current board:
     - A control with no name is found by its id (`FormField.by: "id"`) with an escaped `[id="…"]`
@@ -5001,4 +5001,5 @@ boxes by place in that question's one checkbox fieldset.
 no frame. On `jobs.lever.co` only, a form whose one submit is the hidden CAPTCHA button and which
 has exactly one shown `button[type="button"]#btn-submit` reading "Submit application"
 (`leverSubmits`) opens as a form, and the driver presses that button. Elsewhere the shape is
-still refused.
+still refused. The hCaptcha reading holds on every site, as invisible reCAPTCHA's already did; a
+form that changes shape between open and the click presses nothing (`submit_shape_changed`).
