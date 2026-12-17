@@ -140,7 +140,7 @@ const AUXILIARIES =
   "do does did is are was were has have had ca can could would should wo will must need might ai";
 const GLUED = new RegExp(`\\b(?:(?:${AUXILIARIES.replaceAll(" ", "|")})(?:nt|not)|cannot|nt)\\b`);
 
-// A no-reply mailbox's name ("no-reply" in "no-reply@hire.example.com", "donotreply@…"), which a
+// A no-reply mailbox's name ("no-reply" in "no-reply@example.com", "donotreply@…"), which a
 // consent question names for Paul to trust (NS-490): its "no" or "not" is the mailbox's name, not
 // the question's. Only the name is set aside, and only when a whole address with a lower-case
 // dotted domain follows it: the domain itself stays in the label, so a negation written into it
