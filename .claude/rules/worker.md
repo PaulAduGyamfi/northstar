@@ -353,8 +353,8 @@ sends and workflows started after an earlier pass. Undo and withdrawal precedenc
 - The inbox pass imports LinkedIn job alerts through the existing Gmail guard
   (ADR-0063). Keep the alerts stop separate from the ordinary inbox cursor.
   Daily discovery only reorders indexed boards and retains all existing caps.
-  No worker or timer may initiate LinkedIn visits. ADR-0068 covers only the
-  extension's response to a trusted Check now click in the local web app.
+  No worker, timer or extension may initiate LinkedIn visits (ADR-0076, superseding
+  ADR-0068).
 
 ## Batch application notifications and offer a personal cover letter (NS-427)
 

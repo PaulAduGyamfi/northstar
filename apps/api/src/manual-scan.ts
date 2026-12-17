@@ -69,8 +69,8 @@ export function manualScanEndpoints(
   countListings: () => Promise<number | { ready: number; pending: number }>,
   links?: ReturnType<typeof createLinkScan>,
 ): AnyEndpoint[] {
-  // A new progress object marks each committed email. Link lookups can
-  // continue after Gmail finishes. Share one count per update across tabs.
+  // A new progress object marks each committed email. Recovery of saved
+  // postings can continue after Gmail finishes. Share one count per update across tabs.
   let cached:
     | { mail: Status["linkedin"]; step: string; count: ReturnType<typeof countListings> }
     | undefined;
@@ -79,7 +79,9 @@ export function manualScanEndpoints(
   ): Promise<Status & { links?: z.infer<typeof LinkProgress> }> {
     const mail = ports.linkedin();
     const progress = links?.status();
-    const step = progress ? `${progress.state}-${progress.checked}-${progress.enriched ?? 0}` : "";
+    const step = progress
+      ? `${progress.recovery?.state ?? ""}-${progress.recovery?.checked ?? 0}-${progress.enriched ?? 0}`
+      : "";
     let counts: Awaited<ReturnType<typeof countListings>> | undefined;
     if (progress || (mail?.state === "running" && mail.checked !== undefined)) {
       if (!cached || cached.mail !== mail || cached.step !== step)
@@ -97,8 +99,7 @@ export function manualScanEndpoints(
     // terminal status with a stale total. Bound retries during busy imports.
     if (
       mail !== linkedin ||
-      latest?.state !== progress?.state ||
-      latest?.checked !== progress?.checked ||
+      latest?.recovery?.checked !== progress?.recovery?.checked ||
       latest?.enriched !== progress?.enriched ||
       latest?.recovery?.state !== progress?.recovery?.state
     ) {
@@ -131,17 +132,15 @@ export function manualScanEndpoints(
       path: "/system/manual-scan",
       auth: "session",
       input: z.object({}),
-      output: Status.extend({ scanId: z.uuid().optional() }),
+      output: Status,
       handler: async (_, { session }) => {
         if (links?.active() || !ports.start())
           return { ok: false, status: 409, error: "scan_running" };
         cached = undefined;
-        return {
-          ok: true,
-          body: { state: "running" as const, scanId: session ? links?.start(session) : undefined },
-        };
+        if (session) links?.start(session);
+        return { ok: true, body: { state: "running" as const } };
       },
     }),
-    ...(links ? [links.resolve, links.cancel] : []),
+    ...(links ? [links.cancel] : []),
   ];
 }

@@ -114,12 +114,9 @@ export function scanMessage(
         phase === "running"
           ? linkedin.links?.recovery?.state === "running"
             ? "Checking saved job details"
-            : linkedin.links?.state === "checking" &&
-                (linkedin.links.pending || linkedin.state !== "running")
-              ? "Checking LinkedIn jobs"
-              : linkedin.state === "running"
-                ? "Checking for jobs"
-                : "Scanning job boards"
+            : linkedin.state === "running"
+              ? "Checking for jobs"
+              : "Scanning job boards"
           : boardResult[phase],
       ...alertMessage(linkedin),
     };
