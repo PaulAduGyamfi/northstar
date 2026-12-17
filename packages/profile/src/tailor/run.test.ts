@@ -194,7 +194,7 @@ describe("tailorForJob", () => {
     expect([run.resume.summary, run.validation.ok, run.pages]).toEqual([[], true, 1]);
   });
 
-  it("fits without the approved thesis when it makes the minimum resume overflow", async () => {
+  it("fits without the approved thesis when the page with it overflows its budget", async () => {
     const { deps } = fake();
     deps.readThesis = async () => ({
       text: "Engineer who made payment retries idempotent in Go.",
@@ -205,7 +205,9 @@ describe("tailorForJob", () => {
       expect(resume.summary).toHaveLength(1);
       return { ...(await actual.renderResumePdf(resume, master)), pages: 2 };
     };
-    vi.mocked(renderResumePdf).mockImplementationOnce(overflow).mockImplementationOnce(overflow);
+    // The fitter renders only the page it returns (NS-482), so one overflowing render is the
+    // thesis page's; the second fit, without the thesis, renders for real.
+    vi.mocked(renderResumePdf).mockImplementationOnce(overflow);
     const run = await tailorForJob(deps, JOB_ID, []);
     if (run.kind !== "tailored") throw new Error(run.kind);
     expect([run.resume.summary, run.pages]).toEqual([[], 1]);
