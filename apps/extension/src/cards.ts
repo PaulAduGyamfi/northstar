@@ -313,7 +313,7 @@ export function listMessage(httpStatus: number, body: unknown): string {
   }
   if (a.leftOut > 0) {
     parts.push(
-      `${a.leftOut === 1 ? "1 is" : `${a.leftOut} are`} on a site Northstar doesn't read, like LinkedIn. Open ${a.leftOut === 1 ? "it" : "each one"} and use Save to Northstar there.`,
+      `${a.leftOut === 1 ? "1 is on a site" : `${a.leftOut} are on sites`} Northstar doesn't read. Open ${a.leftOut === 1 ? "it" : "each one"} and use Save to Northstar there.`,
     );
   }
   if (a.notJobs > 0) {

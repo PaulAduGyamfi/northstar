@@ -9,14 +9,14 @@ it("uses the same search across page links and live refreshes, resetting only th
   const search = jobSearch({
     q: "  New York & NJ ",
     role: "Design",
-    source: "linkedin",
+    source: "alerts",
     work: "hybrid",
     age: "7",
     score: "80",
     sort: "fit",
     page: "16",
   });
-  const active = "role=Design&source=linkedin&q=New+York+%26+NJ&work=hybrid&score=80&age=7";
+  const active = "role=Design&source=alerts&q=New+York+%26+NJ&work=hybrid&score=80&age=7";
   expect(search.path).toBe(`/jobs?view=recent&page=16&${active}&sort=fit`);
   expect(search.href({ page: 31 })).toBe(`/jobs?${active}&sort=fit&page=31`);
   expect(search.href({ sort: "newest" })).toBe(`/jobs?${active}&sort=newest`);
@@ -26,10 +26,10 @@ it("uses the same search across page links and live refreshes, resetting only th
 it("drops unsupported filters and keeps old direct and fresh bookmarks working", () => {
   const alerts = jobSearch({ source: "linkedin", age: "1", score: "unscored", work: "onsite" });
   expect(alerts.href({ view: "older" })).toBe(
-    "/jobs?source=linkedin&work=onsite&score=unscored&view=older",
+    "/jobs?source=alerts&work=onsite&score=unscored&view=older",
   );
   expect(alerts.href({ view: "suggested" })).toBe(
-    "/jobs?source=linkedin&work=onsite&age=1&view=suggested",
+    "/jobs?source=alerts&work=onsite&age=1&view=suggested",
   );
   const direct = jobSearch({ fresh: "true", direct: "true", sort: "company" });
   expect(direct.href({ page: 4 })).toBe("/jobs?direct=true&sort=company&fresh=true&page=4");
@@ -95,7 +95,7 @@ it("shows how to remove a source filter without losing other choices", () => {
 
 it("keeps direct results graded and leaves unscored available for alerts", () => {
   const direct = jobSearch({ direct: "true", score: "unscored" });
-  const alerts = jobSearch({ source: "linkedin", score: "unscored" });
+  const alerts = jobSearch({ source: "alerts", score: "unscored" });
   expect(direct.filters.score).toBe("");
   expect(direct.path).toBe("/jobs?view=recent&page=1&direct=true");
   expect(alerts.filters.score).toBe("unscored");

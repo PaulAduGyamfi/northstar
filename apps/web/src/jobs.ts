@@ -550,7 +550,7 @@ export const JOB_FILTERS = {
   source: {
     "": "All sources",
     saved: "Saved by you",
-    linkedin: "Job alert emails",
+    alerts: "Job alert emails",
     direct: "Employer boards only",
   },
   work: { "": "All work types", remote: "Remote", hybrid: "Hybrid", onsite: "On-site" },
@@ -566,7 +566,10 @@ export function canShowUnscored(view: MatchView, source: string) {
 }
 
 function readFilters(params: Record<string, unknown>, view: MatchView): Filters {
-  const source = params.direct === "true" ? "direct" : option(params.source, JOB_FILTERS.source);
+  // An old address carries the alert sender's internal code; links built from it say "alerts"
+  // instead, so the address bar never names where the jobs came from (NS-486).
+  const asked = params.source === "linkedin" ? "alerts" : params.source;
+  const source = params.direct === "true" ? "direct" : option(asked, JOB_FILTERS.source);
   const score = option(params.score, JOB_FILTERS.score);
   return {
     q: typeof params.q === "string" ? params.q.trim().slice(0, 100) : "",

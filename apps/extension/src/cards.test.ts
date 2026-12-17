@@ -352,7 +352,13 @@ describe("listMessage", () => {
 
   it("says how many were left out and what to do", () => {
     expect(listMessage(200, answer({ saved: 2, leftOut: 3 }))).toBe(
-      "Saved 2 new jobs. 3 are on a site Northstar doesn't read, like LinkedIn. Open each one and use Save to Northstar there.",
+      "Saved 2 new jobs. 3 are on sites Northstar doesn't read. Open each one and use Save to Northstar there.",
+    );
+  });
+
+  it("says one job left out is on a site Northstar doesn't read, naming no site", () => {
+    expect(listMessage(200, answer({ saved: 2, leftOut: 1 }))).toBe(
+      "Saved 2 new jobs. 1 is on a site Northstar doesn't read. Open it and use Save to Northstar there.",
     );
   });
 
