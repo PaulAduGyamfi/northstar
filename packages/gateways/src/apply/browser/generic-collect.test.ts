@@ -381,7 +381,7 @@ describe("collectGenericPage and checkGenericCollected", () => {
 
   it("keeps a whole consent question longer than an option may be (NS-490)", () => {
     const consent =
-      "Stay Connected | To ensure you receive status updates and interview invitations, please add no-reply@hire.example.com and the @example.com domain to your safe sender list and check your spam/junk folders regularly.";
+      "Stay Connected | To ensure you receive status updates and interview invitations, please add no-reply@careers.example and the @example.com domain to your safe sender list and check your spam/junk folders regularly.";
     expect(consent.length).toBeGreaterThan(MAX_LABEL_CHARS);
     const result = read([[el("input", { name: "a" }, { label: consent })]]);
     expect(result.ok && result.page.fields[0]?.label).toBe(consent);

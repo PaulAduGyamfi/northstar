@@ -184,7 +184,7 @@ describe("codePicks with checkFieldMap", () => {
 
   it("offers a long consent question that names a no-reply address (NS-490)", () => {
     const label =
-      "Stay Connected | To ensure you receive status updates and interview invitations, please add no-reply@hire.example.com and the @example.com domain to your safe sender list and check your spam/junk folders regularly.";
+      "Stay Connected | To ensure you receive status updates and interview invitations, please add no-reply@careers.example and the @example.com domain to your safe sender list and check your spam/junk folders regularly.";
     const p = page(
       field({ locator: "cards[ack]", kind: "checkbox_group", label, options: [ACK_OPTION] }),
     );
