@@ -5,7 +5,7 @@
 # unused import mid-change is normal.
 # It does nothing when no formatter is installed, or when Biome is installed but the branch has
 # no biome.json (leftover node_modules on an older branch).
-# Adapted from countersign/.claude/hooks/format-python.sh (Paul's own repo).
+# Adapted from the format-python.sh hook in Paul's earlier project.
 set -euo pipefail
 
 input=$(cat)

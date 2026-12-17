@@ -6,7 +6,7 @@
 
 - **Run Claude Code inside WSL** for this repo (`cd ~/projects/northstar && claude`). The hooks
   are bash scripts, and the strict sandbox needs Linux (`bubblewrap` and `socat`, like
-  countersign). A session opened from Windows can't run any command here, by design.
+  Paul's earlier project). A session opened from Windows can't run any command here, by design.
 - **Auto mode, Paul oversees.** Paul runs sessions in auto mode and watches rather than approving
   each step. The hooks, deny rules and `ask` prompts (pushes, PR creation, merges, dependencies,
   harness edits) are the checkpoints, so never route around them. Work ticket by ticket from the
