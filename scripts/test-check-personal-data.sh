@@ -41,7 +41,19 @@ expect 1 "a phrase split across lines fails" "$work/broken.md"
 printf 'zorblaxian is a longer word\n' >"$work/longer.md"
 expect 0 "a longer word that only starts with it passes" "$work/longer.md"
 
+printf 'const zorblaxRepo = 1;\n' >"$work/camel.ts"
+expect 1 "a word inside a camelCase identifier fails" "$work/camel.ts"
+
+printf 'Worked at Zorbl\xe2\x80\x8bax and \xef\xbd\x9aorblax.\n' >"$work/hidden.md"
+expect 1 "a zero-width space or fullwidth letter doesn't hide a word" "$work/hidden.md"
+
+printf 'Caf\xe9 owner, then ZORBLAX.\n' >"$work/latin1.txt"
+expect 1 "a text file that isn't UTF-8 is still checked" "$work/latin1.txt"
+
 printf '# only a comment\n' >"$work/personal-denylist.sha256"
 expect 1 "an empty denylist fails instead of passing everything" "$work/clean.md"
+
+rm "$work/personal-denylist.sha256"
+expect 1 "a missing denylist fails instead of passing everything" "$work/clean.md"
 
 exit $failed

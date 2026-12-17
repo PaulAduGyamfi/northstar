@@ -24,9 +24,12 @@ stand-ins, and the commit checks must fail if they come back.
 - Specific layoff months in `13-search-diagnostics.md` become relative ("month 1", "month 3").
 
 ## Acceptance criteria
-- [ ] `scripts/check-personal-data.sh $(git ls-files)` passes on the branch.
+- [ ] `scripts/check-denylist.py $(git ls-files)` passes on the branch (the shell check's only
+  other finding is its own phone regex, which pre-commit already excludes).
 - [ ] `bash scripts/test-check-personal-data.sh` passes: a test-only word and phrase fail the
-  check (any case, across punctuation and line breaks), a longer word passes, an empty list fails.
+  check (any case, across punctuation and line breaks, inside a camelCase identifier, behind a
+  zero-width or fullwidth character, in a file that isn't UTF-8), a longer word passes, and an
+  empty or missing list fails.
 - [ ] No plaintext denylisted word anywhere in the tree (the script over every tracked file).
 
 ## Failure modes
@@ -46,8 +49,10 @@ None: a commit check.
 - One side-project name is also an ordinary English word, used by the reply validator's
   commitment-word list and its tests, and named in harness files and `.pre-commit-config.yaml`
   (which agents may not edit). It is replaced in the product docs but not denylisted.
-- The self-test is run by hand and by `/verify`; wiring it into CI needs a `.github/` change,
-  which is Paul's.
+- The self-test runs by hand only; wiring it into CI needs a `.github/` or harness change, which
+  is Paul's. AGENTS.md is not updated for the new files (NS-471 is shrinking it).
+- ADR-0005 (Accepted) had the employer name in one Alternatives line; it now reads "enterprise
+  background". The decision itself is unchanged.
 
 ## Open questions
 - None.
