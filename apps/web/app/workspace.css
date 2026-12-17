@@ -968,7 +968,7 @@ details:is(.job-fit-evidence, .job-list-why):not(.fold) > summary::before {
   margin-bottom: 2px;
 }
 .job-saved,
-.job-linkedin {
+.job-alert {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);

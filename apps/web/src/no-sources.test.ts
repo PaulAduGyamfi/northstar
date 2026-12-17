@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { JOB_FILTERS, jobSearch } from "./jobs";
 import { visibleText } from "./plain-words.test";
 
 // NS-484 (Paul, 2026-12-17: "don't state our sources, that is confidential and the user on the UI
@@ -108,8 +109,28 @@ const JOB_SCREENS = [
   "apps/web/src/jobs.ts",
   "apps/web/src/manual-scan.ts",
   "apps/web/src/scanning.ts",
+  // The extension's list-page refusal (NS-486).
+  "apps/extension/src/cards.ts",
 ];
 const BARE_NAME = /\blinked\s*in\b/i;
+
+// NS-486: a link inside the app shows in the address bar and on hover, so it names no source
+// either. A job's own posting link is left out on purpose: the user opens it to save the job.
+const INTERNAL_LINK = /(["'`])(\/(?!\/)[^"'`\s]*)\1/g;
+function internalLinks(source: string): string[] {
+  return [...source.matchAll(INTERNAL_LINK)].map((m) => m[2] ?? "");
+}
+// The denylist matches whole words, so an address's separators become spaces first
+// ("source=job-feeds" reads "source job feeds"). A stray "%" in code stays as written.
+const decoded = (link: string): string => {
+  try {
+    return decodeURIComponent(link);
+  } catch {
+    return link;
+  }
+};
+const namesInAddress = (link: string): boolean =>
+  namesSource(decoded(link).replace(/[-_+=&?/]/g, " ")) || BARE_NAME.test(link);
 
 describe("no job sources on screen", () => {
   it("catches each kind of source a person must never see named", () => {
@@ -164,5 +185,33 @@ describe("no job sources on screen", () => {
       )
       .map(({ where, text }) => `${where}: ${text}`);
     expect(hits).toEqual([]);
+  });
+
+  it("reads the app's own links and catches one that names a source", () => {
+    expect(
+      internalLinks('<a href="/jobs?source=linkedin">x</a> href={`/jobs?from=job-feeds`}'),
+    ).toEqual(["/jobs?source=linkedin", "/jobs?from=job-feeds"]);
+    expect(namesInAddress("/jobs?source=linkedin")).toBe(true);
+    expect(namesInAddress("/jobs?from=job-feeds")).toBe(true);
+    expect(namesInAddress("/jobs?q=100%")).toBe(false);
+    expect(namesInAddress("/jobs?source=alerts")).toBe(false);
+  });
+
+  it("finds no source named in any link the web app writes into its code", () => {
+    const hits = [...codeUnder(join(WEB, "app")), ...codeUnder(join(WEB, "src"))].flatMap((file) =>
+      internalLinks(readFileSync(file, "utf8"))
+        .filter(namesInAddress)
+        .map((link) => `${relative(REPO, file)}: ${link}`),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("builds every jobs filter address without naming a source, even from an old address", () => {
+    const addresses = [...Object.keys(JOB_FILTERS.source), "linkedin"].flatMap((source) => {
+      const search = jobSearch({ source, view: "suggested", page: "2" });
+      return [search.path, search.href(), search.href({ view: "older" }), search.href({ page: 3 })];
+    });
+    expect(addresses.filter(namesInAddress)).toEqual([]);
+    expect(jobSearch({ source: "linkedin" }).href()).toBe("/jobs?source=alerts");
   });
 });

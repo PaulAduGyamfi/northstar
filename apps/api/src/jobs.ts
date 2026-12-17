@@ -598,7 +598,11 @@ function jobsFeed(
 
 const Browse = z.object({
   sort: z.enum(["fit", "newest", "company"]).optional(),
-  source: z.enum(["linkedin", "saved"]).optional(),
+  // "alerts" is the address's public value (NS-486); the internal code still works for old links.
+  source: z
+    .enum(["alerts", "linkedin", "saved"])
+    .transform((v) => (v === "linkedin" ? "alerts" : v))
+    .optional(),
   work: Job.shape.remote.unwrap().optional(),
   score: z.enum(["70", "80", "90", "unscored"]).optional(),
   age: z.enum(["1", "7", "14"]).optional(),
@@ -620,7 +624,7 @@ function browseJobs(
   const minimum = score && score !== "unscored" ? Number(score) : undefined;
   const grade = ({ j }: FeedRow) => (j?.fit ? Math.round(j.fit.score) : -1);
   const filtered = rows.filter((row) => {
-    if (source === "linkedin" && !row.alert && !(row.j && linkedin(row.j))) return false;
+    if (source === "alerts" && !row.alert && !(row.j && linkedin(row.j))) return false;
     if (source === "saved" && !(row.j && saved.has(row.j.id))) return false;
     if (work && (!row.j || remoteOf.get(row.j.id) !== work)) return false;
     if (row.age > maxHours) return false;

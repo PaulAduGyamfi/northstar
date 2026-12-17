@@ -91,6 +91,9 @@ are CSS variables in `apps/web/app/globals.css`.
   extension and the domain lines shown as sent, and fails on `SOURCE_DENYLIST` (code only, never
   on screen). A job's posting link, its employer, the site to apply on, Paul's own profile and his
   Gmail stay visible.
+  Since NS-486 the same holds for the app's own links and addresses: the alert-email filter is
+  `source=alerts` (an old address still works and is rewritten), and the test reads every internal
+  link the app writes. A posting link the user opens to save the job stays as it is.
 - Simple for everyone (NS-328, #574: "so simple a 13-year-old and an 80-year-old can use it").
   The same test holds every visible sentence, and the domain lines shown as sent, to
   `src/readability.ts`. A sentence of 4 or more words fails when it is over 20 words, or has a word

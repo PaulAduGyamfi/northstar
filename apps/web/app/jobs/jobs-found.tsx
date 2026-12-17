@@ -226,7 +226,7 @@ export function JobsFound({
           {view === "recent" && !direct
             ? filters.source === "saved"
               ? "Jobs you saved, including older postings and drafts."
-              : filters.source === "linkedin"
+              : filters.source === "alerts"
                 ? "Jobs from your job alert emails and links you saved."
                 : "Recent matches, jobs from your alert emails and your saved postings."
             : JOBS_INTRO[view]}

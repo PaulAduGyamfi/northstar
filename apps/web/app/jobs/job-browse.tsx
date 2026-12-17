@@ -164,7 +164,7 @@ export function JobControls({
           <span>
             {source === "direct"
               ? "Only jobs from companies’ own job pages."
-              : source === "linkedin"
+              : source === "alerts"
                 ? "Jobs from your job alert emails and postings you saved from them."
                 : source === "saved"
                   ? "Only jobs you saved in Northstar or with the extension."
