@@ -1,8 +1,8 @@
 # History: packages/pipeline
 
-Moved word for word from AGENTS.md by NS-471. This is what each ticket built, in the
-order it was written. The rules agents follow are in AGENTS.md; where this file and
-AGENTS.md disagree, AGENTS.md and the code win.
+Moved word for word from AGENTS.md by NS-471: what each ticket built, grouped by area.
+ Every rule written here still applies; AGENTS.md summarises the main ones.
+Where the two disagree, AGENTS.md and the code win.
 
 - `packages/pipeline/` (NS-161, ADR-0023): plain-code pipeline steps, no model or network.
   `assemblePackage` builds an application package for a job: each form question is answered from

@@ -1,8 +1,8 @@
 # History: packages/inbox and recruiter grading
 
-Moved word for word from AGENTS.md by NS-471. This is what each ticket built, in the
-order it was written. The rules agents follow are in AGENTS.md; where this file and
-AGENTS.md disagree, AGENTS.md and the code win.
+Moved word for word from AGENTS.md by NS-471: what each ticket built, grouped by area.
+ Every rule written here still applies; AGENTS.md summarises the main ones.
+Where the two disagree, AGENTS.md and the code win.
 
 - `packages/inbox/` (NS-113): read-only Gmail (ADR-0014: `gmail.readonly`, desktop OAuth with
   PKCE, token in memory for one run, never stored), the job-mail pre-filter (headers only; ATS

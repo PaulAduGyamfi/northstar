@@ -1,8 +1,8 @@
 # History: packages/profile and Paul's profile
 
-Moved word for word from AGENTS.md by NS-471. This is what each ticket built, in the
-order it was written. The rules agents follow are in AGENTS.md; where this file and
-AGENTS.md disagree, AGENTS.md and the code win.
+Moved word for word from AGENTS.md by NS-471: what each ticket built, grouped by area.
+ Every rule written here still applies; AGENTS.md summarises the main ones.
+Where the two disagree, AGENTS.md and the code win.
 
 - `packages/profile/` (NS-110): resume (TXT/MD/DOCX/PDF) → profile graph via the
   `profile-extract` route, with a deterministic provenance check (every atom quotes the resume

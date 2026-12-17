@@ -24,7 +24,7 @@ setup and daily use with `pnpm start`. Read these references before you build an
    `docs/requirements/12-ui-ux.md`.
 
 **Where history lives.** What each ticket built is in `docs/history/<area>.md` (moved word for
-word by NS-471; read your area's file first), ticket notes in `docs/history/tickets.md`. New
+word by NS-471; read your area's file and `docs/history/tickets.md` first). New
 history goes there; this file changes only when a rule, command, folder or convention does.
 
 ## Layout
@@ -47,27 +47,21 @@ history goes there; this file changes only when a rule, command, folder or conve
   `docker compose -f docker-compose.yml up -d|ps|exec …` from the repo root; the pinned `-f`
   keeps compose from loading a stray `compose.yaml` or override, and the guard refuses a `.env`
   that sets any `COMPOSE_` variable.
-- `packages/domain`: pure code, no I/O: the state machine, event schema, branded ids, the Gate's
-  policy rules, package schemas and hashes, shared text rules.
+- `packages/domain`: pure code, no I/O: state machine, events, Gate policy, package schemas.
 - `packages/db`: Drizzle schema, committed migrations, every write path (status changes only
   through `transitionApplication`). Append-only tables (ADR-0012). Tests on in-process PGlite.
-- `packages/llm`: the LLM gateway, the only importer of `@anthropic-ai/sdk`; routes, guards,
-  spend caps, replay fixtures, `untrustedBlock`, and the one OpenAI embeddings call.
+- `packages/llm`: the LLM gateway (routes, guards, spend caps, fixtures, OpenAI embeddings).
 - `packages/prompts`: versioned prompt files locked by hash in `prompts.lock.json`.
 - `evals/`: the eval harness and CLI, one folder per route.
-- `packages/profile`: resume import, the profile graph, stories, tailoring, answers, cover
-  letters, replies, voice, Career DNA, each with a deterministic provenance check.
-- `packages/inbox`: read-only Gmail and Calendar, mail linking, sorting, verification catcher.
-- `packages/funnel`: the funnel backfill and report.
+- `packages/profile`: resume, profile graph, stories, tailoring, answers, letters, replies.
+- `packages/inbox`: read-only Gmail and Calendar. `packages/funnel`: the funnel report.
 - `packages/sources`: adding jobs, board polling, discovery, fit scoring, liveness.
-- `packages/pipeline`: plain-code pipeline steps: queueing, package assembly, the general
-  filler's map (ADR-0023).
-- `packages/gateways`: the only code that acts outside (ADR-0002): the Apply Gateway and its
-  browser drivers, Gmail drafts, Calendar writes, web push, the vault, the Google grants.
-- `apps/api`: the BFF on 127.0.0.1 (`node:http`, one `endpoint()` pattern, sign-in, passkeys).
+- `packages/pipeline`: plain-code pipeline steps: queueing, package assembly (ADR-0023).
+- `packages/gateways`: the only code that acts outside (ADR-0002), the vault, Google grants.
+- `apps/api`: the BFF on 127.0.0.1 (`node:http`, one `endpoint()` pattern).
 - `apps/web`: the Next.js app (Daylight, ADR-0058). Holds no secret.
-- `apps/extension`: "Save to Northstar", a Chrome MV3 extension; runs only on Paul's click.
-- `apps/worker`: Temporal workflows and activities, the loops, `pnpm start`, `pnpm beta:check`.
+- `apps/extension`: a Chrome MV3 extension; its permissions are listed in `.claude/rules/extension.md`.
+- `apps/worker`: Temporal workflows and loops, `pnpm start`, `pnpm beta:check`.
 - `data/`, `private/`: **gitignored.** Paul's real resume, stories, writing samples, inbox exports
   and real-mail eval labels live here and never get committed.
 
@@ -83,7 +77,8 @@ ops/
 
 Every command must run as written. The full table is `docs/history/commands.md`, including the
 commands that read Paul's real data (`profile`, `funnel`, `jobs`, `pnpm keys|start|beta:check`,
-`eval --live|--record|agreement`, starting an app). **Agents never run one marked Paul only.**
+`eval --live|--record|agreement`, starting an app, `pnpm stop`, the worker's `fill-only`). **Agents
+never run one marked Paul only**, nor any command not in the table below unless it says otherwise.
 
 | Command (repo root) | What it does |
 |---|---|
@@ -142,7 +137,7 @@ version on a release at least 14 days old (cooldown against hijacked releases) a
 
 ## Boundaries in the code
 
-Each is held by a test, a hook or a database trigger. Never route around one.
+Held by tests, hooks or triggers. Never route around one.
 
 - Only `packages/llm` imports `@anthropic-ai/sdk`; only `packages/gateways` submits, writes drafts,
   writes the calendar or pushes. Gmail drafts never send; nothing requests `gmail.modify`.
@@ -151,34 +146,32 @@ Each is held by a test, a hook or a database trigger. Never route around one.
   fresh passkey assertion for that tenant.
 - The read and write Google grants never mix: separate clients, seals, tables, switches and files.
   Tokens never leave their writer's module; no fetch-shaped port in those folders.
+- Every API endpoint that acts for Paul or reads his data uses `auth: "session"`; the
+  extension's token never opens one.
 - The apps connect as `northstar_app` and never see the owner's credentials (`loadDbConfig`
   refuses them). Append-only tables are guarded by triggers; never weaken one.
-- Nothing personal in events, spans, logs or Temporal history: ids, counts and fixed codes only.
-  Never a code, link, password, token, email body, resume text or document bytes.
+- Nothing personal in events, spans, logs or Temporal history: never a code, link, password,
+  token, email body, resume text, document bytes or other personal text.
 - The general filler's browser runs behind its checking proxy (ADR-0042) and full Chromium only.
 - Model output is checked by plain code before use; a model's pick always counts `new` for the
   Gate. Untrusted text goes inside `untrustedBlock`.
 
 ## Feature rules
 
-Rules from the ticket history that still constrain behaviour. The full wording is in
-`docs/history/`.
+The main rules from the ticket history. The rest are in `.claude/rules/ticket-rules.md` (loaded
+for any code under `apps/` or `packages/`) and, in full, in `docs/history/`.
 
 - **LinkedIn lookup (ADR-0063, ADR-0068–0070).** Never follow a URL from email. One lookup run
-  per trusted Check now click; no timer or scheduled worker starts one. Stop on sign-in, challenge,
-  redirect or cancellation. Never create a scored job from a link alone. Synthetic fixtures only.
+  per trusted Check now click; no timer starts one. Stop on sign-in, challenge, redirect or
+  cancellation. Employer reads: no redirects, cookies, page scripts, model calls or applications.
 - **Live Ashby handoff (NS-121, NS-436).** Never log or save a code or puzzle image. Never infer
-  submission from a network success or clear a claim because a field is marked invalid. On
-  timeout, check the handoff before any retry.
-- **Fill-only runs (NS-459).** Never give `fill-only` a press that acts.
-- **Aged decisions (ADR-0057).** Don't extend the narrow recovery exception to attempted
-  submissions, and never manufacture approvals.
-- **Imported layouts (ADR-0062).** Only verified in-place edits; otherwise send the approved,
-  untouched original. Never expose document bytes or source text in logs or traces.
-- **Answers (NS-435, ADR-0075).** A waiting request is never approval. Never store the model's
-  suggested wording as an answer the user wrote.
-- **Self-reported work (ADR-0066).** Keep links local and unfetched.
-
+  submission from a network success. On timeout, check the handoff before any retry.
+- **No blind retries (NS-446, NS-452, NS-453).** An ambiguous submission, a missed response, a
+  refusal, a pause or an uncertain write never retries, resends or reports success by itself.
+- **Approvals (NS-435, NS-454, NS-459, ADR-0057).** A waiting request is never approval. Never
+  change an approved attachment, give `fill-only` a press that acts, or manufacture approvals.
+- **History is kept (NS-444, NS-447).** Resume removal is never a hard delete; resolving
+  duplicates never cancels or merges applications.
 ## Code style
 
 - Small files, plain functions, explicit types. A comment on every line whose WHY isn't obvious.

@@ -1,6 +1,6 @@
 # NS-471: Cut AGENTS.md to its rules and move the history out
 
-Status: in progress
+Status: done
 Requirements: none (repo hygiene; parent #1191, SaaS Phase 1)
 Rules that apply: ADR-0016 (autonomous lane), AGENTS.md "Keep this file current", `.claude/rules/*.md`
 
@@ -16,14 +16,15 @@ and buries the rules under per-ticket history ("Since NS-… …").
 - The per-ticket history moves unchanged, word for word, into `docs/history/<area>.md`, one file
   per package, app or area. The full command table moves unchanged to `docs/history/commands.md`.
   The free-standing ticket sections move unchanged to `docs/history/tickets.md`.
-- AGENTS.md says where history lives.
+- AGENTS.md says where history lives. Short single-ticket rules that no longer fit there are
+  collected in `.claude/rules/ticket-rules.md`, loaded for any code under `apps/` or `packages/`.
 
 ## Acceptance criteria
-- [ ] `wc -c AGENTS.md` is under 20,000 and `wc -l AGENTS.md` under 300.
-- [ ] Every line removed from AGENTS.md appears verbatim in a `docs/history/` file (checked by a
+- [x] `wc -c AGENTS.md` is under 20,000 and `wc -l AGENTS.md` under 300.
+- [x] Every line removed from AGENTS.md appears verbatim in a `docs/history/` file (checked by a
       script run in the PR: the multiset of removed lines is contained in the history files).
-- [ ] CLAUDE.md and `.claude/rules/*.md` pointers still resolve. Hooks and settings untouched.
-- [ ] `pre-commit`-style personal-data check and the repo's checks still pass.
+- [x] CLAUDE.md and `.claude/rules/*.md` pointers still resolve. Hooks and settings untouched.
+- [x] `pre-commit`-style personal-data check and the repo's checks still pass.
 
 ## Failure modes
 Docs only. A rule lost in the move would be the risk; rules that constrain behaviour stay in

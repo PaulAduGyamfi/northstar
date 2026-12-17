@@ -1,8 +1,8 @@
 # History: packages/domain
 
-Moved word for word from AGENTS.md by NS-471. This is what each ticket built, in the
-order it was written. The rules agents follow are in AGENTS.md; where this file and
-AGENTS.md disagree, AGENTS.md and the code win.
+Moved word for word from AGENTS.md by NS-471: what each ticket built, grouped by area.
+ Every rule written here still applies; AGENTS.md summarises the main ones.
+Where the two disagree, AGENTS.md and the code win.
 
 - `packages/domain/` (NS-105): the application state machine (`nextStatus`), the `DomainEvent`
   Zod schema and branded ids. Pure code, no I/O.

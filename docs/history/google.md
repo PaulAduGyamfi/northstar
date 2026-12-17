@@ -1,8 +1,8 @@
 # History: The stored Google grants
 
-Moved word for word from AGENTS.md by NS-471. This is what each ticket built, in the
-order it was written. The rules agents follow are in AGENTS.md; where this file and
-AGENTS.md disagree, AGENTS.md and the code win.
+Moved word for word from AGENTS.md by NS-471: what each ticket built, grouped by area.
+ Every rule written here still applies; AGENTS.md summarises the main ones.
+Where the two disagree, AGENTS.md and the code win.
 
 - The stored read-only Google grant (NS-320, #566, ADR-0040, Proposed), slice 1: storage and its
   use (its callers: the API's connect routes, slice 2, and the worker's reads, slice 3). In `packages/db` (migrations 0123–0124, `google-grant-schema.ts`,
