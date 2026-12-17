@@ -1,6 +1,6 @@
 # ADR-0076 — Model tiers per route, and how to estimate model spend per application
 
-**Status:** Proposed · **Date:** 2026-12-17 · **Amends:** ADR-0006
+**Status:** Accepted (Paul, 2026-12-17: "i approve all", which also approves the eval budget for item 6) · **Date:** 2026-12-17 · **Amends:** ADR-0006
 
 ## Context
 ADR-0006 runs every route on one default model, `claude-opus-5-5`. It allows a cheaper model
