@@ -28,6 +28,10 @@ export function mailClassifyRoute(): Route<MailClassifyInput, MailClassification
     // Sorting one short email with copy-exact extraction: low effort; the eval set is the check
     // (ADR-0006). Raise it only with an eval result that shows the gain.
     effort: "low",
+    // ADR-0076: proposed on the small tier (sorting from a fixed list, provenance-checked).
+    // Waits on Paul's `eval mail-classify --record --update-baseline` on Haiku 5.5: the move
+    // stands only at or above the Opus baseline (32/33), recorded under the ADR's "Moves".
+    tier: "small",
     maxTokens: 1_000,
     timeoutMs: 60_000,
     // Bulk backfill work that can wait a day: the first to pause at the spend cap (ADR-0021).

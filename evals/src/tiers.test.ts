@@ -10,7 +10,10 @@ const noCalls = {
 } as unknown as LlmGateway;
 
 describe("route tiers (ADR-0076)", () => {
-  it("keeps every registered route on the default model until its eval is re-recorded", async () => {
+  // A route leaves the default only through ADR-0076 item 6; each move is listed here.
+  const MOVED: Readonly<Record<string, string>> = { "mail-classify": "claude-haiku-5-5" };
+
+  it("keeps every registered route on the default model unless ADR-0076 moved it", async () => {
     const reports = await Promise.all(
       Object.values(registry).map(async (entry) => [
         entry.name,
@@ -18,7 +21,9 @@ describe("route tiers (ADR-0076)", () => {
       ]),
     );
     expect(Object.fromEntries(reports)).toEqual(
-      Object.fromEntries(Object.keys(registry).map((name) => [name, "claude-opus-5-5"])),
+      Object.fromEntries(
+        Object.keys(registry).map((name) => [name, MOVED[name] ?? "claude-opus-5-5"]),
+      ),
     );
   });
 });
