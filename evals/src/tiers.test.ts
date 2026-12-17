@@ -18,7 +18,7 @@ const EARNED: Record<string, string> = {
   "interview-brief-summary": "claude-sonnet-5-5",
   "job-extract": "claude-haiku-5-5",
   "job-match": "claude-haiku-5-5",
-  "mail-classify": "claude-haiku-5-5",
+  "mail-classify": "claude-opus-5-5",
   "positioning-thesis": "claude-sonnet-5-5",
   "profile-extract": "claude-sonnet-5-5",
   "question-confirm": "claude-haiku-5-5",

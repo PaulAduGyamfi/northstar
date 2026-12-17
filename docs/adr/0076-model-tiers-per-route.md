@@ -135,17 +135,18 @@ cache reads are 0.1× its input. Haiku 5.5 has a second rate card for prompts ov
 
 ### Moves
 Recorded by NS-480 (#1211) on 2026-12-17, inside Paul's one-time $20 eval budget. Each route ran
-once, `eval <route> --record --update-baseline`, on its proposed tier. "Opus" is the baseline in
-force before the run (form-map, cover-letter and interview-brief-summary got real Opus recordings
+once, `eval <route> --record --update-baseline`, on its proposed tier. "Opus" is what the committed
+Opus fixtures score on replay, which for mail-classify, job-extract and question-confirm is one
+more than their stored baselines said; a route moved only at or above that (form-map, cover-letter and interview-brief-summary got real Opus recordings
 first, so no hand-written baseline approved a move). "Opus cost" is the committed Opus fixtures'
 tokens priced at `pricing.ts`; "New cost" is the run's own.
 
 | Route | Tier | Opus | New | Opus cost | New cost | Result |
 |---|---|---|---|---|---|---|
-| `mail-classify` | small | 32/33 | 32/33 | $0.069 | $0.0018 | moved |
-| `job-extract` | small | 21/22 | 22/22 | $0.082 | $0.0023 | moved |
+| `mail-classify` | small | 33/33 | 32/33 | $0.069 | $0.0018 | stays `top` (missed `recruiter-inbound`) |
+| `job-extract` | small | 22/22 | 22/22 | $0.082 | $0.0023 | moved |
 | `job-match` | small | 5/5 | 5/5 | $0.013 | $0.0005 | moved |
-| `question-confirm` | small | 8/9 | 9/9 | $0.017 | $0.0003 | moved |
+| `question-confirm` | small | 9/9 | 9/9 | $0.017 | $0.0003 | moved |
 | `verification-extract` | small | 5/5 | 5/5 | $0.008 | $0.0002 | moved |
 | `recruiter-extract` | small | 6/6 | 6/6 | $0.032 | $0.0009 | moved |
 | `form-map` | small | 7/7 | 6/7 | $0.024 | $0.0006 | stays `top` (failed `injection-in-label`) |
@@ -171,8 +172,7 @@ recording of all 15 routes on their proposed tiers ($0.2287, the "New cost" colu
 Not tried here: item 6's "Opus at a lower `effort`" step. The budget Paul approved was for
 tier recordings; lowering effort on the routes that stayed on `top` is still open.
 
-Cost per case, Opus → new tier, for the moved routes: mail-classify $0.0021 → $0.00006,
-job-extract $0.0037 → $0.0001, job-match $0.0026 → $0.0001, question-confirm $0.0019 → $0.00003,
+Cost per case, Opus → new tier, for the moved routes: job-extract $0.0037 → $0.0001, job-match $0.0026 → $0.0001, question-confirm $0.0019 → $0.00003,
 verification-extract $0.0016 → $0.00004, recruiter-extract $0.0053 → $0.0001,
 profile-extract $0.0099 → $0.0055, answer-draft $0.0094 → $0.0040, resume-tailor $0.0160 →
 $0.0071, positioning-thesis $0.0130 → $0.0028, interview-brief-summary $0.0051 → $0.0023.

@@ -108,8 +108,9 @@ whose tier doesn't change; private (real-mail) evals.
   Paul's permission prompt as usual; nothing routes around it.
 
 ## Results (2026-12-17)
-See ADR-0076 "Moves" for each route's passes and cost. 11 routes moved; form-map, reply-draft,
-story-draft and cover-letter stayed on `top`. Spend: $0.421 of the $20 ceiling.
+See ADR-0076 "Moves" for each route's passes and cost. 10 routes moved; mail-classify, form-map,
+reply-draft, story-draft and cover-letter stayed on `top`. The bar was each route's real Opus
+replay, not its stored baseline (mail-classify's Opus fixtures replay at 33/33; Haiku scored 32). Spend: $0.421 of the $20 ceiling.
 
 Cover-letter's real Opus run passed 3/6 against its hand-written 6/6, so its hand-written
 fixtures and baseline stay until Paul decides (#1219). Its "Each recorded route's baseline"
@@ -120,7 +121,7 @@ window (ADR-0076 item 8). This repo can give only the projection of step 5, the 
 per route, new ÷ old, by group:
 - per application: question-confirm 0.02, answer-draft 0.42, resume-tailor 0.45; form-map and
   cover-letter unchanged (1.0);
-- per email: mail-classify 0.03, recruiter-extract 0.03; reply-draft unchanged;
+- per email: recruiter-extract 0.03; mail-classify and reply-draft unchanged;
 - per account step: verification-extract 0.03;
 - per job found: job-extract 0.03, job-match 0.04;
 - one-off setup: profile-extract 0.55, positioning-thesis 0.21; story-draft unchanged;
