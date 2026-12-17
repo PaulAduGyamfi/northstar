@@ -189,6 +189,23 @@ describe("a pasted Oracle Candidate Experience posting", () => {
     },
   );
 
+  it("reads any other Oracle site's posting the same way and leaves its company for Paul", async () => {
+    const host = "initech.fa.us2.oraclecloud.com";
+    const link = `https://${host}${shell}jobsearch/job/1001`;
+    const endpoint = api(host, "jobsearch");
+    const { deps, asked, calls, store } = setup({
+      [endpoint]: { body: { items: [posting], hasMore: false } },
+    });
+    expect(await ingestUrl(deps, link)).toMatchObject({
+      status: "created",
+      method: "ats_api",
+      missing: ["company"],
+    });
+    expect(asked).toEqual([endpoint]);
+    expect(calls).toEqual([]);
+    expect(store.saves[0]?.fields).toMatchObject({ title: posting.Title, company: null });
+  });
+
   it("keeps one job across Oracle and branded links after the description changes", async () => {
     const host = "egug.fa.us2.oraclecloud.com";
     const direct = `https://${host}${shell}CX_1/job/1001`;
@@ -346,6 +363,19 @@ describe("ingestUrl", () => {
     );
     expect(await ingestUrl(deps, url)).toEqual({ status: "not_a_job", record });
     expect(store.saves).toEqual([]);
+  });
+
+  it("sends the model a page that lists other jobs first from its own job's heading on", async () => {
+    const url = "https://vandelay.example/careers/jobs/42-backend-engineer";
+    const body = `<title>Backend Engineer — Vandelay Careers</title><ul><li>Store Manager</li></ul><h2>Backend Engineer</h2><p>${DESCRIPTION.repeat(5)}</p>`;
+    const { deps, calls } = setup({ [url]: { body } }, ok({ isJobPosting: false }));
+    await ingestUrl(deps, url);
+    expect(calls).toEqual([
+      {
+        url,
+        text: `Backend Engineer — Vandelay Careers\n\nBackend Engineer\n${DESCRIPTION.repeat(5)}`,
+      },
+    ]);
   });
 
   it("falls through to the page when the ATS API is too big to read", async () => {

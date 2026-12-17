@@ -13,6 +13,7 @@ import { boardsIn } from "./boards/discover.js";
 import { findDuplicate } from "./dedupe.js";
 import { cleanApplyUrl, type Extraction, emptyFields, htmlToText } from "./extraction.js";
 import { canonicalUrl, type FetchDeps, FetchRefused, safeFetch } from "./fetch.js";
+import { postingFocus } from "./focus.js";
 import {
   checkJobProvenance,
   type DroppedField,
@@ -141,7 +142,9 @@ async function ingestUrlInner(deps: IngestDeps, rawUrl: string): Promise<IngestR
     const viaLd = fromJsonLd(page.body);
     if (viaLd) return store(deps, existing, url, withAts(viaLd, target), [], null);
 
-    return await viaModel(deps, existing, url, htmlToText(page.body), "model", target);
+    // A page that lists other jobs first is read from its own job's heading on (NS-465).
+    const text = postingFocus(page.body, htmlToText(page.body));
+    return await viaModel(deps, existing, url, text, "model", target);
   } catch (error) {
     if (error instanceof FetchRefused) return { status: "refused", reason: error.message };
     // A timeout or dropped connection: say so without the page's details.

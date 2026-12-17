@@ -6,7 +6,9 @@ import { safeJson } from "./greenhouse.js";
 
 // Verified public Candidate Experience boards. Their HTML shell lacks a JobPosting.
 // The public job-detail response contains no reliable employer name. Only these
-// exact board identities can supply one, never a caller or a URL query.
+// exact board identities can supply one, never a caller or a URL query. Any other
+// Oracle site's posting is still read from the same public details, with no
+// company: it is saved as a draft for Paul to name (NS-465), never a guessed employer.
 const BOARDS = new Map([
   ["jpmc.fa.oraclecloud.com/CX_1001", "JPMorgan Chase"],
   ["egug.fa.us2.oraclecloud.com/CX_1", "American Express"],
@@ -21,8 +23,8 @@ export function oracleDetails(link: string) {
   );
   const site = match?.[1];
   const id = match?.[2];
-  const company = BOARDS.get(`${url.hostname}/${site}`);
-  if (!site || !id || !company) return null;
+  if (!site || !id) return null;
+  const company = BOARDS.get(`${url.hostname}/${site}`) ?? null;
   const endpoint =
     `${url.origin}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails` +
     `?onlyData=true&finder=ById;Id=${id},siteNumber=${site}`;
