@@ -76,13 +76,56 @@ type Stop = { ok: false; reasons: string[]; cause?: string };
 
 // The cause of a stop for Paul's answers (NS-463): the saved answers it waits on, by their keys,
 // and how many questions the application page lets him answer for this job, which may include
-// ones a saved answer would also cover. Fixed keys and a count only; null when neither.
-export function questionsCause(missing: readonly string[], toType: number): string | null {
+// ones a saved answer would also cover. Since NS-487 also the required fields the page lists but
+// can't offer, by their reason code with a count, so a stop with nothing left to type still says
+// what holds it. Fixed keys, codes and counts only; null when there is nothing to name.
+export function questionsCause(
+  missing: readonly string[],
+  toType: number,
+  unavailable: readonly string[] = [],
+): string | null {
   const parts = [
     ...(missing.length > 0 ? [`missing:${missing.join(",")}`] : []),
     ...(toType > 0 ? [`type:${toType}`] : []),
+    ...(unavailable.length > 0 ? [`unavailable:${countCodes(unavailable)}`] : []),
   ];
   return parts.length === 0 ? null : parts.join("; ");
+}
+
+// `code=count` pairs in first-seen order. A reason is a fixed code today; anything that isn't one
+// prints as `other`, so a future reason can never carry a label or locator into the table.
+function countCodes(codes: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const code of codes) {
+    const safe = /^[a-z_]{1,32}$/.test(code) ? code : "other";
+    counts.set(safe, (counts.get(safe) ?? 0) + 1);
+  }
+  return [...counts].map(([code, n]) => `${code}=${n}`).join(",");
+}
+
+// What the cause column says when its own reads failed (NS-487): never a blank that looks like
+// "nothing to name". The error's class follows it.
+export const CAUSE_READ_FAILED = "read_failed";
+
+// The cause of a stop for Paul from the application page's two reads: the saved answers missing
+// and the questions it lists (some it can't offer, with their reason). A read that throws is
+// `read_failed:<error class>`, never a blank cause.
+export async function stopCause(
+  read: () => Promise<
+    [readonly { field: string }[], readonly { unavailableReason?: string | undefined }[]]
+  >,
+): Promise<string | null> {
+  try {
+    const [missing, onPage] = await read();
+    return questionsCause(
+      missing.map((m) => m.field),
+      onPage.filter((q) => q.unavailableReason === undefined).length,
+      onPage.flatMap((q) => (q.unavailableReason === undefined ? [] : [q.unavailableReason])),
+    );
+  } catch (error) {
+    // The error's class only (errorName, as the table's threw:<step> rows), never its message.
+    return `${CAUSE_READ_FAILED}:${errorName(error)}`;
+  }
 }
 
 // A general filler stop whose page read wasn't a form, with the read's reason as its cause
@@ -467,18 +510,14 @@ export function fillOnlyPorts(
       if (prepared.kind === "needs_human") {
         // What the stop waits on (NS-463): saved answers by key, and how many questions the
         // application page lets Paul answer for this job (a saved answer may cover some of those
-        // too). Read as the application page reads them. A failed read leaves no cause.
+        // too), and the required fields it lists but can't offer, by reason code (NS-487). Read
+        // as the application page reads them. A failed read says so.
         const id = ids(applicationId);
-        const cause = await Promise.all([
-          missingSettingsForApplication(db, id),
-          draftableForApplication(db, id, { manual: true }),
-        ]).then(
-          ([missing, onPage]) =>
-            questionsCause(
-              missing.map((m) => m.field),
-              onPage.filter((q) => q.unavailableReason === undefined).length,
-            ),
-          () => null,
+        const cause = await stopCause(() =>
+          Promise.all([
+            missingSettingsForApplication(db, id),
+            draftableForApplication(db, id, { manual: true }),
+          ]),
         );
         return {
           ok: false,
