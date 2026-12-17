@@ -388,7 +388,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   no ledger row and never count. `recordPackageNeedsHuman` (`package-write.ts`) writes
   `package.needs_human` (never an `application.*` type: the feed reads those as status moves) with
   the application id, snake_case reason codes and counts only, keyed by the caller's SHA-256 basis
-  so the same inputs record it once. `readPackageRounds` (slice 6) counts the application's
+  so the same inputs record it once, and once more after each newer `application.*` event, keyed
+  `…:<basis>:after:<that event's id>` (NS-492: the progress reader drops a stop a move follows). `readPackageRounds` (slice 6) counts the application's
   package rounds from its own `application:<id>:package:<packageId>:package_ready` move keys
   (read-only) and gives the newest round's package id.
   An application package goes to the Gate through `requestPackageApproval`

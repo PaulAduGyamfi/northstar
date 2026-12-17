@@ -94,6 +94,25 @@ describe("readApplicationProgress", () => {
     expect(facts.get(applicationId)).toEqual({ tailored: false, needs: null });
   });
 
+  it("gives the stop again when the same stop is met after the application moved (NS-492)", async () => {
+    await stop({ unmapped_required: 1 });
+    const moved = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "package_ready",
+      actor: "system",
+      reason: "The package is ready",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `application:${applicationId}:test:package_ready`,
+    });
+    if (!moved.ok) throw new Error(moved.error.kind);
+    await stop({ unmapped_required: 1 });
+    const facts = await readApplicationProgress(db, candidateId, [applicationId]);
+    expect(facts.get(applicationId)?.needs).toEqual({ unmapped_required: 1 });
+  });
+
   it("never reads another candidate's application", async () => {
     const other = await seedApplication(db, "queued");
     const facts = await readApplicationProgress(db, candidateId, [other.applicationId]);
