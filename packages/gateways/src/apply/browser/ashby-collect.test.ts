@@ -9,10 +9,12 @@ import {
   checkAshbyCollected,
   collectAshbyPage,
 } from "./ashby-collect.js";
+import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
 import {
   education,
   entry,
   pageHtml,
+  pathCheckboxes,
   phoneWithConsent,
   QUESTIONS,
   radios,
@@ -541,4 +543,99 @@ describe("checkAshbyCollected", () => {
     const source = collectAshbyPage.toString();
     expect(Object.values(ASHBY).filter((name) => !source.includes(name))).toEqual([]);
   });
+});
+
+// NS-466, from Plaid's 2026-12-17 recording: checkbox questions found by their field path.
+const OFFICES = ["San Francisco HQ", "New York City Office", "Seattle Office"];
+const WHERE = pathCheckboxes("q-where", "Preferred Work Location", OFFICES);
+const WHERE_TOO = pathCheckboxes("q-where-too", "Preferred Location(s)", [...OFFICES, "London"]);
+
+describe.runIf(RUNS)("collectAshbyPage's checkbox questions found by their path (NS-466)", () => {
+  it(
+    "reads two questions offering the same options by their paths, as required choices",
+    async () => {
+      const answer = checkAshbyCollected(await read(withExtra([WHERE, WHERE_TOO])), PAGE_URL);
+      expect(answer.ok ? answer.page.fields.slice(-2) : answer).toEqual([
+        {
+          locator: "path:q-where",
+          kind: "checkbox_group",
+          required: true,
+          label: "Preferred Work Location",
+          options: OFFICES,
+          maxLength: null,
+        },
+        {
+          locator: "path:q-where-too",
+          kind: "checkbox_group",
+          required: true,
+          label: "Preferred Location(s)",
+          options: [...OFFICES, "London"],
+          maxLength: null,
+        },
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it.each([
+    [
+      "a box whose name isn't its option's words",
+      pathCheckboxes("q-where", "Where?", OFFICES, { names: ["a", "b", "c"] }),
+    ],
+    [
+      "a title that names another path",
+      pathCheckboxes("q-where", "Where?", OFFICES, { titleFor: "q-other" }),
+    ],
+    [
+      "two options saying the same words",
+      pathCheckboxes("q-where", "Where?", ["Seattle Office", "Seattle Office"]),
+    ],
+    ["a path another element also carries", `${WHERE}<div data-field-path="q-where"></div>`],
+    [
+      "a box to answer beside the fieldset",
+      WHERE.replace("</fieldset>", '</fieldset><input type="text" name="q-where-other">'),
+    ],
+  ])(
+    "refuses %s",
+    async (_case, question) => {
+      expect(checkAshbyCollected(await read(withExtra([question])), PAGE_URL)).toEqual({
+        ok: false,
+        problem: "unreachable_field",
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "ticks only the approved option of a path question and reads it back",
+    async () => {
+      await read(withExtra([WHERE, WHERE_TOO]));
+      const size = await tab.evaluate(
+        `(${ashbyChoose.toString()})({ locator: "path:q-where", index: 1, expected: 3 })`,
+      );
+      const mine = await tab.evaluate(`(${ashbyValueOf.toString()})({ locator: "path:q-where" })`);
+      const other = await tab.evaluate(
+        `(${ashbyValueOf.toString()})({ locator: "path:q-where-too" })`,
+      );
+      expect([size, mine, other]).toEqual([
+        3,
+        { count: 3, text: null, chosen: [1] },
+        { count: 4, text: null, chosen: [] },
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "touches nothing when the path question's size isn't the approved one",
+    async () => {
+      await read(withExtra([WHERE]));
+      const size = await tab.evaluate(
+        `(${ashbyChoose.toString()})({ locator: "path:q-where", index: 0, expected: 4 })`,
+      );
+      const ticked = await tab.evaluate(`document.querySelectorAll("input:checked").length`);
+      expect([size, ticked]).toEqual([3, 0]);
+    },
+    TIMEOUT_MS,
+  );
 });

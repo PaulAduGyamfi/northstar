@@ -480,3 +480,10 @@ shapes alone, never filled: a phone entry's two texting-consent radios while bot
 not required, and an optional education history entry while every control in it is empty. Never
 tick a consent radio, press the education block's buttons, or widen either shape without a new
 recording.
+
+NS-466: an Ashby checkbox question whose boxes are named by their options' words (Plaid's
+2026-12-17 recording) is read as `path:<field path>` only by `readPathCheckboxes`: the page's one
+holder of that path, nothing else to answer in it, the title's `for` naming it, one own label per
+box equal to its name, no repeated option. The filler finds its boxes by place in that holder's one
+checkbox fieldset. Never locate such a box by its id, which changes on every load.
+

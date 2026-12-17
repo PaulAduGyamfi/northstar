@@ -4987,3 +4987,11 @@ A page with no JobPosting data that lists other jobs first (Google's careers pag
 last line equal to the page's own title, `og:title` or the title without its site part, with at
 least 500 characters after it, and the page's title first. It only cuts the page's own text, and
 the cut text is what is stored as the description and checked for provenance.
+
+## NS-466 Ashby checkbox questions found by their path
+
+`collectAshbyPage` reads a checkbox question whose boxes are named by their option's words and
+whose ids change on every load (Plaid) as one `checkbox_group` with locator `path:<field path>`
+(`readPathCheckboxes`), under the recorded shape only. `ashbyChoose` and `ashbyValueOf` find its
+boxes by place in that question's one checkbox fieldset.
+
