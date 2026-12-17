@@ -19,6 +19,8 @@ describe("byHandSite (NS-393)", () => {
     ["https://careers.google.com/jobs/results/1-x/", "google"],
     ["https://WWW.Google.com./about/careers/applications/", "google"],
     ["https://apply.deloitte.com/careers/JobDetail/Software-Engineer/1", "deloitte"],
+    ["https://jobs.apple.com/en-us/details/200000001/backend-engineer", "apple"],
+    ["https://JOBS.apple.com./en-gb/details/1", "apple"],
   ])("names %s as %s", (url, site) => {
     expect(byHandSite(url)).toBe(site);
   });
@@ -34,6 +36,9 @@ describe("byHandSite (NS-393)", () => {
     ["another port", "https://apply.deloitte.com:8443/careers/"],
     ["credentials in the link", withCredentials("https://apply.deloitte.com/careers/")],
     ["Deloitte's main site", "https://www.deloitte.com/careers"],
+    ["Apple's main site", "https://www.apple.com/careers/us/"],
+    ["a look-alike of Apple's job site", "https://jobs.apple.com.example.com/en-us/details/1"],
+    ["Apple's job site on plain http", "http://jobs.apple.com/en-us/details/1"],
     ["not a URL", "careers.google.com"],
   ])("refuses %s", (_why, url) => {
     expect(byHandSite(url)).toBeNull();
@@ -48,6 +53,7 @@ describe("byHandHost (NS-393)", () => {
       "careers.google.com",
       "apply.deloitte.com",
       "APPLY.deloitte.com.",
+      "jobs.apple.com",
     ])
       expect(byHandHost(h)).toBe(true);
   });
@@ -58,6 +64,8 @@ describe("byHandHost (NS-393)", () => {
       "www.deloitte.com",
       "google.com.example.com",
       "mail.google.com",
+      "www.apple.com",
+      "jobs.apple.com.example.com",
     ])
       expect(byHandHost(h)).toBe(false);
   });

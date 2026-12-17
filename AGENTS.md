@@ -4085,7 +4085,8 @@ Exists now:
   Since NS-393 (#819, slice 1) `preparableKind` also names `by_hand`: a job none of whose sources has an ATS, with one on a site
   Paul applies to himself (`byHandSite`, `packages/domain`: Google careers postings on
   `www.google.com` or `google.com` under `/about/careers/applications/`, `careers.google.com`, and
-  `apply.deloitte.com`; https, whole hosts). Paul chose "Prepare, you click" (2026-12-10): Google
+  `apply.deloitte.com`, and since NS-464 `jobs.apple.com`, whose apply flow needs an Apple
+  account; https, whole hosts). Paul chose "Prepare, you click" (2026-12-10): Google
   needs his own sign-in and Deloitte refuses automated browsers. `genericApplyUrlOf` never names
   such a page, the general driver refuses every such host (`byHandHost`) before loading
   (`readGenericPage` answers `bad_url` and `submitGeneric` `HostNotAllowed` before any claim), and

@@ -1,12 +1,12 @@
 import type { Settings } from "./settings.js";
 
 // The by-hand fill (NS-402, ADR-0048): on a site Paul applies to himself (Google careers,
-// Deloitte), "Fill this form" fills fields by their visible label from Paul's stored details,
-// never by a field name an adapter knows. Plain logic here; prefill-run.ts routes a pasted code to
+// Deloitte, Apple's job site since NS-464), "Fill this form" fills fields by their visible
+// label from Paul's stored details, never by a field name an adapter knows. Plain logic here; prefill-run.ts routes a pasted code to
 // it when the tab is on one of these sites, and popup.ts only wires it to Chrome. It never clicks,
 // never submits and never touches a sign-in or check (ADR-0003). Paul sees counts only.
 
-export type ByHandSite = "google" | "deloitte";
+export type ByHandSite = "google" | "deloitte" | "apple";
 
 // A copy of `byHandSite` (packages/domain, by-hand-site.ts), which the extension can't import (no
 // bundler). `packages/domain`'s `by-hand-parity.test.ts` loads this file and fails if the two
@@ -30,6 +30,7 @@ export function byHandSite(url: string): ByHandSite | null {
   )
     return "google";
   if (host === "apply.deloitte.com") return "deloitte";
+  if (host === "jobs.apple.com") return "apple";
   return null;
 }
 
@@ -108,7 +109,7 @@ export function byHandTarget(tabUrl: string): ByHandTarget | null {
   const host = url.hostname;
   const bare = host.toLowerCase().replace(/\.+$/, "");
   const pathPrefix =
-    bare === "careers.google.com" || bare === "apply.deloitte.com"
+    bare === "careers.google.com" || bare === "apply.deloitte.com" || bare === "jobs.apple.com"
       ? ""
       : "/about/careers/applications";
   return { host, pathPrefix };
@@ -381,7 +382,7 @@ export function looksLikeValues(body: unknown): body is ByHandValues {
       typeof c.email === "string" &&
       (c.phone === null || typeof c.phone === "string"));
   return (
-    (b.site === "google" || b.site === "deloitte") &&
+    (b.site === "google" || b.site === "deloitte" || b.site === "apple") &&
     contactOk &&
     Array.isArray(b.answers) &&
     b.answers.every(

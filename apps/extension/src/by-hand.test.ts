@@ -212,6 +212,16 @@ describe("byHandTarget", () => {
   });
 });
 
+describe("byHandTarget on Apple's job site (NS-464)", () => {
+  it("holds Apple to its jobs host only", () => {
+    expect([
+      byHandTarget("https://jobs.apple.com/en-us/details/200648327/backend-software-engineer"),
+      byHandTarget("https://www.apple.com/careers/"),
+      byHandTarget("https://jobs.apple.com.example.com/en-us/details/1"),
+    ]).toEqual([{ host: "jobs.apple.com", pathPrefix: "" }, null, null]);
+  });
+});
+
 describe("byHandTarget with a trailing dot", () => {
   it("keeps Deloitte's whole host, never Google's careers path", () => {
     expect(byHandTarget("https://apply.deloitte.com./careers/1")).toEqual({

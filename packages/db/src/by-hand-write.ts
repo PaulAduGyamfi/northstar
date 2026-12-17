@@ -6,7 +6,7 @@ import { application } from "./schema.js";
 import { readUsableTailoredResume } from "./tailor-usable.js";
 import { transitionApplication } from "./transition-application.js";
 
-// Jobs Paul applies to himself (NS-393 slice 2): Google careers and Deloitte, which Northstar
+// Jobs Paul applies to himself (NS-393 slice 2): Google careers, Deloitte and Apple, which Northstar
 // never opens. Their application stops at the package step with `apply_by_hand`; Paul signs in,
 // fills the form and presses Submit, then says so here.
 

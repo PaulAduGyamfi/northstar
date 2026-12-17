@@ -39,6 +39,12 @@ const URLS = [
   "https://evilgoogle.com/about/careers/applications/1",
   "https://google.com.example.com/about/careers/applications/1",
   "https://apply.deloitte.com.example.com/x",
+  "https://jobs.apple.com/en-us/details/200000001/backend-engineer",
+  "https://JOBS.APPLE.COM./en-us/details/1",
+  "https://jobs.apple.com:8443/en-us/details/1",
+  "http://jobs.apple.com/en-us/details/1",
+  "https://www.apple.com/careers/",
+  "https://jobs.apple.com.example.com/en-us/details/1",
   "https://boards.greenhouse.io/example/jobs/123",
   "not a url",
 ];
