@@ -21,7 +21,8 @@ also drifted from the code.
   PR body).
 
 ## Acceptance criteria
-- [ ] The batch file's counts add up to the number of files in `docs/adr/`.
+- [ ] The batch file's counts add up to the number of ADR files in `docs/adr/` (the batch file
+  itself excluded).
 - [ ] Every Proposed or status-less ADR is listed with its merge evidence.
 - [ ] No file in `docs/adr/` other than the new batch file is changed (`git diff --stat`).
 - [ ] Each runbook and README fix names the file it was checked against.

@@ -8,7 +8,7 @@ Counted on `main` on 2026-12-17 from each file's status line.
 
 ## The count
 
-76 ADR files in `docs/adr/` (0072 has two files, `0072-` and `0072a-`).
+76 ADR files in `docs/adr/`, not counting this list (0072 has two files, `0072-` and `0072a-`).
 
 | Status | Count |
 |---|---|
@@ -53,7 +53,7 @@ Each of these reads Proposed, or has no status line, but its decision is built a
 | ADR | Decision | What is built | What to decide |
 |---|---|---|---|
 | 0008 | Observability stack, OpenTelemetry first | Partly. The local Grafana LGTM container (`docker-compose.yml`) and in-process spans through `@opentelemetry/api` across the apps. | Not built: no exporter or SDK sends the spans to that container, no Temporal OpenTelemetry interceptors, no error tracker, and no `ops/` folder of dashboards or alerts. Accept it as the direction, or narrow it to what is built. |
-| 0045 | Obsidian dark look and three-tab dock | Partly, and partly replaced. Tailwind on the tokens, bundled Inter, `src/ui.tsx` and `src/segmented.tsx` remain. It landed with #768, an NS-357 PR, and has no PR of its own. | ADR-0058 (Daylight, #1066) replaced its single dark theme and its dock. Mark it superseded by 0058 rather than accepted. |
+| 0045 | Obsidian dark look and three-tab dock | Partly, and partly replaced. Tailwind on the tokens, bundled Inter, `src/ui.tsx` and `src/segmented.tsx` remain. Its PR was #757 (NS-366); on `main` its files arrived with #768. | ADR-0058 (Daylight, #1066) replaced its visual decisions, and the navigation is now five tabs. Mark it superseded by 0058 rather than accepted, once 0058 itself is accepted. |
 
 ## Notes
 

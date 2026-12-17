@@ -443,8 +443,10 @@ resuming.
   application page has the tailored resume to download and **Fill the form with the extension**.
   Sign in to the site, then paste the code into the extension on that tab; it fills the boxes it
   knows and never presses a button. When you're done, choose **I applied**.
-- **Workday:** Northstar prepares a Workday job whose links all name one application page. Other
-  sites behind an account wall are still left out.
+- **Workday:** once Gmail and Calendar are connected, Northstar prepares a Workday job whose links
+  all name one application page. Its account step usually stops for you under **Finish it
+  yourself**, since what Workday shows after each button isn't recorded yet. Other sites behind
+  an account wall are still left out.
 - **Oracle:** Northstar signs in with the code the site emails you, fills every section after
   your OK and presses Submit once. It can't yet tell whether the site took it, so after sending it
   shows under **Finish it yourself** for you to check it went through. See "Oracle sites" below.
@@ -642,12 +644,15 @@ is sent. They need your Claude key in `.env.app`.
    it once means making a real account under your name on a Workday career site you pick. Say yes
    or no on the issue, and name the site. About 20 minutes with an agent.
 9. **Accept the decisions that have shipped.** [The acceptance batch](../adr/acceptance-batch-2026-12.md)
-   lists every decision still marked Proposed, with where its code is. Say which to accept. Two
-   need a choice: [the observability stack](../adr/0008-observability-stack.md) is only partly
-   built, and [Daylight](../adr/0058-daylight.md) replaced the obsidian look. About 15 minutes.
-10. **AI helpers.** Resume rewording (#149), picking a sign-in code from an email (#164) and
-    drafting your one-line summary (#166) are on by default with a Claude key. Pause any of them
-    on Status. Model help with job matching (#158) has its recordings but nothing turns it on yet.
+   lists every decision still marked Proposed or with no status, with where its code is. Say
+   which to accept. Two need a choice: [the observability stack](../adr/0008-observability-stack.md)
+   is only partly built, and [the obsidian look](../adr/0045-obsidian-dark-look-and-three-tab-dock.md)
+   was replaced by Daylight. About 15 minutes.
+10. **AI helpers.** Picking a sign-in code from an email (#164) and drafting your one-line
+    summary (#166) are on by default with a Claude key; pause either on Status. Resume rewording
+    (#149) stays off while **Applications made only from your details** is on, so a reworded
+    resume always waits for your OK. Pause that rule to turn rewording on. Model help with job
+    matching (#158) has its recordings but nothing turns it on yet.
 11. **Grade 50 recruiter emails (#266).** Give 50 real recruiter emails your own A–F grade, so
     Northstar can measure how often it agrees with you. An agent makes the empty file in
     `evals/**/private/` (never committed); you paste the emails in yourself. Never paste them into
