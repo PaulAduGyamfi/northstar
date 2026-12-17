@@ -32,6 +32,7 @@ import {
   fieldAnswerId,
   type GenericField,
   type GenericFormPage,
+  genericChoiceAnswerId,
   UNDO_WINDOW_MS,
 } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -126,6 +127,89 @@ describe("codePicks with checkFieldMap", () => {
       field({ locator: "onsite", kind: "radio_group", label: question, options: ["No", "Yes"] }),
     );
     expect(checkFieldMap(changed, codePicks(changed, withAnswer), withAnswer).fields).toEqual([]);
+  });
+
+  // A Lever form's required "Stay Connected" box (NS-489): one checkbox Paul must tick himself.
+  const ACK_LABEL = "Stay Connected | Please add our address to your safe sender list.";
+  const ACK_OPTION = "I understand that next steps will be sent via email.";
+
+  it("offers a required single checkbox for Paul's own answer and ticks it only once he chose it", () => {
+    const p = page(
+      field({
+        locator: "cards[ack]",
+        kind: "checkbox_group",
+        label: ACK_LABEL,
+        options: [ACK_OPTION],
+      }),
+    );
+    // Nothing ticks it by itself: not code's own reading, and not without the page's manual list.
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).fields).toEqual([]);
+    expect(genericDraftable(p, ctx())).toEqual([]);
+    const offered = genericDraftable(p, ctx(), true);
+    expect(offered).toMatchObject([
+      {
+        fieldName: "cards[ack]",
+        question: ACK_LABEL,
+        options: [ACK_OPTION],
+        thisApplication: true,
+      },
+    ]);
+    expect(offered[0]?.unavailableReason).toBeUndefined();
+    const withAnswer = ctx({
+      fieldAnswers: new Map([
+        [
+          "cards[ack]",
+          { question: ACK_LABEL, text: ACK_OPTION, canonicalId: offered[0]?.canonicalId ?? "" },
+        ],
+      ]),
+    });
+    expect(checkFieldMap(p, codePicks(p, withAnswer), withAnswer).fields).toEqual([
+      {
+        locator: "cards[ack]",
+        key: { source: "this_application" },
+        value: ACK_OPTION,
+        optionIndex: 0,
+      },
+    ]);
+    // The shared package check takes it as Paul's own answer (the Gate's tests are in packages/db).
+    const form = page(
+      field({ locator: "fn", label: "First name" }),
+      field({ locator: "ln", label: "Last name" }),
+      field({ locator: "email", label: "Email" }),
+      ...p.fields,
+    );
+    const built = build(form, withAnswer);
+    expect(built.ok ? null : built.error).toBeNull();
+  });
+
+  it("never offers or fills a group of several checkboxes from one answer (NS-489)", () => {
+    const p = page(
+      field({
+        locator: "cards[langs]",
+        kind: "checkbox_group",
+        label: "Which languages do you use?",
+        options: ["Python", "Java"],
+      }),
+    );
+    const [offered] = genericDraftable(p, ctx(), true);
+    expect(offered?.unavailableReason).toBe("no_pick");
+    const withAnswer = ctx({
+      fieldAnswers: new Map([
+        [
+          "cards[langs]",
+          {
+            question: "Which languages do you use?",
+            text: "Python",
+            // Bound to this very option list, so only the kind rule keeps it out.
+            canonicalId: genericChoiceAnswerId("cards[langs]", "Which languages do you use?", [
+              "Python",
+              "Java",
+            ]),
+          },
+        ],
+      ]),
+    });
+    expect(checkFieldMap(p, codePicks(p, withAnswer), withAnswer).fields).toEqual([]);
   });
 
   it("fills contact fields only when the whole label names them", () => {

@@ -20,7 +20,6 @@ import {
   isLookupBox,
   isNegatedQuestion,
   isResumeLabel,
-  isSingleChoiceKind,
   knownWording,
   LOOKUP_KEY,
   type MappedField,
@@ -34,6 +33,7 @@ import {
   postalAddressFieldOf,
   postalAddressOption,
   type Result,
+  takesOwnChoice,
   type ValueKey,
   yesNoOption,
 } from "@northstar/domain";
@@ -252,8 +252,8 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
     }
     case "this_application": {
       // Paul's approved answer to this field's own question (NS-374 item 10), only while the form
-      // still asks exactly what he approved it for, and only into a text box.
-      const singleChoice = isSingleChoiceKind(field.kind);
+      // still asks exactly what he approved it for: a text box, a pick-one field, or a single box.
+      const singleChoice = takesOwnChoice(field);
       if (!isFreeText(field) && !singleChoice) return { ok: false, reason: "kind_mismatch" };
       const found = ctx.fieldAnswers?.get(field.locator);
       if (found === undefined) return { ok: false, reason: "no_value" };
@@ -382,7 +382,7 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   // that matches a question but adds its own ask), so that reading must not shadow it.
   const own = ctx.fieldAnswers?.get(field.locator);
   if (
-    (isFreeText(field) || isSingleChoiceKind(field.kind)) &&
+    (isFreeText(field) || takesOwnChoice(field)) &&
     own !== undefined &&
     own.question === askedAs(label)
   ) {
@@ -467,7 +467,7 @@ export function genericDraftable(
     if (!miss.required || field === undefined || label === null || field.locator.length > 200)
       continue;
     if (isNegatedQuestion(label) || isDisguisedLabel(label)) continue;
-    const singleChoice = manual && isSingleChoiceKind(field.kind);
+    const singleChoice = manual && takesOwnChoice(field);
     if (!singleChoice && !isFreeText(field)) continue;
     const options = singleChoice
       ? field.options.filter(

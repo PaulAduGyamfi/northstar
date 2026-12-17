@@ -141,6 +141,13 @@ export type GenericField = z.infer<typeof GenericField>;
 export const isSingleChoiceKind = (kind: string | null): boolean =>
   kind === "select" || kind === "radio_group";
 
+// A field Paul's own answer for this application may set to one of its options (NS-374 item 10):
+// a pick-one field, or since NS-489 a checkbox group with a single box (a required acknowledgement
+// such as "I understand next steps come by email"), where choosing its one option ticks it. A
+// group of several boxes takes several picks, which an answer can't give, so it stays out.
+export const takesOwnChoice = (field: { kind: string | null; options: readonly string[] }) =>
+  isSingleChoiceKind(field.kind) || (field.kind === "checkbox_group" && field.options.length === 1);
+
 // Hybrid includes office attendance. Match the entire question so a schedule,
 // start date, commute, relocation or another condition cannot ride on that Yes.
 export function officeAttendance(
@@ -401,7 +408,7 @@ export function mapProblems(page: GenericFormPage, fields: readonly MappedField[
       mapped.key.source === "this_application" &&
       field.kind !== "text" &&
       field.kind !== "textarea" &&
-      !isSingleChoiceKind(field.kind)
+      !takesOwnChoice(field)
     ) {
       problems.push(`own_answer_kind:${field.locator}`);
     }
