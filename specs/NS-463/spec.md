@@ -23,8 +23,9 @@ with a bare `unmapped_required`.
   setting key once, with the reason.
 - A negated or disguised label is never asked about, as `genericDraftable` already rules.
 - Only keys and reasons cross: never a label, value or qualifier, the same rule as Greenhouse.
-- Fill-only, after a prepare stop at `unmapped_required`, prints those keys and how many other
-  required questions are left to type as the row's cause (`missing:linkedin_url; type:2`, say).
+- Fill-only, after a prepare stop for Paul, prints those keys and how many questions the
+  application page lets him answer for this job as the row's cause (`missing:linkedin_url; type:2`,
+  say). The two can overlap: a question a saved answer covers is also one he may answer on the page.
 - The API and the web page are unchanged: they already show `settings` for any job.
 
 ## Acceptance criteria

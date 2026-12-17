@@ -35,7 +35,11 @@ import {
   readGenericPage,
 } from "@northstar/gateways";
 import { createAnthropicClient, createLlmGateway, type LlmGateway } from "@northstar/llm";
-import { prepareGenericPackage } from "@northstar/pipeline";
+import {
+  draftableForApplication,
+  missingSettingsForApplication,
+  prepareGenericPackage,
+} from "@northstar/pipeline";
 import { dbPollGuard, ingestUrl, jobExtractRoute, scorePending } from "@northstar/sources";
 import { createPipelineActivities } from "./activities/pipeline.js";
 import { loadWorkerConfig } from "./config.js";
@@ -69,6 +73,17 @@ export type FillOnlyRow = {
 };
 
 type Stop = { ok: false; reasons: string[]; cause?: string };
+
+// The cause of a stop for Paul's answers (NS-463): the saved answers it waits on, by their keys,
+// and how many questions the application page lets him answer for this job, which may include
+// ones a saved answer would also cover. Fixed keys and a count only; null when neither.
+export function questionsCause(missing: readonly string[], toType: number): string | null {
+  const parts = [
+    ...(missing.length > 0 ? [`missing:${missing.join(",")}`] : []),
+    ...(toType > 0 ? [`type:${toType}`] : []),
+  ];
+  return parts.length === 0 ? null : parts.join("; ");
+}
 
 // A general filler stop whose page read wasn't a form, with the read's reason as its cause
 // (NS-461). Only for `not_a_form`, and only a fixed code `readGenericPage` checked.
@@ -449,8 +464,28 @@ export function fillOnlyPorts(
         if (stop !== null) return stop;
       }
       if (prepared.kind === "filed") return { ok: true };
-      if (prepared.kind === "needs_human")
-        return { ok: false, reasons: Object.keys(prepared.reasons) };
+      if (prepared.kind === "needs_human") {
+        // What the stop waits on (NS-463): saved answers by key, and how many questions the
+        // application page lets Paul answer for this job (a saved answer may cover some of those
+        // too). Read as the application page reads them. A failed read leaves no cause.
+        const id = ids(applicationId);
+        const cause = await Promise.all([
+          missingSettingsForApplication(db, id),
+          draftableForApplication(db, id, { manual: true }),
+        ]).then(
+          ([missing, onPage]) =>
+            questionsCause(
+              missing.map((m) => m.field),
+              onPage.filter((q) => q.unavailableReason === undefined).length,
+            ),
+          () => null,
+        );
+        return {
+          ok: false,
+          reasons: Object.keys(prepared.reasons),
+          ...(cause === null ? {} : { cause }),
+        };
+      }
       return {
         ok: false,
         reasons: [`${prepared.kind}${"reason" in prepared ? `:${prepared.reason}` : ""}`],

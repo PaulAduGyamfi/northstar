@@ -31,7 +31,11 @@ import { matchQuestion } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fieldAnswerId } from "./assemble.js";
 import { letterWanted } from "./cover-letter.js";
-import { draftableForApplication, preparePackage } from "./prepare.js";
+import {
+  draftableForApplication,
+  missingSettingsForApplication,
+  preparePackage,
+} from "./prepare.js";
 import { type GenericPageRead, prepareGenericPackage } from "./prepare-generic.js";
 
 // The general filler's producer (NS-316 slice 8b) on the real write paths (PGlite), with a
@@ -704,6 +708,18 @@ describe("this application's own answers on a generic form (NS-374 item 10)", ()
         },
       ],
     ]);
+  });
+
+  // NS-463: the saved answers the stored page waits on, named as for a Greenhouse form.
+  it("names the saved answer a stopped general filler job waits on, by key only", async () => {
+    await storeProfile();
+    const result = await prepare(
+      reader(withFields(text("li", "LinkedIn Profile", { kind: "text", maxLength: null }))).read,
+    );
+    expect([
+      result.kind,
+      await missingSettingsForApplication(db, { candidateId, applicationId }),
+    ]).toEqual(["needs_human", [{ field: "linkedin_url", reason: "no_setting" }]]);
   });
 
   it("lists a narrative question with no banked answer first, in the canonical wording", async () => {

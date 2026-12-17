@@ -4118,7 +4118,9 @@ Exists now:
   read-only, the stored assembly `draftableForApplication` shares) gives each setting's key once
   with why (`no_setting`, `no_qualifier`, `form_mismatch`), `GET /applications/questions` answers it
   as `settings` (keys only, sent only when some are missing), and the page lists each in the
-  form’s own words, linked to its question (`missingAnswerRows`, `src/answers.ts`).
+  form’s own words, linked to its question (`missingAnswerRows`, `src/answers.ts`). Since NS-463 it
+  covers a general filler job too (`genericMissingSettings`, `generic.ts`: its stored page mapped as
+  the producer maps it), and fill-only prints those keys as a stop's cause.
   Since its guard (`specs/NS-374/by-hand-guard.md`) no rule ever approves a round of an
   application once offered that exit, since Paul may have applied there: inside the filing
   transaction `applicationOfferedByHand` (`packages/db`, `by-hand-offered-read.ts`) reads the
