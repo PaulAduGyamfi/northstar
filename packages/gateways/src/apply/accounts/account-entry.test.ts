@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { VaultSecret } from "../../vault/secret.js";
 import { createGenericDriver, type GenericDriverOptions } from "../browser/generic-browser.js";
@@ -44,18 +46,30 @@ const candidate = `<form method="post" onsubmit="event.preventDefault();this.inn
 <h1>Create candidate account</h1><input type="email"><input type="password" autocomplete="new-password"><label><input type="checkbox">I agree to the terms</label><button type="submit">Register</button></form>`;
 describe.runIf(!!executablePath || process.env.CI === "true")("account entry in Chromium", () => {
   let browser: Browser;
+  let context: BrowserContext | undefined;
   let page: Page;
   let view: WorkdayPage;
   beforeAll(async () => {
-    browser = await chromium.launch({ executablePath });
+    // A loopback port bound and closed, so nothing listens there: the browser's proxy. Without
+    // one, Chromium takes HTTPS_PROXY from the environment, and its own preconnects and DNS
+    // prefetch, which no route sees, could reach the hosts this file names.
+    const probe = createServer();
+    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", () => resolve()));
+    const deadProxy = `http://127.0.0.1:${(probe.address() as AddressInfo).port}`;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    browser = await chromium.launch({ executablePath, proxy: { server: deadProxy } });
   }, 60000);
   afterAll(async () => {
     await browser?.close();
   });
   beforeEach(async () => {
-    await page?.close();
-    page = await browser.newPage({ serviceWorkers: "block" });
-    await page.route("**/*", (r) => r.fulfill({ contentType: "text/html", body: "<body></body>" }));
+    await context?.close();
+    context = await browser.newContext({ serviceWorkers: "block" });
+    page = await context.newPage();
+    // On the context, so every request of every page in it is answered here, never sent.
+    await context.route("**/*", (r) =>
+      r.fulfill({ contentType: "text/html", body: "<body></body>" }),
+    );
     view = page as unknown as WorkdayPage;
   });
   it("follows Apply Manually, submits the authorized signup, verifies and resumes the same job", async () => {
@@ -284,7 +298,7 @@ describe.runIf(!!executablePath || process.env.CI === "true")("account entry in 
         if(${scenario !== "no receipt"}) setTimeout(()=>root.outerHTML="<p>Thank you for applying</p>",200);
       }
     </script>`;
-      await page.route("**/*", (r) => {
+      await page.context().route("**/*", (r) => {
         if (r.request().url() === activation) verified = true;
         return r.fulfill({ contentType: "text/html", body: verified ? flow : signup });
       });

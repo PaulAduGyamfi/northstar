@@ -10,6 +10,9 @@ export default defineConfig({
     // package at once (NS-430). Slower, never different.
     maxWorkers: "50%",
     globalSetup: ["../db/dist/test/global-setup.js"],
+    // Every test file starts with the browser proxy guard: a real Chromium launched without a dead
+    // loopback proxy fails, so no test's browser can reach the network through the environment's.
+    setupFiles: ["./test/browser-proxy-guard.ts"],
     // Each database test's beforeEach opens a fresh PGlite copy of that snapshot. Under CI's
     // parallel turbo load that has taken over vitest's 10 s hook default in sweep-db, submit-db
     // and others (NS-258). This only gives setup hooks more time; no test or assertion changes.
