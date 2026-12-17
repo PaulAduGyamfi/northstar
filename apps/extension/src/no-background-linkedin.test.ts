@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// NS-476 (ADR-0076): the extension never loads LinkedIn without the user viewing the page. The
+// NS-476 (ADR-0077): the extension never loads LinkedIn without the user viewing the page. The
 // only LinkedIn reading left is "Save this job" on the tab the user has open, through
 // chrome.scripting after the click. This is a tripwire, not a proof: the manifest test pins the
 // host permissions, and review catches the rest.

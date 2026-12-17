@@ -564,7 +564,7 @@ are CSS variables in `apps/web/app/globals.css`.
   every second after the previous read during a scan. "Check now" requests due boards and a
   separate 30-day Gmail search for LinkedIn job alerts through
   `POST /system/manual-scan`. It hands the extension nothing: nothing loads LinkedIn in the
-  background (ADR-0076). A 409 joins the existing check. Let people pause the radar animation without interrupting the check.
+  background (ADR-0077). A 409 joins the existing check. Let people pause the radar animation without interrupting the check.
   Refresh the visible rows when links or job details arrive, even at a stable count. Keep existing
   rows during slow or failed reads. Refresh Jobs after every run, including a partial
   failure. "Scan details" opens Status.

@@ -217,7 +217,7 @@ no employer boards are due. It reuses successful imports and retries missed emai
 The scheduled inbox check reads up to 20 messages every 15 minutes, newest first.
 Scheduled checks and the manual inbox command never open LinkedIn.
 
-**Northstar never opens LinkedIn in the background** (NS-476, ADR-0076). An alert
+**Northstar never opens LinkedIn in the background** (NS-476, ADR-0077). An alert
 gives a posting's LinkedIn ID, not always the employer's link. To add the company
 link and the job's details, open the posting on LinkedIn yourself and choose
 **Save this job** in the extension. It reads only that open tab, after your click.
@@ -279,7 +279,7 @@ Pausing the radar animation only changes the display. See the
 [Gmail import rules](../adr/0063-linkedin-email-alerts.md),
 [job detail and scoring rules](../adr/0069-linkedin-job-details.md),
 [saved posting checks](../adr/0070-linkedin-recovery.md) and
-[why nothing opens LinkedIn in the background](../adr/0076-no-background-linkedin.md).
+[why nothing opens LinkedIn in the background](../adr/0077-no-background-linkedin.md).
 
 ## Steps you run yourself
 

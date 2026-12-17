@@ -125,7 +125,7 @@ function useScan(initial: Loops | null) {
 }
 
 // Stops the server's check of saved employer postings (ADR-0070). Nothing reads LinkedIn in the
-// background since NS-476 (ADR-0076).
+// background since NS-476 (ADR-0077).
 function StopLinkChecks() {
   const [state, setState] = useState<"idle" | "stopping" | "failed">("idle");
   async function stop() {
