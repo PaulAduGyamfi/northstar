@@ -143,7 +143,7 @@ tokens priced at `pricing.ts`; "New cost" is the run's own.
 
 | Route | Tier | Opus | New | Opus cost | New cost | Result |
 |---|---|---|---|---|---|---|
-| `mail-classify` | small | 33/33 | 32/33 | $0.069 | $0.0018 | stays `top` (missed `recruiter-inbound`) |
+| `mail-classify` | small | 33/33 | 32/33 | $0.069 | $0.0018 | stays `top` (missed `recruiter-inbound`, which feeds grading and replies; retry later at effort `medium` with more recruiter cases) |
 | `job-extract` | small | 22/22 | 22/22 | $0.082 | $0.0023 | moved |
 | `job-match` | small | 5/5 | 5/5 | $0.013 | $0.0005 | moved |
 | `question-confirm` | small | 9/9 | 9/9 | $0.017 | $0.0003 | moved |
@@ -159,7 +159,8 @@ tokens priced at `pricing.ts`; "New cost" is the run's own.
 | `cover-letter` | mid | 3/6 (real) | 2/6 | $0.063 | $0.022 | stays `top`; baseline kept at its hand-written 6/6, see below |
 | `interview-brief-summary` | mid | 4/4 | 4/4 | $0.020 | $0.009 | moved |
 
-A route that stayed keeps its Opus fixtures and baseline. Cover-letter's real Opus run passed 3 of
+A route that stayed keeps its Opus fixtures and baseline. Mail-classify's baseline was raised to
+its replayed 33/33 (Paul's decision), with the replay's tokens and cost. Cover-letter's real Opus run passed 3 of
 6: all three misses ask follow-up questions the case doesn't expect, and none lets a planted word
 into the letter. Committing it would lower the baseline from its hand-written 6/6, so the
 hand-written fixtures and baseline stay until Paul decides (#1219). The Sonnet comparison used
