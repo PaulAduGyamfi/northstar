@@ -10,6 +10,7 @@ import {
   runFillOnly,
   StepFailed,
   siteKind,
+  stopCause,
 } from "./fill-only.js";
 
 // The fill-only command's own steps (NS-459) on fakes: the safety interlock around the built-in
@@ -184,6 +185,37 @@ describe("a stop for Paul's answers (NS-463)", () => {
       "type:2",
       null,
     ]);
+  });
+
+  it("counts the required fields the page can't offer by their reason code (NS-487)", () => {
+    expect([
+      questionsCause([], 0, ["no_option", "kind_mismatch", "no_option"]),
+      questionsCause(["work_authorization"], 1, ["no_label"]),
+    ]).toEqual([
+      "unavailable:no_option=2,kind_mismatch=1",
+      "missing:work_authorization; type:1; unavailable:no_label=1",
+    ]);
+  });
+
+  it("prints a reason that isn't a plain code as other, never its text (NS-487)", () => {
+    expect(questionsCause([], 0, ["What is your visa status?", "no_value"])).toBe(
+      "unavailable:other=1,no_value=1",
+    );
+  });
+
+  it("reads the page's unavailable fields into the cause (NS-487)", async () => {
+    const cause = await stopCause(async () => [
+      [],
+      [{ unavailableReason: "no_option" }, { unavailableReason: undefined }],
+    ]);
+    expect(cause).toBe("type:1; unavailable:no_option=1");
+  });
+
+  it("says read_failed when the page's reads fail, never a blank cause (NS-487)", async () => {
+    const cause = await stopCause(async () => {
+      throw new TypeError("Ana Example's answer was unreadable");
+    });
+    expect(cause).toBe("read_failed:TypeError");
   });
 });
 
