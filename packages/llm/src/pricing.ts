@@ -36,7 +36,7 @@ export function costUsd(model: string, usage: TokenUsage): number | null {
   if (!entry) return null;
   const promptTokens = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
   const price = entry.long && promptTokens > entry.long.above ? entry.long.card : entry.card;
-  // tokens × cents-per-million is an integer number of "millionths of a cent".
+  // tokens × cents-per-million is a whole or half number of "millionths of a cent": exact.
   const millionthsOfCent =
     usage.inputTokens * price.input +
     usage.outputTokens * price.output +

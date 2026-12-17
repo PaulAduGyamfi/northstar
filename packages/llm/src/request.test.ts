@@ -30,6 +30,20 @@ describe("buildRequest", () => {
     expect(params.fallbacks).toBe("default");
   });
 
+  it("keeps a top-tier request's fields and their order as before tiers existed", () => {
+    const { params } = buildRequest(testRoute, input);
+    expect(Object.keys(params)).toEqual([
+      "model",
+      "max_tokens",
+      "thinking",
+      "output_config",
+      "system",
+      "messages",
+      "betas",
+      "fallbacks",
+    ]);
+  });
+
   it("names the small tier's model and sends no fallbacks, which Haiku 5.5 doesn't have", () => {
     const { params } = buildRequest({ ...testRoute, tier: "small" }, input);
     expect(params.model).toBe("claude-haiku-5-5");

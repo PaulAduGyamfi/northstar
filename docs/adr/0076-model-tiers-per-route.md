@@ -56,6 +56,22 @@ cache reads are 0.1× its input. Haiku 5.5 has a second rate card for prompts ov
 
    A failing eval keeps the route on its tier. Before any move, try Opus at a lower `effort`
    (ADR-0006); one model keeps one prompt cache.
+
+   The comparison needs a real Opus baseline. A route whose fixtures are still hand-written or
+   provisional (for example `form-map`, `cover-letter`, `interview-brief-summary`) first gets
+   `--record --update-baseline` on Opus. A hand-written baseline can never approve a move. Before
+   the first move to `small`, check Haiku 5.5's prices against Anthropic's current price list:
+   a price set too low would under-meter the spend cap, since the ceiling applies only to unpriced
+   models. Hand-written fixtures are stamped with `DEFAULT_MODEL` (`evals/src/handwrite.ts`), so
+   that stamp must follow the route's model when the first route moves.
+
+   **What this changes in ADR-0006.** ADR-0006 allows a cheaper model only on high-volume routes,
+   recorded as an amendment in ADR-0006 itself. This ADR replaces both clauses:
+   - Any route may move, whatever its volume, once its eval passes on the new tier. Per-application
+     cost is the target now (#1191), and a low-volume drafting route still counts toward it.
+   - Moves are recorded under "Moves" below, because ADR-0006 is accepted and isn't edited.
+
+   Everything else in ADR-0006 stands.
 7. **Proposed tier per route.** These are not applied. Each needs the eval in item 6.
 
    | Route | Today's effort | Proposed tier | Why |
@@ -85,8 +101,9 @@ cache reads are 0.1× its input. Haiku 5.5 has a second rate card for prompts ov
    example the last 30 days. The steps:
 
    1. **Cost per call, by route.** `sum(cost_micro_usd) / count(*)` grouped by `route` in the
-      window. `readLlmSpendByRoute` gives the sums and counts behind Status's "What each kind of
-      help cost".
+      window. `readLlmSpendByRoute` gives these for today and the current UTC month only, so the
+      month is the ready-made window. A rolling 30-day window needs its own read-only query over
+      `spent_at`.
    2. **Applications in the window.** Count the moves into `submitted` in the window, from
       `application.*` events (`readApplicationHistories`). Applications Paul sent by hand on the
       job site count too: their mail and drafts cost the same.
@@ -98,8 +115,8 @@ cache reads are 0.1× its input. Haiku 5.5 has a second rate card for prompts ov
       applications. Group the routes as:
       - **per application:** `resume-tailor`, `question-confirm`, `answer-draft`, `cover-letter`,
         `form-map`;
-      - **per email:** `mail-classify`, `recruiter-extract`, `reply-draft`,
-        `verification-extract`;
+      - **per email:** `mail-classify`, `recruiter-extract`, `reply-draft`;
+      - **per account or sign-in step:** `verification-extract`;
       - **per job found:** `job-extract`, `job-match`;
       - **one-off setup:** `profile-extract`, `story-draft`, `positioning-thesis`. Leave these out
         of the steady-state figure and report them separately.
