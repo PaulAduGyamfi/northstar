@@ -67,7 +67,15 @@ export type ByHandGrants = ReturnType<typeof createByHandGrants>;
 
 // What the grant and the read check: the application is the candidate's, its newest step is the
 // `apply_by_hand` stop, and its job has a by-hand posting (`byHandUrlOf`). Null: not found.
-export type ByHandTarget = { stopped: boolean; site: ByHandSite | null; company: string | null };
+// Since NS-477 also a Copilot page: `site` is `employer` and `fillAt` names where the extension may
+// fill it (the page's host, and a shared host's posting path); null for a by-hand site.
+export type FillAt = { host: string; pathPrefix: string };
+export type ByHandTarget = {
+  stopped: boolean;
+  site: ByHandSite | "employer" | null;
+  fillAt: FillAt | null;
+  company: string | null;
+};
 
 export type Setting = { field: string; qualifier: string; value: string };
 export type BankedAnswer = { canonicalId: string; shortText: string; longText: string | null };
@@ -89,6 +97,9 @@ export type ByHandPorts = {
     grantKey: string;
   }) => Promise<boolean>;
   grants: ByHandGrants;
+  // Whether a Copilot page's host may be filled at all (NS-477): the API's `termsFor`, so a site
+  // whose terms forbid automated use never gets the extension's fill. Unbound, none may.
+  allowsVisit?: (host: string) => boolean;
 };
 
 export type LabelledValue = { label: string; value: string };
@@ -173,7 +184,9 @@ const Grant = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 const Values = z.object({
   applicationId: z.uuid(),
-  site: z.enum(["google", "deloitte", "apple"]),
+  site: z.enum(["google", "deloitte", "apple", "employer"]),
+  // Only for a Copilot page (NS-477): where the extension may fill it. Null for a by-hand site.
+  fillAt: z.object({ host: z.string(), pathPrefix: z.string() }).nullable(),
   contact: z
     .object({
       firstName: z.string(),
@@ -192,10 +205,16 @@ type Refusal = { ok: false; status: 404 | 409; error: string };
 async function checkTarget(
   ports: ByHandPorts,
   applicationId: string,
-): Promise<{ ok: true; target: ByHandTarget & { site: ByHandSite } } | Refusal> {
+): Promise<{ ok: true; target: ByHandTarget & { site: ByHandSite | "employer" } } | Refusal> {
   const target = await ports.target(applicationId);
   if (target === null) return { ok: false, status: 404, error: "not_found" };
   if (!target.stopped || target.site === null)
+    return { ok: false, status: 409, error: "not_by_hand" };
+  // A Copilot page is filled only where its host may be (NS-477): never one whose terms forbid it.
+  if (
+    target.site === "employer" &&
+    (target.fillAt === null || !(ports.allowsVisit?.(target.fillAt.host) ?? false))
+  )
     return { ok: false, status: 409, error: "not_by_hand" };
   return { ok: true, target: { ...target, site: target.site } };
 }
@@ -270,6 +289,10 @@ export function byHandFillEndpoints(ports: ByHandPorts): AnyEndpoint[] {
         body: {
           applicationId,
           site: checked.target.site,
+          fillAt:
+            checked.target.site === "employer" && checked.target.fillAt !== null
+              ? { host: checked.target.fillAt.host, pathPrefix: checked.target.fillAt.pathPrefix }
+              : null,
           // Field by field: never spread a row into a response.
           contact:
             c === null

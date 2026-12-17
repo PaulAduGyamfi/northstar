@@ -4,6 +4,9 @@ import {
   byHandSite,
   byHandUrlOf,
   type CandidateId,
+  copilotFillAt,
+  copilotUrlOf,
+  genericHost,
 } from "@northstar/domain";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { bankAnswer } from "./answer-schema.js";
@@ -22,11 +25,22 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The first 16 hex of the grant's SHA-256 (the API's), as handoff.prefilled keys it.
 const GRANT_KEY = /^[0-9a-f]{16}$/;
 
-export type ByHandTarget = { stopped: boolean; site: ByHandSite | null; company: string | null };
+// `site` is a by-hand site, or (NS-477) `employer` for a Copilot page, whose `fillAt` names where
+// the extension may fill it (the page's host, and a shared host's posting path). `fillAt` is null
+// for a by-hand site: the extension knows those sites' own targets.
+const FILL_METHODS = new Set(["ats_api", "jsonld"]);
+
+export type ByHandTarget = {
+  stopped: boolean;
+  site: ByHandSite | "employer" | null;
+  fillAt: { host: string; pathPrefix: string } | null;
+  company: string | null;
+};
 
 // For the candidate's own application: whether its newest step is the `apply_by_hand` stop (the
 // same rule as live progress, `readApplicationProgress`), the by-hand site its job's sources name
-// (`byHandUrlOf`, oldest first, as the package step reads them) and its company's stored name.
+// (`byHandUrlOf`, oldest first, as the package step reads them) or since NS-477 its Copilot page
+// (`copilotUrlOf`, with where it may be filled), and its company's stored name.
 // Null for an unknown or another candidate's application. Read-only.
 export async function readByHandTarget(
   db: Db,
@@ -43,11 +57,28 @@ export async function readByHandTarget(
       .where(and(eq(application.id, applicationId), eq(application.candidateId, candidateId)));
     if (!row) return null;
     const sources = await db
-      .select({ ats: jobSource.ats, url: jobSource.url, postingId: jobSource.atsPostingId })
+      .select({
+        ats: jobSource.ats,
+        url: jobSource.url,
+        postingId: jobSource.atsPostingId,
+        method: jobSource.method,
+      })
       .from(jobSource)
       .where(and(eq(jobSource.candidateId, candidateId), eq(jobSource.jobId, row.jobId)))
       .orderBy(jobSource.fetchedAt, jobSource.id);
     const url = byHandUrlOf(sources);
+    // A Copilot page only when the job has no by-hand site, as the package step decides.
+    const copilot = url === null ? copilotUrlOf(sources) : null;
+    const page = copilot === null ? null : copilotFillAt(copilot);
+    // The fill goes only to a host Northstar read the posting from itself (NS-477, as NS-404's
+    // site suggestions): an ATS's API or the page's own JSON-LD. A feed item, HN comment or pasted
+    // text names a link its author chose, so it never decides where Paul's answers are typed.
+    const vouched =
+      page !== null &&
+      sources.some(
+        (s) => FILL_METHODS.has(s.method) && genericHost(s.url)?.replace(/\.+$/, "") === page.host,
+      );
+    const fillAt = vouched ? page : null;
     const needs = (await readApplicationProgress(db, candidateId, [applicationId])).get(
       applicationId,
     )?.needs;
@@ -55,7 +86,8 @@ export async function readByHandTarget(
     span.setAttribute("northstar.by_hand.stopped", stopped);
     return {
       stopped,
-      site: url === null ? null : byHandSite(url),
+      site: url !== null ? byHandSite(url) : fillAt !== null ? "employer" : null,
+      fillAt,
       company: row.companyName ?? null,
     };
   });

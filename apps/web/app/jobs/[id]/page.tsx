@@ -182,6 +182,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             <DuplicateNotice match={job.duplicate} label={job.title} />
             {job.sameCompany === null ? null : <p className="muted">{job.sameCompany}</p>}
             {job.notQueued === null ? null : <p className="muted">{job.notQueued}</p>}
+            {job.pressSubmit === null ? null : <p className="muted">{job.pressSubmit}</p>}
             {/* NS-413: the resume this job sends now, where each line came from, and Paul's choices. */}
             <section className="detail-section" aria-labelledby="resume-for-job">
               <h2 id="resume-for-job" className="visually-hidden">

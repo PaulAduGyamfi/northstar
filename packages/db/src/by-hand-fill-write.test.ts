@@ -12,6 +12,7 @@ import {
 import type { Db } from "./db.js";
 import { recordPackageNeedsHuman } from "./package-write.js";
 import { readApplicationProgress } from "./progress-read.js";
+import { readPressSubmitJobs } from "./queue-read.js";
 import { domainEvent, jobSource } from "./schema.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 
@@ -38,12 +39,12 @@ afterEach(async () => {
   await close();
 });
 
-async function addSource(url: string, ats: "greenhouse" | null = null) {
+async function addSource(url: string, ats: "greenhouse" | null = null, method = "jsonld") {
   await db.insert(jobSource).values({
     candidateId,
     jobId,
     url,
-    method: "jsonld",
+    method,
     ats,
     atsPostingId: ats === null ? null : "123",
   });
@@ -64,6 +65,27 @@ describe("readByHandTarget", () => {
     expect(await readByHandTarget(db, candidateId, applicationId)).toEqual({
       stopped: true,
       site: "google",
+      fillAt: null,
+      company: "Example Corp",
+    });
+  });
+
+  it("never fills a Copilot page whose host only a feed item or pasted text names (NS-477)", async () => {
+    await addSource("https://careers.example.com/jobs/7", null, "text");
+    await stop({ apply_by_hand: 1 });
+    expect(await readByHandTarget(db, candidateId, applicationId)).toMatchObject({
+      site: null,
+      fillAt: null,
+    });
+  });
+
+  it("names a Copilot page and where the extension may fill it (NS-477)", async () => {
+    await addSource("https://careers.example.com/jobs/7");
+    await stop({ apply_by_hand: 1 });
+    expect(await readByHandTarget(db, candidateId, applicationId)).toEqual({
+      stopped: true,
+      site: "employer",
+      fillAt: { host: "careers.example.com", pathPrefix: "" },
       company: "Example Corp",
     });
   });
@@ -191,5 +213,15 @@ describe("readNewestBankAnswers", () => {
     await banked("conflict", "policy");
     const ids = (await readNewestBankAnswers(db, candidateId)).map((b) => b.canonicalId);
     expect(ids).toEqual(["about-yourself", "conflict"]);
+  });
+});
+
+describe("readPressSubmitJobs (NS-477)", () => {
+  it("names a Copilot job only when its page's terms allow a visit", async () => {
+    await addSource("https://careers.example.com/jobs/7");
+    expect([
+      [...(await readPressSubmitJobs(db, candidateId, [jobId], () => true))],
+      [...(await readPressSubmitJobs(db, candidateId, [jobId], () => false))],
+    ]).toEqual([[jobId], []]);
   });
 });

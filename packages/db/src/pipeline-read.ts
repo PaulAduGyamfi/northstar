@@ -5,7 +5,9 @@ import {
   ashbyPageOf,
   byHandUrlOf,
   type CandidateId,
+  copilotUrlOf,
   feedLine,
+  handApplyUrlOf,
   hostedApplyUrlOf,
   isSubmittedVia,
   REWORDED_RESUME_KEY,
@@ -202,8 +204,11 @@ export async function readApplicationTimeline(
   items: TimelineItem[];
   postingUrl: string;
   // NS-393: the posting on a site Paul applies to himself (`byHandUrlOf` over the job's sources,
-  // oldest first as the package step reads them), else null. The job's own URL may be a feed's.
+  // oldest first as the package step reads them), or since NS-477 its Copilot page, else null
+  // (`handApplyUrlOf`). The job's own URL may be a feed's. `copilot`: the page is a Copilot one,
+  // where the extension fills the form and Paul presses Submit.
   byHandUrl: string | null;
+  copilot: boolean;
 } | null> {
   return inSpan("db.pipeline.timeline", {}, async (span) => {
     const claims = latestClaims(db, candidateId);
@@ -258,7 +263,8 @@ export async function readApplicationTimeline(
     return {
       application: toRow(applicationRow),
       postingUrl: ashbyPageOf(sources) ?? hostedApplyUrlOf(sources) ?? postingUrl,
-      byHandUrl: byHandUrlOf(sources),
+      byHandUrl: handApplyUrlOf(sources),
+      copilot: byHandUrlOf(sources) === null && copilotUrlOf(sources) !== null,
       // Shown oldest first.
       items: events.reverse().map((e) => ({
         occurredAt: e.occurredAt,

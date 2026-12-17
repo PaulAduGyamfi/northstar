@@ -1,6 +1,6 @@
 import { workdayApplication } from "./account-tenant.js";
 import { byHandSite } from "./by-hand-site.js";
-import { genericHost } from "./generic-package.js";
+import { genericHost, hostedAdapter } from "./generic-package.js";
 import {
   brandedGreenhouseJob,
   embeddedGreenhouseJob,
@@ -8,7 +8,7 @@ import {
   isBrandedGreenhouseSource,
   isGreenhouseBoardSource,
 } from "./greenhouse-careers.js";
-import { hostedApplyUrlOf, hostedFormHost } from "./hosted-form.js";
+import { hostedApplyUrlOf, hostedFormHost, hostedPostingPath } from "./hosted-form.js";
 import { isOracleCareersHost, oraclePostingUrl } from "./oracle-tenant.js";
 
 // Whether Northstar can build an application package from a job's sources, and how (NS-380,
@@ -22,6 +22,7 @@ export type PreparableSource = { ats: string | null; url: string; postingId: str
 // `greenhouse`: a Greenhouse source with a posting id, the one ATS whose form Northstar reads.
 // `by_hand` (NS-393): no source has an ATS, and one source is on a site Paul applies to himself
 // (`byHandSite`): Northstar prepares the resume and answers and never opens the site.
+// Since NS-477 also a Copilot job (`copilotUrlOf`): one whose page isn't a headless send site.
 // `generic`: no source has an ATS (a deterministic adapter's host is never the general filler's,
 // ADR-0034), and one source's URL is a page the general filler may ever open (`genericHost`),
 // never a by-hand site's; or (NS-401) every ATS source is Ashby, whose posting's own application
@@ -168,19 +169,83 @@ export function genericApplyUrlOf(sources: readonly PreparableSource[]): string 
   );
 }
 
+// Headless sending is frozen to the job sites where a receipt can be proven (NS-477, #1198,
+// ADR-0078): Greenhouse (its own deterministic path), Ashby, Lever and SmartRecruiters (no headless
+// path yet). Every other site's job goes to the extension Copilot: Northstar prepares the resume
+// and answers, the extension fills the form by label, and Paul presses Submit. The other sites'
+// code stays, gated by this rule, never deleted.
+let headlessFrozen = true;
+
+// Whether the freeze holds: always, but inside a test of the frozen sites' kept code.
+export function headlessSendFrozen(): boolean {
+  return headlessFrozen;
+}
+
+// Tests of the frozen sites' kept code only (the general filler's and Oracle's end-to-end tests):
+// lifts the freeze until the returned function puts it back. No product code calls it
+// (`preparable-boundary.test.ts`).
+export function liftHeadlessFreezeForTests(): () => void {
+  headlessFrozen = false;
+  return () => {
+    headlessFrozen = true;
+  };
+}
+
+// Whether the general filler may send an application on this page with no one at the screen: Ashby's
+// own host, or a hosted Lever posting. Any other page is the Copilot's while the freeze holds.
+export function headlessSendSite(applyUrl: string): boolean {
+  if (!headlessSendFrozen()) return true;
+  const host = genericHost(applyUrl)?.replace(/\.+$/, "") ?? null;
+  if (host === null) return false;
+  return host === ASHBY_HOST || hostedAdapter(host) === "lever";
+}
+
+// The page a job would have been sent on headless (its Oracle posting, else the general filler's
+// page) when that page isn't a headless send site: Paul opens it and presses Submit himself, and
+// the extension fills it. Null for any other job, and for a Greenhouse job, which keeps its path.
+export function copilotUrlOf(sources: readonly PreparableSource[]): string | null {
+  if (greenhouseSourceOf(sources) !== null) return null;
+  const page = oracleApplyUrlOf(sources) ?? genericApplyUrlOf(sources);
+  return page !== null && !headlessSendSite(page) ? page : null;
+}
+
+// Where the extension may fill a Copilot page (NS-477, as ADR-0051's `fillAt`): the page's host
+// and, on a host many employers share (Workable's), the posting's own path. Null when the page
+// isn't one genericHost accepts, or a shared host's posting can't be read.
+export function copilotFillAt(url: string): { host: string; pathPrefix: string } | null {
+  const host = genericHost(url)?.replace(/\.+$/, "") ?? null;
+  if (host === null) return null;
+  if (hostedAdapter(host) === null) return { host, pathPrefix: "" };
+  const path = hostedPostingPath(url);
+  return path === null ? null : { host, pathPrefix: path };
+}
+
+// The page Paul applies on himself: a by-hand site's posting (NS-393), else a Copilot page.
+export function handApplyUrlOf(sources: readonly PreparableSource[]): string | null {
+  return byHandUrlOf(sources) ?? copilotUrlOf(sources);
+}
+
 // Null for a job no package can be built for: an ATS without a usable posting page, a Greenhouse source without its posting id, or a page
 // the filler may not open. Greenhouse wins over another ATS on the same job, as the package step
 // picks its Greenhouse source.
 // `mayOpen` (the queue's, from `termsFor`, which lives in packages/sources) leaves out a generic page
 // on a site whose terms forbid automated use: the general filler would refuse it, so the job would
 // use a day's slot and then stop. Without it, only `genericHost` decides, as the package step does.
+// `allowsVisit` (the caller's terms check alone) decides a Copilot page (NS-477): Northstar's browser
+// never opens it, so `mayOpen`'s account-wall and Google-reads checks don't apply, but a site whose
+// terms forbid automated use never gets the extension's fill either. Without it, `mayOpen` decides.
 export function preparableKind(
   sources: readonly PreparableSource[],
-  options: { mayOpen?: (url: string) => boolean } = {},
+  options: { mayOpen?: (url: string) => boolean; allowsVisit?: (url: string) => boolean } = {},
 ): PreparableKind | null {
   if (greenhouseSourceOf(sources) !== null) return "greenhouse";
   // Never opened, so `mayOpen` doesn't apply: Paul opens it himself.
   if (byHandUrlOf(sources) !== null) return "by_hand";
+  const copilot = copilotUrlOf(sources);
+  if (copilot !== null) {
+    const allowed = options.allowsVisit ?? options.mayOpen;
+    return (allowed?.(copilot) ?? true) ? "by_hand" : null;
+  }
   // Nothing is opened before approval, but the submission opens the site afterwards: a page whose
   // terms forbid automated use would use a day's slot and then stop, as for the general filler.
   const oracle = oracleApplyUrlOf(sources);

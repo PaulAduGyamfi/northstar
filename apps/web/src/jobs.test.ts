@@ -19,6 +19,7 @@ import {
   NEEDS_GOOGLE,
   NO_JOBS,
   postedWords,
+  pressSubmitLine,
   queueResultWords,
   reasonWords,
   roleHeading,
@@ -194,6 +195,7 @@ describe("jobRow", () => {
       sameCompany: null,
       duplicate: null,
       notQueued: null,
+      pressSubmit: null,
     });
   });
 
@@ -726,5 +728,14 @@ describe("job browsing", () => {
         "suggested",
       ),
     ).toBe(false);
+  });
+});
+
+describe("a job Paul submits himself (NS-477)", () => {
+  it("says the extension fills it and he presses Submit, only when the API says so", () => {
+    expect([pressSubmitLine({ pressSubmit: true }), pressSubmitLine({})]).toEqual([
+      "You'll press Submit; the extension fills it.",
+      null,
+    ]);
   });
 });

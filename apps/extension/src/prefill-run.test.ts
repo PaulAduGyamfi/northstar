@@ -386,3 +386,58 @@ describe("fillForm's page check", () => {
     expect(moved.map((doc) => doc.el.value)).toEqual(["", "", "", ""]);
   });
 });
+
+describe("runPrefill on a Copilot page (NS-477)", () => {
+  const CAREERS = "https://careers.example.com/jobs/7/apply";
+  const VALUES = {
+    applicationId: HANDOFF,
+    site: "employer",
+    fillAt: { host: "careers.example.com", pathPrefix: "" },
+    contact: PKG.contact,
+    answers: [{ label: "Do you need sponsorship?", value: "No" }],
+  };
+  // The handoff read doesn't know a Copilot application's grant, then the by-hand read serves it.
+  const copilotFetch = async (url: string) =>
+    url.endsWith("/handoffs/package") ? json(403, { error: "grant_invalid" }) : json(200, VALUES);
+
+  it("falls back to the by-hand read when the handoff read doesn't know the code", async () => {
+    const p = ports({ fetch: copilotFetch, activeTab: async () => ({ id: 7, url: CAREERS }) });
+    await runPrefill(CODE, p);
+    expect(p.fetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+      "/handoffs/package",
+      "/applications/by-hand-values",
+    ]);
+  });
+
+  it("fills by label only on the host the server named, never through the handoff fill", async () => {
+    const p = ports({ fetch: copilotFetch, activeTab: async () => ({ id: 7, url: CAREERS }) });
+    await runPrefill(CODE, p);
+    expect([p.injectByLabel.mock.calls[0]?.[2], p.inject.mock.calls.length]).toEqual([
+      { host: "careers.example.com", pathPrefix: "" },
+      0,
+    ]);
+  });
+
+  it("fills nothing on a tab off the Copilot page's site", async () => {
+    const p = ports({
+      fetch: copilotFetch,
+      activeTab: async () => ({ id: 7, url: "https://elsewhere.example.org/apply" }),
+    });
+    expect(await runPrefill(CODE, p)).toBe(
+      "This tab isn't on that job's site, so nothing was filled.",
+    );
+    expect(p.injectByLabel).not.toHaveBeenCalled();
+  });
+
+  it("fills nothing when a Copilot answer doesn't say where to fill", async () => {
+    const p = ports({
+      fetch: async (url: string) =>
+        url.endsWith("/handoffs/package")
+          ? json(403, { error: "grant_invalid" })
+          : json(200, { ...VALUES, fillAt: null }),
+      activeTab: async () => ({ id: 7, url: CAREERS }),
+    });
+    await runPrefill(CODE, p);
+    expect(p.injectByLabel).not.toHaveBeenCalled();
+  });
+});

@@ -24,7 +24,6 @@ import {
 } from "@northstar/db/testing";
 import { CandidateId, type GenericApplicationPackage, taggedAddress } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { preparePackage } from "./prepare.js";
 import { prepareApplication } from "./prepare-application.js";
 import { oracleQuestionRule, prepareOraclePackage } from "./prepare-oracle.js";
 
@@ -284,30 +283,22 @@ describe("prepareOraclePackage", () => {
 });
 
 describe("routing an Oracle job (NS-391 slice 4b)", () => {
-  it("leaves an Oracle posting to its own producer, recording nothing", async () => {
-    await storeProfile();
-    expect([
-      await preparePackage(db, { candidateId, applicationId }),
-      await status(),
-      await storedPackage(),
-    ]).toEqual([{ kind: "oracle" }, "queued", undefined]);
-  });
-
-  it("files an Oracle job's package through the one package step, opening nothing", async () => {
+  // Headless sending is frozen to Greenhouse, Ashby and Lever (NS-477): an Oracle posting goes to
+  // the Copilot, so no package is filed and its own producer stays unreached while frozen.
+  it("sends an Oracle posting to the Copilot through the one package step, filing nothing (NS-477)", async () => {
     await storeProfile();
     const result = await prepareApplication(db, { candidateId, applicationId });
-    expect([result.kind, await status(), (await storedPackage())?.oracle?.tenantKey]).toEqual([
-      "filed",
-      "awaiting_approval",
-      "oracle:acme",
+    expect([result, await status(), await storedPackage()]).toEqual([
+      { kind: "needs_human", reasons: { apply_by_hand: 1 }, recorded: true },
+      "queued",
+      undefined,
     ]);
   });
 
-  it("stops an Oracle job for Paul through the one package step when his contact is missing", async () => {
+  it("stops an Oracle job for Paul when his contact is missing, as for any Copilot job", async () => {
     const result = await prepareApplication(db, { candidateId, applicationId });
     expect(result.kind === "needs_human" && result.reasons).toEqual({
       no_contact: 1,
-      no_address: 1,
       no_resume_file: 1,
     });
   });

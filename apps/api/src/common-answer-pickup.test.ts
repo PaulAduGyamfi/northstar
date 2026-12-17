@@ -184,15 +184,16 @@ function harness(start = true) {
 
 // Each case prepares several applications twice against the full migrated database.
 describe("questions in common pickup", { timeout: 30_000 }, () => {
-  it("resumes an Oracle job waiting only for a postal address, including after an unavailable wake", async () => {
+  // Headless sending is frozen to Greenhouse, Ashby and Lever (NS-477): an Oracle job goes to the
+  // Copilot, where Paul types his address on the site himself, so a saved address wakes nothing.
+  it("sends an Oracle job to the Copilot, so a saved postal address wakes nothing (NS-477)", async () => {
     const { applicationId } = await application([], "queued", true);
     const input = { candidateId, applicationId };
     expect(await prepareApplication(db, input)).toMatchObject({
       kind: "needs_human",
-      reasons: { no_address: 1 },
+      reasons: { apply_by_hand: 1 },
     });
     const ports = harness(false);
-    expect((await readPipelineWork(db, candidateId)).toPrepare[0]?.resumeKey).toBeUndefined();
     expect(
       await setAddress(db, {
         candidateId,
@@ -207,10 +208,8 @@ describe("questions in common pickup", { timeout: 30_000 }, () => {
         },
       }),
     ).toMatchObject({ ok: true, value: { saved: true } });
-    expect(await ports.afterSave({ kind: "address" })).toEqual({ matched: 1, started: 0 });
-    expect(ports.woke).toEqual([applicationId]);
-    expect((await readPipelineWork(db, candidateId)).toPrepare[0]?.resumeKey).toMatch(/^\d+$/);
-    expect((await prepareApplication(db, input)).kind).toBe("filed");
+    expect(await ports.afterSave({ kind: "address" })).toEqual({ matched: 0, started: 0 });
+    expect(ports.woke).toEqual([]);
   });
 
   it("wakes both waiting jobs and only files the one with no further gaps for approval", async () => {

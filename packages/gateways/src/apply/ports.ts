@@ -54,6 +54,10 @@ export type ApplyStep = "open" | "submit" | "close";
 // verifyApproval, requestOfDecision and withdrawApproval, the submission ledger and
 // transitionApplication.
 export type ApplyPorts = {
+  // Whether the general filler may send on this apply URL with no one at the screen (NS-477,
+  // ADR-0078). Unbound, it is the freeze itself (`headlessSendSite`): Ashby and hosted Lever only.
+  // Only tests of the frozen sites' kept code bind it, to keep that code covered.
+  headlessAllowed?: (applyUrl: string) => boolean;
   verifyApproval: (
     input: Parameters<typeof verifyApproval>[1],
   ) => ReturnType<typeof verifyApproval>;

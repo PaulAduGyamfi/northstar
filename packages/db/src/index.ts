@@ -1029,6 +1029,7 @@ export {
   MAX_QUEUE_READ,
   readCantPrepare,
   readJobsAtAppliedCompanies,
+  readPressSubmitJobs,
   readQueueCandidates,
   readQueuePass,
 } from "./queue-read.js";
