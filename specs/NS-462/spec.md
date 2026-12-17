@@ -36,15 +36,17 @@ Ashby job:
   only when all of these hold:
   - they are exactly two radios inside the entry's `.ashby-application-form-texting-consent-description`;
   - they share one name that nothing else in the page carries;
-  - neither is required or ticked.
+  - neither is required (`required`, `aria-required`, or a marked title in the box) or ticked;
+  - the rest of the entry is exactly one tel box (the phone question, as recorded).
 
   Northstar never ticks either: no marketing consent (ACC-008's rule). Any other shape refuses the
   page as before.
 - **Education history:** the `_systemfield_education_history` entry is left alone, and reads as no
   field, only when all of these hold:
   - its title is not required, by the page's trusted marks;
-  - every text box and combobox in it is empty, every select is still on its first option, and the
-    checkbox is unticked.
+  - every text box and combobox in it is empty, every select is still on its empty first option, and
+    the checkbox is unticked;
+  - no question is nested in it, and no title in it carries a required mark.
 
   A required or already filled block still refuses the page. Northstar never presses its Add or
   Delete button.
@@ -60,6 +62,8 @@ Ashby job:
   - The optional empty education block reads as no field.
   - A required block refuses, and so does one with a typed degree, a chosen month or a ticked box.
 - The driver keeps waiting for a container that appears after 20 s, within the Ashby budget.
+- A read whose open answers after 90 s is a form on Ashby and a timeout elsewhere (fake timers).
+- A left-alone block that gains a value between open and the click presses nothing (real Chromium).
 - `openTimeoutFor` gives Ashby's budget only to `jobs.ashbyhq.com`.
 - Re-running fill-only on the two Ashby jobs fills each form and stops before the final press.
 
@@ -67,3 +71,7 @@ Ashby job:
 
 - Filling education history from the resume. A required block gets its own issue when one
   shows up.
+- Plaid's required "pick all that apply" questions, whose options each carry their own name
+  (recorded 2026-12-16, diagnostic 5). They still refuse the page; reading them as questions only
+  Paul can answer is a follow-up issue.
+- Naming which questions a general filler stop at `unmapped_required` is missing (Vanta's case).

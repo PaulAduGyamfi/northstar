@@ -472,3 +472,10 @@ NS-461: a `not_a_form` read says why only beside its answer (`ReadNotes.why`, on
 `NOT_A_FORM_WHY`; the driver's `pageProblem()` feeds it). Anything off that list reads as
 `other_page`: never pass a URL, host, label or page text through it, and never fold it into the
 `GenericRead` answer or `package.needs_human`.
+
+NS-462: Ashby's page opens within `openTimeoutFor`'s longer limit (`ASHBY_OPEN_TIMEOUT_MS`), and the
+driver waits up to `ASHBY_INITIAL_FORM_WAIT_MS` for its container. The reader leaves two recorded
+shapes alone, never filled: a phone entry's two texting-consent radios while both are unticked and
+not required, and an optional education history entry while every control in it is empty. Never
+tick a consent radio, press the education block's buttons, or widen either shape without a new
+recording.

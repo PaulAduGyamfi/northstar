@@ -11,7 +11,7 @@ import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
 import type { DriverPage, DriverRoute } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
 import { ashbyVerification, observeAshbyPosts, waitForAshbyAttachment } from "./launch.js";
-import { pageHtml } from "./test/ashby-page.js";
+import { education, pageHtml } from "./test/ashby-page.js";
 
 // The general driver on Ashby's form-less page (NS-373 slice 2b), in real Chromium. The page is a
 // synthetic one built like the recordings, answered by a route for jobs.ashbyhq.com; every other
@@ -183,6 +183,8 @@ async function driverOn(
   fixtureStatus?: number,
   attachmentStatus?: number,
   verificationMs?: number,
+  // The driver's step limit; null gives the driver's own default (NS-462's real wait).
+  stepTimeoutMs: number | null = 15_000,
 ) {
   context = await browser.newContext();
   // Registered first, so the driver's guard falls back to it after its own checks.
@@ -256,7 +258,7 @@ async function driverOn(
     }),
     host: HOST,
     checks: CHECKS,
-    stepTimeoutMs: 15_000,
+    ...(stepTimeoutMs !== null && { stepTimeoutMs }),
     onClose: async () => {},
     ...(fixtureStatus !== undefined && { observeAshbyPosts: () => observeAshbyPosts(tab) }),
     ...(attachmentStatus !== undefined && {
@@ -451,6 +453,29 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
   );
 
   it(
+    "keeps waiting past twenty seconds for a form Ashby renders late (NS-462)",
+    async () => {
+      const driver = await driverOn(
+        `
+        const application = document.querySelector(".ashby-application-form-container");
+        const loading = document.createElement("div");
+        loading.textContent = "Fetching application form";
+        application.replaceWith(loading);
+        window.addEventListener("load", () => {
+          setTimeout(() => loading.replaceWith(application), 25_000);
+        });
+      `,
+        undefined,
+        undefined,
+        undefined,
+        null,
+      );
+      expect(await driver.open(URL_)).toMatchObject({ kind: "form", url: URL_ });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "refuses a form on a different Ashby posting after navigation",
     async () => {
       const driver = await driverOn(`
@@ -537,6 +562,22 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
           resume: "ada-example-resume.pdf",
         },
       ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses nothing when an education block left alone gains a value before the click (NS-462)",
+    async () => {
+      const driver = await driverOn(`${SCRIPT}
+        document.querySelector(".ashby-application-form-section-container")
+          .insertAdjacentHTML("beforeend", ${JSON.stringify(education())});
+        document.querySelector("[name='_systemfield_name']").addEventListener("input", () => {
+          document.getElementById("edu-degree").value = "BSc";
+        });`);
+      expect((await driver.open(URL_)).kind).toBe("form");
+      const error = await driver.fillAndSubmit(FILLS, RESUME).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual(["the form changed since it was opened", null]);
     },
     TIMEOUT_MS,
   );

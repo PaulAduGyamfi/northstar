@@ -78,3 +78,68 @@ export const pageHtml = (
   const body = options.form ? `<form>${app}</form>` : `<div id="form" role="tabpanel">${app}</div>`;
   return `<!doctype html><html><body>${body}${options.script ? `<script>${options.script}</script>` : ""}</body></html>`;
 };
+
+// NS-462, from the 2026-12-16 recordings: a required phone entry whose texting-consent box holds
+// the notice (rich text shown with `contenteditable="false"`) and two radios under one name.
+export const phoneWithConsent = (
+  path: string,
+  name: string,
+  radio: { checked?: boolean; required?: boolean; ariaRequired?: boolean; third?: boolean } = {},
+) => {
+  const one = (i: number, words: string) =>
+    `<label><input type="radio" name="${name}"${radio.checked && i === 0 ? " checked" : ""}${
+      radio.required ? " required" : ""
+    }${radio.ariaRequired ? ' aria-required="true"' : ""}><div><div><div role="textbox" contenteditable="false"><p><strong>${words}</strong></p></div></div></div></label>`;
+  return entry(
+    path,
+    `${title("Phone Number", true, `f-${path}`)}<input type="tel" class="ashby-application-form-input-text" ` +
+      `id="f-${path}" name="${path}" required>` +
+      `<div class="ashby-application-form-texting-consent-description"><div><div>` +
+      `<div role="textbox" contenteditable="false"><p><strong>Texting</strong></p><p><a href="#">Terms</a></p></div>` +
+      `</div></div><div>${one(0, "Yes - I consent to receiving text messages")}${one(
+        1,
+        "No - I do not consent to receiving text messages",
+      )}${radio.third ? one(2, "Maybe") : ""}</div></div>`,
+  );
+};
+
+// NS-462: Ashby's education history entry as recorded: one school entry (a combobox and its clear
+// button, degree and field of study boxes, month and year selects for both dates, a "Still
+// Student?" checkbox), its Delete button and "+ Add Education".
+export const education = (
+  options: {
+    required?: boolean;
+    degree?: string;
+    month?: boolean;
+    student?: boolean;
+    // A month list whose first option is a real month, with no empty placeholder.
+    noPlaceholder?: boolean;
+  } = {},
+) => {
+  const select = (n: number, chosen: boolean) =>
+    `<div class="ashby-application-form-input-dropdown"><select class="ashby-application-form-input-dropdown-select">` +
+    `${options.noPlaceholder && n === 12 ? "" : '<option value="">Pick</option>'}${Array.from(
+      { length: n },
+      (_, i) => `<option value="${i + 1}"${chosen && i === 0 ? " selected" : ""}>${i + 1}</option>`,
+    ).join("")}</select></div>`;
+  const date = (label: string, id: string, chosen: boolean) =>
+    `<div>${title(label, false, id)}<div id="${id}">${select(12, chosen)}${select(120, false)}</div></div>`;
+  return entry(
+    "_systemfield_education_history",
+    `${title("Education History", options.required ?? false, "edu")}<div>` +
+      `<div class="ashby-application-form-input-education-entry">` +
+      `<div class="ashby-application-form-input-education-entry-header"><span></span>` +
+      `<button class="ashby-application-form-input-education-entry-delete"><span>Delete</span></button></div>` +
+      `<div><div>${title("School", false, "edu-school")}<div>` +
+      `<input class="ashby-application-form-input-autocomplete" role="combobox" id="edu-school"><button></button></div></div>` +
+      `<div><div>${title("Degree", false, "edu-degree")}<input class="ashby-application-form-input-text" type="text" id="edu-degree"${
+        options.degree ? ` value="${options.degree}"` : ""
+      }></div>` +
+      `<div>${title("Field of Study", false, "edu-field")}<input class="ashby-application-form-input-text" type="text" id="edu-field"></div></div>` +
+      `<div>${date("Start Date", "edu-start", options.month ?? false)}<div>${date("End Date", "edu-end", false)}` +
+      `<label class="ashby-application-form-question-title" for="edu-student">Still Student?<div><span>` +
+      `<input type="checkbox" id="edu-student"${options.student ? " checked" : ""}></span></div></label></div></div>` +
+      `</div></div></div>` +
+      `<button class="ashby-application-form-input-education-add">+ Add Education</button>`,
+  );
+};

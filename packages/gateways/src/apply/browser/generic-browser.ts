@@ -101,9 +101,10 @@ const WORKDAY_STEP = -2;
 const FORMS = "xpath=//form";
 const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not([type])';
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
-// The initial request can leave Ashby's spinner up longer than the receipt takes.
-// The gateway still bounds the entire open step, including navigation.
-const ASHBY_INITIAL_FORM_WAIT_MS = 20_000;
+// The initial request can leave Ashby's spinner up longer than the receipt takes: recorded
+// between 5 s and 61 s on the same postings (NS-462). The gateway still bounds the entire open
+// step, including navigation (`ASHBY_OPEN_TIMEOUT_MS`).
+const ASHBY_INITIAL_FORM_WAIT_MS = 120_000;
 const ASHBY_RENDER_WAIT_MS = 5_000;
 // A cleared check can start a slow submission request. This is read-only time:
 // it grants neither another press nor extra time to interact with a challenge.
@@ -838,7 +839,12 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       // Ashby's application tab can finish loading the document before its form fetch finishes.
       // Keep checking only while the application container is missing and the page is the same.
       if (onRequestedPosting) {
-        const until = Date.now() + Math.min(timeout, ASHBY_INITIAL_FORM_WAIT_MS);
+        // A caller's own shorter step limit bounds the wait too (tests); the default doesn't.
+        const wait =
+          options.stepTimeoutMs === undefined
+            ? ASHBY_INITIAL_FORM_WAIT_MS
+            : Math.min(options.stepTimeoutMs, ASHBY_INITIAL_FORM_WAIT_MS);
+        const until = Date.now() + wait;
         while (now.kind === "other" && now.ashbyProblem === "no_application") {
           const remaining = until - Date.now();
           if (remaining <= 0) break;

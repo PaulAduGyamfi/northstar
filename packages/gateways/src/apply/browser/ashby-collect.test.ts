@@ -9,7 +9,16 @@ import {
   checkAshbyCollected,
   collectAshbyPage,
 } from "./ashby-collect.js";
-import { entry, pageHtml, QUESTIONS, radios, text, title } from "./test/ashby-page.js";
+import {
+  education,
+  entry,
+  pageHtml,
+  phoneWithConsent,
+  QUESTIONS,
+  radios,
+  text,
+  title,
+} from "./test/ashby-page.js";
 
 // Ashby's page reader (NS-373 slice 2a). Its in-page half runs in real Chromium on a synthetic page
 // built from the 2026-12-10 recordings' structure (`specs/NS-373/spec.md`): Ashby's own classes,
@@ -423,6 +432,100 @@ describe.runIf(RUNS)("collectAshbyPage refuses a page that differs from the reco
     TIMEOUT_MS,
   );
 });
+
+// NS-462, from the 2026-12-16 recordings: two shapes Northstar leaves alone, and only as recorded.
+const PHONE = phoneWithConsent("q-phone", "q-phone-texting");
+const fieldsOf = async (html: string) => {
+  const answer = checkAshbyCollected(await read(html), PAGE_URL);
+  return answer.ok
+    ? answer.page.fields.map((f) => [f.locator, f.kind, f.required])
+    : (answer as { problem: string }).problem;
+};
+const withExtra = (extra: string[]) => pageHtml([...QUESTIONS, ...extra]);
+const BASE_FIELDS = [
+  ["_systemfield_name", "text", true],
+  ["_systemfield_email", "text", true],
+  ["_systemfield_resume", "file", false],
+  ["q-website", "text", false],
+  ["auth-box", "radio_group", true],
+  [ASHBY_LOCATION_LOCATOR, "combobox", true],
+  ["q-heard", "radio_group", true],
+  ["q-why", "textarea", true],
+];
+
+describe.runIf(RUNS)(
+  "collectAshbyPage leaves Ashby's consent and education blocks alone (NS-462)",
+  () => {
+    it(
+      "reads a phone entry with unticked texting-consent radios as its one required phone box",
+      async () => {
+        expect(await fieldsOf(withExtra([PHONE]))).toEqual([
+          ...BASE_FIELDS,
+          ["q-phone", "text", true],
+        ]);
+      },
+      TIMEOUT_MS,
+    );
+
+    it(
+      "reads an optional, blank education history block as no field",
+      async () => {
+        expect(await fieldsOf(withExtra([education()]))).toEqual(BASE_FIELDS);
+      },
+      TIMEOUT_MS,
+    );
+
+    it.each([
+      ["a ticked consent radio", phoneWithConsent("q-phone", "q-phone-texting", { checked: true })],
+      [
+        "a required consent radio",
+        phoneWithConsent("q-phone", "q-phone-texting", { required: true }),
+      ],
+      ["a third consent radio", phoneWithConsent("q-phone", "q-phone-texting", { third: true })],
+      [
+        "a consent radio marked aria-required",
+        phoneWithConsent("q-phone", "q-phone-texting", { ariaRequired: true }),
+      ],
+      [
+        "an education block whose month list has no empty first option",
+        education({ noPlaceholder: true }),
+      ],
+      ["a required education block", education({ required: true })],
+      ["an education block with a degree typed", education({ degree: "BSc" })],
+      ["an education block with a month chosen", education({ month: true })],
+      ["an education block with its box ticked", education({ student: true })],
+      [
+        "an education block with a required question inside it",
+        education().replace(
+          '<label class="ashby-application-form-question-title" for="edu-degree">',
+          '<label class="ashby-application-form-question-title _required_x1y2_91" for="edu-degree">',
+        ),
+      ],
+      [
+        "consent radios under a question that isn't the phone",
+        phoneWithConsent("q-phone", "q-phone-texting").replace('type="tel"', 'type="text"'),
+      ],
+    ])(
+      "refuses %s",
+      async (_case, extra) => {
+        expect(await fieldsOf(withExtra([extra]))).toBe("unreachable_field");
+      },
+      TIMEOUT_MS,
+    );
+
+    it(
+      "refuses consent radios whose name another control in the page also carries",
+      async () => {
+        const html = withExtra([PHONE]).replace(
+          "</body>",
+          `<input type="hidden" name="q-phone-texting"></body>`,
+        );
+        expect(await fieldsOf(html)).toBe("unreachable_field");
+      },
+      TIMEOUT_MS,
+    );
+  },
+);
 
 describe("checkAshbyCollected", () => {
   it("refuses an answer whose Ashby facts aren't counts", () => {

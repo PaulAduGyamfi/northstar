@@ -1,4 +1,4 @@
-import type { CallOutcome } from "@northstar/domain";
+import { ASHBY_HOST, type CallOutcome } from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
 import type { ApplyPorts, ApplyStep } from "./ports.js";
 
@@ -30,6 +30,20 @@ export class NotApprovedError extends Error {
 // Time limits around each browser step (.claude/rules/gateways.md). Together they stay well under
 // CLAIM_STALE_AFTER_MS, so a claim older than that can only belong to a run that died.
 export const OPEN_TIMEOUT_MS = 60_000;
+// Ashby's application page can take a minute or more to render its form (NS-462: recorded
+// between 5 s and 61 s on the same postings), so its open has its own, longer limit. It still
+// ends well inside the general filler's run budget and the producer's 4-minute activity.
+export const ASHBY_OPEN_TIMEOUT_MS = 150_000;
+
+// The open limit for an apply URL: Ashby's own page gets its longer one, every other page the
+// usual limit. A URL that doesn't parse gets the usual limit (the host checks refuse it anyway).
+export function openTimeoutFor(applyUrl: string): number {
+  try {
+    return new URL(applyUrl).hostname === ASHBY_HOST ? ASHBY_OPEN_TIMEOUT_MS : OPEN_TIMEOUT_MS;
+  } catch {
+    return OPEN_TIMEOUT_MS;
+  }
+}
 export const SUBMIT_TIMEOUT_MS = 5 * 60_000;
 export const CLOSE_TIMEOUT_MS = 30_000;
 
