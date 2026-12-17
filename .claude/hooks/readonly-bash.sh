@@ -2,7 +2,7 @@
 # PreToolUse hook used only by the reviewer subagents (their frontmatter registers it).
 # A reviewer may look and run the checks, never change anything: each command must start with
 # one of the allowed prefixes below and contain no shell operators, redirects or substitutions.
-# Adapted from countersign/.claude/hooks/readonly-bash.sh (Paul's own repo).
+# Adapted from the readonly-bash.sh hook in Paul's earlier project.
 set -euo pipefail
 
 input=$(cat)
