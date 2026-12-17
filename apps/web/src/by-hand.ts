@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Words for a job Paul applies to himself (NS-393 slice 2): Google careers and Deloitte, which
+// Words for a job Paul applies to himself (NS-393 slice 2): Google careers, Deloitte and Apple, which
 // Northstar never opens. He downloads the resume made for the job, applies on the site, then
 // says so here. Plain code, tested.
 

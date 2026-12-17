@@ -11,7 +11,7 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 import { errorClassOf, GRANT_TTL_MS } from "./prefill.js";
 
 // The by-hand fill (NS-402, ADR-0048, amending ADR-0029/0030). A job on a site Paul applies to
-// himself (Google careers, Deloitte) has no approved package and no handoff, so the extension's
+// himself (Google careers, Deloitte, Apple) has no approved package and no handoff, so the extension's
 // "Fill this form" gets a second kind of grant: one Paul's session issues for one application that
 // stopped with `apply_by_hand`. With it, the extension reads only Paul's stored contact details,
 // his factual settings answers and his banked answers, each under a canonical question's wording.
@@ -173,7 +173,7 @@ const Grant = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 const Values = z.object({
   applicationId: z.uuid(),
-  site: z.enum(["google", "deloitte"]),
+  site: z.enum(["google", "deloitte", "apple"]),
   contact: z
     .object({
       firstName: z.string(),

@@ -1,6 +1,7 @@
 // Sites Paul applies to himself (NS-393, #819): Northstar prepares the resume and answers, and
 // never opens the site in a browser. Applying needs Paul's own sign-in (Google careers needs his
-// Google account) or the site refuses automated browsers (Deloitte's answers a 406). Paul chose
+// Google account, Apple's job site his Apple Account, NS-464) or the site refuses automated
+// browsers (Deloitte's answers a 406). Paul chose
 // "Prepare, you click" on 2026-12-10 (ADR-0003: no sign-in on his behalf, no evasion). Plain code,
 // no I/O.
 
@@ -37,8 +38,12 @@ export function mayApplyByHand(reasons: Readonly<Record<string, unknown>>): bool
   return NO_FIX_QUESTION_REASONS.some((code) => Object.hasOwn(reasons, code));
 }
 
-export const BY_HAND_SITES = ["google", "deloitte"] as const;
+export const BY_HAND_SITES = ["google", "deloitte", "apple"] as const;
 export type ByHandSite = (typeof BY_HAND_SITES)[number];
+
+// Apple's job site (NS-464): every page on it is Apple's careers, and applying needs Paul's own
+// Apple Account.
+const APPLE_JOBS_HOST = "jobs.apple.com";
 
 // The posting paths on Google's own host. Anything else on www.google.com (search, accounts) is
 // not a job page, so it is never one of these.
@@ -64,6 +69,7 @@ export function byHandSite(url: string): ByHandSite | null {
   )
     return "google";
   if (host === "apply.deloitte.com") return "deloitte";
+  if (host === APPLE_JOBS_HOST) return "apple";
   return null;
 }
 
@@ -76,6 +82,7 @@ export function byHandHost(host: string): boolean {
     h === "careers.google.com" ||
     h === "www.google.com" ||
     h === "google.com" ||
-    h === "apply.deloitte.com"
+    h === "apply.deloitte.com" ||
+    h === APPLE_JOBS_HOST
   );
 }

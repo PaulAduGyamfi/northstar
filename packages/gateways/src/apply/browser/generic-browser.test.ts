@@ -124,6 +124,7 @@ describe("open", () => {
     for (const [host, url] of [
       ["www.google.com", "https://www.google.com/about/careers/applications/jobs/results/1-x/"],
       ["apply.deloitte.com", "https://apply.deloitte.com/careers/JobDetail/x/1"],
+      ["jobs.apple.com", "https://jobs.apple.com/en-us/details/1/backend-engineer"],
     ] as const) {
       const p = page();
       const driver = createGenericDriver({

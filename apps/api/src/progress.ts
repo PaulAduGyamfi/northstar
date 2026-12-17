@@ -64,7 +64,7 @@ export const NEEDS_CODES = [
   "no_browser",
   "page_challenge",
   "not_a_form",
-  // NS-393: a site Paul applies to himself (Google careers, Deloitte); its resume is ready.
+  // NS-393: a site Paul applies to himself (Google careers, Deloitte, Apple); its resume is ready.
   "apply_by_hand",
   // NS-322: a job site's account Northstar can't use (Paul's own, waiting on him, or locked).
   "account_needs_you",

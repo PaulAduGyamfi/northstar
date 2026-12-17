@@ -143,6 +143,19 @@ describe("jobs Paul applies to himself (NS-393)", () => {
     expect(preparableKind([google])).toBe("by_hand");
   });
 
+  it("names an Apple jobs posting by_hand, never the general filler's (NS-464)", () => {
+    const apple = {
+      ats: null,
+      url: "https://jobs.apple.com/en-us/details/200648327/backend-software-engineer",
+      postingId: null,
+    };
+    expect(preparableKind([apple])).toBe("by_hand");
+  });
+
+  it("never names Apple's job site as a career portal account (NS-464)", () => {
+    expect(portalTenant("https://jobs.apple.com/en-us/details/1/backend-engineer")).toBeNull();
+  });
+
   it("names a Deloitte job by_hand even when its site may not be opened", () => {
     expect(preparableKind([deloitte], { mayOpen: () => false })).toBe("by_hand");
   });

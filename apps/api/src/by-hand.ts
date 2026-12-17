@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
-// Jobs Paul applies to himself (NS-393 slice 2): Google careers and Deloitte, which Northstar
+// Jobs Paul applies to himself (NS-393 slice 2): Google careers, Deloitte and Apple, which Northstar
 // never opens. Two routes behind his session: his "I applied", and the resume he uploads on the
 // job site. bin.ts wires packages/db, tests fake it.
 

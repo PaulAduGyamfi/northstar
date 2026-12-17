@@ -33,7 +33,7 @@ const ALLOWED_MOVES: Readonly<Record<ApplicationStatus, readonly ApplicationStat
   discovered: ["scored", "withdrawn"],
   scored: ["queued", "withdrawn"],
   // Straight to submitted only when Paul applied on a site he applies to himself (NS-393: Google
-  // careers, Deloitte), which Northstar never opens: packages/db allows it by `user` with reason
+  // careers, Deloitte; NS-464: Apple), which Northstar never opens: packages/db allows it by `user` with reason
   // code `applied_by_hand`, while the application's newest stop is `apply_by_hand`.
   queued: ["package_ready", "withdrawn", "submitted"],
   // Back to queued only when a crashed round resumed with changed inputs and its package was never

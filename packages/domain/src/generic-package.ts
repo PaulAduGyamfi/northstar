@@ -31,7 +31,7 @@ export function portalTenant(url: string) {
     hostedAdapter(host) !== null ||
     host.length > 180 ||
     !/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(host) ||
-    /(?:^|\.)(?:myworkdayjobs|oraclecloud|ashbyhq|greenhouse|lever|workable|smartrecruiters|google|deloitte)\.(?:com|io)$/.test(
+    /(?:^|\.)(?:myworkdayjobs|oraclecloud|ashbyhq|greenhouse|lever|workable|smartrecruiters|google|deloitte|apple)\.(?:com|io)$/.test(
       host,
     )
   )
