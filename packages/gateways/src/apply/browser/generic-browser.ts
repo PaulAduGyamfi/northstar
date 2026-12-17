@@ -10,6 +10,7 @@ import {
   hostedReceiptPath,
   oracleTenantOf,
   portalTenant,
+  sameFormAfterFill,
   sameWorkdayJob,
   workdayApplication,
 } from "@northstar/domain";
@@ -1025,7 +1026,17 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           throw new DriverError("no form is open");
         }
         const opened = form;
-        const sameForm = async (): Promise<GenericPageState | null> => {
+        // The box groups this fill sets (NS-493): only these may stop being required.
+        const filledGroups = new Set(
+          fills
+            .filter((f) => f.kind === "checkbox_group" || f.kind === "radio_group")
+            .map((f) => f.locator),
+        );
+        // `filled`: the box groups that may have lost `required` by now. None before anything is
+        // typed (precheck_form), so that check stays exact.
+        const sameForm = async (
+          filled: ReadonlySet<string> = filledGroups,
+        ): Promise<GenericPageState | null> => {
           const now = await read();
           if (!onAccountJob()) throw new DriverError("the application page changed");
           if (now.kind === "challenge") return now.state;
@@ -1037,7 +1048,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             detail = "form_index_changed";
             throw new DriverError("the form changed since it was opened");
           }
-          if (fieldListSha256(now.page) !== fieldListSha256(opened.page)) {
+          // A box group this fill ticked may lose its `required` (the page's own script, NS-493);
+          // any other change to the field list is a changed form.
+          if (!sameFormAfterFill(opened.page, now.page, filled)) {
             detail = "field_hash_changed";
             throw new DriverError("the form changed since it was opened");
           }
@@ -1051,7 +1064,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         };
         stage = "precheck_form";
         detail = "none";
-        const before = await sameForm();
+        const before = await sameForm(new Set());
         if (before !== null) {
           form = null;
           return before;

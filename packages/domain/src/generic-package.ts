@@ -689,6 +689,35 @@ export function fieldListSha256(page: GenericFormPage): string {
     .digest("hex");
 }
 
+// Whether the form read again after filling is still the one opened (NS-493): its field list
+// hashes the same once one change is set aside, the one a page's own script makes to a box group
+// Northstar just filled. Pages commonly take `required` off a checkbox or radio group once a box
+// in it is ticked (Lever's "Stay Connected" acknowledgement does), which is the filling, not a new
+// form. Only for a group in `filled`, only from required to not required, with nothing else about
+// it changed: any other change, a field becoming required, or a flag dropped on a field Northstar
+// didn't fill, still reads as a changed form.
+export function sameFormAfterFill(
+  opened: GenericFormPage,
+  now: GenericFormPage,
+  filled: ReadonlySet<string>,
+): boolean {
+  const before = new Map(opened.fields.map((f) => [f.locator, f]));
+  const settled: GenericFormPage = {
+    ...now,
+    fields: now.fields.map((field) => {
+      const was = before.get(field.locator);
+      const droppedByFilling =
+        was?.required === true &&
+        !field.required &&
+        filled.has(field.locator) &&
+        (field.kind === "checkbox_group" || field.kind === "radio_group") &&
+        was.kind === field.kind;
+      return droppedByFilling ? { ...field, required: true } : field;
+    }),
+  };
+  return fieldListSha256(settled) === fieldListSha256(opened);
+}
+
 // SHA-256 (hex) of the generic package's canonical JSON: what Paul approves and what the gateway
 // will present to verifyApproval. It covers the apply URL, the first page with every label and
 // option, the map with its resolved values and the later-page values. The package is parsed first,

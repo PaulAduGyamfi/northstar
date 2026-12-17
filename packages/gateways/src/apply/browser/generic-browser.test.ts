@@ -417,6 +417,70 @@ describe("fillAndSubmit", () => {
     expect(p.actions.some((a) => a.action === "fill" || a.action === "click")).toBe(false);
   });
 
+  // A required one-box group whose page takes `required` off once the box is ticked (Lever's
+  // "Stay Connected" acknowledgement, NS-493), placed before the submit button.
+  const withAck = (dropOnTick: boolean) => () => {
+    const ack = el(
+      "input",
+      { type: "checkbox", name: "ack", required: "" },
+      { label: "I understand" },
+    );
+    const tick = ack.click;
+    ack.click = () => {
+      tick?.();
+      if (dropOnTick) delete ack.attrs.required;
+    };
+    const fields = form();
+    fields.splice(fields.length - 1, 0, ack);
+    return { fields, ack };
+  };
+  const ACK_FILL = {
+    locator: "ack",
+    kind: "checkbox_group" as const,
+    value: "I understand",
+    optionIndex: 0,
+  };
+
+  it("presses submit once when a box group it ticked stops being required (NS-493)", async () => {
+    const make = withAck(true);
+    const p = page(
+      () => make().fields,
+      () => doc([], { text: "Thanks for applying" }),
+    );
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: HOST,
+      checks: checks(),
+    });
+    await driver.open(APPLY);
+    const after = await driver.fillAndSubmit([...FILLS, ACK_FILL], UPLOADS);
+    expect([after.kind, p.actions.filter((a) => a.action === "click").length]).toEqual(["page", 1]);
+  });
+
+  it("presses nothing when a box group it didn't fill stops being required (NS-493)", async () => {
+    let ack: FakeElement | null = null;
+    const make = withAck(false);
+    const p = page(() => {
+      const built = make();
+      ack = built.ack;
+      return built.fields;
+    });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: HOST,
+      checks: checks(),
+    });
+    await driver.open(APPLY);
+    // A page script takes the flag off as the first value is typed; nothing ticks the box.
+    p.before.set("fill", () => {
+      if (ack) delete ack.attrs.required;
+    });
+    await expect(driver.fillAndSubmit(FILLS, UPLOADS)).rejects.toThrow(/changed/);
+    expect(p.actions.some((a) => a.action === "click")).toBe(false);
+  });
+
   it("presses nothing when the form changes while it is being filled", async () => {
     let extra = false;
     const p = fakePage({
