@@ -20,10 +20,15 @@ Saving a link answered `not_a_job` for two kinds of page, so nothing was prepare
    line exactly equal to one of the page's own names (`og:title`, `<title>`, the title without its
    site part, each at least 8 characters) that has at least `MIN_TEXT_AFTER_HEADING` (500)
    characters after it, with the page's title first. No such line: the text as before. Only the
-   page's own lines and title are used; every pattern is bounded.
+   page's own lines and title are used, found by forward scans of the page's first 256 KiB. The
+   cut text is also what is stored as the job's description and what the provenance check reads,
+   so text above the heading (a list of other jobs, navigation) is no longer kept. A company named
+   only there and not in the title leaves the job a draft.
 2. `oracleDetails` reads any Oracle Candidate Experience posting from the public details. A listed
-   board keeps its company; any other is saved with no company (a draft), which Paul names
-   through Jobs' "Add its title and company". Never a guessed employer, never a caller's.
+   board keeps its company; any other is saved with no company (a draft). Paul names it through
+   Jobs' "Add its title and company", or the existing draft-completion pass (NS-374 item 32)
+   fills it with a name the posting's own text states, checked by `checkJobProvenance`. Never a
+   guessed employer, never a caller's.
 
 ## Not in scope
 
