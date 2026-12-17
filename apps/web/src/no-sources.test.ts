@@ -31,6 +31,14 @@ export const SOURCE_RE = new RegExp(`\\b(?:${SOURCE_DENYLIST.join("|")})\\b`, "i
 // The discussion board's short name, in capitals only ("hn" is a code elsewhere).
 const SHORT_NAME = /\bHN\b/;
 
+// Words a person meets outside the page's text: what a screen reader says and a tooltip shows.
+// The shared reader treats these attributes as code, so this test reads them itself.
+const SPOKEN =
+  /\b(?:aria-label|aria-description|alt|placeholder|title)=\{?\s*(["'`])((?:(?!\1)[^\\]|\\.)*)\1/g;
+export function spokenText(source: string): string[] {
+  return [...source.matchAll(SPOKEN)].map((m) => m[2] ?? "").filter((t) => /[A-Za-z]/.test(t));
+}
+
 export const namesSource = (text: string): boolean => SOURCE_RE.test(text) || SHORT_NAME.test(text);
 
 const WEB = join(import.meta.dirname, "..");
@@ -66,9 +74,13 @@ function shownText(): { where: string; text: string }[] {
     join(WEB, "public", "sw.js"),
     ...codeUnder(join(EXTENSION, "src")),
   ];
-  const fromCode = code.flatMap((file) =>
-    visibleText(readFileSync(file, "utf8")).map((text) => ({ where: relative(REPO, file), text })),
-  );
+  const fromCode = code.flatMap((file) => {
+    const source = readFileSync(file, "utf8");
+    return [...visibleText(source), ...spokenText(source)].map((text) => ({
+      where: relative(REPO, file),
+      text,
+    }));
+  });
   const pages = readdirSync(join(EXTENSION, "static"))
     .filter((f) => f.endsWith(".html"))
     .flatMap((f) =>
@@ -101,6 +113,14 @@ describe("no job sources on screen", () => {
       "Easy Apply postings may stay here.",
     ])
       expect(namesSource(planted), planted).toBe(true);
+  });
+
+  it("reads what a screen reader says and a tooltip shows, not only the page's text", () => {
+    const spoken = spokenText(
+      '<button aria-label="Check LinkedIn alerts" title={"From a job feed"} className="x" />',
+    );
+    expect(spoken).toEqual(["Check LinkedIn alerts", "From a job feed"]);
+    expect(spoken.every(namesSource)).toBe(true);
   });
 
   it("leaves a person's own profile, the site to apply on and plain words alone", () => {

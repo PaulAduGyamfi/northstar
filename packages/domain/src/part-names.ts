@@ -113,7 +113,12 @@ export function isPluralPart(code: string): boolean {
 const capitalize = (s: string) => (s === "" ? s : s[0]?.toUpperCase() + s.slice(1));
 
 // Proper names a part's name can start with, kept capitalised inside a sentence.
-const PROPER = new Set([...Object.values(SITES), "Gmail"].map((w) => w.split(" ")[0]));
+const PROPER = new Set(
+  [...Object.values(SITES), "Gmail"]
+    .map((w) => w.split(" ")[0] ?? "")
+    // Only a capitalised name stays capitalised: "a monthly hiring list" is already lowercase.
+    .filter((w) => /^[A-Z]/.test(w)),
+);
 
 // A part's name inside a sentence: "You switched off sending applications", but "Gmail drafts",
 // "AI help (Claude)" and "Lever application pages" keep their capitals.
