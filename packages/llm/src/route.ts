@@ -3,8 +3,21 @@ import type { RoutePriority } from "./budget.js";
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
-// ADR-0006: one default model. A cheaper tier needs an eval and an ADR amendment.
-export const DEFAULT_MODEL = "claude-opus-5-5";
+// ADR-0076 (amending ADR-0006): three tiers. A route moves off `top` only after its eval is
+// re-recorded on the new tier at or above its baseline, and that move is recorded in the ADR.
+export type ModelTier = "small" | "mid" | "top";
+
+export const MODEL_TIERS: Readonly<Record<ModelTier, string>> = {
+  small: "claude-haiku-5-5",
+  mid: "claude-sonnet-5-5",
+  top: "claude-opus-5-5",
+};
+
+// ADR-0006: one default model, the top tier. Every route runs on it until ADR-0076's rule moves it.
+export const DEFAULT_MODEL = MODEL_TIERS.top;
+
+// Haiku 5.5 has no server-side refusal fallback, so a request naming one would be refused.
+const NO_SERVER_FALLBACK: ReadonlySet<string> = new Set([MODEL_TIERS.small]);
 
 // Everything the gateway needs to know about one kind of model call.
 export type Route<Input, Output> = {
@@ -12,7 +25,10 @@ export type Route<Input, Output> = {
   name: string;
   // Versioned prompt. A changed prompt gets a new version, never an edit (llm.md).
   prompt: { id: string; version: number; text: string };
+  // An exact model id. Wins over `tier`; for tests and one-off measurements, not routes.
   model?: string;
+  // The route's tier (ADR-0076). Unset means `top`. Moving a route needs its eval re-recorded.
+  tier?: ModelTier;
   // Required: Opus 5.5 defaults to medium, so every route chooses deliberately (ADR-0006).
   effort: Effort;
   maxTokens: number;
@@ -28,3 +44,13 @@ export type Route<Input, Output> = {
   // with untrusted text wrapped by untrustedBlock().
   render(input: Input): { stable: string[]; volatile: string };
 };
+
+// The model a route runs on: its exact model, else its tier's, else the default.
+export function modelOf(route: { model?: string; tier?: ModelTier }): string {
+  return route.model ?? (route.tier ? MODEL_TIERS[route.tier] : DEFAULT_MODEL);
+}
+
+// Whether a request on this model may carry `fallbacks` (ADR-0006 "enable server-side fallbacks").
+export function hasServerFallback(model: string): boolean {
+  return !NO_SERVER_FALLBACK.has(model);
+}
