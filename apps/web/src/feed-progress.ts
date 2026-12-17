@@ -112,6 +112,7 @@ export const SETTINGS_TYPES = new Set([
   "profile.setting_set",
   "profile.contact_set",
   "profile.address_set",
+  "profile.plain_email_set",
   "profile.cover_letter_set",
   "profile.cover_letter_removed",
   "alerts.settings_changed",

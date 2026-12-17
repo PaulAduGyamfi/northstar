@@ -396,6 +396,22 @@ export function genericChoose(
 // How often the location box's suggestions are read again while the site looks the place up.
 const PLACE_POLL_MS = 250;
 
+// hCaptcha's own service (NS-480): https on the default port, hcaptcha.com or a subdomain, by the
+// parsed host, so a lookalike such as hcaptcha.com.example.net is not it.
+export function isHcaptchaService(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    return (
+      u.protocol === "https:" &&
+      u.port === "" &&
+      (h === "hcaptcha.com" || h.endsWith(".hcaptcha.com"))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function createGenericDriver(options: GenericDriverOptions): GenericFormDriver {
   const { page, host, checks } = options;
   const ashby = host === ASHBY_APPLY_HOST;
@@ -497,6 +513,19 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       const url = request.url();
       if (!(await allowed(url))) {
         await route.abort("blockedbyclient");
+        return;
+      }
+      // Lever's invisible hCaptcha (NS-480) asks its own service before Lever's script sends the
+      // form: its requests to hCaptcha's hosts go through on Lever's host alone, and are never the
+      // form's one POST. A puzzle it then shows is still a challenge, and Paul's.
+      if (
+        host === LEVER_HOST &&
+        !closed &&
+        !stopped &&
+        !request.isNavigationRequest() &&
+        isHcaptchaService(url)
+      ) {
+        await route.fallback();
         return;
       }
       if (hosted && request.method() !== "GET" && request.method() !== "HEAD") {

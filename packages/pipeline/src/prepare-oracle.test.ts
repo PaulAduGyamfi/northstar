@@ -12,6 +12,7 @@ import {
   setAddress,
   setApprovalPolicies,
   setContact,
+  setPlainEmail,
   setProfileSetting,
   writeProfileImport,
 } from "@northstar/db";
@@ -150,6 +151,14 @@ describe("prepareOraclePackage", () => {
     ).toBe("oracle:acme");
     expect((await storedPackage())?.contact.email).toBe(taggedAddress(CONTACT.email, tag));
   });
+  it("keeps the site account's tagged address even while Paul applies with his plain email (NS-479)", async () => {
+    await storeProfile();
+    await setPlainEmail(db, { candidateId, on: true });
+    expect((await prepare()).kind).toBe("filed");
+    const email = (await storedPackage())?.contact.email ?? "";
+    expect(/^test\+ns-[a-z2-7]{6}@example\.com$/.test(email)).toBe(true);
+  });
+
   it("files the email step and the sections' values, and waits for Paul", async () => {
     await storeProfile();
     const result = await prepare();
