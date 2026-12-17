@@ -27,7 +27,6 @@ export {
   alertLinkCounts,
   knownLinkedInUrl,
   type LinkedInPosting,
-  nextAlertLink,
   pendingLinkedInDetails,
   recordAlertLink,
   saveLinkedInJob,

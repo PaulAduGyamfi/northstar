@@ -29,6 +29,6 @@ Every other assertion stays as it is.
 
 ## Acceptance
 
-- [ ] Nothing in the repository names `nextAlertLink`.
+- [ ] No code, test, rule or ADR names `nextAlertLink` (the NS-476 and NS-481 specs keep the history).
 - [ ] `packages/db` and `apps/api` lint, typecheck and tests pass.
 - [ ] Docs and rules that mention it are updated.

@@ -3,7 +3,6 @@ import {
   fitSchema,
   linkAlert,
   listJobs,
-  nextAlertLink,
   PREFERENCE_DEFAULTS,
   profileSchema,
   queueJobForUser,
@@ -75,8 +74,6 @@ it("backfills a link during a scan, including fit evidence and a real queueable 
     });
     await saveAlert(db, owner, "a".repeat(64), earlier, [card("123")]);
     await setAlertEmployerUrl(db, owner, "123", url, earlier);
-    const next = () => nextAlertLink(db, owner, now, now);
-    expect(await next()).toBe("123");
     expect(
       (await importLinkedInPosting(db, stranger, "123", url, now, { description })).saved,
     ).toBeNull();
@@ -84,7 +81,6 @@ it("backfills a link during a scan, including fit evidence and a real queueable 
     const jobId = result.saved?.jobId;
     if (!jobId) throw Error("expected job");
     expect(result.linked).toBe(false);
-    expect(await next()).toBeNull();
     expect((await alertCoverage(db, owner, now, true)).listings?.[0]).toMatchObject({
       jobId,
       employerUrl: url,
@@ -131,7 +127,7 @@ it("backfills a link during a scan, including fit evidence and a real queueable 
   }
 }, 20000);
 
-it("keeps earlier saves, retries missing details once per click, respects pasted destinations and reuses ATS IDs", async () => {
+it("keeps earlier saves, respects pasted destinations, fills a linked draft and reuses ATS IDs", async () => {
   const { db, close } = await createTestDb();
   try {
     const now = new Date();
@@ -155,7 +151,6 @@ it("keeps earlier saves, retries missing details once per click, respects pasted
       .values({ candidateId: owner, jobId: old.id, url: legacy, method: "text" });
     await saveAlert(db, owner, "b".repeat(64), earlier, [card("42")]);
     await recordAlertLink(db, owner, "42", url, earlier);
-    expect(await nextAlertLink(db, owner, now, now)).toBe("42");
     const saved = await importLinkedInPosting(
       db,
       owner,
@@ -181,7 +176,6 @@ it("keeps earlier saves, retries missing details once per click, respects pasted
     expect(
       (await importLinkedInPosting(db, owner, "43", changed, now, { description })).saved,
     ).toBeNull();
-    expect(await nextAlertLink(db, owner, now, now)).toBeNull();
     const route = "https://jobs.example.com/#/role/77";
     const [draft] = await db
       .insert(schema.job)
@@ -190,7 +184,6 @@ it("keeps earlier saves, retries missing details once per click, respects pasted
     if (!draft) throw Error("fixture");
     await linkAlert(db, owner, "77", draft.id, route, earlier);
     const later = new Date(+now + 500);
-    expect(await nextAlertLink(db, owner, later, later)).toBe("77");
     const recovered = await importLinkedInPosting(db, owner, "77", route, later, {
       title,
       company: "Globex",
@@ -202,9 +195,6 @@ it("keeps earlier saves, retries missing details once per click, respects pasted
       description,
       status: "ready",
     });
-    expect(await nextAlertLink(db, owner, later, later)).toBe("43");
-    await importLinkedInPosting(db, owner, "43", null, later);
-    expect(await nextAlertLink(db, owner, later, later)).toBeNull();
     const board = "https://boards.greenhouse.io/globex/jobs/555";
     const manual = await importLinkedInPosting(
       db,
@@ -226,7 +216,6 @@ it("keeps earlier saves, retries missing details once per click, respects pasted
     );
     expect(syndicated.saved?.jobId).toBe(manual.saved?.jobId);
     expect(await listJobs(db, owner)).toHaveLength(3);
-    expect(await nextAlertLink(db, owner, later, later)).toBeNull();
   } finally {
     await close();
   }
