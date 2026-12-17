@@ -101,7 +101,8 @@ and never hand its `gmail.modify` token to code that reads mail.
   ignored. The driver only reports what it sees: a challenge is never solved, and there is no
   stealth or fingerprint change. A form it can't fill or submit safely (`formProblem`, NS-255:
   fields with neither a name nor an id, comboboxes it can't type into, ids that aren't one
-  control's alone, no single visible submit, a hidden or CAPTCHA-tied submit) is no form: refuse,
+  control's alone, no single visible submit, a hidden or CAPTCHA-tied submit, but for NS-467's Lever
+  shape) is no form: refuse,
   never type into or press around it. Handling one of those needs its own spec. NS-316 slice 2 is
   that spec for id-only fields and react-select comboboxes:
   - a combobox gets only one option whose text is exactly the approved label, in the listbox its
@@ -490,4 +491,6 @@ checkbox fieldset. Never locate such a box by its id, which changes on every loa
 NS-467: Lever's invisible hCaptcha is no challenge while its frames stay hidden; a shown frame is.
 Only on `jobs.lever.co`, and only for the recorded shape (one hidden CAPTCHA submit, exactly one
 shown `button[type="button"]#btn-submit` reading "Submit application"), does the driver press that
-button. Never press it elsewhere, and never treat a shown hCaptcha frame as anything but Paul's.
+button, and only while the read before the click finds the same shape. The hidden-frame reading
+holds on every site. Never press it elsewhere, and never treat a shown hCaptcha frame as anything
+but Paul's.

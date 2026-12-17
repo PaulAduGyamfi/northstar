@@ -1004,4 +1004,50 @@ describe("Lever's application form", () => {
     });
     expect(await driver.open(LEVER_APPLY)).toEqual({ kind: "page", url: LEVER_APPLY });
   });
+
+  it("reads a shown hCaptcha frame on Lever's form as a challenge, not a form", async () => {
+    const shown = el("iframe", {
+      src: "https://newassets.hcaptcha.com/captcha/v1/abc/hcaptcha.html",
+    });
+    const p = fakePage({
+      pages: { [LEVER_APPLY]: () => doc([leverForm()], { others: [hiddenFrame(), shown] }) },
+    });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    expect((await driver.open(LEVER_APPLY)).kind).toBe("challenge");
+  });
+
+  // The button pressed is decided when the form opens. A page script that changes which shape
+  // the form has before the click presses nothing, in either direction.
+  const ordinary = () => [
+    el("input", { name: "name", type: "text", required: "" }, { label: "Full name" }),
+    el("button", { type: "submit" }),
+  ];
+  it.each([
+    ["an ordinary form that turns into Lever's shape", ordinary, leverForm],
+    ["Lever's shape that turns into an ordinary form", leverForm, ordinary],
+  ])("presses nothing when %s before the click", async (_name, first, then) => {
+    let now = first;
+    const p = fakePage({
+      pages: {
+        [LEVER_APPLY]: () =>
+          doc([now()], { formAttrs: { method: "post" }, others: [hiddenFrame()] }),
+      },
+    });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    expect((await driver.open(LEVER_APPLY)).kind).toBe("form");
+    now = then;
+    await p.goto(LEVER_APPLY, { waitUntil: "load", timeout: 1 });
+    await expect(driver.fillAndSubmit(NAME, [])).rejects.toThrow(/changed/);
+    expect(p.actions.some((a) => a.action === "fill" || a.action === "click")).toBe(false);
+  });
 });
