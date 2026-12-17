@@ -236,7 +236,7 @@ describe("draftLetterForApplication", () => {
     const run = ports();
     expect(await draftLetterForApplication(run.ports)).toEqual({ kind: "drafted", saved: true });
     expect(run.asked[0]?.requirements).toEqual(["Run services on call"]);
-    expect(run.saved[0]?.promptVersion).toBe("v1");
+    expect(run.saved[0]?.promptVersion).toBe("v2");
     expect(run.saved[0]?.letterText).toContain(
       "I am applying for the Backend Engineer role at Globex.",
     );
