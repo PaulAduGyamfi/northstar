@@ -180,6 +180,8 @@ export function formMapRoute(): Route<FormMapInput, FormMapOutput> {
   const prompt = loadPrompt("form-map", FORM_MAP_VERSION);
   return {
     name: "form-map",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "small",
     prompt,
     // Matching short labels to a short menu: low effort, with the eval as the check.
     effort: "low",

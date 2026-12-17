@@ -68,6 +68,8 @@ export function questionConfirmRoute(): Route<QuestionConfirmInput, QuestionChoi
   const prompt = loadPrompt("question-confirm", QUESTION_CONFIRM_VERSION);
   return {
     name: "question-confirm",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "small",
     prompt,
     // Picking one of three short questions: low effort, with the eval as the check.
     effort: "low",

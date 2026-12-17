@@ -48,6 +48,8 @@ export function resumeTailorRoute(): Route<ResumeTailorInput, TailoredResume> {
   const prompt = loadPrompt("resume-tailor", RESUME_TAILOR_VERSION);
   return {
     name: "resume-tailor",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "mid",
     prompt,
     // Careful rewording of given lines, not open judgment: medium, with the eval as the check.
     effort: "medium",

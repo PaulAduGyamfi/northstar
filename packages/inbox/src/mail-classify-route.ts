@@ -24,6 +24,8 @@ export function mailClassifyRoute(): Route<MailClassifyInput, MailClassification
   const prompt = loadPrompt("mail-classify", MAIL_CLASSIFY_VERSION);
   return {
     name: "mail-classify",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "small",
     prompt,
     // Sorting one short email with copy-exact extraction: low effort; the eval set is the check
     // (ADR-0006). Raise it only with an eval result that shows the gain.

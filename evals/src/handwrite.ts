@@ -3,7 +3,6 @@ import { join } from "node:path";
 import {
   createLlmGateway,
   createRecordingClient,
-  DEFAULT_MODEL,
   type MessagesClient,
   requestKey,
 } from "@northstar/llm";
@@ -19,12 +18,13 @@ type Message = Awaited<ReturnType<MessagesClient["create"]>>;
 
 // A response as the API would shape it, carrying one hand-written output. Zero tokens: nothing
 // was spent.
-function handwrittenMessage(output: unknown, index: number): Message {
+// Stamped with the request's model, so a route on a cheaper tier (ADR-0076) isn't marked Opus.
+function handwrittenMessage(output: unknown, index: number, model: string): Message {
   return {
     id: `msg_handwritten_${index}`,
     type: "message",
     role: "assistant",
-    model: DEFAULT_MODEL,
+    model,
     content: [{ type: "text", text: JSON.stringify(output), citations: null }],
     container: null,
     stop_reason: "end_turn",
@@ -70,7 +70,7 @@ export async function writeHandwrittenFixtures(
     async create(params) {
       const index = keys.length;
       keys.push(requestKey(params));
-      return handwrittenMessage(outputs[index], index);
+      return handwrittenMessage(outputs[index], index, params.model);
     },
   };
   const gateway = createLlmGateway({

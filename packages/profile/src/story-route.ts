@@ -26,6 +26,8 @@ export function storyDraftRoute(): Route<StoryDraftInput, StoryDraft> {
   const prompt = loadPrompt("story-draft", STORY_DRAFT_VERSION);
   return {
     name: "story-draft",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "mid",
     prompt,
     // Keep-his-words editing, not open judgment: medium, with the eval as the check (ADR-0006).
     effort: "medium",

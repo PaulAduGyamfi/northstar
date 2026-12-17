@@ -85,6 +85,8 @@ export function jobMatchRoute(): Route<JobMatchInput, JobMatchOutput> {
   const prompt = loadPrompt("job-match", JOB_MATCH_VERSION);
   return {
     name: "job-match",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "small",
     prompt,
     // Judging whether a line of evidence meets a requirement: medium, with the eval as the check.
     effort: "medium",

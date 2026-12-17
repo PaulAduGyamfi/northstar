@@ -33,6 +33,8 @@ export function replyDraftRoute(): Route<ReplyDraftInput, ReplyDraft> {
   const prompt = loadPrompt("reply-draft", REPLY_DRAFT_VERSION);
   return {
     name: "reply-draft",
+    // ADR-0076: re-recorded on this tier (NS-480); it passed at least its Opus baseline.
+    tier: "mid",
     prompt,
     // Keep-his-words drafting from given material, like answer-draft (ADR-0006).
     effort: "medium",
