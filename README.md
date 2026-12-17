@@ -141,7 +141,7 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 
 - **Job preferences.** Under **Account → Job preferences**, try “FDE” for Forward Deployed Engineer or “ICU nurse” for a specialty. Search places by city, borough, state or country. “Dallas, Texas” and “Dallas TX” both find Dallas, TX. You can add your own label. **Save choices** includes text still in the search boxes. Search runs locally using [O*NET® job titles](docs/occupation-data.md), [U.S. Census places](scripts/generate-preference-places.py) and [GeoNames](docs/geonames.md).
 - **Employer boards.** Northstar checks Greenhouse, Lever, Ashby, SmartRecruiters, Workable and Workday on per-board schedules. It finds new companies through saved postings, Common Crawl's public web index, Hacker News and public feeds.
-- **Gmail and Chrome.** [Import LinkedIn alerts](#linkedin-job-alerts-in-gmail) into Jobs, use **Add a job by link** or [save a posting from Chrome](#chrome-extension).
+- **Gmail and Chrome.** [Import LinkedIn alerts](#linkedin-job-alerts-in-gmail) into Jobs, use **Add a job** or [save a posting from Chrome](#chrome-extension).
 - **Fit and duplicates.** Expand **Why this match** to see the reasons for a score. Northstar checks posting IDs, URLs and text for duplicates. Optional OpenAI embeddings flag possible duplicates for review.
 - **Company logos.** Northstar uses bundled logos or an authenticated logo service. An initial stands in when no logo is available.
 
@@ -238,11 +238,11 @@ pnpm start
 
 ### Resume setup
 
-In **Account → Resume**, save your current file under a role name before uploading another. **Use this resume** changes the active base across roles for future preparation. **Forget profile** removes the shortcut and keeps existing attachments.
+In **Account → Resume and tailoring**, save your current file under a role name before uploading another. **Use this resume** changes the active base across roles for future preparation. **Forget profile** removes the shortcut and keeps existing attachments.
 
 In **Review**, open the resume to keep edits, restore your own wording or turn off added skills when present. A saved choice rebuilds the job resume. A waiting request keeps its file, so decline it and prepare again to use changes. Northstar can draft a letter when a supported form requires a letter file. Review shows which letter is attached.
 
-In **Account → Resume**, choose a PDF, Word document (`.docx`), text file or Markdown file up to 5 MB and select **Add**. Use a searchable copy for scans. Keep Northstar running while you use other pages. If an older import kept only the text, upload the PDF or DOCX again to preserve its layout.
+In **Account → Resume and tailoring**, choose a PDF, Word document (`.docx`), text file or Markdown file up to 5 MB and select **Add**. Use a searchable copy for scans. Keep Northstar running while you use other pages. If an older import kept only the text, upload the PDF or DOCX again to preserve its layout.
 
 - **Tailor the wording.** Word edits require LibreOffice (`soffice` on your path) for local layout checks. Check availability under Resume or Status. Without it, Northstar uses the original DOCX.
 - **Send the original.** Enable **Use my file without tailoring** to attach your PDF or DOCX unchanged. The setting persists across uploads. Northstar still reads the file to build your profile. If a draft with an edited resume is awaiting approval, turn it down and prepare it again to use the original.
