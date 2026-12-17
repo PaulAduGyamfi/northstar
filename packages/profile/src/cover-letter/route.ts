@@ -5,7 +5,7 @@ import type { EvidenceItem } from "../answer/evidence.js";
 import { renderEvidence } from "../answer/route.js";
 import { CoverLetterDraft } from "./schema.js";
 
-export const COVER_LETTER_VERSION = 1;
+export const COVER_LETTER_VERSION = 2;
 
 // The posting's requirement lines the route sees: enough to say what the job asks for.
 export const MAX_REQUIREMENT_LINES = 20;
