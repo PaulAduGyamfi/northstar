@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -25,6 +26,9 @@ const CHROMIUM =
   ) ?? null;
 const RUNS = CHROMIUM !== null || process.env.CI === "true";
 const TIMEOUT_MS = 60_000;
+// This file offers its checks under its own name each time it is loaded (NS-482), so another
+// process or a socket left by an earlier pass never shares the directory a test lists.
+const CANDIDATE = `synthetic-browser-test-${randomUUID()}`;
 const HOST = "jobs.ashbyhq.com";
 const URL_ = `https://${HOST}/globex/00000000-0000-4000-8000-000000000001/application`;
 const CHECKS = {
@@ -250,7 +254,7 @@ async function driverOn(
       verifyChallenge: ashbyVerification(
         tab,
         {
-          candidateId: "synthetic-browser-test",
+          candidateId: CANDIDATE,
           applicationId: "00000000-0000-4000-8000-000000000001",
         },
         verificationMs,
@@ -845,7 +849,7 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
       const driver = await driverOn(challenge, undefined, undefined, 15000);
       await driver.open(URL_);
       const pending = driver.fillAndSubmit(FILLS, RESUME);
-      const candidate = "synthetic-browser-test";
+      const candidate = CANDIDATE;
       const [entry] = await vi.waitFor(
         async () => {
           const list = await listVerifications(candidate);
@@ -931,7 +935,7 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
       );
       await driver.open(URL_);
       const pending = driver.fillAndSubmit(FILLS, RESUME);
-      const candidate = "synthetic-browser-test";
+      const candidate = CANDIDATE;
       const entry = await vi.waitFor(
         async () => {
           const [item] = await listVerifications(candidate);
@@ -940,18 +944,31 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
         },
         { timeout: 10000, interval: 100 },
       );
-      const view = await verificationAction(candidate, entry.id, "session", { action: "view" });
-      if (
-        typeof view !== "object" ||
-        !view ||
-        !("ticket" in view) ||
-        typeof view.ticket !== "string"
-      )
-        throw Error("no view");
+      // The person sees the challenge once it has painted (NS-482): wait for its document to load
+      // and for a view, as the relay test above does, before the one click.
+      const puzzle = tab.frames().find((frame) => frame.url().endsWith("/bframe"));
+      if (!puzzle) throw Error("missing frame");
+      await puzzle.waitForLoadState("load");
+      const ticket = await vi.waitFor(
+        async () => {
+          const view = await verificationAction(candidate, entry.id, "session", {
+            action: "view",
+          });
+          if (
+            typeof view !== "object" ||
+            !view ||
+            !("ticket" in view) ||
+            typeof view.ticket !== "string"
+          )
+            throw Error("waiting for a view of the challenge");
+          return view.ticket;
+        },
+        { timeout: 5000, interval: 100 },
+      );
       expect(
         await verificationAction(candidate, entry.id, "session", {
           action: "click",
-          ticket: view.ticket,
+          ticket,
           x: 0.5,
           y: 0.5,
         }),
@@ -977,7 +994,7 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
         challenge: "captcha",
       });
       expect(await tab.evaluate("window.presses")).toBe(1);
-      expect(await listVerifications("synthetic-browser-test")).toEqual([]);
+      expect(await listVerifications(CANDIDATE)).toEqual([]);
     },
     TIMEOUT_MS,
   );
@@ -1029,7 +1046,7 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
       );
       await driver.open(URL_);
       const pending = driver.fillAndSubmit(FILLS, RESUME);
-      const candidate = "synthetic-browser-test";
+      const candidate = CANDIDATE;
       const entry = await vi.waitFor(
         async () => {
           const [item] = await listVerifications(candidate);
