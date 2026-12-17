@@ -67,4 +67,15 @@ describe("postingFocus", () => {
       "Backend Engineer",
     ]);
   });
+
+  it("reads a title that sits deep in a large head, as Google's careers pages put it", () => {
+    const styles = `<style>${".x{color:red}".repeat(80_000)}</style>`;
+    const html = `<html><head>${styles}<title>Backend Engineer — Globex</title></head><body></body></html>`;
+    expect(pageNames(html).names).toEqual(["Backend Engineer — Globex", "Backend Engineer"]);
+  });
+
+  it("never reads a title that sits in the page's body", () => {
+    const html = `<html><head></head><body><title>Backend Engineer — Globex</title></body></html>`;
+    expect(pageNames(html).names).toEqual([]);
+  });
 });

@@ -37,3 +37,12 @@ What fills it is unchanged: a required checkbox question no setting answers stop
 `ashby-collect.test.ts` (real Chromium, synthetic page built like the recording): both questions
 read by path; five other shapes refused; the approved box ticked and read back; a question of
 another size touched nothing.
+
+## Also: NS-465's title search (outside the plan)
+
+Re-running fill-only after NS-465 showed its title search finding nothing on Google's live posting:
+Google puts about 1 MB of inline styles before its `<title>`, past NS-465's 256 KiB cap. The search
+now reads up to the page's own `</head>` or `<body` (still forward scans only), and the 256 KiB cap
+applies only to a page that marks neither. Tests: a title deep in a large head is read; a title in
+the body is not; the existing tests are unchanged.
+
