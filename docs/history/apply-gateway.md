@@ -290,3 +290,10 @@ Where the two disagree, AGENTS.md and the code win.
     domain's list has no words or no step forward. Status's stuck work also gives each kind its own
     step (`FIXES`, `letterFix`, `src/dead-letters.ts`), and `dead-letter-fix.test.ts` fails when a
     kind in `DEAD_LETTER_KINDS` has no words or no step to a real page.
+
+NS-493: the general driver's recheck after filling (`recheck_form`, and `recheck_destination`
+before the press) compares with `sameFormAfterFill` (`packages/domain`), not the bare field-list
+hash. Pages take `required` off a checkbox or radio group once a box is ticked (Lever's required
+"Stay Connected" acknowledgement), which stopped every such form at `field_hash_changed`. Only a
+group in the fill's own list, only required to not required, with nothing else about it changed;
+any other change still presses nothing.

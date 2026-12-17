@@ -332,7 +332,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   action behind the driver's guard. Never hand the steps another page or a host the package
   doesn't name.
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
-  the approved first page (`fieldListSha256`) before anything is typed. Every ending after submit is a
+  the approved first page (`fieldListSha256`) before anything is typed. Read again after filling,
+  it must still be that form (`sameFormAfterFill`): the only change allowed is a box group the
+  fill ticked losing `required` (NS-493), never another. Every ending after submit is a
   handoff except Ashby's confirmation (`isAshbyConfirmation`, NS-401 slice 3): never record a
   generic submission as submitted on a guess, and add another site's only from a real page. Its page reader (slice 7a) is `collectGenericPage`, self-contained like
   `collectPage` (a test runs it from its own source), checked by `checkGenericCollected`. A

@@ -19,6 +19,7 @@ import {
   oracleSettingAllowed,
   oracleShapeProblems,
   parseGenericPackage,
+  sameFormAfterFill,
   takesOwnChoice,
   valueKeyId,
 } from "./generic-package.js";
@@ -348,6 +349,97 @@ describe("fieldListSha256", () => {
 
   it("throws on a page that doesn't parse, so a bad page never gets a hash", () => {
     expect(() => fieldListSha256({ ...page, fields: [firstName, firstName] })).toThrow();
+  });
+});
+
+describe("sameFormAfterFill (NS-493)", () => {
+  const ack = {
+    locator: "ack",
+    kind: "checkbox_group" as const,
+    required: true,
+    label: "I understand next steps come by email",
+    options: ["I understand"],
+    maxLength: null,
+  };
+  const opened = { ...page, fields: [...page.fields, ack] };
+  const withField = (field: typeof ack | (typeof page.fields)[number]) => ({
+    ...opened,
+    fields: opened.fields.map((f) => (f.locator === field.locator ? field : f)),
+  });
+
+  it("is the same form when a box group Northstar filled stops being required", () => {
+    const filled = new Set(["ack"]);
+    const radio = { ...ack, kind: "radio_group" as const, options: ["Yes", "No"] };
+    const radioOpened = withField(radio);
+    expect([
+      sameFormAfterFill(opened, withField({ ...ack, required: false }), filled),
+      sameFormAfterFill(
+        radioOpened,
+        {
+          ...radioOpened,
+          fields: radioOpened.fields.map((f) =>
+            f.locator === "ack" ? { ...radio, required: false } : f,
+          ),
+        },
+        filled,
+      ),
+    ]).toEqual([true, true]);
+  });
+
+  it("is the same form when nothing changed", () => {
+    expect(sameFormAfterFill(opened, structuredClone(opened), new Set())).toBe(true);
+  });
+
+  it("is a changed form when the group that stopped being required wasn't filled", () => {
+    expect(sameFormAfterFill(opened, withField({ ...ack, required: false }), new Set())).toBe(
+      false,
+    );
+  });
+
+  it("is a changed form when a field becomes required, even one Northstar filled", () => {
+    const optional = { ...opened, fields: [...page.fields, { ...ack, required: false }] };
+    expect(sameFormAfterFill(optional, opened, new Set(["ack"]))).toBe(false);
+  });
+
+  it("is a changed form when a filled text field stops being required", () => {
+    const first = opened.fields[0];
+    if (!first) throw new Error("no field");
+    expect(
+      sameFormAfterFill(opened, withField({ ...first, required: false }), new Set([first.locator])),
+    ).toBe(false);
+  });
+
+  it("is a changed form when the filled group's label, options or kind change too", () => {
+    const filled = new Set(["ack"]);
+    expect(
+      sameFormAfterFill(
+        opened,
+        withField({ ...ack, kind: "radio_group" as const, required: false }),
+        filled,
+      ),
+    ).toBe(false);
+    expect(
+      sameFormAfterFill(opened, withField({ ...ack, required: false, label: "Other" }), filled),
+    ).toBe(false);
+    expect(
+      sameFormAfterFill(
+        opened,
+        withField({ ...ack, required: false, options: ["Yes", "No"] }),
+        filled,
+      ),
+    ).toBe(false);
+  });
+
+  it("is a changed form when a field is added or removed", () => {
+    const filled = new Set(["ack"]);
+    expect(sameFormAfterFill(opened, page, filled)).toBe(false);
+    expect(
+      sameFormAfterFill(
+        opened,
+        { ...opened, fields: [...opened.fields, { ...ack, locator: "more" }] },
+        filled,
+      ),
+    ).toBe(false);
   });
 });
 
