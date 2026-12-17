@@ -113,7 +113,7 @@ Company logos help identify employers. If a logo is unavailable, look for the in
 - **Jobs** shows scan progress and the full list of matches. **Check now** checks watched
   boards that are due and searches Gmail for [LinkedIn job alerts](#linkedin-job-alerts).
   **Scan details** opens Status. Expand **Why this match** for the
-  reasons behind a score or use **Add a job by link** to add a posting.
+  reasons behind a score or use **Add a job** to add a posting.
 - **Applications** has **Live**, **Queue** and **List** views. In **Queue**, select the star
   to prioritize preparation. A filled yellow star marks a priority job. Select it again to
   clear it. The star disappears once the application is waiting for approval.
@@ -152,7 +152,8 @@ finish. See [AI costs and limits](../cost-model.md) for details.
 
 1. **Checking for new jobs.** Turn on **Check company job lists for new jobs**. Within a minute,
    Northstar starts checking watched boards, scoring new jobs and alerting you to fresh ones.
-   Close any separate `jobs run` terminal to avoid checking the same boards twice.
+   A separate `jobs run` terminal is safe: only one check runs at a time, and the other says
+   another check is running.
    `WORKER_BOARD_POLL=off` starts this off.
 2. **Preparing applications.** Turn on **Get applications ready for good jobs**. Within 10
    minutes Northstar starts preparing strong matches. It tailors your resume and fills in the
@@ -360,7 +361,7 @@ When available, turn on **Your last report** to compare levels or open **What ch
 Select a role in **Top roles** to see skill gaps and **View jobs**. In **Job requirements**,
 use the arrows to compare matched and missing requirements for each posting. Under **Next
 steps**, look for strengths missing from your resume or open **Build new skills** and choose
-**Make it a growth track** to save a suggestion in Grow.
+**Make it a growth track** to save a suggestion in **Growth plan**.
 
 **Growth plan** (under **Career DNA**) tracks time on the skills you're building. Open **Growth plan**, then **Add
 your skills and projects** (or **Change your skills and projects** once you have some). Give each
@@ -368,20 +369,21 @@ one a name, say what it is and how much it matters, and add a next step, a goal 
 the way if you like. Press **Save**. Below the list, **How much time you have** sets the hours you
 can spend each week.
 
-With Northstar running and **Save to Northstar** set up in Chrome, Grow can also track progress.
+With Northstar running and **Save to Northstar** set up in Chrome, **Growth plan** can also
+track progress.
 
 - Watch lessons in the Udemy course player to update **Udemy courses** automatically.
   To refresh manually, choose **Sync Udemy course** in the extension. Finished sections
   can unlock skills.
 - The extension updates **AI projects** automatically on `claude.ai/artifact/` pages,
   `claude.site` and its subdomains. On other HTTPS project pages, choose **Sync AI project**
-  in the extension to read visible progress. You can also paste a link into Grow and
+  in the extension to read visible progress. You can also paste a link into **Growth plan** and
   choose **Track project**. **Sync now** checks the saved link for updates.
 - **Remove** drops the project and its track but keeps past check-ins. Later syncs won't
   restore it. Paste the link again and choose **Track project** to start a new track.
 
-Each Monday, press **Plan my week** on Grow, so Grow has a plan to count against and last week has
-a review.
+Each Monday, press **Plan my week** on **Growth plan**, so it has a plan to count against and
+last week has a review.
 
 If you prefer the terminal, the same lists still work from a file (`data/growth.txt`, one skill per
 line, as `profile growth tracks set` describes) with
@@ -400,8 +402,8 @@ Northstar with Ctrl-C and run `pnpm start` again.
 ## Testing everything
 
 **Applications can go to real employers during a test.** Keep **Sending applications**
-paused until you're ready. To review applications yourself, open **Account** → **Sending
-without asking** and turn off both **Applications made only from your details** and any
+paused until you're ready. To review applications yourself, open **Account** → **Automation**
+→ **Sending without asking** and turn off both **Applications made only from your details** and any
 rule you set under **Your own rule**. Check for previously approved applications before
 resuming.
 
@@ -441,14 +443,17 @@ resuming.
   application page has the tailored resume to download and **Fill the form with the extension**.
   Sign in to the site, then paste the code into the extension on that tab; it fills the boxes it
   knows and never presses a button. When you're done, choose **I applied**.
-- **Workday:** not ready yet. Its sign-up pages haven't been recorded, so Northstar doesn't
-  prepare these, and preparing one yourself stops before anything opens.
+- **Workday:** once Gmail and Calendar are connected, Northstar prepares a Workday job whose links
+  all name one application page. Its account step usually stops for you under **Finish it
+  yourself**, since what Workday shows after each button isn't recorded yet. Other sites behind
+  an account wall are still left out.
 - **Oracle:** Northstar signs in with the code the site emails you, fills every section after
   your OK and presses Submit once. It can't yet tell whether the site took it, so after sending it
   shows under **Finish it yourself** for you to check it went through. See "Oracle sites" below.
-- **Lever, SmartRecruiters and Workable:** Northstar can't prepare these yet and leaves them out.
+- **Lever and Workable:** Northstar prepares a link it can tie to one posting's own application
+  form. **SmartRecruiters:** Northstar can't prepare these yet and leaves them out.
 
-**What to tick in Review.** Open **Show the resume** and **Show the answers** before you approve.
+**What to tick in Review.** Open **Open the resume** and **Show the answers** before you approve.
 An application to a company's own career site is approved on its own card. Its answers may list
 saved answers to sensitive questions with a box beside each. Tick only the ones you're happy for a
 later page to get, then choose **Add the ticked answers**. It waits for your OK again.
@@ -461,7 +466,8 @@ under **Account** → **Profile & documents** → **Cover letter**.
 
 - **A question your saved answers don't cover.** With answer drafts on and a Claude key, Northstar
   drafts an answer. The application's page lists it under **Answers this job needs**: review each
-  draft or write your own, then choose **Approve this answer**. In Review, **Show the answer**
+  draft or write your own, then choose **Save and use this answer** (or **Save and remember
+  this answer** to reuse it). In Review, **Show the answer**
   has **Edit**, and the edited one waits for your OK again. A question only this job asks shows as
   "The job's question: …" and is never used for another job.
 - **A question that needs one of your settings.** The page lists **Answers to add in Settings**,
@@ -608,8 +614,9 @@ is sent. They need your Claude key in `.env.app`.
    `funnel inbox` and `funnel interviews` yourself. Follow step 5 of "Turning things on": the read
    sign-in in `.env.app`, then **Account** → **Connections** → **Gmail and Calendar** →
    **Connect Gmail and Calendar**. Check the connection with `pnpm beta:check`. Allow 20 minutes.
-4. **Re-record each AI helper once, so its cost is watched (#724).** No helper still runs on
-   hand-written examples. But no saved baseline has its cost yet, so CI can't catch a helper that
+4. **Re-record each AI helper once, so its cost is watched (#724).** Three helpers still run on
+   hand-written examples: `cover-letter`, `form-map` and `interview-brief-summary`. Record them too.
+   And no saved baseline has its cost yet, so CI can't catch a helper that
    suddenly costs much more. For each helper, run one command, then hand the changed files
    (`evals/<name>/`) to an agent for a pull request (`main` takes changes only through one):
    `pnpm --filter evals eval <name> --record --update-baseline`
@@ -636,23 +643,24 @@ is sent. They need your Claude key in `.env.app`.
    what Workday shows after each button (signed in, a wrong password, "check your email"). Seeing
    it once means making a real account under your name on a Workday career site you pick. Say yes
    or no on the issue, and name the site. About 20 minutes with an agent.
-9. **Review two decisions (ADR-0058 and ADR-0008).** Read [Daylight](../adr/0058-daylight.md)
-   and [the observability stack](../adr/0008-observability-stack.md). Say which to accept or
-   what to change. About 10 minutes.
-10. **Decide which AI helpers to turn on.** Their real recordings are in already. Say on each
-    issue whether to turn it on. About 5 minutes each.
-    - Resume rewording (#149).
-    - Model help with job matching (#158).
-    - Model help picking a sign-in code from an email (#164).
-    - Drafting your one-line summary (#166).
+9. **Accept the decisions that have shipped.** [The acceptance batch](../adr/acceptance-batch-2026-12.md)
+   lists every decision still marked Proposed or with no status, with where its code is. Say
+   which to accept. Two need a choice: [the observability stack](../adr/0008-observability-stack.md)
+   is only partly built, and [the obsidian look](../adr/0045-obsidian-dark-look-and-three-tab-dock.md)
+   was replaced by Daylight. About 15 minutes.
+10. **AI helpers.** Picking a sign-in code from an email (#164) and drafting your one-line
+    summary (#166) are on by default with a Claude key; pause either on Status. Resume rewording
+    (#149) stays off while **Applications made only from your details** is on, so a reworded
+    resume always waits for your OK. Pause that rule to turn rewording on. Model help with job
+    matching (#158) has its recordings but nothing turns it on yet.
 11. **Grade 50 recruiter emails (#266).** Give 50 real recruiter emails your own A–F grade, so
     Northstar can measure how often it agrees with you. An agent makes the empty file in
     `evals/**/private/` (never committed); you paste the emails in yourself. Never paste them into
     a GitHub issue, and never run `--live` or `--record` on that file. About an hour.
-12. **Pick how alike two jobs must be (#469).** This waits on an agent building the test set,
-    who adds its one recording command here. Then put an OpenAI key in `.env.app`, run that
-    command (less than a cent) and pick the number from its report. Then turn on **Spot the same
-    job posted twice** under **Account** → **Automation**. About 15 minutes.
+12. **Pick how alike two jobs must be (#469).** Put an OpenAI key in `.env.app`, run
+    `pnpm --filter evals eval dupes --record` (less than a cent) and pick the number from its
+    report. Then turn on **Spot the same job posted twice** under **Account** → **Automation**.
+    About 15 minutes.
 13. **Let an agent tighten the shell-command guard (#381, really NS-264).** Agents may not change
     `.claude/hooks/` without you. Say yes or no on the issue; if yes, approve the edit when it
     asks. About 5 minutes.
