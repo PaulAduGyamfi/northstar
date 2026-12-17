@@ -17,6 +17,12 @@ describe("manifest.json", () => {
     expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*"]);
   });
 
+  it("asks for no optional hosts or permissions and accepts no connection from a web page", () => {
+    expect(manifest.optional_host_permissions).toBeUndefined();
+    expect(manifest.optional_permissions).toBeUndefined();
+    expect(manifest.externally_connectable).toBeUndefined();
+  });
+
   it("scopes content scripts to Udemy courses and Claude Artifacts and forwards via its service worker", () => {
     expect(manifest.background).toEqual({
       service_worker: "background.js",
