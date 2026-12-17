@@ -49,4 +49,22 @@ describe("postingFocus", () => {
       "Backend Engineer",
     ]);
   });
+
+  it("reads a hostile page of unclosed meta tags in well under a second", () => {
+    const html = `${"<meta property=og:title ".repeat(10_000)}>`;
+    const start = performance.now();
+    expect(pageNames(html).names).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("never reads a title or og:title past the page's head", () => {
+    const html = `${" ".repeat(300 * 1024)}<title>Backend Engineer — Globex</title>`;
+    expect(pageNames(html).names).toEqual([]);
+  });
+
+  it("reads an og:title written in single quotes", () => {
+    expect(pageNames(`<meta property='og:title' content='Backend Engineer'>`).names).toEqual([
+      "Backend Engineer",
+    ]);
+  });
 });

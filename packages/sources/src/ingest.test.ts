@@ -378,6 +378,19 @@ describe("ingestUrl", () => {
     ]);
   });
 
+  it("stores a page that lists other jobs first with its job's text only", async () => {
+    const url = "https://vandelay.example/careers/jobs/43-backend-engineer";
+    const body = `<title>Backend Engineer — Vandelay Careers</title><ul><li>Store Manager</li></ul><h2>Backend Engineer</h2><p>${DESCRIPTION.repeat(5)}</p>`;
+    const { deps, store } = setup(
+      { [url]: { body } },
+      ok({ title: "Backend Engineer", company: "Vandelay" }),
+    );
+    await ingestUrl(deps, url);
+    expect(store.saves[0]?.fields.description).toBe(
+      `Backend Engineer — Vandelay Careers\n\nBackend Engineer\n${DESCRIPTION.repeat(5)}`,
+    );
+  });
+
   it("falls through to the page when the ATS API is too big to read", async () => {
     const id = "7d2e9f30-aaaa-4bbb-8ccc-ddddeeeeffff";
     const url = `https://jobs.ashbyhq.com/globex/${id}`;

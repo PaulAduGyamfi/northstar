@@ -6,7 +6,7 @@ import { decodeEntities } from "./extraction.js";
 // its heading repeats it, so the text the model reads starts at that heading.
 //
 // The page is untrusted: this only cuts its own text at one of its own lines and never adds
-// words but the page's own title. Each pattern is bounded, so a hostile page can't stall it.
+// words but the page's own title. Tags are found by forward scans, so a hostile page can't stall it.
 
 // Text at least this long must follow the heading, so a footer line that repeats the title
 // ("Apply for …") is never taken for it.
@@ -16,21 +16,37 @@ const MIN_NAME_CHARS = 8;
 // A title's site part after its last separator: " — Google Careers", " | Acme", " - Acme".
 const SITE_SUFFIX = /\s+[—–|-]\s+[^—–|]{1,80}$/;
 
+// A page's title and `og:title` sit in its head, well inside this.
+const HEAD_CHARS = 256 * 1024;
+// A meta tag longer than this is no title tag.
+const MAX_TAG_CHARS = 2000;
+
 const clean = (s: string): string => decodeEntities(s).replace(/\s+/g, " ").trim();
 
 // The page's own names for its job: `og:title`, its `<title>` and that title without its site
-// part. Empty when it has none long enough.
+// part. Empty when it has none long enough. Only the page's first `HEAD_CHARS` are searched, each
+// tag found by a forward scan (`indexOf`), never a pattern that could backtrack over the page.
 export function pageNames(html: string): { names: string[]; title: string | null } {
+  const head = html.slice(0, HEAD_CHARS);
+  const lower = head.toLowerCase();
   const found: string[] = [];
-  for (const m of html.matchAll(/<meta\b[^>]{0,2000}>/gi)) {
-    const tag = m[0];
-    if (!/\bproperty\s*=\s*["']og:title["']/i.test(tag)) continue;
-    const content = /\bcontent\s*=\s*"([^"]{0,500})"/i.exec(tag)?.[1];
+  // The first ">" after a tag's start is the same for every start before it, so it is looked up
+  // again only once a start has passed it: one pass over the head however many tags it opens.
+  let end = -1;
+  for (let at = lower.indexOf("<meta"); at >= 0; at = lower.indexOf("<meta", at + 1)) {
+    if (end < at) end = lower.indexOf(">", at);
+    if (end < 0) break;
+    const tag = head.slice(at, end + 1);
+    if (tag.length > MAX_TAG_CHARS || !/\bproperty\s*=\s*["']og:title["']/i.test(tag)) continue;
+    const content = /\bcontent\s*=\s*(["'])(.{0,500}?)\1/i.exec(tag)?.[2];
     if (content) found.push(clean(content));
     break;
   }
-  const raw = /<title\b[^>]{0,200}>([^<]{0,500})<\/title>/i.exec(html)?.[1];
-  const title = raw ? clean(raw) : null;
+  const open = lower.indexOf("<title");
+  const opened = open < 0 ? -1 : lower.indexOf(">", open);
+  const close = opened < 0 ? -1 : lower.indexOf("</title>", opened);
+  const raw = close < 0 ? "" : head.slice(opened + 1, close);
+  const title = raw && raw.length <= 500 && !raw.includes("<") ? clean(raw) : null;
   if (title) found.push(title, title.replace(SITE_SUFFIX, "").trim());
   const names = [...new Set(found)].filter((n) => n.length >= MIN_NAME_CHARS);
   return { names, title: title || names[0] || null };

@@ -3223,7 +3223,8 @@ Exists now:
     job site). American Express's English CX_1 link maps only to its verified Oracle tenant.
     The public detail reader pins the tenant, site and requisition for that board and
     JPMorgan Chase CX_1001. Since NS-465 it reads any other Oracle site's posting too, with no
-    company (that data names no employer): a draft Paul names, never a guessed employer.
+    company (that data names no employer): a draft Paul names, or the draft-completion pass fills
+    from a name the posting's text states; never a guessed employer.
     Check for one open posting and refuse redirects. Two mirrored
     Apply buttons may represent one Oracle action only if their bindings agree.
     `oracle` is not a deterministic adapter, so it reads as `generic` and
@@ -4984,4 +4985,5 @@ the model's suggested wording as an answer written by the user.
 A page with no JobPosting data that lists other jobs first (Google's careers pages) is sent to
 `job-extract` from its own job's heading on (`postingFocus`, `packages/sources/src/focus.ts`): the
 last line equal to the page's own title, `og:title` or the title without its site part, with at
-least 500 characters after it, and the page's title first. It only cuts the page's own text.
+least 500 characters after it, and the page's title first. It only cuts the page's own text, and
+the cut text is what is stored as the description and checked for provenance.

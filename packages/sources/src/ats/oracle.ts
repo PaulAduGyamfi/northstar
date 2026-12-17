@@ -8,7 +8,9 @@ import { safeJson } from "./greenhouse.js";
 // The public job-detail response contains no reliable employer name. Only these
 // exact board identities can supply one, never a caller or a URL query. Any other
 // Oracle site's posting is still read from the same public details, with no
-// company: it is saved as a draft for Paul to name (NS-465), never a guessed employer.
+// company (NS-465): a draft. Paul names it in Jobs, or the draft-completion pass
+// fills it with a name the posting's own text states (`checkJobProvenance`);
+// never a guessed employer.
 const BOARDS = new Map([
   ["jpmc.fa.oraclecloud.com/CX_1001", "JPMorgan Chase"],
   ["egug.fa.us2.oraclecloud.com/CX_1", "American Express"],
