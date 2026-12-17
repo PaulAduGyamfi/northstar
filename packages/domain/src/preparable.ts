@@ -200,21 +200,68 @@ export function headlessSendSite(applyUrl: string): boolean {
   return host === ASHBY_HOST || hostedAdapter(host) === "lever";
 }
 
+// SmartRecruiters' posting pages, as detectAts reads them (packages/sources).
+const SMARTRECRUITERS_HOSTS = new Set(["jobs.smartrecruiters.com", "careers.smartrecruiters.com"]);
+// A company's name in a SmartRecruiters posting's path: plain characters only.
+const SMARTRECRUITERS_COMPANY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
+// The posting page of one SmartRecruiters source (NS-488): `https://jobs.smartrecruiters.com/
+// <Company>/<id>`, built only from a SmartRecruiters source whose own URL is that posting
+// (`<Company>/<id>[-slug]`) and whose posting id is the one in it. Null for any other source.
+export function smartRecruitersPostingOf(source: PreparableSource): string | null {
+  if (source.ats !== "smartrecruiters" || source.postingId === null) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(source.url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" || parsed.port !== "") return null;
+  // An exact host: a trailing-dot spelling isn't one the board read stores, so it reads as no page.
+  if (!SMARTRECRUITERS_HOSTS.has(parsed.hostname)) return null;
+  if (parsed.username !== "" || parsed.password !== "") return null;
+  const parts = parsed.pathname.split("/").filter((p) => p !== "");
+  const [company, idSlug, ...more] = parts;
+  if (company === undefined || idSlug === undefined || more.length > 0) return null;
+  const id = /^(\d{1,20})(-|$)/.exec(idSlug)?.[1];
+  if (!SMARTRECRUITERS_COMPANY.test(company) || id !== source.postingId) return null;
+  return `https://jobs.smartrecruiters.com/${company}/${id}`;
+}
+
+// The SmartRecruiters posting Paul applies on himself (NS-488): only for a job whose every ATS
+// source is SmartRecruiters and names the same posting, as `ashbyPageOf` for Ashby. SmartRecruiters
+// has no headless path (its one-click flow shows a bot check, ADR-0003, ADR-0078), so this page is
+// only ever a Copilot one.
+export function smartRecruitersPageOf(sources: readonly PreparableSource[]): string | null {
+  const withAts = sources.filter((s) => s.ats !== null);
+  if (withAts.length === 0 || withAts.some((s) => s.ats !== "smartrecruiters")) return null;
+  const pages = new Set(withAts.map((s) => smartRecruitersPostingOf(s)));
+  if (pages.size !== 1) return null;
+  const [page] = pages;
+  return page ?? null;
+}
+
 // The page a job would have been sent on headless (its Oracle posting, else the general filler's
 // page) when that page isn't a headless send site: Paul opens it and presses Submit himself, and
-// the extension fills it. Null for any other job, and for a Greenhouse job, which keeps its path.
+// the extension fills it where `copilotFillAt` allows. Since NS-488 also a SmartRecruiters posting
+// while the freeze holds. Null for any other job, and for a Greenhouse job, which keeps its path.
 export function copilotUrlOf(sources: readonly PreparableSource[]): string | null {
   if (greenhouseSourceOf(sources) !== null) return null;
   const page = oracleApplyUrlOf(sources) ?? genericApplyUrlOf(sources);
-  return page !== null && !headlessSendSite(page) ? page : null;
+  if (page !== null) return headlessSendSite(page) ? null : page;
+  // With the freeze lifted (tests of the kept headless code), SmartRecruiters still has no path.
+  return headlessSendFrozen() ? smartRecruitersPageOf(sources) : null;
 }
 
 // Where the extension may fill a Copilot page (NS-477, as ADR-0051's `fillAt`): the page's host
 // and, on a host many employers share (Workable's), the posting's own path. Null when the page
-// isn't one genericHost accepts, or a shared host's posting can't be read.
+// isn't one genericHost accepts, or a shared host's posting can't be read. Null on
+// SmartRecruiters (NS-488, Paul's pick on 2026-12-17): its form is on a separate one-click page
+// whose address was never recorded, so no path can hold the fill to one posting yet.
 export function copilotFillAt(url: string): { host: string; pathPrefix: string } | null {
   const host = genericHost(url)?.replace(/\.+$/, "") ?? null;
   if (host === null) return null;
+  if (host === "smartrecruiters.com" || host.endsWith(".smartrecruiters.com")) return null;
   if (hostedAdapter(host) === null) return { host, pathPrefix: "" };
   const path = hostedPostingPath(url);
   return path === null ? null : { host, pathPrefix: path };

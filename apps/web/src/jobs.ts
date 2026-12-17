@@ -413,8 +413,9 @@ export const TOO_OLD =
 // Calendar are connected, so the queue waits for that.
 export const NEEDS_GOOGLE =
   "Northstar will prepare this job once Gmail and Calendar are connected. Connect them in Settings.";
-// NS-477: headless sending covers only Greenhouse, Ashby, Lever and SmartRecruiters. On any other
-// site Northstar prepares everything, the extension fills the form, and Paul presses Submit.
+// NS-477: headless sending covers only Greenhouse, Ashby and Lever. On any other site Northstar
+// prepares everything, the extension fills the form, and Paul presses Submit. SmartRecruiters
+// (NS-488) gets no fill yet, so the API never marks its jobs and this line never shows for them.
 export const PRESS_SUBMIT = "You'll press Submit; the extension fills it.";
 export const pressSubmitLine = (j: { pressSubmit?: true }): string | null =>
   j.pressSubmit === true ? PRESS_SUBMIT : null;

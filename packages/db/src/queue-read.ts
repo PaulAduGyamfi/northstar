@@ -2,6 +2,7 @@ import {
   APPLICATION_STATUSES,
   byHandUrlOf,
   type CandidateId,
+  copilotFillAt,
   copilotUrlOf,
   isTerminal,
   type PreparableSource,
@@ -115,7 +116,8 @@ async function readSourcesOf(
 // by-hand site's posting or a Copilot page (`handApplyUrlOf`), over the same sources in the same
 // order as the package step. Jobs says "You'll press Submit". Read-only, ids only.
 // `allowsVisit`: the caller's terms check, so a Copilot page on a site whose terms forbid automated
-// use (no fill, and the queue leaves it out) is never said to be filled by the extension.
+// use (no fill, and the queue leaves it out) is never said to be filled by the extension, nor is
+// one the extension may not fill at all (`copilotFillAt`, NS-488: SmartRecruiters).
 export async function readPressSubmitJobs(
   db: Db,
   candidateId: CandidateId,
@@ -129,7 +131,7 @@ export async function readPressSubmitJobs(
       const list = sources.get(id) ?? [];
       if (byHandUrlOf(list) !== null) return true;
       const page = copilotUrlOf(list);
-      return page !== null && allowsVisit(page);
+      return page !== null && copilotFillAt(page) !== null && allowsVisit(page);
     }),
   );
 }
