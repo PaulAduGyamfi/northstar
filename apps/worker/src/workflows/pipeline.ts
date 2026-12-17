@@ -59,7 +59,7 @@ const { preparePackage } = proxyActivities<PipelineActivities>({
 });
 
 // NS-316 slice 8b: the general filler's read and filing, on the browser pool (the visit opens an
-// untrusted page, so it runs where submissions run). One page open (60 s), the browser's start
+// untrusted page, so it runs where submissions run). One page open (60 s; Ashby's 150 s, NS-462), the browser's start
 // and WebRTC check, its close (30 s) and the filing, inside 4 minutes. The pipeline step only
 // hands it over while sending is on, and a pool that stops meanwhile leaves the task unpicked:
 // after 30 minutes it fails for good, and the run's letter says so.

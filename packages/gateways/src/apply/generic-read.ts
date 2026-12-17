@@ -15,7 +15,7 @@ import { PostingRefused, PostingUnavailable } from "./browser/navigation.js";
 import type { Challenge } from "./driver.js";
 import { admit, genericDependency, genericExtraSwitches } from "./guard.js";
 import type { ApplyPorts } from "./ports.js";
-import { closeQuietly, OK, OPEN_TIMEOUT_MS, StepTimeout, within } from "./steps.js";
+import { closeQuietly, OK, openTimeoutFor, StepTimeout, within } from "./steps.js";
 
 // The general filler's one read before approval (NS-316 slice 8b, ADR-0034 item 5,
 // `prepareGenericForm`): open the apply page once in the checked browser, read its first form and
@@ -150,7 +150,7 @@ async function readOnce(
 
   const driver = ports.openGenericDriver(host);
   try {
-    const state = await within(OPEN_TIMEOUT_MS, driver.open(input.applyUrl));
+    const state = await within(openTimeoutFor(input.applyUrl), driver.open(input.applyUrl));
     // Any page the site served is the site working, form or not.
     await report(OK);
     if (state.kind === "challenge") return state;

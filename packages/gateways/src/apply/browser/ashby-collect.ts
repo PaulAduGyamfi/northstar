@@ -16,6 +16,10 @@ import {
 //   controls must be one shape the recordings show: one text input, one textarea, the resume file,
 //   a Yes/No pair with its hidden checkbox, or the location box. Anything else, and any control in
 //   the container outside a question, counts as unreachable, so the whole page is refused.
+// - Two shapes are left alone, never filled (NS-462, from the 2026-12-16 recordings): the phone
+//   entry's texting-consent radios, while both are unticked and not required (Northstar never
+//   consents to marketing), and an optional education history entry while every control in it is
+//   still empty. Either one in any other state refuses the page.
 // - Required: name and email by their own attribute. Other questions carry only a generated
 //   `_required_…` class on their title, trusted only when the name field's title carries it too
 //   (so the mark still means required on this page); otherwise every question is required.
@@ -32,6 +36,8 @@ export const ASHBY = {
   checkboxGroup: "ashby-application-form-input-checkbox-group",
   autocomplete: "ashby-application-form-input-autocomplete",
   locationPath: "_systemfield_location",
+  textingConsent: "ashby-application-form-texting-consent-description",
+  educationPath: "_systemfield_education_history",
 } as const;
 export const ASHBY_LOCATION_LOCATOR = `path:${ASHBY.locationPath}`;
 
@@ -78,6 +84,8 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     radioGroup: "ashby-application-form-input-radio-group",
     checkboxGroup: "ashby-application-form-input-checkbox-group",
     autocomplete: "ashby-application-form-input-autocomplete",
+    textingConsent: "ashby-application-form-texting-consent-description",
+    educationPath: "_systemfield_education_history",
   };
   const ANSWERABLE = "input, select, textarea, button, [role='combobox'], [contenteditable]";
   const TEXT_TYPES = ["text", "email", "tel", "url"];
@@ -338,11 +346,79 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
   // shape is left alone, so its unstable selector cannot invalidate the approved application.
   const volatileSurveyName =
     /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}_[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+  // The texting-consent radios under a phone entry (NS-462): exactly two radios in the entry's one
+  // consent box, "Yes…" then "No…", under one name nothing else in the page carries, neither
+  // required nor ticked. Answers every control in the box to leave alone, or null for any other
+  // shape. Rich text the box shows (`contenteditable="false"`) is part of it, never a field.
+  const textingConsent = (entry: AshbyElement): AshbyElement[] | null => {
+    const boxes = all(entry, `.${C.textingConsent}`);
+    const box = boxes[0];
+    if (boxes.length !== 1 || !box) return null;
+    const controls = all(box, ANSWERABLE);
+    const radios = controls.filter((e) => tag(e) === "input" && type(e) === "radio");
+    const rest = controls.filter((e) => !radios.includes(e));
+    if (radios.length !== 2 || !rest.every((e) => e.getAttribute("contenteditable") === "false"))
+      return null;
+    const name = radios[0]?.getAttribute("name") ?? null;
+    if (!name || radios.some((r) => r.getAttribute("name") !== name) || named(name) !== 2)
+      return null;
+    // Nothing in the box says the choice is required: no `aria-required` radio, no marked title.
+    if (radios.some((r) => r.getAttribute("aria-required") === "true")) return null;
+    if (all(box, `.${C.title}`).some((t) => marked(t))) return null;
+    const labels = radios.map((r) => words(r.closest("label")));
+    if (!/^Yes\b/.test(labels[0] ?? "") || !/^No\b/.test(labels[1] ?? "")) return null;
+    return radios.every(unchecked) ? controls : null;
+  };
+  // An optional education history entry Northstar leaves blank (NS-462): its title not required by
+  // the page's trusted marks, and every control still empty (text and combobox boxes blank, each
+  // select on its first option, the checkbox unticked, nothing marked required). Its buttons
+  // (Delete, "+ Add Education", the school box's clear) are never pressed.
+  const blankEducation = (entry: AshbyElement, inside: AshbyElement[]): boolean => {
+    if (entry.getAttribute("data-field-path") !== C.educationPath) return false;
+    if (required(entry.querySelector(`.${C.title}`), false)) return false;
+    // No question nested inside it and no title in it marked required: a required ask can't hide
+    // in a block Northstar leaves alone.
+    if (all(entry, `.${C.entry}, ${groupSelector}`).length > 0) return false;
+    if (all(entry, `.${C.title}`).some((t) => marked(t))) return false;
+    return inside.every((e) => {
+      const v = e as AshbyElement & { value?: string; selectedIndex?: number; checked?: boolean };
+      if (e.hasAttribute("required")) return false;
+      if (tag(e) === "button") return true;
+      // Still on its first option, and that option is the empty placeholder: never a real value.
+      if (tag(e) === "select") return (v.selectedIndex ?? 0) <= 0 && (v.value ?? "") === "";
+      if (tag(e) !== "input") return false;
+      if (type(e) === "checkbox") return unchecked(e);
+      return TEXT_TYPES.includes(type(e)) && (v.value ?? e.getAttribute("value") ?? "") === "";
+    });
+  };
+
   for (const q of all(app, `.${C.entry}, ${groupSelector}`)) {
     const isEntry = has(q, C.entry);
     // A question inside another question is a shape the recordings never showed.
     if (q.parentElement?.closest(`.${C.entry}, ${groupSelector}`)) continue;
-    const inside = all(q, ANSWERABLE);
+    let inside = all(q, ANSWERABLE);
+    if (isEntry) {
+      // Left alone, never fields: an optional, still blank education block, and a phone entry's
+      // unticked texting-consent radios (the entry then reads as its one tel box).
+      if (blankEducation(q, inside)) {
+        place(inside);
+        continue;
+      }
+      const consent = all(q, `.${C.textingConsent}`).length > 0 ? textingConsent(q) : null;
+      // Only under the phone question, as recorded: what is left is its one tel box.
+      const rest = consent === null ? [] : inside.filter((e) => !consent.includes(e));
+      const [phone] = rest;
+      if (
+        consent !== null &&
+        rest.length === 1 &&
+        phone &&
+        tag(phone) === "input" &&
+        type(phone) === "tel"
+      ) {
+        place(consent);
+        inside = rest;
+      }
+    }
     const raw = isEntry ? readEntry(q, inside) : readGroup(q, inside);
     if (
       !isEntry &&

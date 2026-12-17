@@ -52,6 +52,7 @@ import {
   NotApprovedError,
   OK,
   OPEN_TIMEOUT_MS,
+  openTimeoutFor,
   pressRecorder,
   StepTimeout,
   SUBMIT_TIMEOUT_MS,
@@ -669,7 +670,7 @@ export async function driveGeneric(
   try {
     step("open");
     trace.start("open");
-    const page = await within(budget(OPEN_TIMEOUT_MS), driver.open(pkg.applyUrl));
+    const page = await within(budget(openTimeoutFor(pkg.applyUrl)), driver.open(pkg.applyUrl));
     if (page.kind === "challenge") return await handoff(page.challenge, "challenge");
     // The page the form is on must pass the same host rule as the apply URL (https, the default
     // port, no credentials) and be on that host.
