@@ -1,7 +1,7 @@
 # 13 — Search Diagnostics ("why haven't I landed anything?")
 
 ## Context (from product owner, 2026-11-24)
-- 4 years as a software engineer at Mastercard. Laid off **February 2026**; official separation date on paper **April 2026**.
+- 4 years as a software engineer at Initech (an invented stand-in for a large payments company). Laid off in **month 1**; the official separation date on paper is **month 3**.
 - Searching for ~9 months with no offer. People have said the resume is strong.
 
 "Strong resume, no offers after 9 months" is a symptom, not a diagnosis. An FDE treats this like a production incident: **find where in the funnel it breaks, with data, before prescribing fixes.** A resume tweak can't fix a problem at the onsite stage, and interview prep can't fix a problem at the ATS filter.
@@ -23,7 +23,7 @@ Applications ─► Any human response ─► Recruiter screen ─► Technical 
 Also **H9 Market:** the 2026 market for mid-level generalist SWE roles is crowded, and AI-assisted applicants add volume. Mitigation is differentiation (D-17), not just more volume.
 
 ## A specific risk to check right away: employment dates
-Separation was **February 2026** in practice and **April 2026** on paper (likely notice period or severance). Background checks and employment verification services report the **official HR dates**. If the resume says one end date, LinkedIn says another, and verification says a third, that inconsistency can quietly kill offers late in the process.
+Separation was in **month 1** in practice and **month 3** on paper (likely notice period or severance). Background checks and employment verification services report the **official HR dates**. If the resume says one end date, LinkedIn says another, and verification says a third, that inconsistency can quietly kill offers late in the process.
 → **DX-011:** Pick the date your employer's records show (confirm with HR or your separation paperwork) and use it **everywhere**. Tell the story the same way everywhere: "role eliminated in a reduction in force." Being laid off is common and carries little stigma. Inconsistency does.
 
 ## Requirements
@@ -38,13 +38,13 @@ Separation was **February 2026** in practice and **April 2026** on paper (likely
 | DX-006 | M | P2 | **Controlled experiments.** A/B testing of resume variants, positioning headlines, and channel mix, with randomized assignment per comparable job and minimum sample sizes. Results say "not enough data yet" until they're meaningful. |
 | DX-007 | S | P2 | **Recruiter-eye simulation (D-14).** Persona-based simulated screens of each resume variant ("fintech in-house recruiter," "seed-stage founder," "agency recruiter"): 6-second takeaway, perceived level, top concerns. Calibrated against real response data over time. |
 | DX-008 | S | P2 | **Human review loop.** Export an anonymized resume and a short review form to send to trusted reviewers (ex-colleagues, mentors, recruiters you know). Collect structured feedback in the app and attach it to hypotheses. |
-| DX-009 | M | P1 | **Positioning thesis.** A guided session produces a one-sentence candidate thesis (e.g. *"Backend engineer from 4 years of payments scale at Mastercard who now builds production AI agents"*), and that thesis drives resume summary, LinkedIn headline, screen pitch and outreach. The thesis is versioned and A/B testable (DX-006). |
-| DX-010 | M | P1 | **Gap-to-proof narrative (D-15).** Show the months since Mastercard as proof of work: AWS SAA progress, Anthropic FDE pathway, Backpocket, Scripture Challenge hardening. Generates resume and LinkedIn entries (e.g. a "Projects / Independent work 2026" section) and a 20-second spoken answer for "what have you been doing since?" Uses the provenance rules (ADR-0004). |
+| DX-009 | M | P1 | **Positioning thesis.** A guided session produces a one-sentence candidate thesis (e.g. *"Backend engineer from 4 years of payments scale at Initech who now builds production AI agents"*), and that thesis drives resume summary, LinkedIn headline, screen pitch and outreach. The thesis is versioned and A/B testable (DX-006). |
+| DX-010 | M | P1 | **Gap-to-proof narrative (D-15).** Show the months since Initech as proof of work: AWS SAA progress, Anthropic FDE pathway, Pocketbook, Verse Quiz hardening. Generates resume and LinkedIn entries (e.g. a "Projects / Independent work 2026" section) and a 20-second spoken answer for "what have you been doing since?" Uses the provenance rules (ADR-0004). |
 | DX-011 | M | P1 | **Employment-facts consistency.** A single source of truth for employer, title(s), and start/end dates (official HR dates). Checked against resume, LinkedIn, site and every application form. Any mismatch is a red item on the Today view. |
-| DX-012 | M | P1 | **Unfair-advantage targeting (D-17).** Company tiering boosts companies where Mastercard experience is a moat (payments, card issuing, fintech infra, fraud/risk, banks and networks modernizing, high-scale regulated systems) and where FDE/AI-engineering skills are scarce. Explains why each boost applies. |
+| DX-012 | M | P1 | **Unfair-advantage targeting (D-17).** Company tiering boosts companies where Initech experience is a moat (payments, card issuing, fintech infra, fraud/risk, banks and networks modernizing, high-scale regulated systems) and where FDE/AI-engineering skills are scarce. Explains why each boost applies. |
 | DX-013 | M | P2 | **Channel mix coach (D-16).** Track applications and outcomes per channel (cold apply, referral, outreach, recruiter inbound). Recommend a weekly mix (e.g. "60% cold, 25% outreach/referral, 15% recruiter follow-ups") and adjust it from the user's own conversion data. |
 | DX-014 | M | P2 | **Weekly diagnosis report.** Every Sunday: funnel deltas, hypothesis updates, the experiment that's running, and the single most important change for next week. |
-| DX-015 | S | P2 | **Screen pitch and comp coaching.** Rehearse "tell me about yourself", "why did you leave Mastercard", "what have you been doing" and "salary expectations" with scoring for clarity, length and consistency with the thesis. |
+| DX-015 | S | P2 | **Screen pitch and comp coaching.** Rehearse "tell me about yourself", "why did you leave Initech", "what have you been doing" and "salary expectations" with scoring for clarity, length and consistency with the thesis. |
 | DX-016 | S | P2 | **Momentum and wellbeing guardrails.** Celebrate leading indicators (screens booked, response rate trending up, milestones shipped), not just offers. Frame rejections as data ("fed 3 data points to the diagnosis"). Pace the search to avoid burnout (cap daily review time; suggest rest days). |
 
 ## Acceptance criteria (selected)

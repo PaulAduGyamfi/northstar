@@ -16,12 +16,17 @@ stand-ins, and the commit checks must fail if they come back.
 - The rest of the tree (code, fixtures, evals, prompts) holds none of those words either.
 - `scripts/check-personal-data.sh` also checks every text file against a denylist. The denylist
   is stored as SHA-256 hashes of the lowercased words and phrases (`scripts/personal-denylist.sha256`),
-  so the list itself never republishes them. The script hashes each word and each run of up to
-  four words in a file and fails on any match, naming the file and line, never the word.
+  so the list itself never republishes them. `scripts/check-denylist.py` hashes each word and each
+  run of up to three words in a text file and fails on any match, naming the file and line, never
+  the word. A missing or empty list fails too.
+- The four mockup screenshots (`docs/design/mockups/*.png`) are captured again from the edited
+  pages, since they showed the same names as pictures.
+- Specific layoff months in `13-search-diagnostics.md` become relative ("month 1", "month 3").
 
 ## Acceptance criteria
 - [ ] `scripts/check-personal-data.sh $(git ls-files)` passes on the branch.
-- [ ] A test file holding a denylisted word fails the script (`scripts/test-check-personal-data.sh`).
+- [ ] `bash scripts/test-check-personal-data.sh` passes: a test-only word and phrase fail the
+  check (any case, across punctuation and line breaks), a longer word passes, an empty list fails.
 - [ ] No plaintext denylisted word anywhere in the tree (the script over every tracked file).
 
 ## Failure modes
@@ -33,6 +38,16 @@ None: a commit check.
 ## Out of scope
 - Git history still holds the words; rewriting it is Paul's decision (D1).
 - `.pre-commit-config.yaml` and `.github/` are unchanged.
+
+## Decisions made without Paul
+- Hashes, not plaintext: a plaintext denylist would republish the words. Unsalted SHA-256 of a
+  short word can be guessed by hashing a list of candidates, so the hashes hide the words from a
+  casual reader, not from a determined one; git history holds them anyway (D1).
+- One side-project name is also an ordinary English word, used by the reply validator's
+  commitment-word list and its tests, and named in harness files and `.pre-commit-config.yaml`
+  (which agents may not edit). It is replaced in the product docs but not denylisted.
+- The self-test is run by hand and by `/verify`; wiring it into CI needs a `.github/` change,
+  which is Paul's.
 
 ## Open questions
 - None.
