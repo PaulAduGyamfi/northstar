@@ -45,4 +45,3 @@ Google puts about 1 MB of inline styles before its `<title>`, past NS-465's 256 
 now reads up to the page's own `</head>` or `<body` (still forward scans only), and the 256 KiB cap
 applies only to a page that marks neither. Tests: a title deep in a large head is read; a title in
 the body is not; the existing tests are unchanged.
-

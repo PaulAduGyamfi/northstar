@@ -4994,4 +4994,3 @@ the cut text is what is stored as the description and checked for provenance.
 whose ids change on every load (Plaid) as one `checkbox_group` with locator `path:<field path>`
 (`readPathCheckboxes`), under the recorded shape only. `ashbyChoose` and `ashbyValueOf` find its
 boxes by place in that question's one checkbox fieldset.
-
