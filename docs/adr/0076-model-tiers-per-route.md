@@ -163,7 +163,19 @@ A route that stayed keeps its Opus fixtures and baseline. Cover-letter's real Op
 into the letter. Committing it would lower the baseline from its hand-written 6/6, so the
 hand-written fixtures and baseline stay until Paul decides (#1219). The Sonnet comparison used
 the real 3/6, and Sonnet scored below it either way.
-Total model spend for NS-480: $0.421.
+Total model spend for NS-480: $0.421. That is the Opus recordings of form-map ($0.0238),
+cover-letter ($0.0631) and interview-brief-summary ($0.0204); form-map and cover-letter recorded a
+second time, because the first run's files never reached the branch ($0.0238 + $0.0616); and one
+recording of all 15 routes on their proposed tiers ($0.2287, the "New cost" column).
+
+Not tried here: item 6's "Opus at a lower `effort`" step. The budget Paul approved was for
+tier recordings; lowering effort on the routes that stayed on `top` is still open.
+
+Cost per case, Opus → new tier, for the moved routes: mail-classify $0.0021 → $0.00006,
+job-extract $0.0037 → $0.0001, job-match $0.0026 → $0.0001, question-confirm $0.0019 → $0.00003,
+verification-extract $0.0016 → $0.00004, recruiter-extract $0.0053 → $0.0001,
+profile-extract $0.0099 → $0.0055, answer-draft $0.0094 → $0.0040, resume-tailor $0.0160 →
+$0.0071, positioning-thesis $0.0130 → $0.0028, interview-brief-summary $0.0051 → $0.0023.
 
 ## Alternatives considered
 - **A per-route model setting in `.env.app`.** It would let a typo or a copied file move a route

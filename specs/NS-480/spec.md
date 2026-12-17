@@ -78,13 +78,13 @@ ceiling still binds:
 5. Report the cost per application before and after, using NS-475's method.
 
 ## Acceptance criteria
-- [ ] No paid call before #1196 is merged: `git log` shows the first recorded fixture after it.
-- [ ] Each recorded route's `baseline.json` has `inputTokens`, `outputTokens` and `costUsd` from the
+- [x] No paid call before #1196 is merged: `git log` shows the first recorded fixture after it.
+- [x] Each recorded route's `baseline.json` has `inputTokens`, `outputTokens` and `costUsd` from the
       same run as its fixtures.
-- [ ] Every route left on a cheaper tier passes at least its old baseline (`eval --all` in CI).
-- [ ] The summed actual spend is stated in the PR and is under $20.
-- [ ] No eval threshold, assertion or `COST_RISE_LIMIT` changed (`git diff`).
-- [ ] The key is never printed, logged or committed. Only `.env.app`, or the environment's own
+- [x] Every route left on a cheaper tier passes at least its old baseline (`eval --all` in CI).
+- [x] The summed actual spend is stated in the PR and is under $20.
+- [x] No eval threshold, assertion or `COST_RISE_LIMIT` changed (`git diff`).
+- [x] The key is never printed, logged or committed. Only `.env.app`, or the environment's own
       variable, supplies it.
 
 ## Failure modes
@@ -106,3 +106,25 @@ whose tier doesn't change; private (real-mail) evals.
 - `AGENTS.md` lists `--record` as "Paul only". This run relies on Paul's budget approval relayed by
   the orchestrator on 2026-12-17 (#1211's body, written for him). The first paid command will go to
   Paul's permission prompt as usual; nothing routes around it.
+
+## Results (2026-12-17)
+See ADR-0076 "Moves" for each route's passes and cost. 11 routes moved; form-map, reply-draft,
+story-draft and cover-letter stayed on `top`. Spend: $0.421 of the $20 ceiling.
+
+Cover-letter's real Opus run passed 3/6 against its hand-written 6/6, so its hand-written
+fixtures and baseline stay until Paul decides (#1219). Its "Each recorded route's baseline"
+criterion therefore holds for every route except cover-letter, by design.
+
+**Cost per application (behavior 5).** The measured figure needs Paul's own `llm_spend` over a
+window (ADR-0076 item 8). This repo can give only the projection of step 5, the eval's cost ratio
+per route, new ÷ old, by group:
+- per application: question-confirm 0.02, answer-draft 0.42, resume-tailor 0.45; form-map and
+  cover-letter unchanged (1.0);
+- per email: mail-classify 0.03, recruiter-extract 0.03; reply-draft unchanged;
+- per account step: verification-extract 0.03;
+- per job found: job-extract 0.03, job-match 0.04;
+- one-off setup: profile-extract 0.55, positioning-thesis 0.21; story-draft unchanged;
+- interview prep: interview-brief-summary 0.44.
+
+Scale each route's spend in a window by its ratio, then recompute step 3. A projection is not a
+result: record the measured figure after a window on the new tiers.

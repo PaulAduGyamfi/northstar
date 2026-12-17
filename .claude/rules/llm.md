@@ -73,7 +73,7 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   caller is the API's `POST /interviews/brief/summary` (slice 6), bound only while
   `INTERVIEW_BRIEF_SUMMARY=on`, on Paul's press only. Show each kept sentence only with the brief
   lines it cites beside it: the check proves names and numbers, not meaning. Its fixtures are
-  hand-written until Paul records real ones (#810).
+  real recordings since NS-480, on the mid tier.
 - The `cover-letter` route (NS-390) lives in `packages/profile/src/cover-letter/`. Call it only
   through `draftCoverLetter`, and use only a body `validateCoverLetter` passed, inside the frame
   `coverLetterParagraphs` builds in plain code. Never give the route the company, the role or
@@ -83,7 +83,7 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   Call it only through `modelPicks`. It answers menu indexes only (`formMenu`: descriptions,
   never a value), and its picks go through `mapPicks` (code's pick first) and then `checkFieldMap`,
   never straight into a package. It is off by default (`enabled: true` turns it on) and has no
-  caller; its fixtures are hand-written until Paul records real ones.
+  caller; its fixtures are real Opus recordings since NS-480 (Haiku failed its injection case).
 - A new route with no real recordings gets hand-written fixtures (ADR-0016 item 8). Write the
   expected outputs to `evals/<route>/handwritten.jsonl` and run
   `node evals/dist/handwrite-bin.js <route>` (after building `evals`). Each fixture is marked
@@ -113,7 +113,7 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   Since NS-475 (ADR-0076, Proposed) a route may name a `tier` (`small`, `mid`, `top`;
   `MODEL_TIERS`), read only through `modelOf`. A route leaves `top` only once its eval is
   re-recorded on the new tier and the move is recorded in ADR-0076. Since NS-480 six routes are
-  on `small` and six on `mid`; form-map, reply-draft, story-draft and cover-letter stayed on `top`
+  on `small` and five on `mid`; form-map, reply-draft, story-draft and cover-letter stayed on `top`
   (ADR-0076 "Moves"). A test pins each registered route's model. The small tier (Haiku 5.5) gets no server-side `fallbacks` (`hasServerFallback`), and
   every tier's model must have a price in `pricing.ts`.
 - Every agent result is a structured output validated with its Zod schema on arrival. Check
