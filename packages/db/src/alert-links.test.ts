@@ -4,7 +4,6 @@ import {
   alertLinkCounts,
   knownLinkedInUrl,
   type LinkedInPosting,
-  nextAlertLink,
   pendingLinkedInDetails,
   recordAlertLink,
   saveLinkedInJob,
@@ -60,12 +59,8 @@ it("resolves earlier LinkedIn saves without changing the original or inventing m
     const source = { candidateId: owner, jobId: saved.id, url: input.url, method: "text" };
     await db.insert(jobSource).values(source);
     await saveAlert(db, owner, "f".repeat(64), now, [card("31")]);
-    const next = () => nextAlertLink(db, owner, now, now);
-    expect(await next()).toBe("31");
-    await recordAlertLink(db, owner, "31", null, now);
-    expect(await next()).toBe("77");
+    expect(await recordAlertLink(db, owner, "31", null, now)).toBe(false);
     expect(await recordAlertLink(db, owner, "77", target, now)).toBe(true);
-    expect(await next()).toBeNull();
     expect(await listJobs(db, owner)).toMatchObject([{ id: saved.id, url: target }]);
     expect((await readJobDetail(db, owner, saved.id))?.url).toBe(target);
     expect(await db.select().from(job)).toMatchObject([input]);
@@ -80,9 +75,7 @@ it("resolves earlier LinkedIn saves without changing the original or inventing m
       { ...input, url: search },
       { ...input, url: `${search}&currentJobId=79` },
     ]);
-    expect(await next()).toBe("78");
     expect(await recordAlertLink(db, owner, "78", target, now)).toBe(true);
-    expect(await next()).toBeNull();
     // A later explicit capture can merge its canonicalized source into the same job.
     const canonical = target.replace("&source=SN_LinkedIn", "");
     await db.insert(jobSource).values({ ...source, url: canonical });
@@ -92,7 +85,7 @@ it("resolves earlier LinkedIn saves without changing the original or inventing m
   }
 });
 
-it("retries a LinkedIn-only match next scan and skips invalid, removed, closed or resolved jobs", async () => {
+it("links a LinkedIn-only match on a later check and refuses invalid, removed, closed or resolved jobs", async () => {
   const { db, owner, other, close } = await setup();
   try {
     const base = "https://linkedin.com/jobs/view/";
@@ -129,17 +122,17 @@ it("retries a LinkedIn-only match next scan and skips invalid, removed, closed o
       .values({ candidateId: owner, jobId: expired.id, channel: "feed", expiresAt: earlier });
     await saveAlert(db, owner, "f".repeat(64), now, [card("87")]);
     await linkAlert(db, owner, "87", wanted.id);
-    expect(await nextAlertLink(db, owner, now, now)).toBe("87");
-    await recordAlertLink(db, owner, "87", null, now);
-    expect(await nextAlertLink(db, owner, now, now)).toBeNull();
+    expect(await recordAlertLink(db, owner, "87", null, now)).toBe(false);
     for (const id of ["88", "89", "90", "91", "92", "93", "94", "95", "96", "97"])
       expect(await recordAlertLink(db, owner, id, target, now)).toBe(false);
     const later = new Date(now.getTime() + 1000);
-    expect(await nextAlertLink(db, owner, later, later)).toBe("87");
     expect(await recordAlertLink(db, owner, "87", target, later)).toBe(true);
     expect(await alertLinkCounts(db, owner, later)).toEqual({ ready: 1, pending: 1 });
+    // Saving a removed job again makes its LinkedIn posting linkable again.
+    const fresh = "https://jobs.example.com/detail?jobId=88";
+    expect(await recordAlertLink(db, owner, "88", fresh, later)).toBe(false);
     await recordJobAddedByUser(db, { candidateId: owner, jobId: removed.id });
-    expect(await nextAlertLink(db, owner, later, later)).toBe("88");
+    expect(await recordAlertLink(db, owner, "88", fresh, later)).toBe(true);
   } finally {
     await close();
   }
@@ -164,14 +157,15 @@ it("recovers a save before import only for the same owner and posting", async ()
     expect(await db.select().from(jobChannel)).toMatchObject([
       { candidateId: owner, jobId: saved.id, channel: "feed" },
     ]);
-    expect(await nextAlertLink(db, owner, now, now)).toBeNull();
-    expect(await nextAlertLink(db, other, now, now)).toBe("17");
     expect(await alertLinkCounts(db, owner, now)).toEqual({ ready: 1, pending: 1 });
+    // The owner's link never resolves another owner's lead for the same posting ID.
+    expect(await knownLinkedInUrl(db, other, "17", now)).toBeNull();
+    expect(await alertLinkCounts(db, other, now)).toEqual({ ready: 0, pending: 1 });
   } finally {
     await close();
   }
 });
-it("drains prior and incoming alerts, skipping stale, malformed, foreign and already linked rows", async () => {
+it("links prior and incoming alerts, refusing stale, malformed, foreign and already linked rows", async () => {
   const { db, owner, other, close } = await setup();
   try {
     await saveAlert(db, owner, "a".repeat(64), earlier, [
@@ -182,13 +176,9 @@ it("drains prior and incoming alerts, skipping stale, malformed, foreign and alr
     ]);
     await saveAlert(db, owner, "b".repeat(64), new Date("2026-10-01"), [card("18")]);
     await saveAlert(db, other, "c".repeat(64), now, [card("19")]);
-    const next = () => nextAlertLink(db, owner, now, now);
-    expect(await next()).toBe("17");
     expect(await alertLinkCounts(db, owner, now)).toEqual({ ready: 0, pending: 2 });
     expect(await recordAlertLink(db, owner, "17", null, now)).toBe(false);
-    expect(await next()).toBe("15");
     await saveAlert(db, owner, "d".repeat(64), now, [card("21")]);
-    expect(await next()).toBe("21");
     for (const id of ["0", "18", "19", "26"])
       expect(await recordAlertLink(db, owner, id, target, now)).toBe(false);
     expect(
@@ -203,7 +193,6 @@ it("drains prior and incoming alerts, skipping stale, malformed, foreign and alr
         now,
       ),
     ).toBe(true);
-    expect(await next()).toBe("15");
     const [different, same] = await db
       .insert(job)
       .values([
@@ -220,16 +209,7 @@ it("drains prior and incoming alerts, skipping stale, malformed, foreign and alr
     expect(await recordAlertLink(db, owner, "15", "https://wrong.example.com/job", now)).toBe(
       false,
     );
-    expect(await next()).toBeNull();
     expect(await alertLinkCounts(db, owner, now)).toEqual({ ready: 1, pending: 3 });
-    expect(
-      await nextAlertLink(
-        db,
-        owner,
-        new Date(now.getTime() + 1000),
-        new Date(now.getTime() + 1000),
-      ),
-    ).toBe("17");
   } finally {
     await close();
   }
@@ -277,7 +257,6 @@ it("backfills a linked draft that predates posting checks without creating a sec
     if (!draft) throw Error("missing draft");
     await linkAlert(db, owner, "22", draft.id);
     expect(await db.select().from(postingCheck)).toEqual([]);
-    expect(await nextAlertLink(db, owner, now, now)).toBe("22");
     expect(await knownLinkedInUrl(db, owner, "22", now)).toBe(target);
     expect(await knownLinkedInUrl(db, other, "22", now)).toBeNull();
     expect(await pendingLinkedInDetails(db, owner, now, 10)).toEqual([
@@ -286,7 +265,6 @@ it("backfills a linked draft that predates posting checks without creating a sec
     const wrong = "https://jobs.example.com/other";
     expect((await saveLinkedInJob(db, owner, "22", wrong, now, details(wrong))).saved).toBeNull();
     // A failed extension attempt must not consume the employer retry.
-    expect(await nextAlertLink(db, owner, now, now)).toBeNull();
     expect(await knownLinkedInUrl(db, owner, "22", now)).toBe(target);
     expect(
       (await saveLinkedInJob(db, owner, "22", target, now, details(target))).saved?.jobId,
@@ -458,7 +436,6 @@ it("does not read employer URLs for withdrawn saves, closed listings or stale jo
         set: { expiresAt: earlier },
       });
     expect(await pendingLinkedInDetails(db, owner, now, 10)).toEqual([]);
-    expect(await nextAlertLink(db, owner, now, now)).toBeNull();
     for (const row of [removed, closed, expired, old]) {
       expect(await knownLinkedInUrl(db, owner, row.url.slice(-2), now)).toBeNull();
       expect(
@@ -524,7 +501,6 @@ it("rechecks a board source acquired after an alert, even before the lead has a 
     expect((await pendingLinkedInDetails(db, owner, now, 10)).map((row) => row.postingId)).toEqual([
       "55",
     ]);
-    expect(await nextAlertLink(db, owner, now, now)).toBe("55");
     for (const item of batch) {
       const result = await saveLinkedInJob(
         db,
@@ -587,7 +563,6 @@ it("retries a score for a complete legacy save with only a unique employer sourc
       .values({ candidateId: owner, jobId: ambiguous.id, url: target, method: "text" });
     expect(await unscoredLinkedInJobs(db, owner, now)).toEqual([rows[0]?.id]);
     expect(await pendingLinkedInDetails(db, owner, now, 5)).toEqual([]);
-    expect(await nextAlertLink(db, owner, now, now)).toBeNull();
   } finally {
     await close();
   }

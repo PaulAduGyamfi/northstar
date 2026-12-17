@@ -37,6 +37,6 @@ every user: LinkedIn can tie automated page reads to the signed-in account.
 Alert postings without an employer link stay link-only until the user opens one on
 LinkedIn and saves it, or a board or employer read supplies a match. Jobs says so in
 plain words. Migration 0178's tables and the stored captures and misses stay; the database
-reader that served the lookup queue (`nextAlertLink`) is left for a later cleanup. Users
+reader that served the lookup queue was removed in NS-481. Users
 reload extension 0.6.0, which asks for fewer permissions. See the
 [operator guide](../runbooks/beta.md#linkedin-job-alerts).
