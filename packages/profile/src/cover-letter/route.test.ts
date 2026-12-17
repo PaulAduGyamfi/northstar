@@ -21,11 +21,11 @@ describe("coverLetterRoute", () => {
     ]);
   });
 
-  it("loads the locked prompt version 1 at medium effort and normal priority", () => {
+  it("loads the locked prompt version 2 at medium effort and normal priority", () => {
     const route = coverLetterRoute();
     expect([route.name, route.prompt.version, route.effort, route.priority]).toEqual([
       "cover-letter",
-      1,
+      2,
       "medium",
       "normal",
     ]);
