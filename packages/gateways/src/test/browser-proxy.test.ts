@@ -29,6 +29,35 @@ describe("the test browser's proxy guard", () => {
     ]);
   });
 
+  it("refuses a loopback proxy that a bypass list, an argument or dropped defaults get around", () => {
+    const server = "http://127.0.0.1:1";
+    expect([
+      proxyProblem({ proxy: { server, bypass: "*" } }),
+      proxyProblem({ proxy: { server, bypass: "<-loopback>,*.example.com" } }),
+      proxyProblem({ proxy: { server }, args: ["--no-proxy-server"] }),
+      proxyProblem({ proxy: { server }, args: ["--proxy-server=http://proxy.example.com:8080"] }),
+      proxyProblem({ proxy: { server }, args: ["--proxy-bypass-list=*"] }),
+      proxyProblem({ proxy: { server }, ignoreDefaultArgs: true }),
+      proxyProblem({ proxy: { server }, ignoreDefaultArgs: ["--proxy-server"] }),
+    ]).toEqual([
+      "a bypass list naming hosts off this machine",
+      "a bypass list naming hosts off this machine",
+      "an argument that changes the proxy",
+      "an argument that changes the proxy",
+      "an argument that changes the proxy",
+      "default arguments left out, which may drop the proxy",
+      "default arguments left out, which may drop the proxy",
+    ]);
+  });
+
+  it("takes a loopback proxy, with a loopback-only bypass list and other arguments", () => {
+    expect([
+      proxyProblem({ proxy: { server: "http://127.0.0.1:1", bypass: "127.0.0.1" } }),
+      proxyProblem({ proxy: { server: "http://127.0.0.1:1" }, args: ["--disable-gpu"] }),
+      proxyProblem({ proxy: { server: "http://127.0.0.1:1" }, ignoreDefaultArgs: [] }),
+    ]).toEqual([null, null, null]);
+  });
+
   it("takes a loopback proxy", () => {
     expect([
       proxyProblem({ proxy: { server: "http://127.0.0.1:1" } }),
