@@ -121,8 +121,8 @@ version on a release at least 14 days old (cooldown against hijacked releases) a
   Apply Gateway. Verification codes and links are never logged, stored or put in the feed
   (ADR-0010, requirements 15).
 - **No evasion.** No CAPTCHA solving, stealth plugins, fingerprint spoofing or scheduled crawling
-  of sites whose terms forbid it. Only the user-started LinkedIn lookup below may load posting
-  pages under ADR-0068. Stop on a challenge (ADR-0003). See the live Ashby handoff below.
+  of sites whose terms forbid it. Nothing loads LinkedIn posting pages in the
+  background (NS-476). Stop on a challenge (ADR-0003). See the live Ashby handoff below.
 - **Freshness first.** Sourcing and queue order favor newly posted jobs (SRC-012…016).
 - **Safe to repeat.** Every external side effect carries an idempotency key. Retries never
   double-submit or double-send (RES-006).
@@ -161,9 +161,9 @@ Held by tests, hooks or triggers. Never route around one.
 The main rules from the ticket history. The rest are in `.claude/rules/ticket-rules.md` (loaded
 for any code under `apps/` or `packages/`) and, in full, in `docs/history/`.
 
-- **LinkedIn lookup (ADR-0063, ADR-0068–0070).** Never follow a URL from email. One lookup run
-  per trusted Check now click; no timer starts one. Stop on sign-in, challenge, redirect or
-  cancellation. Employer reads: no redirects, cookies, page scripts, model calls or applications.
+- **LinkedIn (ADR-0063, ADR-0069, ADR-0070, NS-476).** Never follow a URL from email. Nothing
+  loads LinkedIn in the background; Save this job reads only the open tab after the click.
+  Employer reads: no redirects, cookies, page scripts, model calls or applications.
 - **Live Ashby handoff (NS-121, NS-436).** Never log or save a code or puzzle image. Never infer
   submission from a network success. On timeout, check the handoff before any retry.
 - **No blind retries (NS-446, NS-452, NS-453).** An ambiguous submission, a missed response, a

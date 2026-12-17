@@ -41,11 +41,11 @@ Short rules that came from single tickets. Each line points to its ticket; the f
 
 ## Network and privacy
 
-- LinkedIn (ADR-0063, ADR-0068–0070): never follow a URL from email; one lookup per trusted Check
-  now click, no timer; background requests only, parsed in an inert template, no tabs or page
-  scripts; stop on sign-in, challenge, redirect or cancellation; never a scored job from a link
-  alone. Employer reads use `readEmployerPosting` with `postingFetch` only: no redirects,
-  cookies, page scripts, prohibited sites, model calls or applications.
+- LinkedIn (ADR-0063, ADR-0069, ADR-0070): never follow a URL from email. Since NS-476 nothing
+  requests `www.linkedin.com` in the background (ADR-0068's lookup is gone); Save this job reads
+  only the tab the user opened, after the click. Never a scored job from a link alone. Employer
+  reads use `readEmployerPosting` with `postingFetch` only: no redirects, cookies, page scripts,
+  prohibited sites, model calls or applications.
 - GitHub evidence (NS-448, ADR-0065): unauthenticated `api.github.com` only; no page DOM,
   private token or extra host permission; no source patches, commit messages, real names or
   emails stored or logged; activity never proves authorship or completion.
