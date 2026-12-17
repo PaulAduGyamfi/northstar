@@ -486,4 +486,3 @@ NS-466: an Ashby checkbox question whose boxes are named by their options' words
 holder of that path, nothing else to answer in it, the title's `for` naming it, one own label per
 box equal to its name, no repeated option. The filler finds its boxes by place in that holder's one
 checkbox fieldset. Never locate such a box by its id, which changes on every load.
-
