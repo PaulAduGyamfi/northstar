@@ -173,7 +173,7 @@ erDiagram
 
 ## 6. Deployment
 
-Run `pnpm start` from the repository root after the [first-time setup](../runbooks/beta.md#the-first-time). [Compose](../../docker-compose.yml) defines Postgres, Temporal, SeaweedFS and Grafana LGTM. The launcher starts the API, web app and worker locally. A hosted deployment and multi-tenant access remain separate product decisions.
+Run `pnpm start` from the repository root after the [first-time setup](../runbooks/beta.md#the-first-time). [Compose](../../docker-compose.yml) defines Postgres and Temporal. The launcher starts the API, web app and worker locally. A hosted deployment and multi-tenant access remain separate product decisions.
 
 ## 7. Monorepo layout
 

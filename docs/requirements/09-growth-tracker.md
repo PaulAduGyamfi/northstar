@@ -13,11 +13,11 @@ paste it into Grow and choose **Track project** ([ADR-0055](../adr/0055-removed-
 
 | Track | Type | Status | Source / link | Notes |
 |---|---|---|---|---|
-| Backpocket | Side project | Active | — (repo TBD) | |
-| Countersign | Side project | **Backlogged** | — | Parked; resurfaces only on explicit decision |
+| Pocketbook | Side project | Active | — (repo TBD) | |
+| Signpost | Side project | **Backlogged** | — | Parked; resurfaces only on explicit decision |
 | AWS Solutions Architect Associate | Course → certification | Active | Udemy course (user-provided share link) | End goal: pass SAA exam; Credly badge feeds VIS-001 |
 | Anthropic FDE pathway | Course path | Active | anthropic-partners.skilljar.com/path/claude-fde | Directly relevant to FDE/AI-engineer target roles |
-| Scripture Challenge — production hardening | Project | Active | Claude artifact (user-provided link) | Hardening backlog TBD (Q-09) |
+| Verse Quiz — production hardening | Project | Active | Claude artifact (user-provided link) | Hardening backlog TBD (Q-09) |
 
 ## Requirements
 
