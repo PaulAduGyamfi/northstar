@@ -18,6 +18,19 @@ function sources(dir: string, out: string[] = []): string[] {
 }
 
 describe("the headless freeze's lift (NS-477)", () => {
+  const product = () =>
+    ["packages", "apps", "evals", "scripts"]
+      .flatMap((d) => sources(join(ROOT, d)))
+      .map((f) => relative(ROOT, f))
+      .filter((f) => !/\.test\.(ts|tsx|js|jsx|mjs|cjs)$/.test(f) && !f.includes("/test/"));
+
+  it("is never bound through the Apply Gateway's port outside tests", () => {
+    const bound = product().filter((f) =>
+      /headlessAllowed\s*[:=]/.test(readFileSync(join(ROOT, f), "utf8")),
+    );
+    expect(bound).toEqual([]);
+  });
+
   it("is named only by tests and the file that defines it", () => {
     const named = ["packages", "apps", "evals", "scripts"]
       .flatMap((d) => sources(join(ROOT, d)))

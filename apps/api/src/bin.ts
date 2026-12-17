@@ -1493,7 +1493,13 @@ try {
             allowsVisit: (url) => termsFor(url).terms !== "prohibited",
           }),
     // NS-477: jobs Paul applies to himself, the extension filling the form.
-    pressSubmit: async (jobIds) => readPressSubmitJobs(db, await candidateId(), jobIds),
+    pressSubmit: async (jobIds) =>
+      readPressSubmitJobs(
+        db,
+        await candidateId(),
+        jobIds,
+        (url) => termsFor(url).terms !== "prohibited",
+      ),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
     applications: async () => readJobApplications(db, await candidateId(), true),
     // One job for its own page (the job queue, slice 1): read-only.

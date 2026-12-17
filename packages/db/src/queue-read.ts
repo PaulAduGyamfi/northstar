@@ -1,7 +1,8 @@
 import {
   APPLICATION_STATUSES,
+  byHandUrlOf,
   type CandidateId,
-  handApplyUrlOf,
+  copilotUrlOf,
   isTerminal,
   type PreparableSource,
   preparableKind,
@@ -113,14 +114,24 @@ async function readSourcesOf(
 // Which of the given jobs Paul applies to himself, with the extension filling the form (NS-477): a
 // by-hand site's posting or a Copilot page (`handApplyUrlOf`), over the same sources in the same
 // order as the package step. Jobs says "You'll press Submit". Read-only, ids only.
+// `allowsVisit`: the caller's terms check, so a Copilot page on a site whose terms forbid automated
+// use (no fill, and the queue leaves it out) is never said to be filled by the extension.
 export async function readPressSubmitJobs(
   db: Db,
   candidateId: CandidateId,
   jobIds: readonly string[],
+  allowsVisit: (url: string) => boolean,
 ): Promise<Set<string>> {
   const ids = [...jobIds];
   const sources = await readSourcesOf(db, candidateId, ids);
-  return new Set(ids.filter((id) => handApplyUrlOf(sources.get(id) ?? []) !== null));
+  return new Set(
+    ids.filter((id) => {
+      const list = sources.get(id) ?? [];
+      if (byHandUrlOf(list) !== null) return true;
+      const page = copilotUrlOf(list);
+      return page !== null && allowsVisit(page);
+    }),
+  );
 }
 
 // Which of the given jobs no application package can be built for (NS-374 finding 6): the

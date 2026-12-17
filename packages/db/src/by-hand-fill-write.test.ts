@@ -12,6 +12,7 @@ import {
 import type { Db } from "./db.js";
 import { recordPackageNeedsHuman } from "./package-write.js";
 import { readApplicationProgress } from "./progress-read.js";
+import { readPressSubmitJobs } from "./queue-read.js";
 import { domainEvent, jobSource } from "./schema.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 
@@ -212,5 +213,15 @@ describe("readNewestBankAnswers", () => {
     await banked("conflict", "policy");
     const ids = (await readNewestBankAnswers(db, candidateId)).map((b) => b.canonicalId);
     expect(ids).toEqual(["about-yourself", "conflict"]);
+  });
+});
+
+describe("readPressSubmitJobs (NS-477)", () => {
+  it("names a Copilot job only when its page's terms allow a visit", async () => {
+    await addSource("https://careers.example.com/jobs/7");
+    expect([
+      [...(await readPressSubmitJobs(db, candidateId, [jobId], () => true))],
+      [...(await readPressSubmitJobs(db, candidateId, [jobId], () => false))],
+    ]).toEqual([[jobId], []]);
   });
 });

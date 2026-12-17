@@ -308,6 +308,34 @@ describe("submitApplication with a general filler package", () => {
     ]);
   });
 
+  it("lets Ashby and a hosted Lever posting past the freeze, on to the Gate (NS-477)", async () => {
+    const world = fakeWorld({ genericOpen: form });
+    const { headlessAllowed: _lifted, ...frozen } = world.ports;
+    const id = "00000000-0000-4000-8000-000000000011";
+    const kinds = await Promise.all(
+      [
+        `https://jobs.ashbyhq.com/globex/${id}/application`,
+        `https://jobs.lever.co/globex/${id}/apply`,
+      ].map((applyUrl) => {
+        const host = new URL(applyUrl).hostname;
+        const p = pkg({
+          applyUrl,
+          firstPage: { ...pkg().firstPage, page: { ...PAGE, actionHost: host } },
+        });
+        // No approval: the Gate refuses it, which only a package past the freeze ever reaches.
+        return submitApplication(frozen, {
+          candidateId,
+          decisionId: randomUUID(),
+          package: p,
+        }).then(
+          (r) => (r.ok ? "ok" : r.error.kind),
+          (e: unknown) => (e instanceof NotApprovedError ? "NotApproved" : "threw"),
+        );
+      }),
+    );
+    expect(kinds).toEqual(["NotApproved", "NotApproved"]);
+  });
+
   it("refuses a package for a site Paul applies to himself before asking the Gate (NS-393)", async () => {
     const world = fakeWorld({ genericOpen: form });
     const host = "apply.deloitte.com";

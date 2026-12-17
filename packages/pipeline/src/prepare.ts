@@ -153,6 +153,30 @@ export async function preparePackage(
   // for him with `apply_by_hand`, and the extension fills the form. The same rule the queue asks
   // (`preparableKind`).
   if (handApplyUrlOf(inputs.sources) !== null) {
+    // A round a crash left at package_ready, filed for a site frozen since (NS-477): a stored
+    // package moves on to wait for Paul as before (the gateway refuses to send it headless), and a
+    // round never filed goes back to queued, so the stop below leaves "I applied" a move to make.
+    if (inputs.application.status === "package_ready") {
+      const resumed = await resumeFiledRound(db, input, inputs);
+      if (resumed !== null) return resumed;
+      const rounds = await readPackageRounds(db, input.candidateId, inputs.application.id);
+      if (rounds.lastPackageId !== null) {
+        const requeued = await transitionApplication(db, {
+          candidateId: input.candidateId,
+          applicationId: ApplicationId.parse(inputs.application.id),
+          from: "package_ready",
+          to: "queued",
+          actor: "system",
+          reason: "",
+          inputsSummary: "",
+          links: [],
+          reasonCode: "inputs_changed",
+          // fileRound's own key for that round's requeue, so either path makes it once.
+          idempotencyKey: `application:${inputs.application.id}:package:${rounds.lastPackageId}:requeued`,
+        });
+        if (!requeued.ok) return { kind: "move_refused", reason: requeued.error.kind };
+      }
+    }
     const reasons: Record<string, number> = {};
     if (!inputs.contact) reasons.no_contact = 1;
     if (!inputs.resume?.pdfSha256) reasons[resumeStop(inputs)] = 1;
