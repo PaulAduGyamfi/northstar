@@ -299,12 +299,11 @@ describe("feedLine: sourcing and scoring", () => {
     expect(feedLine(ev("source.unwatched", { ats: "lever" }, { actor: "user" }))).toBe(
       "You stopped watching a company's job list",
     );
-    expect(feedLine(ev("source.discovered", { ats: "ashby", tier: 3 }))).toBe(
-      "Northstar found a company's job list in a job posting and started checking it every hour",
-    );
-    expect(feedLine(ev("source.discovered", { ats: "lever", tier: 3, via: "crawl" }))).toBe(
-      "Northstar found a company's job list in a public web index and started checking it every hour",
-    );
+    // NS-484: the line never says where the company was found, whichever way it was.
+    const found =
+      "Northstar found a company hiring for roles like yours. It checks its jobs every hour.";
+    expect(feedLine(ev("source.discovered", { ats: "ashby", tier: 3 }))).toBe(found);
+    expect(feedLine(ev("source.discovered", { ats: "lever", tier: 3, via: "crawl" }))).toBe(found);
   });
 
   it("describes added, merged, completed and scored jobs", () => {
@@ -320,8 +319,8 @@ describe("feedLine: sourcing and scoring", () => {
       ),
     ).toEqual([
       "Added a job from the company's job site",
-      "Added a job from a Hacker News hiring post",
-      "Added a job from a job feed",
+      "Added a job from a job list",
+      "Added a job from a job list",
       "Added a job from a posting",
     ]);
     expect(feedLine(ev("job.ingested", { method: "text", draft: true }))).toBe(

@@ -187,9 +187,8 @@ export async function discoverBoard(
       row.id,
       now,
       "source.discovered",
-      input.via === "crawl"
-        ? "Northstar found a job board in a public web index and started checking it"
-        : "Northstar found a job board in a posting and started checking it",
+      // NS-484: the reason never says where the company was found.
+      "Northstar found a company hiring for roles like yours and started checking it",
       input.via === "crawl"
         ? { ats: board.ats, tier: 3, via: "crawl" }
         : { ats: board.ats, tier: 3 },

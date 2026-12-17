@@ -225,7 +225,7 @@ export const KINDS: Record<string, KindWords> = {
   // NS-382: a pass of the worker's daily search of a public web index for companies' job lists.
   // The next day's pass searches again, so resolving only records Paul's choice.
   "jobs.discover": {
-    what: "Finding new companies through a public web index",
+    what: "Finding new companies hiring for roles like yours",
     next: {
       retry: "Tomorrow's search looks again on its own.",
       skip: "Nothing more is done about this search. Tomorrow's still runs.",
@@ -387,7 +387,7 @@ const REASONS: Record<string, string> = {
   inbox_status_stopped: "updating applications from your email stopped partway",
   inbox_grade_stopped: "grading recruiter emails stopped partway",
   inbox_reply_stopped: "drafting replies to recruiters stopped partway",
-  inbox_alerts_stopped: "reading LinkedIn job alerts stopped partway",
+  inbox_alerts_stopped: "reading job alert emails stopped partway",
   inbox_nudge_stopped: "drafting follow-up emails stopped partway",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
   // Robustness pass 2026-12-10 (#794): interview detection stopped partway. One a day.

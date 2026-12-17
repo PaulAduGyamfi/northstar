@@ -253,8 +253,8 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
           type="button"
           className={styles.check}
           disabled={phase === "starting"}
-          title="Check boards and Gmail alerts"
-          aria-description="Check due boards and 30 days of Gmail alerts. Saved company links get their job details."
+          title="Check for new jobs"
+          aria-description="Check for new jobs and 30 days of job alert emails. Saved company links get their job details."
           onClick={() => {
             setPaused(false);
             void start();

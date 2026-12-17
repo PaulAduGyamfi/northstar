@@ -90,7 +90,7 @@ it("shows how to remove a source filter without losing other choices", () => {
   expect(html).toContain('aria-label="Remove Employer boards only filter"');
   expect(html).toContain('href="/jobs?work=remote&amp;sort=fit#matched-jobs"');
   expect(html).toContain('href="/jobs?sort=fit#matched-jobs"');
-  expect(html).toContain("Jobs also seen in feeds or LinkedIn alerts are excluded.");
+  expect(html).toContain("Only jobs from companies’ own job pages.");
 });
 
 it("keeps direct results graded and leaves unscored available for alerts", () => {

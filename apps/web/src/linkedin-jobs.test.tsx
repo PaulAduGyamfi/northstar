@@ -97,7 +97,8 @@ it("never treats an email or pasted URL as a scored or queueable job", () => {
   expect(html).toContain("Open posting");
   expect(html).toContain(employer.url);
   expect(html).not.toContain("Not scored yet");
-  expect(html).toContain("Check now");
+  // NS-484: Check now no longer looks a posting up, so the row never promises it will.
+  expect(html).not.toContain("Check now");
   expect(html).toContain("A score needs the job description");
   expect(html).toContain("Save this job in the extension");
   expect(html).not.toContain("See the job");
@@ -261,7 +262,7 @@ it("explains unresolved postings even when there are no ranked results", () => {
   expect(html).toContain("399 emails");
   expect(html).toContain("14 without a direct company link");
   expect(html).toContain("8 without a company link");
-  expect(html).toContain("open the posting on LinkedIn and choose Save this job");
+  expect(html).toContain("shows its details once you open the posting and choose Save this job");
   expect(html).not.toMatch(/Chrome extension|Sign in to LinkedIn in Chrome/);
   expect(html).toContain("6 linked but missing full details");
   expect(html).toContain("https://www.linkedin.com/jobs/view/321/");

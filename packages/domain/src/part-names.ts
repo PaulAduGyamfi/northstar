@@ -43,8 +43,8 @@ export const SITES: Record<string, string> = {
   smartrecruiters: "SmartRecruiters",
   workable: "Workable",
   workday: "Workday",
-  hn_hiring: "Hacker News hiring posts",
-  feed: "job feeds",
+  hn_hiring: "a monthly hiring list",
+  feed: "job lists you added",
 };
 
 // What each model route does for Paul (its `agent:<route>` switch), by the route's name: one per
@@ -113,7 +113,7 @@ export function isPluralPart(code: string): boolean {
 const capitalize = (s: string) => (s === "" ? s : s[0]?.toUpperCase() + s.slice(1));
 
 // Proper names a part's name can start with, kept capitalised inside a sentence.
-const PROPER = new Set([...Object.values(SITES), "Gmail", "Hacker"].map((w) => w.split(" ")[0]));
+const PROPER = new Set([...Object.values(SITES), "Gmail"].map((w) => w.split(" ")[0]));
 
 // A part's name inside a sentence: "You switched off sending applications", but "Gmail drafts",
 // "AI help (Claude)" and "Lever application pages" keep their capitals.

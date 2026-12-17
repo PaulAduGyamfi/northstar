@@ -46,7 +46,7 @@ export function JobListItem({
               Saved by you
             </span>
           )}
-          {linkedin && <span className="job-linkedin">LinkedIn</span>}
+          {linkedin && <span className="job-linkedin">From an alert</span>}
         </div>
         {row.page === null ? (
           <span className="job-list-title">{row.title}</span>
