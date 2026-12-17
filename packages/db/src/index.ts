@@ -866,6 +866,8 @@ export {
   readPipelineState,
   readPipelineWork,
 } from "./pipeline-state-read.js";
+// Applying with a plain email address (NS-479): an event, no table.
+export { PLAIN_EMAIL_SET, readPlainEmail, setPlainEmail } from "./plain-email-write.js";
 // What an auto-approve rule would have sent over the last month (NS-326), read-only.
 export { type PolicyPreview, PREVIEW_DAYS, previewPolicy } from "./policy-preview-read.js";
 // Prep plans through the Gate and the Calendar writer's ledger (NS-241 slice 4, ADR-0031).

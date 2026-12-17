@@ -2,7 +2,7 @@
 
 Status: draft
 Requirements: SRC-002, SRC-005, SRC-006, UX-014
-Rules that apply: ADR-0003, ADR-0063, ADR-0068, ADR-0069, ADR-0070, ADR-0076 (new, proposed),
+Rules that apply: ADR-0003, ADR-0063, ADR-0068, ADR-0069, ADR-0070, ADR-0077 (new, proposed),
 `.claude/rules/extension.md`, `.claude/rules/web.md`
 
 ## Why
@@ -30,7 +30,7 @@ Northstar as a service this risks LinkedIn's terms and the user's account (issue
 - The Jobs page no longer dispatches `ns:resolve-linkedin-background`. While imports still lack an
   employer link it says how many, and that the user can open one on LinkedIn and choose
   **Save this job**.
-- ADR-0076 (proposed, for Paul to accept) supersedes ADR-0068 and the background parts of
+- ADR-0077 (proposed, for Paul to accept) supersedes ADR-0068 and the background parts of
   ADR-0069 and ADR-0070.
 
 ## Acceptance criteria

@@ -110,7 +110,7 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   `JOB_EMBEDDINGS` on in tests or call the client without a `JOB_DUPLICATE_THRESHOLD`.
 - Default model `claude-opus-5-5` with adaptive thinking and an explicit `effort` per route.
   A cheaper tier needs an eval result and an amendment to ADR-0006.
-  Since NS-475 (ADR-0076, Proposed) a route may name a `tier` (`small`, `mid`, `top`;
+  Since NS-475 (ADR-0076, Accepted) a route may name a `tier` (`small`, `mid`, `top`;
   `MODEL_TIERS`), read only through `modelOf`. Every route stays on `top` until its eval is
   re-recorded on the new tier and the move is recorded in ADR-0076. A test pins the registered
   routes. The small tier (Haiku 5.5) gets no server-side `fallbacks` (`hasServerFallback`), and

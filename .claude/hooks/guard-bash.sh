@@ -4,7 +4,7 @@
 # spellings; this catches common variants (flags in another order, a +refspec, cat .env).
 # It is a seatbelt, not a sandbox: a determined script can get around any text check, so Paul
 # still reviews the plan.
-# Adapted from countersign/.claude/hooks/guard-bash.sh (Paul's own repo).
+# Adapted from the guard-bash.sh hook in Paul's earlier project.
 set -euo pipefail
 
 input=$(cat)

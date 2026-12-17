@@ -30,6 +30,7 @@ import {
   setApplicationFile,
   setContact,
   setCoverLetter,
+  setPlainEmail,
   setProfileSetting,
   transitionApplication,
   writeProfileImport,
@@ -335,6 +336,20 @@ describe("preparePackage", () => {
       emails,
       await readApplicationTag(db, candidateId, applicationId),
     ]).toEqual([true, [`test+ns-${tag}@example.com`], tag]);
+  });
+
+  it("sends Paul's plain stored address, with no tag, while he chose it, and the Gate files it", async () => {
+    await complete();
+    await setPlainEmail(db, { candidateId, on: true });
+    const result = await prepare();
+    const emails = (
+      await db
+        .select({ pkg: applicationPackageSchema.applicationPackage.package })
+        .from(applicationPackageSchema.applicationPackage)
+    ).map((r) => r.pkg.contact.email);
+    expect([result.kind, emails, await readApplicationTag(db, candidateId, applicationId)]).toEqual(
+      ["filed", ["test@example.com"], null],
+    );
   });
 
   it("files nothing new on a rerun: the application is no longer queued", async () => {

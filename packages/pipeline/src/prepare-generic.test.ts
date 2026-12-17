@@ -16,6 +16,7 @@ import {
   setConsentPolicy,
   setContact,
   setCoverLetter,
+  setPlainEmail,
   setProfileSetting,
   transitionApplication,
   writeProfileImport,
@@ -201,6 +202,17 @@ describe("prepareGenericPackage", () => {
       1,
       1,
       ["fn", "ln", "em", "cv", "auth"],
+    ]);
+  });
+
+  it("files the general filler's package with Paul's plain address while he chose it (NS-479)", async () => {
+    await storeProfile();
+    await setPlainEmail(db, { candidateId, on: true });
+    const result = await prepare(reader({ kind: "form", page: PAGE }).read);
+    const stored = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    expect([result.kind, stored.map((r) => r.package.contact.email)]).toEqual([
+      "filed",
+      ["test@example.com"],
     ]);
   });
 

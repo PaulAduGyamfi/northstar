@@ -148,6 +148,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only), which
   since the general filler slice reads `generic_application_package` rows too;
   `requestGenericPackageApproval` holds a generic package's letter to the same rule.
+  Paul's "Use my plain email on applications" (NS-479) has no table either: the newest
+  `profile.plain_email_set` event by `user` on `candidate:<id>` (payload `{ on }` only), written
+  only through `plain-email-write.ts` (`setPlainEmail`, the same choice stores nothing) and read by
+  `readPlainEmail` (off with none). While on, `withTag` sends the stored address untagged; a site
+  account's tenant tag is unchanged.
   Letters Northstar drafted (NS-390 slice 3, migration 0146) are `cover_letter`, one per candidate
   and application, append-only (a trigger), written only through `cover-letter-draft-write.ts`
   (`saveDraftedCoverLetter`, under the application's row lock; a second save stores nothing). The
@@ -1003,7 +1008,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   from email. Select the four card fields explicitly in the mail writer.
   Migration 0177 stores validated employer URLs. Migration 0178 tracks misses and
   saves made before import by owner and posting ID. Since NS-476 nothing looks LinkedIn
-  up in the background (ADR-0076); `nextAlertLink` has no caller left. With trusted
+  up in the background (ADR-0077); `nextAlertLink` has no caller left. With trusted
   posting identity and scoped details from a save on an open tab, use
   saveLinkedInJob to add the employer source and fill missing fields under the
   owner lock (ADR-0069). Never turn a URL alone into a job match.

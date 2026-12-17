@@ -11,6 +11,7 @@ import {
   readPackageInputs,
   readPackageRounds,
   readPipelineState,
+  readPlainEmail,
   recordPackageNeedsHuman,
   transitionApplication,
 } from "@northstar/db";
@@ -229,10 +230,11 @@ export async function preparePackage(
   const missingFiles = fields?.unsupported.filter((u) => !attached.has(u.fieldName)) ?? [];
   if (missingFiles.length > 0) add("file_upload", missingFiles.length);
 
-  // The form gets the application's tagged address (VER-007), so its mail links by tag first. The
-  // tag is assigned once the package's inputs are complete (even if assembly then stops for
-  // Paul) and kept for good, so a rerun builds the same package; a stored address with its own
-  // `+` part goes out as it is (tags never stack).
+  // The form gets the application's tagged address (VER-007), so its mail links by tag first,
+  // unless Paul chose his plain address (NS-479), when `withTag` gives it back untagged. The tag
+  // is assigned once the package's inputs are complete (even if assembly then stops for Paul) and
+  // kept for good, so a rerun builds the same package; a stored address with its own `+` part
+  // goes out as it is (tags never stack).
   const buildable = Boolean(source?.postingId && form && contact && pdf && fields);
   const formContact =
     buildable && contact
@@ -627,13 +629,15 @@ function genericPageAndContext(
   };
 }
 
-// Paul's contact details with the application's own tag on his address.
+// Paul's contact details with the application's own tag on his address, unless he chose to apply
+// with his plain address (NS-479): then the stored address goes as it is, which the Gate accepts.
 export async function withTag(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
   contact: ContactDetails,
 ): Promise<ContactDetails> {
   if (!isTaggableAddress(contact.email)) return contact;
+  if (await readPlainEmail(db, input.candidateId)) return contact;
   const { tag } = await assignTag(db, {
     candidateId: input.candidateId,
     target: { applicationId: input.applicationId },

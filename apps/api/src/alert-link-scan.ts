@@ -14,7 +14,7 @@ export type RecoveryContext = {
   report: (added: boolean) => void;
 };
 
-// What a manual scan's link step reports. Since NS-476 (ADR-0076) nothing reads LinkedIn in the
+// What a manual scan's link step reports. Since NS-476 (ADR-0077) nothing reads LinkedIn in the
 // background, so the only work left is recovery: reading a saved, validated employer posting
 // (ADR-0070). `pending` counts imports that still need a link or details, which the user fills by
 // saving the posting from a tab they have open.

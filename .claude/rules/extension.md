@@ -11,7 +11,7 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
 - `manifest.test.ts` pins `activeTab`, `scripting`, `storage` and the local API, with no
   LinkedIn host (NS-476). Keep Udemy and Claude progress sync in their own content scripts.
   Justify any new permission in the plan.
-- Nothing loads a LinkedIn page the user isn't viewing (ADR-0076, superseding ADR-0068). No
+- Nothing loads a LinkedIn page the user isn't viewing (ADR-0077, superseding ADR-0068). No
   background request, no lookup started from a Northstar page, no host permission for it.
   `no-background-linkedin.test.ts` fails when a source that calls `fetch` names LinkedIn or
   the service worker takes a connection. LinkedIn alerts come from Gmail (ADR-0063).
