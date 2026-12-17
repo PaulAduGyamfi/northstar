@@ -400,10 +400,12 @@ describe("the general filler's browser behind its checking proxy", () => {
       // The check must see packets reach its local STUN port, or it could never catch one.
       if (CHROMIUM === null)
         throw new Error("no Chromium for the general filler: install it first");
-      // Named in the shared guard's list (NS-491): it must run with no proxy at all.
+      // Named in the shared guard's list (NS-491): it must run with no proxy at all, and
+      // `--no-proxy-server` keeps the machine's own proxy settings out too.
       const browser = await chromium.launch({
         headless: true,
         executablePath: CHROMIUM,
+        args: ["--no-proxy-server"],
         [POSITIVE_CONTROL]: "webrtc-without-proxy",
       } as LaunchOptions);
       try {

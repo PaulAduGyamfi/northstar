@@ -25,8 +25,9 @@ const PROXY_SWITCHES = [
 // a listener on this machine; a name not listed here is refused like any other launch.
 export const POSITIVE_CONTROL = Symbol.for("northstar.test.positiveControl");
 export const POSITIVE_CONTROLS: Readonly<Record<string, string>> = {
-  // apps/worker/src/generic-browser-e2e.test.ts: with the general filler's args and no proxy,
-  // WebRTC sends UDP to a local STUN listener, so the proxied launch is what stops it.
+  // apps/worker/src/generic-browser-e2e.test.ts: with no WebRTC switch and no proxy
+  // (`--no-proxy-server`), WebRTC sends UDP to a local STUN listener, so the general filler's
+  // proxied launch is what stops it.
   "webrtc-without-proxy": "WebRTC reaches a local listener when no proxy holds it back",
   // apps/worker/src/generic-browser-e2e.test.ts: with --no-proxy-server, WebTransport sends
   // datagrams to a local listener, so the checking proxy is what stops them.
