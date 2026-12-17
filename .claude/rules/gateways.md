@@ -486,3 +486,8 @@ NS-466: an Ashby checkbox question whose boxes are named by their options' words
 holder of that path, nothing else to answer in it, the title's `for` naming it, one own label per
 box equal to its name, no repeated option. The filler finds its boxes by place in that holder's one
 checkbox fieldset. Never locate such a box by its id, which changes on every load.
+
+NS-467: Lever's invisible hCaptcha is no challenge while its frames stay hidden; a shown frame is.
+Only on `jobs.lever.co`, and only for the recorded shape (one hidden CAPTCHA submit, exactly one
+shown `button[type="button"]#btn-submit` reading "Submit application"), does the driver press that
+button. Never press it elsewhere, and never treat a shown hCaptcha frame as anything but Paul's.
