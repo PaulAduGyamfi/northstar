@@ -100,6 +100,10 @@ const NO_FORM = -1;
 const WORKDAY_STEP = -2;
 const FORMS = "xpath=//form";
 const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not([type])';
+// Lever's host and its shown "Submit application" button (NS-467): pressed instead of the form's
+// hidden hCaptcha submit, which Lever's own script presses after its invisible check.
+const LEVER_HOST = "jobs.lever.co";
+const LEVER_SUBMIT = 'button[type="button"]#btn-submit';
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
 // The initial request can leave Ashby's spinner up longer than the receipt takes: recorded
 // between 5 s and 61 s on the same postings (NS-462). The gateway still bounds the entire open
@@ -432,8 +436,13 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   };
   let blockQueryNavigation = false;
   // The form `open` read: its index, the page's form count, and the page as read.
-  let form: { index: number; count: number; page: GenericFormPage; getMethod: boolean } | null =
-    null;
+  let form: {
+    index: number;
+    count: number;
+    page: GenericFormPage;
+    getMethod: boolean;
+    leverPress?: boolean;
+  } | null = null;
 
   const active = (): void => {
     if (closed || stopped) throw new DriverError("the driver was closed");
@@ -535,7 +544,14 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     opening = false,
   ): Promise<
     | { kind: "challenge"; state: GenericPageState }
-    | { kind: "form"; index: number; count: number; page: GenericFormPage; getMethod: boolean }
+    | {
+        kind: "form";
+        index: number;
+        count: number;
+        page: GenericFormPage;
+        getMethod: boolean;
+        leverPress?: boolean;
+      }
     | { kind: "other"; ashbyProblem?: string; genericProblem?: string }
   > {
     guard();
@@ -580,8 +596,20 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     const comboboxes = (collected.forms[generic.formIndex] ?? []).some(
       (c) => c.type === "combobox",
     );
+    // Lever (NS-467, its recording): the form's one submit is hCaptcha's hidden button, pressed by
+    // the script behind the one shown "Submit application" type=button. Only on Lever's own host
+    // and only in exactly that shape is the form taken, and that shown button is what is pressed.
+    const judged = formProblem(facts);
+    const [only] = facts.submits;
+    const leverPress =
+      judged === "captcha_submit" &&
+      host === LEVER_HOST &&
+      facts.submits.length === 1 &&
+      only?.captcha === true &&
+      only.hidden &&
+      facts.leverSubmits === 1;
     const problem =
-      formProblem(facts) ??
+      (leverPress ? null : judged) ??
       (comboboxes ? "combobox" : null) ??
       (generic.page.fields.some((f) => f.locator.startsWith("@")) ? "unnamed_fields" : null);
     if (problem !== null) {
@@ -594,6 +622,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       count: collected.forms.length,
       page: generic.page,
       getMethod: facts.getMethod,
+      leverPress,
     };
   }
 
@@ -879,7 +908,13 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         return { kind: "page", url: page.url() };
       }
       approvedPage = formUrl;
-      form = { index: now.index, count: now.count, page: now.page, getMethod: now.getMethod };
+      form = {
+        index: now.index,
+        count: now.count,
+        page: now.page,
+        getMethod: now.getMethod,
+        leverPress: now.leverPress,
+      };
       return { kind: "form", url: page.url(), page: now.page };
     },
 
@@ -1066,7 +1101,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             ? page.locator(WORKDAY_NEXT)
             : opened.index === NO_FORM
               ? page.locator(`button.${ASHBY.submit}`)
-              : page.locator(FORMS).nth(opened.index).locator(SUBMIT_SELECTOR);
+              : opened.leverPress
+                ? page.locator(FORMS).nth(opened.index).locator(LEVER_SUBMIT)
+                : page.locator(FORMS).nth(opened.index).locator(SUBMIT_SELECTOR);
         guard();
         const buttons = await submit.count();
         if (buttons !== 1) {
@@ -1333,7 +1370,13 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         pinned = entry;
         if (!onEntry(page.url())) return { kind: "page", url: page.url() };
       }
-      form = { index: next.index, count: next.count, page: next.page, getMethod: next.getMethod };
+      form = {
+        index: next.index,
+        count: next.count,
+        page: next.page,
+        getMethod: next.getMethod,
+        leverPress: next.leverPress,
+      };
       return { kind: "form", url: page.url(), page: next.page };
     },
 

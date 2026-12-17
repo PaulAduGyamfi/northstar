@@ -10,7 +10,7 @@ import {
   pickForm,
   toFields,
 } from "./collect.js";
-import { ASHBY_PAGE, doc, el, GREENHOUSE_PAGE, LEVER_PAGE } from "./test/dom.js";
+import { ASHBY_PAGE, doc, el, type FakeElement, GREENHOUSE_PAGE, LEVER_PAGE } from "./test/dom.js";
 
 // Reading an application page (NS-142) on synthetic pages in a stand-in DOM.
 
@@ -217,6 +217,44 @@ describe("challenge signals from the page", () => {
     ]).toEqual([true, true, false, false, false, false, false]);
   });
 
+  // NS-467: Lever mounts an invisible hCaptcha. Its widget and frames sit hidden on the form until
+  // the site decides to challenge, so only a shown hCaptcha frame, or a widget with no frame at all
+  // (nothing to tell), is a challenge.
+  it("reads hCaptcha as a challenge only when one of its frames is shown or it has no frame", () => {
+    const frameSrc =
+      "https://newassets.hcaptcha.com/captcha/v1/abc/static/hcaptcha.html#frame=challenge";
+    const widget = () => el("div", { class: "h-captcha" });
+    const hiddenFrame = {
+      ...el("iframe", { src: frameSrc }),
+      parentElement: el("div", { style: "visibility: hidden" }),
+    };
+    const shownFrame = el("iframe", { src: frameSrc });
+    const lookalike = el("iframe", { src: "https://hcaptcha.com.example.com/captcha" });
+    expect([
+      signals(doc([], { others: [widget(), hiddenFrame] })).visibleCaptcha,
+      signals(doc([], { others: [widget(), hiddenFrame, shownFrame] })).visibleCaptcha,
+      signals(doc([], { others: [shownFrame] })).visibleCaptcha,
+      signals(doc([], { others: [widget()] })).visibleCaptcha,
+      signals(doc([], { others: [widget(), lookalike] })).visibleCaptcha,
+    ]).toEqual([false, true, true, true, true]);
+  });
+
+  it("counts only Lever's shown type=button #btn-submit reading exactly Submit application", () => {
+    const button = (attrs: Record<string, string>, text: string) => ({
+      ...el("button", attrs),
+      textContent: ` ${text} `,
+    });
+    const leverSubmits = (b: FakeElement) =>
+      checkCollected(collectPage(null, doc([[el("input", { name: "name" }), b]]))).facts[0]
+        ?.leverSubmits;
+    expect([
+      leverSubmits(button({ type: "button", id: "btn-submit" }, "Submit application")),
+      leverSubmits(button({ type: "button", id: "btn-submit", hidden: "" }, "Submit application")),
+      leverSubmits(button({ type: "button", id: "btn-submit" }, "Submit")),
+      leverSubmits(button({ type: "submit", id: "btn-submit" }, "Submit application")),
+      leverSubmits(button({ type: "button", id: "submit" }, "Submit application")),
+    ]).toEqual([1, 0, 0, 0, 0]);
+  });
   it("finds one-time code fields by autocomplete or name, not by a word that only contains otp", () => {
     expect([
       signals(doc([[el("input", { name: "code", autocomplete: "one-time-code" })]])).oneTimeCode,

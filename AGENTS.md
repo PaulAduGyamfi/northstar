@@ -4994,3 +4994,11 @@ the cut text is what is stored as the description and checked for provenance.
 whose ids change on every load (Plaid) as one `checkbox_group` with locator `path:<field path>`
 (`readPathCheckboxes`), under the recorded shape only. `ashbyChoose` and `ashbyValueOf` find its
 boxes by place in that question's one checkbox fieldset.
+
+## NS-467 Lever's invisible hCaptcha and its Submit button
+
+`collectPage` reads hCaptcha as a challenge only when one of its frames is shown, or the widget has
+no frame. On `jobs.lever.co` only, a form whose one submit is the hidden CAPTCHA button and which
+has exactly one shown `button[type="button"]#btn-submit` reading "Submit application"
+(`leverSubmits`) opens as a form, and the driver presses that button. Elsewhere the shape is
+still refused.

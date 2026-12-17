@@ -97,6 +97,11 @@ export type FormFacts = {
   // Submit controls that override the form's method or target (`formmethod`, `formaction`,
   // `formtarget`, `formenctype`): the form's own method no longer says how it is sent.
   submitOverrides: number;
+  // Lever's visible "Submit application" (NS-467, its 2026-11-27 recording): a shown
+  // `button[type="button"]` with id `btn-submit` and exactly those words. Its own script runs the
+  // invisible hCaptcha and then presses the hidden captcha submit. Counted; the general driver uses
+  // it only on Lever's host and only when that hidden button is the form's one submit.
+  leverSubmits?: number;
 };
 
 export type CollectedPage = {
@@ -139,6 +144,19 @@ export function collectPage(mode: null | "facts", doc?: DomDocument): CollectedP
       return (
         url.protocol === "https:" &&
         (host === "captcha-delivery.com" || host.endsWith(".captcha-delivery.com"))
+      );
+    } catch {
+      return false;
+    }
+  };
+  // A frame hCaptcha serves itself, over https on its own hosts (NS-467), by the parsed host.
+  const isHcaptchaFrame = (src: string | null): boolean => {
+    if (!src) return false;
+    try {
+      const url = new URL(src, "https://page.invalid/");
+      const host = url.hostname.toLowerCase().replace(/\.$/, "");
+      return (
+        url.protocol === "https:" && (host === "hcaptcha.com" || host.endsWith(".hcaptcha.com"))
       );
     } catch {
       return false;
@@ -231,6 +249,7 @@ export function collectPage(mode: null | "facts", doc?: DomDocument): CollectedP
       ambiguousIds: 0,
       submits: [],
       submitOverrides: 0,
+      leverSubmits: 0,
       // No method attribute means GET too, in HTML.
       getMethod: clean(form.getAttribute?.("method") ?? "get").toLowerCase() !== "post",
     };
@@ -327,6 +346,15 @@ export function collectPage(mode: null | "facts", doc?: DomDocument): CollectedP
           const overrides = ["formmethod", "formaction", "formtarget", "formenctype"];
           if (overrides.some((a) => el.hasAttribute(a))) fact.submitOverrides++;
         }
+        if (
+          tagName === "button" &&
+          type === "button" &&
+          el.getAttribute("id") === "btn-submit" &&
+          !isHidden(el) &&
+          clean(el.textContent) === "Submit application"
+        ) {
+          fact.leverSubmits = (fact.leverSubmits ?? 0) + 1;
+        }
       }
     }
     forms.push(controls);
@@ -334,6 +362,12 @@ export function collectPage(mode: null | "facts", doc?: DomDocument): CollectedP
   }
   const all = d.getElementsByTagName("*");
   let visibleCaptcha = false;
+  // hCaptcha (NS-467): its widget counts as a check, unless the page has hCaptcha's own frames and
+  // none of them is shown (invisible hCaptcha, as Lever runs it, puts nothing in front of a person
+  // until it opens a puzzle, which shows a frame). A widget with no frames still counts.
+  let hcaptchaWidget = false;
+  let hcaptchaFrames = 0;
+  let hcaptchaShown = 0;
   let cloudflareInterstitial = /^just a moment/i.test(clean(d.title));
   let passwordFields = 0;
   let oneTimeCode = false;
@@ -342,11 +376,11 @@ export function collectPage(mode: null | "facts", doc?: DomDocument): CollectedP
     if (!el) continue;
     const classes = ` ${clean(el.getAttribute("class"))} `;
     const invisible = el.getAttribute("data-size") === "invisible";
-    // A widget Paul would have to solve. Invisible reCAPTCHA shows nothing to solve. hCaptcha
-    // counts even when marked invisible: it can still put up a puzzle, and Lever sets its size by
-    // script, so the attribute can't be trusted (NS-255, the conservative reading of ADR-0003).
+    // A widget Paul would have to solve. Invisible reCAPTCHA shows nothing to solve. hCaptcha's
+    // size attribute can't be trusted (Lever sets it by script, NS-255), so it is judged by its
+    // frames instead (below, NS-467).
     if (classes.includes(" g-recaptcha ") && !invisible) visibleCaptcha = true;
-    if (classes.includes(" h-captcha ")) visibleCaptcha = true;
+    if (classes.includes(" h-captcha ")) hcaptchaWidget = true;
     if (classes.includes(" cf-turnstile ")) visibleCaptcha = true;
     // DataDome's bot check (#794 item 6: SmartRecruiters' one-click flow, many career sites): its
     // challenge and device check show in a frame from captcha-delivery.com. Its script loads on
@@ -356,6 +390,10 @@ export function collectPage(mode: null | "facts", doc?: DomDocument): CollectedP
       const src = el.getAttribute("src");
       if (isBotCheckFrame(src) || (isRecaptchaChallengeFrame(src) && isFrameVisible(el))) {
         visibleCaptcha = true;
+      }
+      if (isHcaptchaFrame(src)) {
+        hcaptchaFrames++;
+        if (isFrameVisible(el)) hcaptchaShown++;
       }
     }
     const id = el.getAttribute("id") ?? "";
@@ -374,6 +412,7 @@ export function collectPage(mode: null | "facts", doc?: DomDocument): CollectedP
       }
     }
   }
+  if (hcaptchaShown > 0 || (hcaptchaWidget && hcaptchaFrames === 0)) visibleCaptcha = true;
   const text = clean(d.body?.textContent);
   const signUpWords = /create (an |your )?account|sign up|register/i.test(text);
   return {
@@ -670,6 +709,7 @@ export function checkCollected(value: unknown): CollectedPage {
       ambiguousIds: count(f.ambiguousIds),
       getMethod: bool(f.getMethod),
       submitOverrides: count(f.submitOverrides),
+      leverSubmits: f.leverSubmits === undefined ? 0 : count(f.leverSubmits),
       submits: list(f.submits, COLLECT_LIMITS.controls).map((s) => {
         // A total across every form, as for controls.
         submitTotal++;

@@ -940,3 +940,68 @@ describe("hosted posting identity", () => {
     expect(p.actions.some((a) => a.action === "click")).toBe(false);
   });
 });
+
+// NS-467: Lever's form (the recorded shape, `test/recorded.ts`) holds one hidden submit tied to its
+// invisible hCaptcha and a shown `type="button"` #btn-submit reading "Submit application", whose
+// own script sends the form. Only on Lever's host is that one visible button pressed.
+describe("Lever's application form", () => {
+  const LEVER_HOST = "jobs.lever.co";
+  const LEVER_APPLY = `https://${LEVER_HOST}/example/12345678-aaaa-4444-9999-111111111111/apply`;
+  const leverForm = (text = "Submit application") => [
+    el("input", { name: "name", type: "text", required: "" }, { label: "Full name" }),
+    el("div", { class: "h-captcha", id: "h-captcha" }),
+    el("button", { type: "submit", id: "hcaptchaSubmitBtn", hidden: "" }),
+    { ...el("button", { type: "button", id: "btn-submit" }), textContent: text },
+  ];
+  const hiddenFrame = () => ({
+    ...el("iframe", { src: "https://newassets.hcaptcha.com/captcha/v1/abc/hcaptcha.html" }),
+    parentElement: el("div", { style: "visibility: hidden" }),
+  });
+  const leverPage = (host: string, apply: string, elements = leverForm) =>
+    fakePage({
+      pages: {
+        [apply]: () =>
+          doc([elements()], { formAttrs: { method: "post" }, others: [hiddenFrame()] }),
+      },
+      afterSubmit: { url: `https://${host}/thanks`, page: () => doc([], { text: "Thanks" }) },
+    });
+  const NAME = [
+    { locator: "name", kind: "text" as const, value: "Ada Example", optionIndex: null },
+  ];
+
+  it("fills the form and presses its one shown Submit application button", async () => {
+    const p = leverPage(LEVER_HOST, LEVER_APPLY);
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    expect((await driver.open(LEVER_APPLY)).kind).toBe("form");
+    await driver.fillAndSubmit(NAME, []);
+    expect(p.actions.filter((a) => a.action === "click")).toEqual([
+      { action: "click", selector: 'xpath=//form >> nth=0 >> button[type="button"]#btn-submit' },
+    ]);
+  });
+
+  it("refuses the same shape on any other host", async () => {
+    const apply = `https://${HOST}/example/apply`;
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: leverPage(HOST, apply),
+      host: HOST,
+      checks: checks(),
+    });
+    expect(await driver.open(apply)).toEqual({ kind: "page", url: apply });
+  });
+
+  it("refuses Lever's form when its shown button says anything else", async () => {
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: leverPage(LEVER_HOST, LEVER_APPLY, () => leverForm("Apply")),
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    expect(await driver.open(LEVER_APPLY)).toEqual({ kind: "page", url: LEVER_APPLY });
+  });
+});
