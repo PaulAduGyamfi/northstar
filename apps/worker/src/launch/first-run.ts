@@ -3,7 +3,7 @@ import { isHeadlessShell } from "../browser-path.js";
 
 // The first run of `pnpm start` (#794, Paul: "There shouldn't be anything for me to do besides
 // login and test it out"). Before anything starts, the launcher makes what needs no person:
-// - `.env` from `.env.example`'s first part, with a new database password and storage key;
+// - `.env` from `.env.example`'s first part, with a new database password;
 // - `.env.app` from its "Apps" part, with a database login password, a sign-in key (printed
 //   once; only its SHA-256 is kept), a vault master key file, a push key pair, the path of a
 //   full Chromium already installed, and the Claude key Paul pastes once (or skips);
@@ -121,9 +121,8 @@ export function splitExample(example: string): { owner: string; apps: string } |
 function fillOwner(text: string, ports: FirstRunPorts): string {
   // Letters and digits only, so it needs no escaping in a postgres:// link.
   const password = ports.random(24).toString("hex");
-  let out = fillLine(text, "POSTGRES_PASSWORD", password);
-  out = fillUrlPassword(out, "DATABASE_MIGRATION_URL", password);
-  return fillLine(out, "S3_SECRET_KEY", ports.random(24).toString("hex"));
+  const out = fillLine(text, "POSTGRES_PASSWORD", password);
+  return fillUrlPassword(out, "DATABASE_MIGRATION_URL", password);
 }
 
 async function fillApps(

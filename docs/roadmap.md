@@ -4,7 +4,7 @@ The phases below describe product goals. Work has landed across several phases. 
 
 ## Current beta
 
-- **Setup and infrastructure.** The TypeScript workspace, CI, LLM gateway, event feed and local launcher are in place. Compose defines Postgres with pgvector, Temporal, SeaweedFS and Grafana LGTM.
+- **Setup and infrastructure.** The TypeScript workspace, CI, LLM gateway, event feed and local launcher are in place. Compose defines Postgres with pgvector and Temporal.
 - **Interface.** [Daylight](../DESIGN.md) replaced the [earlier concepts](design/README.md). Activity highlights decisions and fresh matches. Jobs hosts the scan controls. Applications tracks work and outcomes.
 - **Applications.** The Approval Gate supports review and automatic rules. Submission support varies by site. A site that supplies jobs may still require a manual application.
 - **Inbox and interviews.** Optional Google grants enable scheduled reads, approved Gmail drafts and interview prep on Northstar's calendar. The user sends email.

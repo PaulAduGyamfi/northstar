@@ -47,46 +47,6 @@ services:
       retries: 30
     restart: unless-stopped
 
-  # S3-compatible object storage (ADR-0005; SeaweedFS because MinIO stopped publishing images).
-  storage:
-    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
-    command: ["server", "-dir=/data", "-s3", "-s3.port=8333"]
-    environment:
-      # SeaweedFS creates an S3 admin identity from these.
-      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
-      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
-    ports:
-      - "127.0.0.1:${S3_PORT:?set S3_PORT in .env}:8333"
-    volumes:
-      - storage-data:/data
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
-      interval: 5s
-      timeout: 3s
-      retries: 30
-    restart: unless-stopped
-
-  # Grafana + Loki + Tempo + Prometheus and the OpenTelemetry Collector in one image (ADR-0008).
-  # Apps send OTLP to 4317 (gRPC) or 4318 (HTTP); Grafana is on 3000.
-  # Grafana keeps the image's default local login. Accepted for local use only: it is bound to
-  # 127.0.0.1 and holds no data beyond local telemetry (spec NS-104). Same for Temporal's dev UI.
-  lgtm:
-    image: grafana/otel-lgtm:0.41.2@sha256:79dbbe04d810bfe93fd0310610a1643ba4ed420e7432143a810e71e9cba2541e
-    ports:
-      - "127.0.0.1:${GRAFANA_PORT:?set GRAFANA_PORT in .env}:3000"
-      - "127.0.0.1:${OTLP_GRPC_PORT:?set OTLP_GRPC_PORT in .env}:4317"
-      - "127.0.0.1:${OTLP_HTTP_PORT:?set OTLP_HTTP_PORT in .env}:4318"
-    volumes:
-      - lgtm-data:/data
-    healthcheck:
-      test: ["CMD", "curl", "-sf", "http://127.0.0.1:3000/api/health"]
-      interval: 5s
-      timeout: 3s
-      retries: 40
-    restart: unless-stopped
-
 volumes:
   postgres-data:
   temporal-data:
-  storage-data:
-  lgtm-data:
