@@ -4,7 +4,7 @@
 #   exit 2 + stderr   -> the edit is blocked and the agent reads the reason
 #   JSON "ask"        -> Paul gets a permission prompt with the reason (even in auto mode)
 #   exit 0, no output -> no opinion; the normal permission rules apply
-# Adapted from countersign/.claude/hooks/protect-files.sh (Paul's own repo).
+# Adapted from the protect-files.sh hook in Paul's earlier project.
 set -euo pipefail
 
 input=$(cat)
