@@ -12,18 +12,18 @@ function sources(dir: string, out: string[] = []): string[] {
     if (SKIP.has(name)) continue;
     const path = join(dir, name);
     if (statSync(path).isDirectory()) sources(path, out);
-    else if (/\.(ts|tsx)$/.test(name)) out.push(path);
+    else if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(name)) out.push(path);
   }
   return out;
 }
 
 describe("the headless freeze's lift (NS-477)", () => {
   it("is named only by tests and the file that defines it", () => {
-    const named = ["packages", "apps"]
+    const named = ["packages", "apps", "evals", "scripts"]
       .flatMap((d) => sources(join(ROOT, d)))
       .filter((f) => readFileSync(f, "utf8").includes("liftHeadlessFreezeForTests"))
       .map((f) => relative(ROOT, f))
-      .filter((f) => !/\.test\.tsx?$/.test(f) && !f.includes("/src/test/"));
+      .filter((f) => !/\.test\.(ts|tsx|js|jsx|mjs|cjs)$/.test(f) && !f.includes("/src/test/"));
     expect(named).toEqual(["packages/domain/src/preparable.ts"]);
   });
 });

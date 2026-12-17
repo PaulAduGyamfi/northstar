@@ -6,6 +6,7 @@ import {
   type CandidateId,
   copilotFillAt,
   copilotUrlOf,
+  genericHost,
 } from "@northstar/domain";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { bankAnswer } from "./answer-schema.js";
@@ -27,6 +28,8 @@ const GRANT_KEY = /^[0-9a-f]{16}$/;
 // `site` is a by-hand site, or (NS-477) `employer` for a Copilot page, whose `fillAt` names where
 // the extension may fill it (the page's host, and a shared host's posting path). `fillAt` is null
 // for a by-hand site: the extension knows those sites' own targets.
+const FILL_METHODS = new Set(["ats_api", "jsonld"]);
+
 export type ByHandTarget = {
   stopped: boolean;
   site: ByHandSite | "employer" | null;
@@ -54,14 +57,28 @@ export async function readByHandTarget(
       .where(and(eq(application.id, applicationId), eq(application.candidateId, candidateId)));
     if (!row) return null;
     const sources = await db
-      .select({ ats: jobSource.ats, url: jobSource.url, postingId: jobSource.atsPostingId })
+      .select({
+        ats: jobSource.ats,
+        url: jobSource.url,
+        postingId: jobSource.atsPostingId,
+        method: jobSource.method,
+      })
       .from(jobSource)
       .where(and(eq(jobSource.candidateId, candidateId), eq(jobSource.jobId, row.jobId)))
       .orderBy(jobSource.fetchedAt, jobSource.id);
     const url = byHandUrlOf(sources);
     // A Copilot page only when the job has no by-hand site, as the package step decides.
     const copilot = url === null ? copilotUrlOf(sources) : null;
-    const fillAt = copilot === null ? null : copilotFillAt(copilot);
+    const page = copilot === null ? null : copilotFillAt(copilot);
+    // The fill goes only to a host Northstar read the posting from itself (NS-477, as NS-404's
+    // site suggestions): an ATS's API or the page's own JSON-LD. A feed item, HN comment or pasted
+    // text names a link its author chose, so it never decides where Paul's answers are typed.
+    const vouched =
+      page !== null &&
+      sources.some(
+        (s) => FILL_METHODS.has(s.method) && genericHost(s.url)?.replace(/\.+$/, "") === page.host,
+      );
+    const fillAt = vouched ? page : null;
     const needs = (await readApplicationProgress(db, candidateId, [applicationId])).get(
       applicationId,
     )?.needs;
