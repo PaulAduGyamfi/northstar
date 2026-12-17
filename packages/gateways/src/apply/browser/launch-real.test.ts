@@ -260,7 +260,12 @@ describe("the words the driver reads as shown (NS-395)", () => {
     "leaves out thanks hidden in %s",
     async (_name, body) => {
       if (CHROMIUM === null) throw new Error("no Chromium: install it first");
-      const browser = await chromium.launch({ executablePath: CHROMIUM });
+      // The dead proxy, so the browser's own requests never take HTTPS_PROXY from the
+      // environment, as every other real-browser test here does.
+      const browser = await chromium.launch({
+        executablePath: CHROMIUM,
+        proxy: { server: deadProxy },
+      });
       try {
         const tab = await browser.newPage();
         await tab.setContent(page(body));
