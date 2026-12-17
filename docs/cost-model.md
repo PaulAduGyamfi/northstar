@@ -59,6 +59,6 @@ This illustration assumes uncapped usage. Estimate a typical month from observed
 
 ## Infrastructure and other costs
 
-The [local Docker Compose stack](../docker-compose.yml) runs PostgreSQL with pgvector, Temporal, SeaweedFS and Grafana's LGTM stack. Running these on your own machine requires no separate hosted plan. Budget separately for hardware, power, backups, any hosted services and development tools.
+The [local Docker Compose stack](../docker-compose.yml) runs PostgreSQL with pgvector and Temporal. Running these on your own machine requires no separate hosted plan. Budget separately for hardware, power, backups, any hosted services and development tools.
 
 Recorded eval replay uses no paid model calls. Live and recording runs can incur provider charges outside the app's budget controls. See [ADR-0013](adr/0013-llm-gateway-fixtures-and-evals.md) and [ADR-0021](adr/0021-llm-spend-cap-by-route-priority.md).

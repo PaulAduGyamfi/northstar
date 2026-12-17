@@ -63,13 +63,14 @@ describe("prepareSettings on a first run (#794)", () => {
     ]).toEqual([true, `postgres://northstar:${password}@127.0.0.1:5432/northstar`]);
   });
 
-  it("gives the storage its own key, unlike the database password", async () => {
+  it("leaves no placeholder in the owner's file, which names no storage key (NS-473)", async () => {
     const { owner } = await firstRun();
-    const key = activeValue(owner, "S3_SECRET_KEY");
-    expect([
-      /^[0-9a-f]{48}$/.test(key ?? ""),
-      key === activeValue(owner, "POSTGRES_PASSWORD"),
-    ]).toEqual([true, false]);
+    // The example's comments may name the placeholder; only its setting lines must be filled.
+    const settings = owner.split("\n").filter((line) => !line.trimStart().startsWith("#"));
+    expect([settings.some((l) => l.includes("change-me")), owner.includes("S3_")]).toEqual([
+      false,
+      false,
+    ]);
   });
 
   it("puts the owner's credentials in the owner's file only", async () => {
