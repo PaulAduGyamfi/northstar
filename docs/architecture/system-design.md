@@ -94,7 +94,7 @@ separately. Authenticated alert cards provide company discovery hints and feed
 evidence for matched employer postings. They bypass the classification, application
 status and reply flow below.
 
-Nothing opens LinkedIn in the background ([ADR-0076](../adr/0076-no-background-linkedin.md)).
+Nothing opens LinkedIn in the background ([ADR-0077](../adr/0077-no-background-linkedin.md)).
 A user who opens a posting on LinkedIn can save it with the extension, which reads the company
 link and [job details](../adr/0069-linkedin-job-details.md) from that open tab only.
 On **Check now** the API [checks saved postings](../adr/0070-linkedin-recovery.md)

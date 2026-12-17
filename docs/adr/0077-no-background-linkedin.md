@@ -1,4 +1,4 @@
-# ADR-0076 — Nothing loads LinkedIn in the background
+# ADR-0077 — Nothing loads LinkedIn in the background
 
 Proposed (NS-476, issue #1197, parent #1191) for Paul to accept. Supersedes
 [ADR-0068](0068-linkedin-company-links.md), and the parts of

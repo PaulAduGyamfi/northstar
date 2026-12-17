@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const count = z.number().int().nonnegative().optional();
-// Since NS-476 (ADR-0076) nothing reads LinkedIn in the background: the link step only reads
+// Since NS-476 (ADR-0077) nothing reads LinkedIn in the background: the link step only reads
 // saved employer postings (`recovery`) and counts imports still missing a link or details.
 const LinkProgress = z.object({
   state: z.literal("done"),
