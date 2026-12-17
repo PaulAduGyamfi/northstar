@@ -6,6 +6,7 @@ import {
   isDisguisedLabel,
   MAX_GENERIC_FIELDS,
   MAX_LABEL_CHARS,
+  MAX_QUESTION_LABEL_CHARS,
 } from "@northstar/domain";
 import type { DomDocument, DomElement } from "./collect.js";
 
@@ -73,7 +74,12 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
     const parts: string[] = [];
     for (const id of by.split(" ")) {
       const target = d.getElementById(id);
-      if (target) parts.push(clean(target.textContent));
+      if (!target) continue;
+      const part = clean(target.textContent);
+      // A part already at the cut may be a cut one (NS-490): passed on whole, never trimmed again,
+      // so it still reads as cut where the label is checked.
+      if (part.length >= 1000) return part;
+      parts.push(part);
     }
     return clean(parts.join(" "));
   };
@@ -441,8 +447,12 @@ function withinBudget({ forms }: GenericCollected): boolean {
 // nothing): none when it is longer than the label limit, since a cut could drop the words that
 // change its meaning ("… not"), and none when it holds a hidden character or lookalike letters.
 function shownLabel(text: string): string | null {
+  // The page's reader trims before it cuts at GENERIC_COLLECT_LIMITS.chars, so a cut label can
+  // end in a space: its length is judged before trimming, and one that long may be a cut one,
+  // refused like a longer one (NS-490).
+  if (text.length >= GENERIC_COLLECT_LIMITS.chars) return null;
   const label = text.trim();
-  if (label === "" || label.length > MAX_LABEL_CHARS) return null;
+  if (label === "" || label.length > MAX_QUESTION_LABEL_CHARS) return null;
   if (/[\p{Cc}\p{Cf}]/u.test(label) || isDisguisedLabel(label)) return null;
   return label;
 }

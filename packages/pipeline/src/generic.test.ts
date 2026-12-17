@@ -182,6 +182,17 @@ describe("codePicks with checkFieldMap", () => {
     expect(built.ok ? null : built.error).toBeNull();
   });
 
+  it("offers a long consent question that names a no-reply address (NS-490)", () => {
+    const label =
+      "Stay Connected | To ensure you receive status updates and interview invitations, please add no-reply@hire.example.com and the @example.com domain to your safe sender list and check your spam/junk folders regularly.";
+    const p = page(
+      field({ locator: "cards[ack]", kind: "checkbox_group", label, options: [ACK_OPTION] }),
+    );
+    expect(genericDraftable(p, ctx(), true)).toMatchObject([
+      { fieldName: "cards[ack]", question: label, options: [ACK_OPTION], thisApplication: true },
+    ]);
+  });
+
   it("never offers or fills a group of several checkboxes from one answer (NS-489)", () => {
     const p = page(
       field({

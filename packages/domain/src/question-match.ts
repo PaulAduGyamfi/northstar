@@ -140,11 +140,22 @@ const AUXILIARIES =
   "do does did is are was were has have had ca can could would should wo will must need might ai";
 const GLUED = new RegExp(`\\b(?:(?:${AUXILIARIES.replaceAll(" ", "|")})(?:nt|not)|cannot|nt)\\b`);
 
+// A no-reply mailbox's name ("no-reply" in "no-reply@hire.example.com", "donotreply@…"), which a
+// consent question names for Paul to trust (NS-490): its "no" or "not" is the mailbox's name, not
+// the question's. Only the name is set aside, and only when a whole address with a lower-case
+// dotted domain follows it: the domain itself stays in the label, so a negation written into it
+// or glued after it ("…@example.com.Isn't…", "@not.example.com") still counts, as does any other
+// "no" or "not".
+const NO_REPLY_ADDRESS =
+  /(?<![\p{L}\p{N}._%+-])(?:[Nn][Oo][-_.]?[Rr][Ee][Pp][Ll][Yy]|[Dd][Oo][-_.]?[Nn][Oo][Tt][-_.]?[Rr][Ee][Pp][Ll][Yy])(?=@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?![\p{L}\p{N}-]))/gu;
+const withoutNoReplyAddresses = (label: string): string => label.replace(NO_REPLY_ADDRESS, " ");
+
 // Is this question negated? Normalized first (NFKC, curly quotes), so "wouldn’t" and
 // full-width letters count the same as plain ASCII; since NS-274 also read through lookalikes
 // (negationSkeleton), punctuation inside a word, and "not" or "nt" glued to its verb ("wouldnt",
 // "dont", "cannot"). Any reading counts, so each one only ever adds negations.
-export function isNegatedQuestion(label: string): boolean {
+export function isNegatedQuestion(raw: string): boolean {
+  const label = withoutNoReplyAddresses(raw);
   if (NEGATION.test(normalize(label))) return true;
   const skeleton = negationSkeleton(label);
   if (NEGATION.test(skeleton)) return true;
@@ -215,7 +226,7 @@ export function questionConcepts(question: string): Set<string> {
       // one letter and never a name.
       concepts.add(NAME);
     } else if (FILLER.has(word)) {
-      continue;
+      // A filler word adds no concept.
     } else {
       // Any other word stands for itself, without a plural "s" ("problems" → "problem").
       concepts.add(word.length > 3 && /[^s]s$/.test(word) ? word.slice(0, -1) : word);
