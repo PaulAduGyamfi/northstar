@@ -44,6 +44,9 @@ expect 0 "a longer word that only starts with it passes" "$work/longer.md"
 printf 'const zorblaxRepo = 1;\n' >"$work/camel.ts"
 expect 1 "a word inside a camelCase identifier fails" "$work/camel.ts"
 
+printf 'import { QuintelHarbor } from "./x";\n' >"$work/joined.ts"
+expect 1 "a phrase joined into one CamelCase name fails" "$work/joined.ts"
+
 printf 'Worked at Zorbl\xe2\x80\x8bax and \xef\xbd\x9aorblax.\n' >"$work/hidden.md"
 expect 1 "a zero-width space or fullwidth letter doesn't hide a word" "$work/hidden.md"
 
