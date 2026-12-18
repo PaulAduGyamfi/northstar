@@ -1,4 +1,5 @@
 import { CandidateId } from "@northstar/domain";
+import { FunnelConfigError } from "@northstar/funnel";
 import { GoogleReadToken, type ReadAccess } from "@northstar/gateways";
 import { LlmTransportError } from "@northstar/llm";
 import { ApplicationFailure } from "@temporalio/common";
@@ -98,6 +99,22 @@ describe("readGoogle (NS-320 slice 3)", () => {
       (error as ApplicationFailure).type,
       (error as ApplicationFailure).nonRetryable,
     ]).toEqual([true, "GmailError", "GoogleReadFailed", false]);
+  });
+
+  it("names the wrong setting that stopped a pass, for the log (NS-534)", async () => {
+    const { p } = ports({
+      run: async () => {
+        throw new FunnelConfigError("RECRUITER_EXTRACT must be on or off");
+      },
+    });
+    const error = await createGoogleReadsActivities(p)
+      .readGoogle({ candidateId: CANDIDATE, what: "inbox" })
+      .catch((e: unknown) => e);
+    expect([
+      (error as ApplicationFailure).message,
+      (error as ApplicationFailure).type,
+      (error as ApplicationFailure).nonRetryable,
+    ]).toEqual(["RECRUITER_EXTRACT must be on or off", "GoogleReadFailed", false]);
   });
 
   it("fails a pass Google refused once, as a permanent error, by its class only (NS-357)", async () => {

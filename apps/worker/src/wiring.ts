@@ -525,7 +525,9 @@ export function leftRunningLetter(
   processRun: string,
 ): (candidateId: CandidateId, errorClass: string, reason?: LeftRunningReason) => Promise<void> {
   return async (candidateId, errorClass, reason = "left_running") => {
-    console.error(JSON.stringify({ level: "warn", msg: "a browser was left running", errorClass }));
+    console.error(
+      JSON.stringify({ level: "warn", msg: "a browser was left running", errorClass, reason }),
+    );
     try {
       const recorded = await recordDeadLetter(db, {
         candidateId,

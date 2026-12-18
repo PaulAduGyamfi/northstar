@@ -347,3 +347,10 @@ Where the two disagree, AGENTS.md and the code win.
   save (`scoreSavedJobs`, shared with the board poll). Three failed attempts are one
   `jobs.provider` letter a pass (`provider_pass_failed`, its own words). Status lists it as
   `provider_poll` (migration 0187 widens the loop table's CHECK); its breaker open reads failed.
+- Quieter `pnpm start` output (NS-534). Temporal's SDK logs through the worker's one-line JSON
+  (`apps/worker/src/temporal-log.ts`, installed in `main.ts` just before the worker's connection),
+  so its bundler report and state changes are info lines the launcher leaves out. A failed
+  activity is one line with its name and the error's class, and the setting to check when our
+  activity worded the error with one; another error's message is never kept. `serviceLines`
+  (`launch/output.ts`) prints the same structured problem (same words, cause and workflow) once an
+  hour, with how many were left out, and Next.js's "couldn't reach the server" dump as one line.

@@ -115,7 +115,8 @@ minutes and interview detection hourly, on `pipeline` like the board poll, start
 reads client and the vault key are set (no Claude key needed since NS-374 item 38: without
 one, mail only the model could sort waits unsorted, with no letter, and grading is off). The token is swapped
 inside `packages/gateways` for each pass and held only in its ports: never in a workflow input,
-result, error or log; a failure leaves its error's class. A pass asks nothing while `google_reads`
+result, error or log; a failure leaves its error's class, or a wrong setting's name (NS-534: Temporal's
+own logs go through `src/temporal-log.ts`, which never keeps another error's message). A pass asks nothing while `google_reads`
 is off, nothing is connected, the grant is broken or the `google` breaker is open, and pausing
 stops a pass under way (`pausableReads`: each Gmail and Calendar read asks the switch first). A
 grant the worker can't open is one `grant_unreadable` letter a run, never a silent skip. It runs
