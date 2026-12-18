@@ -83,10 +83,11 @@ async function saveProviderJob(postingId: string, firstSeenAt?: Date): Promise<s
 }
 
 // An employer's own board source on an existing job (as a board poll stores one).
-async function addBoardSource(jobId: string, postingId: string): Promise<void> {
+async function addBoardSource(jobId: string, postingId: string, fetchedAt?: Date): Promise<void> {
   await db.insert(jobSource).values({
     candidateId,
     jobId,
+    ...(fetchedAt ? { fetchedAt } : {}),
     url: `https://boards.greenhouse.io/examplecorp/jobs/${postingId}`,
     method: "ats_api",
     ats: "greenhouse",
@@ -327,7 +328,8 @@ describe("deleteByExternalProviderId", () => {
       })
       .returning({ id: job.id });
     const jobId = found?.id ?? "";
-    await addBoardSource(jobId, "9009");
+    // Read a minute earlier, so the board's source is the first whatever the clock's resolution.
+    await addBoardSource(jobId, "9009", new Date(Date.now() - 60_000));
     await saveIngestedJob(db, {
       candidateId,
       fields: fields(),
