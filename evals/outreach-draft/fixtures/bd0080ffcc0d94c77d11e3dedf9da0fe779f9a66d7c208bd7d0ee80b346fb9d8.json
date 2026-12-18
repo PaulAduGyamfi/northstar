@@ -1,0 +1,27 @@
+{
+  "requestSha256": "bd0080ffcc0d94c77d11e3dedf9da0fe779f9a66d7c208bd7d0ee80b346fb9d8",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval outreach-draft --record.",
+  "response": {
+    "id": "msg_handwritten_2",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-sonnet-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"Hi Priya,\",\"cites\":[]},{\"text\":\"I'm applying for the Payments Engineer role at Globex.\",\"cites\":[]},{\"text\":\"We've been in touch before.\",\"cites\":[]},{\"text\":\"I built the card payments flow at Globex for 12 merchants.\",\"cites\":[{\"id\":\"a-payments\",\"quote\":\"Built the card payments flow at Globex for 12 merchants.\"}]},{\"text\":\"I also wrote the on-call runbook for the payments team.\",\"cites\":[{\"id\":\"a-runbook\",\"quote\":\"Wrote the on-call runbook for the payments team.\"}]},{\"text\":\"Could you point me to the right person to talk to?\",\"cites\":[]},{\"text\":\"Best regards,\",\"cites\":[]}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

@@ -5,6 +5,7 @@ import { interviewBriefSummaryEval } from "./sets/interview-brief-summary.js";
 import { jobExtractEval } from "./sets/job-extract.js";
 import { jobMatchEval } from "./sets/job-match.js";
 import { mailClassifyEval } from "./sets/mail-classify.js";
+import { outreachDraftEval } from "./sets/outreach-draft.js";
 import { positioningThesisEval } from "./sets/positioning-thesis.js";
 import { profileExtractEval } from "./sets/profile-extract.js";
 import { questionConfirmEval } from "./sets/question-confirm.js";
@@ -25,6 +26,7 @@ export const registry: Readonly<Record<string, RegisteredEval>> = {
   "job-extract": jobExtractEval,
   "job-match": jobMatchEval,
   "mail-classify": mailClassifyEval,
+  "outreach-draft": outreachDraftEval,
   "positioning-thesis": positioningThesisEval,
   "profile-extract": profileExtractEval,
   "question-confirm": questionConfirmEval,

@@ -210,6 +210,31 @@ export {
   parseNetwork,
   workDomain,
 } from "./network.js";
+// Notes to people at companies Paul applies to (NS-538, OUT-004): drafted, then checked by code.
+export { draftOutreach, type OutreachRequest, type OutreachResult } from "./outreach/draft.js";
+export {
+  OUTREACH_DRAFT_VERSION,
+  type OutreachDraftInput,
+  outreachDraftRoute,
+} from "./outreach/route.js";
+export { OutreachDraft } from "./outreach/schema.js";
+export {
+  ASKS,
+  checkOutreach,
+  KNOWN_FROM,
+  type KnownFrom,
+  MAX_CLAIMS,
+  MAX_WORDS,
+  OUTREACH_ROLES,
+  type OutreachFailure,
+  type OutreachJob,
+  type OutreachRole,
+  type OutreachTarget,
+  outreachFraming,
+  outreachText,
+  plainPart,
+  validateOutreachDraft,
+} from "./outreach/validate.js";
 // Consistency and keywords (NS-530 slice 4, PRF-004, PRF-005): mismatches and target keywords.
 export {
   consistencyFindings,

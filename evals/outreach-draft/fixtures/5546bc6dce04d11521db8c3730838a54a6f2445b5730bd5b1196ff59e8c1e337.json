@@ -1,0 +1,27 @@
+{
+  "requestSha256": "5546bc6dce04d11521db8c3730838a54a6f2445b5730bd5b1196ff59e8c1e337",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval outreach-draft --record.",
+  "response": {
+    "id": "msg_handwritten_4",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-sonnet-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"Hi,\",\"cites\":[]},{\"text\":\"I'm applying for a role at Vandelay.\",\"cites\":[]},{\"text\":\"We're connected on LinkedIn.\",\"cites\":[]},{\"text\":\"I built the card payments flow at Globex for 12 merchants.\",\"cites\":[{\"id\":\"a-payments\",\"quote\":\"Built the card payments flow at Globex for 12 merchants.\"}]},{\"text\":\"Would you be open to passing my name along?\",\"cites\":[]},{\"text\":\"Thanks for your time.\",\"cites\":[]}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}
