@@ -76,19 +76,21 @@ export function ashbyValueOf(arg: { locator: string }, d?: AshbyDoc): GenericVal
     if (entries.length !== 1 || !entries[0])
       return { count: entries.length, text: null, chosen: [] };
     found = all(entries[0], "input").filter((e) => e.getAttribute("role") === "combobox");
-    // A checkbox question found by its path (NS-466): the boxes of its one checkbox fieldset.
+    // A checkbox or radio question found by its path (NS-466, NS-532): its one fieldset's inputs.
     if (found.length === 0) {
       // Inlined: this function runs in the page from its own source.
       const boxes = (entry: AshbyNode): AshbyNode[] => {
-        const sets = Array.from(entry.querySelectorAll("fieldset")).filter((f) =>
-          (f.getAttribute("class") ?? "")
-            .split(/\s+/)
-            .includes("ashby-application-form-input-checkbox-group"),
-        );
+        const kindOf = (f: AshbyNode): string | undefined =>
+          ["checkbox", "radio"].find((kind) =>
+            (f.getAttribute("class") ?? "")
+              .split(/\s+/)
+              .includes(`ashby-application-form-input-${kind}-group`),
+          );
+        const sets = Array.from(entry.querySelectorAll("fieldset")).filter((f) => kindOf(f));
         const set = sets[0];
         if (sets.length !== 1 || !set) return [];
         return Array.from(set.querySelectorAll("input")).filter(
-          (e) => (e.getAttribute("type") ?? "").toLowerCase() === "checkbox",
+          (e) => (e.getAttribute("type") ?? "").toLowerCase() === kindOf(set),
         );
       };
       found = boxes(entries[0]);
@@ -155,7 +157,8 @@ export function ashbyChoose(
   );
   const app = apps[0];
   if (apps.length !== 1 || !app) return -1;
-  // A checkbox question found by its path (NS-466): its boxes by place in its one fieldset.
+  // A checkbox or radio question found by its path (NS-466, NS-532): its inputs by place in its
+  // one fieldset.
   let members: AshbyNode[];
   if (arg.locator.startsWith("path:")) {
     const path = arg.locator.slice("path:".length);
@@ -165,15 +168,17 @@ export function ashbyChoose(
     if (entries.length !== 1 || !entries[0]) return -1;
     // Inlined: this function runs in the page from its own source.
     const boxes = (entry: AshbyNode): AshbyNode[] => {
-      const sets = Array.from(entry.querySelectorAll("fieldset")).filter((f) =>
-        (f.getAttribute("class") ?? "")
-          .split(/\s+/)
-          .includes("ashby-application-form-input-checkbox-group"),
-      );
+      const kindOf = (f: AshbyNode): string | undefined =>
+        ["checkbox", "radio"].find((kind) =>
+          (f.getAttribute("class") ?? "")
+            .split(/\s+/)
+            .includes(`ashby-application-form-input-${kind}-group`),
+        );
+      const sets = Array.from(entry.querySelectorAll("fieldset")).filter((f) => kindOf(f));
       const set = sets[0];
       if (sets.length !== 1 || !set) return [];
       return Array.from(set.querySelectorAll("input")).filter(
-        (e) => (e.getAttribute("type") ?? "").toLowerCase() === "checkbox",
+        (e) => (e.getAttribute("type") ?? "").toLowerCase() === kindOf(set),
       );
     };
     members = boxes(entries[0]);
