@@ -32,6 +32,8 @@ declare namespace chrome {
     // With arguments, into chosen frames (frame 0 is the tab's main frame).
     function executeScript<A extends unknown[], T>(injection: {
       target: { tabId: number; allFrames?: boolean; frameIds?: number[] };
+      // Chrome's default is ISOLATED: the extension's own world, out of the page's scripts' reach.
+      world?: "ISOLATED";
       func: (...args: A) => T;
       args: A;
     }): Promise<{ frameId?: number; result?: T }[]>;

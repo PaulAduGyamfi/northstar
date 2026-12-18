@@ -3,6 +3,7 @@ import {
   type ByHandSite,
   CANONICAL_QUESTIONS,
   type ContactDetails,
+  type FillFileMeta,
   isSafeCompany,
 } from "@northstar/domain";
 import { adaptAnswer, answerFactual } from "@northstar/profile";
@@ -121,6 +122,8 @@ export type ByHandPorts = {
     grantKey: string;
     // NS-522: served by the one-click match (ADR-0080), recorded as the extension's.
     via?: "match";
+    // NS-523 (ADR-0083): the files served with an armed fill, by role, hash and size only.
+    files?: FillFileMeta[];
   }) => Promise<boolean>;
   grants: ByHandGrants;
   // NS-522: a pasted-code grant for an application ends any one-click arm for it.
@@ -271,6 +274,8 @@ export async function serveByHandValues(
   grantKey: string,
   span: { setAttribute: (key: string, value: string) => unknown },
   via?: "match",
+  // NS-523: the files an armed fill serves beside the values, recorded with them.
+  files?: FillFileMeta[],
 ): Promise<{ ok: true; body: z.infer<typeof Values> } | { ok: false; status: 503; error: string }> {
   const stored = await ports.values();
   const answers = byHandAnswers(target.company, stored.settings, stored.bank);
@@ -282,6 +287,7 @@ export async function serveByHandValues(
       contact: stored.contact !== null,
       grantKey,
       ...(via === undefined ? {} : { via }),
+      ...(files === undefined || files.length === 0 ? {} : { files }),
     })
     .catch((error: unknown) => {
       span.setAttribute(RECORD_ERROR, errorClassOf(error));

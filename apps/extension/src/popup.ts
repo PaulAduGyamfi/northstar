@@ -6,6 +6,7 @@ import {
   projectRecoveryLink,
   saveProjectSnapshot,
 } from "./ai-project.js";
+import { type AttachResult, attachFiles, downloadLabel, type FillFile } from "./attach.js";
 import { fillByLabel, type LabelFillResult } from "./by-hand.js";
 import { captureRequest, captureTab, type Page, resultMessage } from "./capture.js";
 import {
@@ -23,7 +24,7 @@ import {
 import { currentPage } from "./current-page.js";
 import { githubProjectRequest, githubProjectResult } from "./github-project.js";
 import { extensionKeys, readSettings as readSavedSettings } from "./key-store.js";
-import { runOneClick, type TallyStore } from "./one-click.js";
+import { type OneClickPorts, runOneClick, type TallyStore } from "./one-click.js";
 import {
   markSubmitted,
   nextPage,
@@ -140,6 +141,47 @@ fillButton.addEventListener("click", () => {
 const oneClickButton = document.getElementById("fill-one-click") as HTMLButtonElement;
 const oneClickStatus = document.getElementById("one-click-status") as HTMLParagraphElement;
 
+const oneClickDownloads = document.getElementById("one-click-downloads") as HTMLDivElement;
+
+// The one-click ports: the fill's, plus the files' attach (NS-523, ADR-0083), main frame only.
+const oneClickPorts: OneClickPorts = {
+  ...fillPorts,
+  injectFiles: async (tabId, files, at, names) => {
+    const [injected] = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] },
+      // The extension's own isolated world: the page's scripts never see the arguments, so a file
+      // no input took never reaches the page.
+      world: "ISOLATED",
+      func: attachFiles,
+      args: [files, at, names],
+    });
+    return (injected?.result as AttachResult | undefined) ?? null;
+  },
+};
+
+// A button per file the page didn't take: saves it under its own name through a link to the bytes
+// in this popup's memory. Nothing is stored; the buttons go when the popup closes. No `downloads`
+// permission is needed.
+function offerDownloads(files: FillFile[]): void {
+  oneClickDownloads.replaceChildren();
+  for (const file of files) {
+    const button = document.createElement("button");
+    button.textContent = downloadLabel(file);
+    button.addEventListener("click", () => {
+      const binary = atob(file.base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([bytes], { type: file.contentType }));
+      link.download = file.fileName;
+      link.click();
+      // Let go once the download has started (Chrome may cancel one whose link is revoked at once).
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    });
+    oneClickDownloads.append(button);
+  }
+}
+
 // The page tally on a multi-page form (NS-524), in this browser session's memory: counts and the
 // application's page in Northstar only. Read again (and checked) every time it is used.
 const TALLY_KEY = "pageTally";
@@ -188,10 +230,12 @@ async function showTally(): Promise<void> {
 oneClickButton.addEventListener("click", () => {
   oneClickButton.disabled = true;
   oneClickStatus.textContent = "Filling…";
+  oneClickDownloads.replaceChildren();
   tallyStatus.textContent = "";
-  void runOneClick(fillPorts, tallyStore)
-    .then((message) => {
+  void runOneClick(oneClickPorts, tallyStore)
+    .then(({ message, downloads }) => {
       oneClickStatus.textContent = message;
+      offerDownloads(downloads);
     })
     .catch(() => {
       oneClickStatus.textContent = "Northstar couldn't fill this form.";

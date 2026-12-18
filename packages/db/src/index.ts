@@ -266,6 +266,7 @@ export {
   type AppliedByHandRefusal,
   appliedByHandKey,
   markAppliedByHand,
+  readApplicationResume,
   readApplicationResumePdf,
 } from "./by-hand-write.js";
 export { soleCandidate } from "./candidate.js";
