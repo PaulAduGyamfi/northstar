@@ -122,6 +122,7 @@ import {
   readLlmSpend,
   readLlmSpendByRoute,
   readLoopPasses,
+  readManualRows,
   readNewestBankAnswers,
   readNewestVoice,
   readOpenApplicationDeadLetters,
@@ -227,6 +228,7 @@ import {
   setIndependentWork,
   setKept,
   setKillSwitch,
+  setManualRows,
   setOriginalOnly,
   setPlainEmail,
   setProfileSetting,
@@ -401,6 +403,7 @@ import { storyHelperEndpoints } from "./story-helper.js";
 import { storyInterviewEndpoints } from "./story-interview.js";
 import { systemEndpoints } from "./system.js";
 import { thesisEndpoints } from "./thesis.js";
+import { trackerImportEndpoints } from "./tracker-import.js";
 import { typedAnswerEndpoints } from "./typed-answers.js";
 import { udemyEndpoints } from "./udemy.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
@@ -1047,6 +1050,11 @@ try {
   const usualMinutes = cachedFor(10 * 60_000, async () =>
     usualStepMinutes(await readApplicationHistories(db, await candidateId())),
   );
+  // "Add your own tracker" on the metrics page (NS-510): `funnel import`'s checks and write path.
+  const tracker = trackerImportEndpoints({
+    rows: async () => (await readManualRows(db, await candidateId())).length,
+    save: async (input) => setManualRows(db, { candidateId: await candidateId(), ...input }),
+  });
   const pipeline = pipelineEndpoints({
     wake: wakeApplicationNow,
     list: async (filter) => listApplications(db, await candidateId(), filter),
@@ -1727,6 +1735,7 @@ try {
       ...diagnostic,
       ...prepPlan,
       ...pipeline,
+      ...tracker,
       ...inbox,
       ...growth,
       ...growthTracks,
