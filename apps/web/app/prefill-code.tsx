@@ -10,6 +10,7 @@ import {
   armMessage,
   isOff,
   PAUSE_HREF,
+  usedTime,
 } from "../src/fill-arm";
 import { countdown, GrantBody, grantMessage, prefillCode, secondsLeft } from "../src/handoffs";
 import { REACH_FAILED } from "../src/plain-words";
@@ -56,12 +57,17 @@ function ArmFill({
   const known = "applicationId" in target ? target.applicationId : null;
   const [applicationId, setApplicationId] = useState<string | null>(known);
   const [state, setState] = useState<ArmStateView | null>(null);
-  const [left, setLeft] = useState(0);
+  // The browser's clock, ticked while armed; the seconds left come from the server's end time.
+  const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [off, setOff] = useState(false);
 
-  // The state as the server has it: on load (when the application is known) and while armed.
+  // Whether the arm is live, so the page asks the server again only while it waits.
+  const waiting = state?.state === "armed";
+
+  // The state as the server has it: once on load (when the application is known), then every 5 s
+  // only while armed, to see when the extension used it or it ran out.
   useEffect(() => {
     if (applicationId === null) return;
     let stopped = false;
@@ -75,23 +81,25 @@ function ArmFill({
         // A failed read keeps what the page showed; the next one tries again.
       }
     };
-    void read();
+    if (!waiting) {
+      void read();
+      return () => {
+        stopped = true;
+      };
+    }
     const timer = setInterval(() => void read(), 5000);
     return () => {
       stopped = true;
       clearInterval(timer);
     };
-  }, [applicationId]);
+  }, [applicationId, waiting]);
 
-  // The countdown while armed, from the server's own end time.
+  // The countdown's clock, ticking only while armed.
   useEffect(() => {
-    if (state?.state !== "armed" || state.at === undefined) return;
-    const until = state.at;
-    const tick = () => setLeft(secondsLeft(until, Date.now()));
-    tick();
-    const timer = setInterval(tick, 1000);
+    if (!waiting) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [state]);
+  }, [waiting]);
 
   async function arm() {
     setBusy(true);
@@ -108,6 +116,8 @@ function ArmFill({
         const error =
           body !== null && typeof body === "object" && "error" in body ? String(body.error) : null;
         setOff(isOff(error));
+        // A refusal replaces whatever the button said before, so it is never hidden.
+        setState(null);
         setNote(armMessage(res.status, error));
         return;
       }
@@ -117,6 +127,7 @@ function ArmFill({
         return;
       }
       setApplicationId(parsed.data.applicationId);
+      setNow(Date.now());
       setState({ state: "armed", at: parsed.data.expiresAt });
     } catch (error) {
       setNote(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
@@ -125,11 +136,12 @@ function ArmFill({
     }
   }
 
+  const left = state?.state === "armed" && state.at !== undefined ? secondsLeft(state.at, now) : 0;
   const armed = state?.state === "armed" && left > 0;
   const line = armed
     ? ARM_WORDS.ready(countdown(left))
     : state?.state === "used"
-      ? ARM_WORDS.used
+      ? ARM_WORDS.used(usedTime(state.at))
       : state?.state === "expired" || (state?.state === "armed" && left === 0)
         ? ARM_WORDS.expired
         : note;

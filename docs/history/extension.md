@@ -41,3 +41,12 @@ Where the two disagree, AGENTS.md and the code win.
   the job. What it leaves for Paul comes back as `needsClick` and the popup lists it. Real-Chromium
   fixtures in `src/by-hand-fill.test.ts` (Workday, Oracle, iCIMS, SmartRecruiters, Workable and a
   custom form) run behind the NS-491 proxy guard.
+
+NS-522 (ADR-0080, accepted option 1: the armed window). Slice 1 (#1324) added the server side: a
+session arm (`POST`/`GET /applications/fill-arm`) and the extension's match
+(`POST /extension/handoff-match`) with its limits, single `no_match`, audit as `agent:extension`
+and the `agent:one-click-fill` switch, off until Paul turns it on. Slice 2 added "Fill with the
+extension" in the web app (it arms; the one-time code stays underneath) and the popup's "Fill this
+application" (`one-click.ts`), which sends the tab's address only from its click handler and fills
+through the pasted code's own steps, naming the job it filled. The pasted code stays under More
+actions.

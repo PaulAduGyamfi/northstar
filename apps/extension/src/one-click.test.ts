@@ -102,8 +102,12 @@ describe("runOneClick (NS-522)", () => {
         url: reads++ === 0 ? APPLY : "https://boards.greenhouse.io/example/jobs/124",
       }),
     });
-    await runOneClick(p);
-    expect(p.inject).not.toHaveBeenCalled();
+    const message = await runOneClick(p);
+    expect([
+      p.fetch.mock.calls.length,
+      p.inject.mock.calls.length,
+      message.includes("Acme"),
+    ]).toEqual([1, 0, true]);
   });
 
   it("fills a by-hand site's values by label on that site", async () => {
@@ -119,6 +123,23 @@ describe("runOneClick (NS-522)", () => {
     const p = ports({
       fetch: async () => json(200, values),
       activeTab: async () => ({ id: 7, url: page }),
+    });
+    await runOneClick(p);
+    expect([p.injectByLabel.mock.calls.length, p.inject.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it("fills a handoff's approved answers by label on the page the server named", async () => {
+    const labels = {
+      fill: "by_label",
+      handoffId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
+      applicationId: APP,
+      fillAt: { host: "careers.example.com", pathPrefix: "" },
+      contact: CONTACT,
+      entries: [{ label: "Do you need sponsorship?", value: "No" }],
+    };
+    const p = ports({
+      fetch: async () => json(200, labels),
+      activeTab: async () => ({ id: 7, url: "https://careers.example.com/jobs/7/apply" }),
     });
     await runOneClick(p);
     expect([p.injectByLabel.mock.calls.length, p.inject.mock.calls.length]).toEqual([1, 0]);
@@ -153,5 +174,26 @@ describe("aboutPrefix (NS-522)", () => {
       aboutPrefix({ about: { jobTitle: null, company: null } }),
       aboutPrefix({}),
     ]).toEqual(["For Platform Engineer at Acme: ", "For Platform Engineer: ", "", ""]);
+  });
+});
+
+// ADR-0080 and .claude/rules/extension.md: the match is asked for only from the popup's own click
+// handler, never from the service worker or because a content script sent a message. This reads
+// the sources: only one-click.ts names the endpoint, and only popup.ts uses one-click.ts.
+describe("where the one-click match can be asked for (NS-522)", () => {
+  it("names the match endpoint in one-click.ts only, used by popup.ts only", async () => {
+    const { readdir, readFile } = await import("node:fs/promises");
+    const dir = new URL("./", import.meta.url);
+    const files = (await readdir(dir)).filter(
+      (f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.endsWith(".d.ts"),
+    );
+    const naming: string[] = [];
+    const using: string[] = [];
+    for (const file of files) {
+      const text = await readFile(new URL(file, dir), "utf8");
+      if (text.includes("handoff-match")) naming.push(file);
+      if (/from "\.\/one-click\.js"/.test(text)) using.push(file);
+    }
+    expect([naming, using]).toEqual([["one-click.ts"], ["popup.ts"]]);
   });
 });

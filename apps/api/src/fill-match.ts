@@ -20,6 +20,8 @@ import { LabelFill, PrefillPackage, type PrefillPorts, REFUSAL, servePrefill } f
 // path or value goes into a span, log or error: outcomes are fixed codes.
 
 const OUTCOME = "northstar.one_click.outcome";
+// How long the job's name may take to read after a fill was served (NS-522 slice 2).
+const ABOUT_TIMEOUT_MS = 2_000;
 // Room for one tab address in JSON, nothing more (ADR-0080: 4 KB).
 const MATCH_MAX_BODY = 4096;
 // A stand-in id for the reads a request makes when nothing is armed, so the answer takes about as
@@ -202,7 +204,14 @@ const ArmInput = z.union([
 export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
   // The job's title and company for a fill already served, or nothing when they can't be read.
   const aboutOf = async (applicationId: string) => {
-    const read = await ports.about?.(applicationId).catch(() => null);
+    if (ports.about === undefined) return {};
+    // A short limit of its own: the fill is already served, so a slow read only drops the name.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((done) => {
+      timer = setTimeout(() => done(null), ABOUT_TIMEOUT_MS);
+    });
+    const read = await Promise.race([ports.about(applicationId).catch(() => null), late]);
+    clearTimeout(timer);
     return read ? { about: { jobTitle: read.jobTitle, company: read.company } } : {};
   };
 

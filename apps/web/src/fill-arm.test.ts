@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARM_WORDS, ArmBody, ArmState, armMessage, isOff } from "./fill-arm";
+import { ARM_WORDS, ArmBody, ArmState, armMessage, isOff, usedTime } from "./fill-arm";
 
 // "Fill with the extension" (NS-522, ADR-0080 option 1): the arm's answers and their words.
 
@@ -35,6 +35,15 @@ describe("the arm's answers (NS-522)", () => {
       ArmState.safeParse({ state: "none" }).success,
       ArmState.safeParse({ state: "sent" }).success,
     ]).toEqual([true, true, true, false]);
+  });
+
+  it("says when the extension used the arm, so Paul can tell whether it was him", () => {
+    expect([
+      ARM_WORDS.used(usedTime("2026-12-18T20:00:00.000Z")).startsWith(
+        "The extension filled it at ",
+      ),
+      ARM_WORDS.used(usedTime("not a time")),
+    ]).toEqual([true, "The extension filled it. If that wasn't you, pause one-click filling."]);
   });
 
   it("counts down in the ready line", () => {

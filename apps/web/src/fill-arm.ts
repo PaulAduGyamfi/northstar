@@ -22,7 +22,11 @@ export const ARM_WORDS = {
   // `left` is the countdown ("9:58").
   ready: (left: string) =>
     `Ready for ${left} more. Open the job's page, click Northstar in your browser, then press Fill this application.`,
-  used: "The extension filled it. If that wasn't you, pause one-click filling.",
+  // `time` is the browser's own clock time for when it was used ("3:42 PM"), or null.
+  used: (time: string | null) =>
+    time
+      ? `The extension filled it at ${time}. If that wasn't you, pause one-click filling.`
+      : "The extension filled it. If that wasn't you, pause one-click filling.",
   expired: "That ran out. Press Fill with the extension again.",
   off: "One-click filling is off. Turn it on in Status, or use a one-time code.",
   pauseLink: "Pause or turn on one-click filling",
@@ -46,6 +50,14 @@ const ARM_REFUSALS: Record<string, string> = {
 export function armMessage(status: number, error: string | null): string {
   if (status === 401) return "You've been signed out. Sign in again.";
   return (error !== null && ARM_REFUSALS[error]) || "Couldn't get it ready. Try again.";
+}
+
+// When an arm was used, as a clock time in the browser's own zone ("3:42 PM"), or null.
+export function usedTime(at: string | undefined): string | null {
+  if (at === undefined) return null;
+  const when = new Date(at);
+  if (Number.isNaN(when.getTime())) return null;
+  return when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
 // Whether a refusal means the switch is off, so the page offers the way to turn it on.
