@@ -305,6 +305,22 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     return null;
   };
 
+  // The field path a fieldset's question can be found by: the same on every load, unlike its
+  // inputs' ids. Only from the plain element holding the fieldset, when it is the page's one with
+  // that path, holds nothing to answer outside the fieldset, and is what the title's `for` names.
+  const pathOf = (group: AshbyElement, inside: AshbyElement[]): string | null => {
+    const holder = group.parentElement;
+    const path = holder?.getAttribute("data-field-path") ?? null;
+    if (!holder || !usable(path) || has(holder, C.entry)) return null;
+    const holders = all(root, "[data-field-path]").filter(
+      (e) => e.getAttribute("data-field-path") === path,
+    );
+    if (holders.length !== 1) return null;
+    // Everything to answer in the holder is one of the fieldset's own controls.
+    if (all(holder, ANSWERABLE).some((e) => !inside.includes(e))) return null;
+    return groupTitle(group)?.getAttribute("for") === path ? path : null;
+  };
+
   // A checkbox fieldset whose boxes don't share one name of their own (NS-466, Plaid's
   // 2026-12-17 recording): each box is named by its option's own words (two questions offering
   // the same options share them) and has an id that changes on every load. Its question is the
@@ -314,19 +330,10 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
   // any other shape.
   const readPathCheckboxes = (group: AshbyElement, inside: AshbyElement[]): Raw | null => {
     if (!has(group, C.checkboxGroup) || inside.length === 0) return null;
-    const holder = group.parentElement;
-    const path = holder?.getAttribute("data-field-path") ?? null;
-    // Never one of Ashby's own system fields (the location box's path is its locator).
-    if (!holder || !usable(path) || path.startsWith("_systemfield_") || has(holder, C.entry))
-      return null;
-    const holders = all(root, "[data-field-path]").filter(
-      (e) => e.getAttribute("data-field-path") === path,
-    );
-    if (holders.length !== 1) return null;
-    // Everything to answer in the holder is one of the fieldset's own controls.
-    if (all(holder, ANSWERABLE).some((e) => !inside.includes(e))) return null;
+    const path = pathOf(group, inside);
     const title = groupTitle(group);
-    if (!title || title.getAttribute("for") !== path) return null;
+    // Never one of Ashby's own system fields (the location box's path is its locator).
+    if (path === null || path.startsWith("_systemfield_") || !title) return null;
     const labels = all(group, "label");
     const options: string[] = [];
     for (const input of inside) {
@@ -349,6 +356,7 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     };
   };
 
+  const randomPrefix = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}_/i;
   // One radio or checkbox fieldset: every input of its kind under one shared name, each with its
   // own label, and nothing else to answer inside it.
   const readGroup = (group: AshbyElement, inside: AshbyElement[]): Raw | null =>
@@ -374,8 +382,16 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     // one title and one group (with two, which title is whose would be a guess).
     const title = groupTitle(group);
     if (!title) return null;
+    // Radios named `<random id>_<field path>` get another name on every load (NS-532), which would
+    // lose the answer saved for them: such a question is found by its path and its radios by place.
+    const path = radio ? pathOf(group, inside) : null;
+    const stable =
+      path !== null &&
+      path !== "_systemfield_location" &&
+      randomPrefix.test(name) &&
+      name.replace(randomPrefix, "") === path;
     return {
-      locator: name,
+      locator: stable ? `path:${path}` : name,
       kind: radio ? "radio_group" : "checkbox_group",
       required: required(title, false),
       label: words(title),
@@ -471,7 +487,7 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
       raw?.kind === "radio_group" &&
       !raw.required &&
       /\bvoluntary self-identification\b/i.test(raw.label) &&
-      volatileSurveyName.test(raw.locator) &&
+      volatileSurveyName.test(inside[0]?.getAttribute("name") ?? "") &&
       inside.every(unchecked)
     ) {
       place(inside);

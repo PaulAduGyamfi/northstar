@@ -192,6 +192,14 @@ export type { PollGuard } from "./poll.js";
 export { LISTING_CLOSED_GAP_MS, type PassSummary, type PollDeps, pollDue } from "./poll.js";
 export { dbPollGuard } from "./poll-guard.js";
 export { postingFetch } from "./posting-fetch.js";
+// The GitHub check (NS-530 slice 2, PRF-001): fixed codes from a public profile and repos.
+export {
+  auditGitHub,
+  type GitHubProfileFacts,
+  type GitHubRepoFacts,
+  MAX_AUDITED_REPOS,
+  STALE_AFTER_DAYS,
+} from "./profile-scan/github.js";
 // The personal site check (NS-530, PRF-003): fixed codes from a fetched page.
 export { auditSiteHtml } from "./profile-scan/site.js";
 // The queue's fresh-first order (SRC-013), for the jobs page (NS-130 slice 10).

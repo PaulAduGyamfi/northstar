@@ -101,7 +101,12 @@ export type ProfileFinding = {
 // 100 code points (never half a surrogate pair). Null when nothing printable is left, so a
 // hostile name can't become an empty or invisible subject.
 export function findingSubject(raw: string): string | null {
-  const plain = raw.replace(HIDDEN_ALL, " ").replace(/\s+/g, " ").trim();
+  // A raw name is cut first, so a huge one costs no more than a short one to clean.
+  const plain = raw
+    .slice(0, MAX_FINDING_SUBJECT * 8)
+    .replace(HIDDEN_ALL, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   const cut = Array.from(plain).slice(0, MAX_FINDING_SUBJECT).join("").trim();
   return /[\p{L}\p{N}\p{P}\p{S}]/u.test(cut) ? cut : null;
 }

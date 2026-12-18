@@ -22,6 +22,7 @@ import {
 } from "./cards.js";
 import { currentPage } from "./current-page.js";
 import { githubProjectRequest, githubProjectResult } from "./github-project.js";
+import { extensionKeys, readSettings as readSavedSettings } from "./key-store.js";
 import { runOneClick, type TallyStore } from "./one-click.js";
 import {
   markSubmitted,
@@ -34,7 +35,6 @@ import {
 } from "./page-tally.js";
 import { type FillResult, fillForm } from "./prefill.js";
 import { type PrefillPorts, runPrefill } from "./prefill-run.js";
-import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
 import {
   isUdemyCourseUrl,
   type UdemySnapshot,
@@ -51,13 +51,8 @@ const show = (message: string) => {
   status.textContent = message;
 };
 
-async function readSettings() {
-  const stored = await chrome.storage.local.get(["apiOrigin", "token"]);
-  return checkSettings({
-    apiOrigin: String(stored.apiOrigin ?? DEFAULT_API_ORIGIN),
-    token: String(stored.token ?? ""),
-  });
-}
+// The key comes from the extension's own store (NS-532), never chrome.storage.local.
+const readSettings = () => readSavedSettings(chrome.storage.local, extensionKeys());
 
 async function save(): Promise<void> {
   const checked = await readSettings();
