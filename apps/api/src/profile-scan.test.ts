@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { ProfileFinding, ProfileScanOutcome, ProfileScanSource } from "@northstar/domain";
+import type { ProfileSiteRead } from "@northstar/sources";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import type { GitHubProfileRead } from "./github-profile-read.js";
@@ -19,6 +20,7 @@ type Saved = { source: ProfileScanSource; outcome: ProfileScanOutcome; findings:
 let server: Server;
 let cookie: string;
 let answer: GitHubProfileRead;
+let siteAnswer: ProfileSiteRead;
 let asked: string[];
 let saved: Saved[];
 let failSave: boolean;
@@ -42,6 +44,11 @@ const PROFILE_OK: GitHubProfileRead = {
 
 beforeEach(async () => {
   answer = PROFILE_OK;
+  siteAnswer = {
+    ok: true,
+    url: "https://alex.example.com/",
+    html: "<title>Alex Example</title><p>A secret paragraph the answer never shows.</p>",
+  };
   asked = [];
   saved = [];
   failSave = false;
@@ -60,6 +67,10 @@ beforeEach(async () => {
         readGitHub: async (username) => {
           asked.push(username);
           return answer;
+        },
+        readSite: async (url) => {
+          asked.push(url);
+          return siteAnswer;
         },
         save: async (scan) => {
           if (failSave) throw new Error("connection refused (secret detail)");
@@ -136,5 +147,56 @@ describe("POST /profile/scan/github", () => {
     const res = await scan({ username: "coder-example" });
     expect(res.status).toBe(503);
     expect(res.body).not.toContain("secret detail");
+  });
+});
+
+const scanSite = (body: unknown, headers: Record<string, string> = { cookie }): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/profile/scan/site",
+    headers: { "content-type": "application/json", origin: WEB, ...headers },
+    body: JSON.stringify(body),
+  });
+
+describe("POST /profile/scan/site", () => {
+  it("refuses no session with 401, reading nothing", async () => {
+    expect((await scanSite({ url: "https://alex.example.com/" }, {})).status).toBe(401);
+    expect(asked).toEqual([]);
+  });
+
+  it("audits the page, stores the scan and answers codes only, never the page", async () => {
+    const res = await scanSite({ url: "https://alex.example.com/" });
+    const body = JSON.parse(res.body);
+    expect([res.status, body.outcome]).toEqual([200, "ok"]);
+    expect(body.findings.map((f: { code: string }) => f.code)).toEqual([
+      "site_no_description",
+      "site_no_open_graph",
+      "site_no_person_schema",
+      "site_no_resume_link",
+      "site_no_contact",
+    ]);
+    expect(saved.map((s) => [s.source, s.outcome, s.findings.length])).toEqual([["site", "ok", 5]]);
+    expect(res.body).not.toContain("secret paragraph");
+  });
+
+  it("stores an http address as one site_not_https finding", async () => {
+    siteAnswer = { ok: false, reason: "not_https" };
+    const res = await scanSite({ url: "http://alex.example.com/" });
+    const finding = { source: "site", code: "site_not_https", subject: null, profile: null };
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      { outcome: "ok", findings: [{ code: "site_not_https", subject: null, profile: null }] },
+    ]);
+    expect(saved).toEqual([{ source: "site", outcome: "ok", findings: [finding] }]);
+  });
+
+  it("stores and answers a refused read's outcome with no findings", async () => {
+    siteAnswer = { ok: false, reason: "robots_disallow" };
+    const res = await scanSite({ url: "https://alex.example.com/" });
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      { outcome: "robots_disallow", findings: [] },
+    ]);
+    expect(saved).toEqual([{ source: "site", outcome: "robots_disallow", findings: [] }]);
   });
 });

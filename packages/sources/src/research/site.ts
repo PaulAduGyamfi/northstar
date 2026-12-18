@@ -62,8 +62,9 @@ export function robotsAllowsHome(robots: string): boolean {
 
 // Why one host's robots.txt stops the read, or null when it allows the home page. No robots.txt
 // (any other 4xx) means no rules; a server error or a 429 means we can't tell, so we don't read. A robots.txt that
-// redirected to another host is that host's rules, not this one's: read as no rules.
-async function robotsBlock(
+// redirected to another host is that host's rules, not this one's: read as no rules. Shared with
+// the profile site read (NS-530 slice 6b).
+export async function robotsBlock(
   deps: FetchDeps,
   host: string,
 ): Promise<"robots_disallow" | "robots_unreadable" | "fetch_refused" | "unreachable" | null> {
@@ -127,10 +128,12 @@ async function readSite(deps: FetchDeps, rawDomain: string): Promise<SiteRead> {
   return { ok: true, page: { url: p.url, text } };
 }
 
-type Got<T> = { ok: true; value: T } | { ok: false; reason: "fetch_refused" | "unreachable" };
+export type Got<T> =
+  | { ok: true; value: T }
+  | { ok: false; reason: "fetch_refused" | "unreachable" };
 
 // A fetch's refusal or failure as a reason: one site not answering never fails its caller.
-async function fetched<T>(read: () => Promise<T>): Promise<Got<T>> {
+export async function fetched<T>(read: () => Promise<T>): Promise<Got<T>> {
   try {
     return { ok: true, value: await read() };
   } catch (error) {
