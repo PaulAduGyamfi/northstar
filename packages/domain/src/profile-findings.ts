@@ -52,7 +52,7 @@ export type ProfileFindingCode = (typeof PROFILE_FINDING_CODES)[ProfileScanSourc
 // surrogates, private-use and unassigned code points, and blanks that draw nothing (Hangul
 // fillers, the braille blank, the combining grapheme joiner and variation selectors).
 const HIDDEN =
-  /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\u2028\u2029\u115F\u1160\u3164\uFFA0\u2800\u034F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
+  /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\u2028\u2029\u115F\u1160\u3164\uFFA0\u2800]|\u034F|[\uFE00-\uFE0F]|[\u{E0100}-\u{E01EF}]/u;
 const HIDDEN_ALL = new RegExp(HIDDEN.source, "gu");
 
 // A subject is a short public name: trimmed, none of those characters, at most 100 code points.
@@ -65,22 +65,36 @@ const Subject = z
   .refine((s) => s === s.trim() && !/\s{2,}|[^\S ]/.test(s), "trimmed, single spaces")
   .refine((s) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(s), "something visible");
 
-// One finding: its source, a code of that source and an optional subject.
+// The profiles a consistency or keyword finding can be about: which one disagrees with the
+// official record, or lacks a keyword the target jobs ask for.
+export const PROFILE_KINDS = ["resume", "linkedin", "site", "github"] as const;
+export type ProfileKind = (typeof PROFILE_KINDS)[number];
+const COMPARED: readonly ProfileScanSource[] = ["consistency", "keywords"];
+
+// One finding: its source, a code of that source, an optional subject and, for a consistency or
+// keyword finding only, the profile it is about (null for every other source, which is already
+// one profile).
 export const ProfileFinding = z
   .object({
     source: z.enum(PROFILE_SCAN_SOURCES),
     code: z.string(),
     subject: Subject.nullable(),
+    profile: z.enum(PROFILE_KINDS).nullable(),
   })
   .strict()
   .refine((f) => (PROFILE_FINDING_CODES[f.source] as readonly string[]).includes(f.code), {
     message: "code is not one of its source's",
     path: ["code"],
+  })
+  .refine((f) => (f.profile !== null) === COMPARED.includes(f.source), {
+    message: "a profile is named only on a consistency or keyword finding",
+    path: ["profile"],
   });
 export type ProfileFinding = {
   source: ProfileScanSource;
   code: ProfileFindingCode;
   subject: string | null;
+  profile: ProfileKind | null;
 };
 
 // A subject cut to its allowed form: hidden characters dropped, spaces folded, trimmed, at most

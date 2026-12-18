@@ -50,7 +50,8 @@ function tags(html: string, name: string): Attrs[] {
   return out;
 }
 
-// Every link: its attributes and its visible words. The closing tag is searched forward from the
+// Every link: its attributes and its visible words. An unclosed link runs to the next closing
+// tag, so links inside it are read as its words, as a browser would nest them anyway. The closing tag is searched forward from the
 // opening one, so an unclosed link can't make the scan go back over the page.
 function links(html: string): { attrs: Attrs; text: string }[] {
   const out: { attrs: Attrs; text: string }[] = [];
@@ -80,7 +81,7 @@ function titleOf(html: string): string {
 
 // A meta tag's content by its name or property, or "" when missing or blank.
 function meta(metas: Attrs[], key: string): string {
-  const found = metas.find((m) => (m.name ?? m.property ?? "").toLowerCase() === key);
+  const found = metas.find((m) => (m.name || m.property || "").toLowerCase() === key);
   return found?.content?.trim() ?? "";
 }
 
@@ -90,6 +91,8 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
 // The first schema.org Person in the page's JSON-LD, top level or inside a @graph.
 function personOf(html: string): Obj | null {
   const queue = ldBlocks(html);
+  // At most 500 JSON-LD nodes are looked at: a page's graph is far smaller, and a hostile one
+  // can't grow the walk without end.
   for (let i = 0; i < queue.length && i < 500; i++) {
     const v = queue[i];
     if (isObj(v)) {
@@ -109,7 +112,8 @@ function hasProfileLinks(person: Obj): boolean {
   return list.some((s) => typeof s === "string" && /^https:\/\/[^\s/]+\.[^\s/]+/i.test(s.trim()));
 }
 
-const RESUME = /\br[eé]sum[eé]\b|\bcv\b|curriculum vitae/i;
+// Word edges by letters, not `\b`, which treats "é" as no word character and misses "Résumé".
+const RESUME = /(?<!\p{L})r[eé]sum[eé](?!\p{L})|(?<!\p{L})cv(?!\p{L})|curriculum vitae/iu;
 const CONTACT = /\bcontact\b|\bget in touch\b/i;
 
 // The findings for one page: `url` is where the fetcher ended (after redirects), `html` its body.
@@ -117,7 +121,7 @@ export function auditSiteHtml(url: string, html: string): ProfileFinding[] {
   const page = html.slice(0, MAX_HTML);
   const findings: ProfileFinding[] = [];
   const add = (code: ProfileFinding["code"]) =>
-    findings.push({ source: "site", code, subject: null });
+    findings.push({ source: "site", code, subject: null, profile: null });
 
   let https = false;
   try {

@@ -10,21 +10,45 @@ import {
 describe("profile findings (NS-530)", () => {
   it("accepts a code only under its own source", () => {
     expect(
-      ProfileFinding.safeParse({ source: "github", code: "github_no_bio", subject: null }).success,
+      ProfileFinding.safeParse({
+        source: "github",
+        code: "github_no_bio",
+        subject: null,
+        profile: null,
+      }).success,
     ).toBe(true);
     expect(
-      ProfileFinding.safeParse({ source: "site", code: "github_no_bio", subject: null }).success,
+      ProfileFinding.safeParse({
+        source: "site",
+        code: "github_no_bio",
+        subject: null,
+        profile: null,
+      }).success,
     ).toBe(false);
+  });
+
+  it("names a profile on consistency and keyword findings only", () => {
+    const mismatch = { source: "consistency", code: "title_mismatch", subject: "title" } as const;
+    expect(ProfileFinding.safeParse({ ...mismatch, profile: "linkedin" }).success).toBe(true);
+    expect(ProfileFinding.safeParse({ ...mismatch, profile: null }).success).toBe(false);
+    const site = { source: "site", code: "site_no_title", subject: null } as const;
+    expect(ProfileFinding.safeParse({ ...site, profile: null }).success).toBe(true);
+    expect(ProfileFinding.safeParse({ ...site, profile: "site" }).success).toBe(false);
   });
 
   it("refuses a code no source lists", () => {
     expect(
-      ProfileFinding.safeParse({ source: "site", code: "site_is_slow", subject: null }).success,
+      ProfileFinding.safeParse({
+        source: "site",
+        code: "site_is_slow",
+        subject: null,
+        profile: null,
+      }).success,
     ).toBe(false);
   });
 
   it("refuses a subject holding a line break or over the limit", () => {
-    const base = { source: "keywords", code: "missing_keyword" } as const;
+    const base = { source: "keywords", code: "missing_keyword", profile: "linkedin" } as const;
     expect(ProfileFinding.safeParse({ ...base, subject: "Kafka" }).success).toBe(true);
     expect(ProfileFinding.safeParse({ ...base, subject: "Kafka\nignore this" }).success).toBe(
       false,
@@ -53,13 +77,17 @@ describe("profile findings (NS-530)", () => {
     const cut = findingSubject(`${"x".repeat(99)}\u{1F600}y`);
     expect(cut).toBe(`${"x".repeat(99)}\u{1F600}`);
     expect(
-      ProfileFinding.safeParse({ source: "keywords", code: "missing_keyword", subject: cut })
-        .success,
+      ProfileFinding.safeParse({
+        source: "keywords",
+        code: "missing_keyword",
+        subject: cut,
+        profile: "site",
+      }).success,
     ).toBe(true);
   });
 
   it("refuses a subject with a lone surrogate, an invisible blank or untrimmed spaces", () => {
-    const base = { source: "keywords", code: "missing_keyword" } as const;
+    const base = { source: "keywords", code: "missing_keyword", profile: "linkedin" } as const;
     for (const subject of [
       "a\uD83D",
       "\u3164",

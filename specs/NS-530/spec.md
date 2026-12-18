@@ -28,6 +28,14 @@ field name.
   with synthetic fixtures. No test touches the network.
 - **Scoping:** every stored row is scoped by `candidate_id`.
 
+Decided in slice 1, before storage fixes the shape:
+- **`profile` field.** A finding names `profile` (`resume`, `linkedin`, `site`, `github`) on
+  `consistency` and `keywords` findings only, and null on the others, which are already one
+  profile. The schema refuses anything else.
+- **`site_not_https`.** `safeFetch` refuses `http:` (`not_https`), so slice 6 records a site the
+  user entered as `http:` as this finding rather than a refusal. `auditSiteHtml` also reports it
+  from the URL the fetcher ended on.
+
 ## Slices (about 300 lines each)
 1. **Codes and the site check.** The codes, plus `auditSiteHtml` (`packages/sources`,
    `profile-scan/site.ts`), which checks a fetched page:
@@ -71,8 +79,8 @@ field name.
 ## Failure modes
 - **GitHub.** No answer, a rate limit or a private profile gives a `github` scan ending in the
   client's refusal code, with no findings and nothing retried blindly.
-- **Site.** A site that refuses (robots.txt, terms, not HTTPS, unreachable) is the refusal code
-  itself, stored as the site scan's outcome.
+- **Site.** A site that refuses (robots.txt, terms, unreachable) is the refusal code itself,
+  stored as the site scan's outcome. An `http:` address is the `site_not_https` finding instead.
 - **LinkedIn export.** An unreadable export is refused by field, as the importer does.
 
 ## Observability

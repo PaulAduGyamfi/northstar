@@ -96,6 +96,22 @@ describe("auditSiteHtml (NS-530, PRF-003)", () => {
     expect(codes(URL_, html)).toEqual([]);
   });
 
+  it("takes an accented Résumé link by its words", () => {
+    const html = FULL.replace(
+      '<a href="/files/alex-example-resume.pdf">Resume</a>',
+      '<a href="/files/a.pdf">My Résumé</a>',
+    );
+    expect(codes(URL_, html)).toEqual([]);
+  });
+
+  it("reads og:title from a property even when the tag's name is blank", () => {
+    const html = FULL.replace(
+      '<meta property="og:title" content="Alex Example">',
+      '<meta name="" property="og:title" content="Alex Example">',
+    );
+    expect(codes(URL_, html)).toEqual([]);
+  });
+
   it("doesn't count a bare mailto with no address as a contact path", () => {
     const html = FULL.replace('href="mailto:alex@example.com"', 'href="mailto:"');
     expect(codes(URL_, html)).toEqual(["site_no_contact"]);
