@@ -24,6 +24,7 @@ import { letterLine } from "../../../src/dead-letters";
 import { HandoffsBody, handoffCards, safeHref, stopReasonSummary } from "../../../src/handoffs";
 import { JobGrade } from "../../../src/job-grade";
 import { jobPage, PRESS_SUBMIT } from "../../../src/jobs";
+import { WarmPaths } from "../../../src/network";
 import {
   detailAction,
   latestStopLine,
@@ -63,6 +64,7 @@ import { ByHandCode } from "../../prefill-code";
 import { ProgressBar } from "../../progress-bar";
 import { PutBack, QueueActions } from "../../queue-actions";
 import { RefreshWhileWorking } from "../../refresh-while-working";
+import { WarmPathsCard } from "../../warm-paths";
 import { AnswerUpdates } from "../remember-answer";
 import { TypedAnswerForm } from "./answers/typed-answer-form";
 import { BrowserSaw } from "./browser-saw";
@@ -71,6 +73,9 @@ import { ExtraFiles } from "./files-form";
 import { PrepareAgain } from "./prepare-again";
 import { PrepareNow } from "./prepare-now";
 import { WhatWasSent } from "./what-was-sent";
+
+// An application that has ended has no one to ask for a referral (NS-531).
+const ENDED = new Set(["rejected", "withdrawn"]);
 
 // Asked for on every request: the timeline grows as things happen, and it depends on Paul's session.
 export const dynamic = "force-dynamic";
@@ -109,6 +114,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   const retryLine = retryInWords(blocker?.retryAt, now.getTime());
   const handoffs =
     application?.status === "needs_human" ? await readApi(deps, "/handoffs", HandoffsBody) : null;
+  // Who Paul knows at the company (NS-531), while the application hasn't ended; read apart, so
+  // it can fail alone.
+  const warm =
+    application?.jobId && !ENDED.has(application.status)
+      ? await readApi(deps, `/network/job?id=${encodeURIComponent(application.jobId)}`, WarmPaths)
+      : null;
   const cards =
     handoffs?.kind === "ok"
       ? handoffCards(
@@ -242,6 +253,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             (questions?.kind === "ok" && hasPendingApproval(questions.body.questions)) ? (
               <RefreshWhileWorking />
             ) : null}
+            {/* NS-531: who Paul knows at this company, while the application hasn't ended. */}
+            <WarmPathsCard
+              view={warm?.kind === "ok" ? warm.body : null}
+              company={found.body.application.company}
+            />
             {!handoffs &&
             !canRetry &&
             !found.body.application.pickup &&

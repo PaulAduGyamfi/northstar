@@ -1331,6 +1331,13 @@
       "when": 1797624738817,
       "tag": "0189_career_dna_publish",
       "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1797626693808,
+      "tag": "0190_network_contacts",
+      "breakpoints": true
     }
   ]
 }

@@ -127,6 +127,7 @@ export {
   type Claim,
   type ClaimSource,
   checkEmploymentFacts,
+  employerKey,
   formatOfficialRecord,
   type Mismatch,
   type MismatchField,
@@ -192,6 +193,23 @@ export {
   type LinkedinProfileFiles,
   parseLinkedinProfile,
 } from "./linkedin.js";
+// The people Paul knows, from his own LinkedIn or contacts export (NS-531, OUT-003).
+export {
+  connectedDate,
+  keptDomain,
+  MAX_NETWORK_ROWS,
+  NETWORK_CODES,
+  NETWORK_KINDS,
+  type NetworkCode,
+  type NetworkColumn,
+  type NetworkKind,
+  type NetworkParse,
+  type NetworkPerson,
+  type NetworkProblem,
+  networkCompanyKey,
+  parseNetwork,
+  workDomain,
+} from "./network.js";
 // Consistency and keywords (NS-530 slice 4, PRF-004, PRF-005): mismatches and target keywords.
 export {
   consistencyFindings,

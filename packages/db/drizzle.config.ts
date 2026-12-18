@@ -46,6 +46,7 @@ export default defineConfig({
     "./src/google-grant-schema.ts",
     "./src/google-write-grant-schema.ts",
     "./src/company-domain-schema.ts",
+    "./src/network-schema.ts",
     "./src/company-domain-suggestion-schema.ts",
     "./src/mail-poll-schema.ts",
     "./src/mail-classification-schema.ts",

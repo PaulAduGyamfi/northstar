@@ -36,6 +36,11 @@ export const SETTINGS_GROUPS = [
         line: "Your own letter for jobs that ask for one.",
       },
       {
+        href: "/settings/network",
+        title: "People you know",
+        line: "People you know, so you can ask them to refer you.",
+      },
+      {
         href: "/settings/thesis",
         title: "Professional summary",
         line: "One sentence about your work, backed by your resume.",
