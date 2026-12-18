@@ -186,6 +186,13 @@ export {
   SCRIPT,
   type Terminal,
 } from "./interview.js";
+// The LinkedIn profile check (NS-530 slice 3, PRF-002): the export's Profile.csv and fixed codes.
+export {
+  type LinkedinProblem,
+  type LinkedinProfileFacts,
+  type LinkedinProfileFiles,
+  parseLinkedinProfile,
+} from "./linkedin.js";
 // The people Paul knows, from his own LinkedIn or contacts export (NS-531, OUT-003).
 export {
   connectedDate,
@@ -203,13 +210,6 @@ export {
   parseNetwork,
   workDomain,
 } from "./network.js";
-// The LinkedIn profile check (NS-530 slice 3, PRF-002): the export's Profile.csv and fixed codes.
-export {
-  type LinkedinProblem,
-  type LinkedinProfileFacts,
-  type LinkedinProfileFiles,
-  parseLinkedinProfile,
-} from "./linkedin.js";
 // Consistency and keywords (NS-530 slice 4, PRF-004, PRF-005): mismatches and target keywords.
 export {
   consistencyFindings,
