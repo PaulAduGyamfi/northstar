@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   answerRequestIds,
   batchAnswers,
+  cardRequests,
   type Db,
   decideApprovals,
   editAnswerDraft,
@@ -78,6 +79,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     missingReplies: async (requestIds) => missingReplyDrafts(db, await candidateId(), requestIds),
     otherDomainReplies: async (requestIds) =>
       otherDomainReplies(db, await candidateId(), requestIds),
+    cardRequests: async (requestIds) => cardRequests(db, await candidateId(), requestIds),
     // Field by field: the draft's ids and hash never leave this port.
     readAnswer: async (requestId) => {
       const draft = await readAnswerDraft(db, await candidateId(), requestId);

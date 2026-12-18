@@ -91,6 +91,8 @@ beforeEach(async () => {
     readReply: async () => null,
     missingReplies: async () => [],
     otherDomainReplies: async () => [],
+    // NS-525: no Career DNA card unless a test sets one.
+    cardRequests: async () => [],
     // NS-281 slice 3b: no answer drafts unless a test sets them.
     readAnswer: async () => null,
     missingAnswers: async () => [],
@@ -178,6 +180,7 @@ beforeEach(async () => {
           readReply: (id) => ports.readReply(id),
           missingReplies: (ids) => ports.missingReplies(ids),
           otherDomainReplies: (ids) => ports.otherDomainReplies(ids),
+          cardRequests: (ids) => ports.cardRequests(ids),
           readAnswer: (id) => ports.readAnswer(id),
           missingAnswers: (ids) => ports.missingAnswers(ids),
           answerRequests: (ids) => ports.answerRequests(ids),
@@ -902,6 +905,27 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     ).outcomes;
     expect(outcomes.find((o) => o.requestId === R2)?.outcome).toBe("approve_alone_answers");
     expect(calls).toContainEqual(["decide", { requestIds: [R1], decision: "approve" }]);
+  });
+
+  it("never sends a Career DNA card to the Gate in a batch of one (NS-525)", async () => {
+    ports.cardRequests = async (ids) => ids.filter((id) => id === R1);
+    const batch = await post("/approvals/decide", {
+      requestIds: [R1],
+      decision: "approve",
+      batch: true,
+    });
+    const outcomes = (JSON.parse(batch.body) as { outcomes: { outcome: string }[] }).outcomes;
+    expect([
+      outcomes.map((o) => o.outcome),
+      calls.some((c) => Array.isArray(c) && c[0] === "decide"),
+    ]).toEqual([["approve_alone_card"], false]);
+  });
+
+  it("never lets a Career DNA card through when the batch's other items were refused (NS-525)", async () => {
+    ports.cardRequests = async (ids) => ids.filter((id) => id === R1);
+    ports.otherDomainReplies = async (ids) => ids.filter((id) => id === R2);
+    await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
+    expect(calls.some((c) => Array.isArray(c) && c[0] === "decide")).toBe(false);
   });
 
   it("answers a Career DNA card the Gate refused in a batch as approve on its own card (NS-525)", async () => {

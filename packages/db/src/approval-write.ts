@@ -525,6 +525,22 @@ export function requestTypedAnswer(
   );
 }
 
+// Paul's click to publish his Career DNA card (NS-525, ADR-0081 item 2): filed as `user`, like a
+// typed answer, with no facts, and never decided by a rule (migration 0138's guard). Exported from
+// this module for career-dna-publish-write.ts only, never from the package's index.
+export function requestCardApproval(
+  db: Db,
+  input: Omit<RequestInputs, "facts" | "actor" | "kind">,
+): Promise<Result<RequestResult, RequestError>> {
+  return fileRequest(
+    db,
+    { ...input, kind: "career_dna_publish", facts: null, actor: "system" },
+    false,
+    null,
+    true,
+  );
+}
+
 // `allowFacts` is true only for requestApprovalWithFacts. The check runs on the parsed copy, the
 // one stored and evaluated: a caller outside TypeScript, a cast, or an object whose `facts` reads
 // differently the second time can't get facts past it.
@@ -533,7 +549,8 @@ async function fileRequest(
   input: Omit<RequestInputs, "facts"> & { facts: PackageFacts | null },
   allowFacts: boolean,
   applicationId: string | null = null,
-  // True only for requestTypedAnswer: Paul's own answer, filed as `user`.
+  // True only for requestTypedAnswer and requestCardApproval: Paul's own words or click, filed
+  // as `user`.
   byPaul = false,
   // ADR-0043: the rule kind the caller's write path found this request eligible for.
   eligible: AutoKind | null = null,
@@ -547,8 +564,8 @@ async function fileRequest(
       return err({ kind: "InvalidRequest", fields });
     }
     // RequestInput's actors describe producers; only this path sets Paul's, after the checks, and
-    // only on an answer (its parsed kind, not the caller's).
-    if (byPaul && checked.data.kind !== "answer") {
+    // only on an answer or his card (its parsed kind, not the caller's).
+    if (byPaul && checked.data.kind !== "answer" && checked.data.kind !== "career_dna_publish") {
       return err({ kind: "InvalidRequest", fields: ["kind"] });
     }
     const parsed = byPaul ? { ...checked, data: { ...checked.data, actor: "user" } } : checked;
@@ -562,7 +579,7 @@ async function fileRequest(
     }
     // Publishing the Career DNA card is filed only by Paul's own click, through requestCardPublish
     // (career-dna-publish-write.ts, ADR-0081 item 2), with its stored view: never by a producer.
-    if (parsed.data.kind === "career_dna_publish") {
+    if (parsed.data.kind === "career_dna_publish" && !byPaul) {
       return err({ kind: "InvalidRequest", fields: ["kind"] });
     }
     try {

@@ -1,6 +1,6 @@
 # NS-525: Share a Career DNA card through the Publish Gateway
 
-Status: parts 1 (#1318) and 4a (#1322) merged; part 2a in review
+Status: parts 1 (#1318), 4a (#1322) and 2a (#1339) merged; part 2b in review
 Issue: #1315 · Parent: #1257 · Requirement: DNA-007 · ADR: ADR-0081 (amends ADR-0002 items 3, 4)
 
 ## Why
@@ -96,6 +96,20 @@ with the wiring in 4b, when the endpoint first serves anything.
   is never deleted.
 - [x] A publish request's view never changes; the view count only goes up.
 - [x] `share_card` and `publish` are stored; `share_card` defaults off.
+
+## Acceptance criteria (part 2b)
+- [x] `requestApproval` refuses `career_dna_publish`; only `requestCardPublish` (through
+  `requestCardApproval`, filed as `user`) files it, with its view built from storage, one request
+  per click key.
+- [x] The decide path refuses the kind in a batch of more than one (`NotAlone`, the API's
+  `approve_alone_card`); approval pushes and claims leave it out.
+- [x] `publishCard` rebuilds the view from the pinned report, stored choices and current locked
+  roles, refuses a changed card, calls `verifyApproval`, keeps at most 10 a UTC day, replaces the
+  live link, returns the token once and stores only its SHA-256; a replay makes no second link.
+- [x] `revokeCardLink` is never refused while a link is live; turning `share_card` off revokes in
+  the same transaction.
+- [x] Events carry ids, the report version, the choices and the reason, never the token or hash.
+- [x] Only the schema and the write path name the link tables (a boundary test).
 
 ## Out of scope
 Hosting (Q-10), a PNG image (needs a dependency), introductions (DNA-009).
