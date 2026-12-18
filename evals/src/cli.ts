@@ -10,6 +10,7 @@ import {
 import { agreementPaths, runAgreement } from "./agreement.js";
 import { Baseline, compareToBaseline } from "./baseline.js";
 import { dupesPaths, runDupes } from "./dupes.js";
+import { compareSources } from "./source-coverage.js";
 import type { EvalReport, RegisteredEval } from "./types.js";
 
 // Everything main() touches, injected so tests run offline against a temp folder.
@@ -35,6 +36,8 @@ export async function main(deps: CliDeps): Promise<number> {
   if (deps.argv[0] === "--all") return replayAll(deps);
   if (deps.argv[0] === "agreement") return agreement(deps);
   if (deps.argv[0] === "dupes") return dupes(deps);
+  if (deps.argv[0] === "source-coverage")
+    return compareSources(deps.root, deps.argv.slice(1), deps.print);
   return runOne(deps);
 }
 
