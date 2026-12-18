@@ -31,6 +31,11 @@ export type PostingCheckPorts = {
   now?: () => Date;
   // A withdraw letter that couldn't be recorded: its error's class only, logged by the wiring.
   onLetterError?: (errorClass: string) => void;
+  // Provider postings past their retention window (NS-515, the provider's terms §9.8), pruned
+  // after each pass that ran: counts only. Optional, so a caller without it prunes nothing.
+  prune?: (candidateId: CandidateId) => Promise<{ pruned: number; failed: number }>;
+  // A prune that threw: its error's class only, logged by the wiring. It never fails the pass.
+  onPruneError?: (errorClass: string) => void;
 };
 
 // Counts only: a pass's result lands in Temporal's history.
@@ -63,6 +68,7 @@ export function createPostingCheckActivities(ports: PostingCheckPorts) {
         .startActiveSpan("posting_check.pass", async (span) => {
           try {
             const result = await runPass(candidateId);
+            if (!result.busy) await pruneProviders(candidateId);
             // A letter never changes what the pass answers or the span's counts.
             if (!result.busy && (result.withdrawn === null || result.withdrawFailed > 0)) {
               await withdrawLetter(candidateId);
@@ -110,6 +116,17 @@ export function createPostingCheckActivities(ports: PostingCheckPorts) {
       if (!result.ok) ports.onLetterError?.("InvalidDeadLetter");
     } catch (error) {
       ports.onLetterError?.(errorName(error));
+    }
+  }
+
+  // Best effort: the postings were read, so a prune that fails is logged by class and the next
+  // pass (an hour later) tries again, well inside the 30 days the terms allow.
+  async function pruneProviders(candidateId: CandidateId): Promise<void> {
+    if (!ports.prune) return;
+    try {
+      await ports.prune(candidateId);
+    } catch (error) {
+      ports.onPruneError?.(errorName(error));
     }
   }
 

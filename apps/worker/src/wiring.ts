@@ -19,6 +19,7 @@ import {
   markGoogleWriteGrantBroken,
   pageSha256,
   pendingAlerts,
+  pruneExpiredProviderPostings,
   readAlertCandidates,
   readAlertSettings,
   readAnswerDraftKeys,
@@ -1841,6 +1842,10 @@ export function postingCheckPorts(db: Db, deps: FetchDeps = fetchDeps): PostingC
       console.error(
         JSON.stringify({ level: "warn", msg: "posting check letter not recorded", errorClass }),
       ),
+    // Provider postings past the retention window (NS-515); its own `provider.prune` span.
+    prune: (candidateId) => pruneExpiredProviderPostings(db, candidateId),
+    onPruneError: (errorClass) =>
+      console.error(JSON.stringify({ level: "warn", msg: "provider prune failed", errorClass })),
   };
 }
 

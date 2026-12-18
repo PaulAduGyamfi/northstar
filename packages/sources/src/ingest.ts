@@ -275,6 +275,40 @@ export function storeExtraction(
   return store(deps, existing, url, x, [], null);
 }
 
+// A posting a job-data provider returned (NS-515), stored through the same dedupe and write path.
+// The provider's terms (§9.7) forbid using its results to collect postings ourselves, so this
+// never reaches discovery or the watchlist: its deps take only the store, and a `discover` port
+// passed anyway (a caller handing over its whole IngestDeps) is dropped here, not just unused.
+export function storeProviderPosting(
+  deps: { store: Pick<IngestDeps["store"], "save"> },
+  existing: DedupeCandidate[],
+  posting: ProviderPosting,
+): Promise<IngestResult> {
+  // Untrusted provider data: only a well-formed https link becomes a source.
+  if (!URL.canParse(posting.url) || new URL(posting.url).protocol !== "https:") {
+    return Promise.resolve({ status: "refused", reason: "not_https" });
+  }
+  const x: Extraction = {
+    method: "provider",
+    ats: null,
+    atsPostingId: null,
+    fields: posting.fields,
+  };
+  return store({ store: deps.store }, existing, canonicalUrl(posting.url), x, [], null, {
+    provider: posting.provider,
+    providerPostingId: posting.providerPostingId,
+  });
+}
+
+// What storeProviderPosting needs of a provider's normalized posting (NS-514's client maps its
+// answer to this): the provider, its own posting id, the posting's https URL and fields.
+export type ProviderPosting = {
+  provider: NonNullable<JobSourceInput["provider"]>;
+  providerPostingId: string;
+  url: string;
+  fields: JobFields;
+};
+
 // The boards a saved posting names go to discovery (NS-317). Its URL, apply link and description
 // are untrusted text: `boardsIn` reads them with plain code. A discovery failure never fails the
 // save: its error's class goes on the active span, never its message.
@@ -303,12 +337,14 @@ async function store(
   x: Extraction,
   dropped: DroppedField[],
   record: CallRecord | null,
+  provider?: Pick<JobSourceInput, "provider" | "providerPostingId">,
 ): Promise<IngestResult> {
   const source: JobSourceInput = {
     url,
     method: x.method,
     ats: x.ats,
     atsPostingId: x.atsPostingId,
+    ...provider,
   };
   // Use the same posting-specific Ashby link as package preparation, even when a board or its
   // fallback extractor gives the overview as the apply link.

@@ -459,6 +459,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   as for a submission). A driver refusal is `bad_url` (never retried), a navigation its guard
   stopped off the apply host is `not_a_form`, and a browser that fails the WebRTC check is `off`. Never let it fill
   or press, and never read a page with no browser bound through the checking proxy.
+- A job-data provider's postings (NS-515) are stored only through `storeProviderPosting`
+  (`ingest.ts`): an https link, the same dedupe and write path, and never discovery or the
+  watchlist (the provider's terms §9.7), so it drops any `discover` port it is handed. Never feed
+  a provider's boards, companies or links to `discoverBoard`, `boardsIn` or a watch.
 - Job sources declare their terms status (`official-api`, `public-feed`, `user-session-capture`,
   `prohibited`). `prohibited` can't be enabled.
 - Tests run against recorded fixtures of ATS pages and APIs, never the live site.

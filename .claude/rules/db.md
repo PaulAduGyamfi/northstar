@@ -1020,6 +1020,17 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   certifications. Use changeResumeTrack under the candidate lock with the expected
   active source. Never reactivate an unnamed or removed file.
 
+- Migration 0186 (NS-515) stores a job-data provider's postings: `job_source.provider` and
+  `provider_posting_id` (both or neither, only with method `provider`; one source per candidate,
+  provider and posting id) and append-only `provider_posting_removal` (one row per posting and
+  reason). Write removals only through `provider-posting-write.ts`: `deleteByExternalProviderId`
+  for a takedown notice, `pruneExpiredProviderPostings` for provider-only, unapplied jobs first read
+  over `PROVIDER_RETENTION_DAYS` ago. A removed job reads as closed in `readClosedJobIds` and
+  `isJobPostingClosed`; `personal_data` and `expired` also erase its description, requirements and
+  nice-to-haves under the job's row lock. Never hard-delete a provider job or weaken a trigger to
+  erase a copy: application history stays whole. `job.provider_removed` carries ids, the reason and
+  an erased flag only.
+
 ## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
 
 Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.

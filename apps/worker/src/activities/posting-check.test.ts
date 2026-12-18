@@ -182,3 +182,45 @@ describe("a pass whose withdraw step failed (#794 audit M2)", () => {
     ]);
   });
 });
+
+describe("provider pruning after a pass (NS-515)", () => {
+  it("prunes provider postings once after a pass that ran", async () => {
+    const pruned: string[] = [];
+    const withPrune = createPostingCheckActivities({
+      check: async () => SUMMARY,
+      beat: () => {},
+      recordLetter: async () =>
+        ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" }),
+      prune: async (candidateId) => {
+        pruned.push(candidateId);
+        return { pruned: 2, failed: 0 };
+      },
+    });
+    expect(await withPrune.checkPostings({ candidateId: CANDIDATE })).toEqual({
+      busy: false,
+      ...SUMMARY,
+    });
+    expect(pruned).toEqual([CANDIDATE]);
+  });
+
+  it("keeps the pass's answer when pruning throws and reports only the error's class", async () => {
+    const errors: string[] = [];
+    const activities = createPostingCheckActivities({
+      check: async () => SUMMARY,
+      beat: () => {},
+      recordLetter: async () =>
+        ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" }),
+      prune: async () => {
+        throw new TypeError("connect refused db.example.com:5432");
+      },
+      onPruneError: (errorClass) => {
+        errors.push(errorClass);
+      },
+    });
+    expect(await activities.checkPostings({ candidateId: CANDIDATE })).toEqual({
+      busy: false,
+      ...SUMMARY,
+    });
+    expect(errors).toEqual(["TypeError"]);
+  });
+});
