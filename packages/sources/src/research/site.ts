@@ -60,21 +60,85 @@ export function robotsAllowsHome(robots: string): boolean {
   return true;
 }
 
+// The rules robots.txt gives every agent ("*") for one path (RFC 9309, NS-530 slice 6b): the
+// longest matching Allow or Disallow wins, an Allow wins a tie, `*` matches any run of characters
+// and a final `$` anchors the end. An empty Disallow allows everything. No `*` group allows all.
+export function robotsAllowsPath(robots: string, path: string): boolean {
+  const rules: { allow: boolean; pattern: string }[] = [];
+  let agents: string[] = [];
+  let inAgents = false;
+  for (const raw of robots.split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, "").trim();
+    const colon = line.indexOf(":");
+    if (colon < 0) continue;
+    const field = line.slice(0, colon).trim().toLowerCase();
+    const value = line.slice(colon + 1).trim();
+    if (field === "user-agent") {
+      agents = inAgents ? [...agents, value] : [value];
+      inAgents = true;
+      continue;
+    }
+    inAgents = false;
+    if (!agents.includes("*") || value === "") continue;
+    if (field === "allow" || field === "disallow")
+      rules.push({ allow: field === "allow", pattern: value });
+  }
+  let best: { allow: boolean; length: number } | null = null;
+  for (const rule of rules) {
+    if (!robotsMatches(rule.pattern, path)) continue;
+    const length = rule.pattern.length;
+    if (!best || length > best.length || (length === best.length && rule.allow)) {
+      best = { allow: rule.allow, length };
+    }
+  }
+  return best?.allow ?? true;
+}
+
+// One robots.txt path pattern against a path, without a regex built from the site's text: `*`
+// is any run of characters and a final `$` the end. Each piece is found left to right, which is
+// enough for `*`-only patterns, and costs time in line with the path.
+function robotsMatches(pattern: string, path: string): boolean {
+  const anchored = pattern.endsWith("$");
+  const body = anchored ? pattern.slice(0, -1) : pattern;
+  const pieces = body.split("*");
+  if (pieces.length === 1) return anchored ? path === body : path.startsWith(body);
+  const first = pieces[0] ?? "";
+  const last = pieces[pieces.length - 1] ?? "";
+  if (!path.startsWith(first)) return false;
+  let at = first.length;
+  for (const piece of pieces.slice(1, -1)) {
+    const found = path.indexOf(piece, at);
+    if (found < 0) return false;
+    at = found + piece.length;
+  }
+  // The last piece ends the path when anchored, else it only has to come after the others.
+  if (anchored) return path.endsWith(last) && path.length - last.length >= at;
+  return path.indexOf(last, at) >= 0;
+}
+
 // Why one host's robots.txt stops the read, or null when it allows the home page. No robots.txt
 // (any other 4xx) means no rules; a server error or a 429 means we can't tell, so we don't read. A robots.txt that
-// redirected to another host is that host's rules, not this one's: read as no rules.
-async function robotsBlock(
+// redirected to another host is that host's rules, not this one's: read as no rules. Shared with
+// the profile site read (NS-530 slice 6b).
+export async function robotsBlock(
   deps: FetchDeps,
   host: string,
+  hideHost = false,
+  // The path to be read, for a read that isn't the home page (NS-530 slice 6b); the company
+  // read leaves it out and keeps its site-wide-only rule.
+  path?: string,
 ): Promise<"robots_disallow" | "robots_unreadable" | "fetch_refused" | "unreachable" | null> {
   const url = `https://${host}/robots.txt`;
-  const robots = await fetched(() => safeFetch(deps, url, { maxBytes: ROBOTS_MAX_BYTES }));
+  const robots = await fetched(() =>
+    safeFetch(deps, url, { maxBytes: ROBOTS_MAX_BYTES, hideHost }),
+  );
   if (!robots.ok) return robots.reason;
   const r = robots.value;
   if (new URL(r.url).hostname !== host) return null;
   // A 429 is a busy server, not "no robots.txt": like a 5xx, we can't tell.
   if (r.status >= 500 || r.status === 429) return "robots_unreadable";
-  if (r.status === 200 && !robotsAllowsHome(r.body)) return "robots_disallow";
+  const allowed = path === undefined ? robotsAllowsHome(r.body) : robotsAllowsPath(r.body, path);
+  if (r.status === 200 && !allowed) return "robots_disallow";
   return null;
 }
 
@@ -130,7 +194,7 @@ async function readSite(deps: FetchDeps, rawDomain: string): Promise<SiteRead> {
 type Got<T> = { ok: true; value: T } | { ok: false; reason: "fetch_refused" | "unreachable" };
 
 // A fetch's refusal or failure as a reason: one site not answering never fails its caller.
-async function fetched<T>(read: () => Promise<T>): Promise<Got<T>> {
+export async function fetched<T>(read: () => Promise<T>): Promise<Got<T>> {
   try {
     return { ok: true, value: await read() };
   } catch (error) {
