@@ -14,15 +14,18 @@ fills it with what he approved, with no code.
 
 ## Behavior
 This ticket writes `docs/adr/0080-one-click-extension-fill.md` (Proposed). It changes no code.
+It offers four options: an armed window that replaces the code (recommended), one-click on the
+token alone for every waiting application, the same for handoffs only, or keeping the code.
 Paul accepts, amends or rejects it before any endpoint is built.
 
 ## Acceptance criteria
 - [x] ADR-0080 states the endpoint, what it serves and never serves, the match rule, what an
   extension-token thief could read, rate limits, the audit event, the code flow kept as fallback,
   and why no in-page button appears without a click (no new host permissions).
-- [x] It names what it amends in ADR-0019, ADR-0029, ADR-0030 and ADR-0048 without editing those
-  accepted records.
-- [x] security-reviewer has reviewed it.
+- [x] It names what it amends in ADR-0019, ADR-0029, ADR-0030, ADR-0048 and ADR-0051 without
+  editing those records.
+- [x] security-reviewer has reviewed it twice; no critical findings remain, and its should-fix
+  items are applied.
 
 ## Failure modes
 None at runtime: no code.
@@ -34,4 +37,4 @@ The ADR specifies the audit event and span outcomes the later code must emit.
 Any code, migration or manifest change.
 
 ## Open questions
-For Paul, in the ADR: accept option 1, option 2 or neither.
+For Paul, in the ADR: pick option 1, 2, 3 or 4.
