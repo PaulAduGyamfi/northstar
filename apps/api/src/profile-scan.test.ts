@@ -1,19 +1,11 @@
 import { createServer, type Server } from "node:http";
 import type { ProfileFinding, ProfileScanOutcome, ProfileScanSource } from "@northstar/domain";
-import type { Claim } from "@northstar/profile";
+import type { Claim, checkEmploymentFacts } from "@northstar/profile";
 import type { ProfileSiteRead } from "@northstar/sources";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import type { GitHubProfileRead } from "./github-profile-read.js";
 import { type LatestScan, profileScanEndpoints } from "./profile-scan.js";
-
-type OfficialRecord = {
-  employer: string;
-  title: string;
-  startDate: string;
-  endDate: string | null;
-  current: boolean;
-}[];
 
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
@@ -31,7 +23,11 @@ let server: Server;
 let cookie: string;
 let answer: GitHubProfileRead;
 let siteAnswer: ProfileSiteRead;
+// The official record as the check reads it.
+type OfficialRecord = Parameters<typeof checkEmploymentFacts>[0];
 let consistency: { official: OfficialRecord; claims: Claim[] };
+let failConsistency: boolean;
+let failLatest: boolean;
 let latest: LatestScan[];
 let asked: string[];
 let saved: Saved[];
@@ -57,6 +53,8 @@ const PROFILE_OK: GitHubProfileRead = {
 beforeEach(async () => {
   answer = PROFILE_OK;
   consistency = { official: [], claims: [] };
+  failConsistency = false;
+  failLatest = false;
   latest = [];
   siteAnswer = {
     ok: true,
@@ -89,10 +87,13 @@ beforeEach(async () => {
         consistencyInput: async () => {
           asked.push("consistency");
           // Standing in for Postgres being down.
-          if (consistency === undefined) throw new Error("connection refused (secret detail)");
+          if (failConsistency) throw new Error("connection refused (secret detail)");
           return consistency;
         },
-        latest: async () => latest,
+        latest: async () => {
+          if (failLatest) throw new Error("connection refused (secret detail)");
+          return latest;
+        },
         save: async (scan) => {
           if (failSave) throw new Error("connection refused (secret detail)");
           saved.push(scan);
@@ -283,6 +284,16 @@ describe("POST /profile/scan/consistency", () => {
     expect(saved).toEqual([{ source: "consistency", outcome: "no_record", findings: [] }]);
   });
 
+  it("stores no_record first when neither a record nor a profile is stored", async () => {
+    const res = await post("/profile/scan/consistency", {});
+    expect(JSON.parse(res.body)).toEqual({ outcome: "no_record", findings: [] });
+  });
+
+  it("refuses no session with 401, reading nothing", async () => {
+    expect((await post("/profile/scan/consistency", {}, {})).status).toBe(401);
+    expect(asked).toEqual([]);
+  });
+
   it("stores no_profiles when no profile has roles to compare", async () => {
     consistency = { official: OFFICIAL, claims: [] };
     const res = await post("/profile/scan/consistency", {});
@@ -302,7 +313,7 @@ describe("POST /profile/scan/consistency", () => {
   });
 
   it("answers 503 when the stored profiles can't be read", async () => {
-    consistency = undefined as unknown as typeof consistency;
+    failConsistency = true;
     const res = await post("/profile/scan/consistency", {});
     expect(res.status).toBe(503);
     expect(res.body).not.toContain("secret detail");
@@ -353,6 +364,26 @@ describe("GET /profile/scans", () => {
         ],
       },
     ]);
+  });
+
+  it("leaves out a stored scan whose outcome isn't on the fixed list", async () => {
+    latest = [
+      {
+        source: "site",
+        outcome: "bogus",
+        createdAt: new Date("2026-12-18T11:00:00Z"),
+        findings: [],
+      },
+    ];
+    const res = await send(server, { method: "GET", path: "/profile/scans", headers: { cookie } });
+    expect([res.status, JSON.parse(res.body)]).toEqual([200, { scans: [] }]);
+  });
+
+  it("answers 503 without the store's error when the scans can't be read", async () => {
+    failLatest = true;
+    const res = await send(server, { method: "GET", path: "/profile/scans", headers: { cookie } });
+    expect(res.status).toBe(503);
+    expect(res.body).not.toContain("secret detail");
   });
 
   it("refuses no session with 401", async () => {

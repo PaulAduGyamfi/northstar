@@ -67,7 +67,7 @@ Decided in slice 1, before storage fixes the shape:
      `readCompanySite` does.
    - LinkedIn: from an app upload of the export.
    - Session endpoints run a scan and list the findings.
-   Built as three PRs of about 300 lines:
+   Built as four PRs of about 300 lines:
    - **6a, GitHub.** The NS-448 client's guarded request moves into `github-public.ts`, one
      instance shared with the profile read (`github-profile-read.ts`), so both spend one hourly
      budget. `POST /profile/scan/github` stores the scan whatever the outcome. Decision: no
@@ -75,7 +75,10 @@ Decided in slice 1, before storage fixes the shape:
    - **6b, site.** `POST /profile/scan/site` with the URL in the request (the open question
      below: no stored setting yet).
    - **6c, LinkedIn and consistency.** `POST /profile/scan/linkedin` takes `Profile.csv` (and
-     `Skills.csv`) as text, as the network import does (NS-531), parsed in memory and dropped.
+     `Skills.csv`) as text, as the network import does (NS-531), parsed in memory and dropped. An
+     unreadable export is stored and answered as `invalid` only: the importer's problems can
+     name a file's headers, and a fixed code is all a scan keeps. A file wider or longer than an
+     export (`MAX_CSV_COLUMNS`, `MAX_CSV_ROWS`) is unreadable.
      `POST /profile/scan/consistency` compares the official record with every stored profile's
      roles (resume, LinkedIn, site imports); with nothing to compare it stores `no_record` or
      `no_profiles`, never an empty `ok`. `GET /profile/scans` lists each source's newest scan.

@@ -130,9 +130,9 @@ export function profileScanEndpoints(ports: ProfileScanPorts): AnyEndpoint[] {
     method: "POST",
     path: "/profile/scan/linkedin",
     auth: "session",
-    // Two CSVs as text, as the network import sends Connections.csv (NS-531); four bytes a
-    // character at most, plus the JSON around them.
-    maxBodyBytes: MAX_LINKEDIN_CSV_CHARS * 2 * 4 + 4096,
+    // Two CSVs as text, as the network import sends Connections.csv (NS-531): six bytes a
+    // character at most (JSON writes a control character as \u00XX), plus the JSON around them.
+    maxBodyBytes: MAX_LINKEDIN_CSV_CHARS * 2 * 6 + 4096,
     input: z.object({
       profile: z.string().max(MAX_LINKEDIN_CSV_CHARS),
       skills: z.string().max(MAX_LINKEDIN_CSV_CHARS).optional(),
