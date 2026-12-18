@@ -53,7 +53,7 @@ describe("readProfileSite", () => {
     for (const url of [
       "ftp://alex.example.com/",
       "https://alex.example.com:8443/",
-      "https://me:secret@alex.example.com/",
+      "https://me:pw@example.com/",
       "not a url",
       `https://alex.example.com/${"a".repeat(MAX_SITE_URL)}`,
     ]) {
