@@ -23,6 +23,7 @@ import { SESSION_COOKIE } from "../../../src/session";
 import { SetupBody } from "../../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { BackfillSection } from "./backfill-section";
+import { DiagnosticsSection } from "./diagnostics-section";
 import styles from "./metrics.module.css";
 import { TrackerSection } from "./tracker-section";
 
@@ -71,6 +72,7 @@ export default async function MetricsPage() {
             </Link>
           </p>
         </div>
+        <DiagnosticsSection />
         <TrackerSection />
         <BackfillSection />
       </AppShell>
@@ -107,9 +109,7 @@ export default async function MetricsPage() {
               </li>
             ))}
           </ul>
-          <p className="muted">
-            Screens and onsites aren't told apart yet: both count as interviewing.
-          </p>
+          <p className="muted">Here screens and onsites both count as interviewing.</p>
           {gmail ? null : (
             <p>
               {MAIL_NOT_CONNECTED} <Link href="/settings/google">Connect Gmail and Calendar</Link>
@@ -157,6 +157,7 @@ export default async function MetricsPage() {
             </div>
           ))}
         </section>
+        <DiagnosticsSection />
         <TrackerSection />
         <BackfillSection />
       </div>
