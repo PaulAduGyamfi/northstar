@@ -259,6 +259,32 @@ describe("collectGenericPage and checkGenericCollected", () => {
     expect(result.ok && result.page.fields.map((f) => f.locator)).toEqual(["a"]);
   });
 
+  it("leaves out an optional field in a hidden section, and keeps a required one and an upload", () => {
+    const section = (attrs: Record<string, string>) =>
+      Object.assign(el("div", {}), {
+        parentElement: Object.assign(el("div", attrs), { parentElement: null }) as DomElement,
+      }) as DomElement;
+    const inside = (attrs: Record<string, string>, field: FakeElement) =>
+      Object.assign(field, { parentElement: section(attrs) });
+    const result = read([
+      [
+        el("input", { name: "a" }),
+        inside({ style: "display: none;" }, el("input", { name: "signature" })),
+        inside({ hidden: "" }, el("textarea", { name: "more" })),
+        inside({ hidden: "" }, el("input", { name: "needed", required: "" })),
+        inside({ hidden: "" }, el("input", { name: "cv", type: "file" })),
+        // A dialog over the page marks it `aria-hidden`, though the form still shows behind it.
+        inside({ "aria-hidden": "true" }, el("input", { name: "behind" })),
+      ],
+    ]);
+    expect(result.ok && result.page.fields.map((f) => f.locator)).toEqual([
+      "a",
+      "needed",
+      "cv",
+      "behind",
+    ]);
+  });
+
   it("takes a group's label from its radiogroup and a member's own aria-label as its option", () => {
     const group = Object.assign(el("div", { role: "radiogroup", "aria-label": "Start date" }), {
       parentElement: null,

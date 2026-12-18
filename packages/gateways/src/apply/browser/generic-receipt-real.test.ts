@@ -79,6 +79,99 @@ describe.runIf(RUNS)("generic receipt on a real Chromium page", () => {
   }, 30_000);
 });
 
+// Lever's survey (NS-520, recorded 2026-12-18): an optional signature section drawn only once the
+// question above it is answered.
+describe.runIf(RUNS)("a form with a hidden optional section on a real Chromium page", () => {
+  const SURVEY = `<!doctype html><html><head><style>.away { display: none }</style></head><body>
+<form id="application" method="post">
+  <label for="first">First name</label><input id="first" name="first" required>
+  <label for="status">Disability status</label>
+  <select id="status" name="status"><option value="">Select</option><option>Yes</option></select>
+  <div class="away" id="signature">
+    <label>Name<input name="signature" type="text"></label>
+    <label>Date<input name="signed" type="text"></label>
+  </div>
+  <div style="visibility: hidden"><label>City<input name="city" type="text"></label></div>
+  <button type="submit">Submit application</button>
+</form>
+<script>
+let sent = 0;
+document.getElementById('status').addEventListener('change', () => {
+  document.getElementById('signature').className = '';
+});
+document.getElementById('application').addEventListener('submit', (event) => {
+  event.preventDefault();
+  document.title = 'sent ' + ++sent;
+  history.pushState({}, '', '/jobs/42/thanks');
+  document.body.innerHTML = '<h1>Thank you for applying. We received your application.</h1>';
+});
+</script></body></html>`;
+  const first = { locator: "first", kind: "text", value: "Ada", optionIndex: null } as const;
+
+  async function survey(
+    run: (
+      driver: ReturnType<typeof createGenericDriver>,
+      title: () => Promise<string>,
+    ) => Promise<void>,
+  ) {
+    const context = await browser.newContext();
+    try {
+      await context.route("**/*", (route) =>
+        route.request().url() === APPLY
+          ? route.fulfill({ status: 200, contentType: "text/html", body: SURVEY })
+          : route.abort(),
+      );
+      const page = await context.newPage();
+      const driver = createGenericDriver({
+        page: page as unknown as DriverPage,
+        context: context as unknown as GuardContext,
+        host: HOST,
+        checks: {
+          isPublicAddress: () => true,
+          resolvesPublic: async () => true,
+          prohibited: () => false,
+        },
+        stepTimeoutMs: 5_000,
+        onClose: async () => {},
+      });
+      await run(driver, () => page.title());
+    } finally {
+      await context.close();
+    }
+  }
+
+  it(
+    "doesn't list the fields nobody can see, and sends the form without them",
+    () =>
+      survey(async (driver, title) => {
+        const opened = await driver.open(APPLY);
+        expect(opened.kind === "form" && opened.page.fields.map((f) => f.locator)).toEqual([
+          "first",
+          "status",
+        ]);
+        await driver.fillAndSubmit([first], []);
+        expect(await title()).toBe("sent 1");
+      }),
+    30_000,
+  );
+
+  it(
+    "stops before the press when an answer brings up fields nobody approved",
+    () =>
+      survey(async (driver, title) => {
+        expect((await driver.open(APPLY)).kind).toBe("form");
+        await expect(
+          driver.fillAndSubmit(
+            [first, { locator: "status", kind: "select", value: "Yes", optionIndex: 0 }],
+            [],
+          ),
+        ).rejects.toThrow("the form changed since it was opened");
+        expect(await title()).toBe("");
+      }),
+    30_000,
+  );
+});
+
 describe.runIf(RUNS)("discovering application forms on a real Chromium page", () => {
   const posting = `https://${HOST}/jobs/42`;
   const submitted = [{ locator: "first", kind: "text", value: "Ada", optionIndex: null }] as const;
