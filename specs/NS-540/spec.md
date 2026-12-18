@@ -1,6 +1,6 @@
 # NS-540: Public Career DNA preview from an uploaded resume, off by default
 
-Status: part 0 (the decision record) in review; the build waits for Paul's acceptance of ADR-0086
+Status: ADR-0086 accepted by Paul (2026-12-18); part 0 merged (#1365); part 1 in progress
 Requirements: DNA-010, NFR-SEC-004, NFR-SEC-005
 Rules that apply: ADR-0086 (Proposed), ADR-0081, ADR-0044, ADR-0076, ADR-0065, `.claude/rules/api.md`,
 `.claude/rules/web.md`
