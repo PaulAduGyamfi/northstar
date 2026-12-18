@@ -280,6 +280,61 @@ describe("the approved files on a one-click fill (NS-523, ADR-0083)", () => {
     ]);
   });
 
+  // An Apple page's rule is the host alone: another job's page there passes it (security review).
+  const APPLE_A = "https://jobs.apple.com/en-us/details/111/apply";
+  const APPLE_B = "https://jobs.apple.com/en-us/details/222/apply";
+  const appleValues = {
+    fill: "by_hand",
+    applicationId: APP,
+    site: "apple",
+    fillAt: null,
+    contact: CONTACT,
+    answers: [],
+    files: [RESUME_FILE],
+  };
+
+  it("attaches nothing to another job's page on the same site, and offers the download", async () => {
+    let reads = 0;
+    const p = ports({
+      fetch: async () => json(200, appleValues),
+      // Asked on job A; by the attach, the same tab shows job B.
+      activeTab: async () => ({ id: 7, url: reads++ < 2 ? APPLE_A : APPLE_B }),
+    });
+    const result = await runOneClick(p);
+    expect([p.injectFiles.mock.calls.length, result.downloads]).toEqual([0, [RESUME_FILE]]);
+  });
+
+  it("attaches nothing to another tab, even on the same address", async () => {
+    let reads = 0;
+    const p = ports({
+      fetch: async () => json(200, appleValues),
+      activeTab: async () => ({ id: reads++ < 2 ? 7 : 8, url: APPLE_A }),
+    });
+    const result = await runOneClick(p);
+    expect([p.injectFiles.mock.calls.length, result.downloads]).toEqual([0, [RESUME_FILE]]);
+  });
+
+  it("attaches on the very tab and address the match was asked for", async () => {
+    const p = ports({
+      fetch: async () => json(200, appleValues),
+      activeTab: async () => ({ id: 7, url: APPLE_A }),
+    });
+    await runOneClick(p);
+    expect(p.injectFiles.mock.calls.map((c) => c[0])).toEqual([7]);
+  });
+
+  it("sends Paul to Northstar when the server had files it couldn't send", async () => {
+    const p = ports({ fetch: async () => json(200, { ...PKG, filesUnavailable: true }) });
+    const result = await runOneClick(p);
+    expect([
+      p.injectFiles.mock.calls.length,
+      result.downloads,
+      result.message.endsWith(
+        " Northstar couldn't send your resume here: download it from the application's page in Northstar.",
+      ),
+    ]).toEqual([0, [], true]);
+  });
+
   it("injects nothing when the match carries no files", async () => {
     const p = ports();
     expect([(await runOneClick(p)).downloads, p.injectFiles.mock.calls.length]).toEqual([[], 0]);

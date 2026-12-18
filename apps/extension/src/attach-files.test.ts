@@ -1,5 +1,5 @@
 import { type Browser, chromium, type Page } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { type AttachResult, attachFiles, type FillFile } from "./attach.js";
 import { deadProxy } from "./test/dead-proxy.js";
 
@@ -14,6 +14,12 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await browser?.close();
+});
+
+// Every page a test opened, closed after it.
+const opened: Page[] = [];
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((p) => p.close()));
 });
 
 const PDF = "%PDF-1.7 synthetic";
@@ -47,6 +53,7 @@ async function run(
   names: string[] = [],
 ): Promise<{ page: Page; result: AttachResult; presses: string[]; changes: string[] }> {
   const page = await browser.newPage();
+  opened.push(page);
   await page.setContent(`<!doctype html><html><body>${LOG}${html}</body></html>`);
   // As Chrome does: the function's own text, called with JSON arguments.
   const result = (await page.evaluate(
@@ -160,6 +167,7 @@ describe("attachFiles", () => {
 
   it("never replaces a file Paul already chose", async () => {
     const page = await browser.newPage();
+    opened.push(page);
     await page.setContent(`<!doctype html><label for="x">Resume</label><input id="x" type="file">`);
     await page.setInputFiles("#x", {
       name: "his-own.pdf",
@@ -212,5 +220,66 @@ describe("attachFiles", () => {
       { host: "boards.greenhouse.io", path: "/example/jobs/123", pathPrefix: "" },
     );
     expect([result, await held(page, "#x")]).toEqual([{ moved: true, results: [] }, null]);
+  });
+
+  it("reads Résumé and resumé as the resume", async () => {
+    const { result } = await run(`<label for="a">Résumé</label><input id="a" type="file">`, [
+      RESUME,
+    ]);
+    expect(result.results).toEqual([{ role: "resume", outcome: "attached" }]);
+  });
+});
+
+// A real https page, served offline by a route on the context (nothing reaches the network), so
+// the attach's own page check runs as it does on a job site.
+describe("attachFiles on a job site's page", () => {
+  const FORM = `<!doctype html><label for="x">Resume</label><input id="x" type="file">`;
+
+  async function onPage(
+    url: string,
+    at: { host: string; path: string | null; pathPrefix: string },
+  ) {
+    const context = await browser.newContext();
+    await context.route("**/*", (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: FORM }),
+    );
+    const page = await context.newPage();
+    opened.push(page);
+    await page.goto(url);
+    const result = (await page.evaluate(
+      `(${attachFiles.toString()})(${JSON.stringify([RESUME])}, ${JSON.stringify(at)}, [])`,
+    )) as AttachResult;
+    return { result, file: (await held(page, "#x"))?.name ?? null };
+  }
+
+  const AT = { host: "boards.greenhouse.io", path: "/example/jobs/123", pathPrefix: "" };
+
+  it("attaches on exactly the checked host and path", async () => {
+    expect(await onPage("https://boards.greenhouse.io/example/jobs/123", AT)).toEqual({
+      result: { moved: false, results: [{ role: "resume", outcome: "attached" }] },
+      file: RESUME.fileName,
+    });
+  });
+
+  it("touches nothing on another path of the same host", async () => {
+    expect(await onPage("https://boards.greenhouse.io/example/jobs/124", AT)).toEqual({
+      result: { moved: true, results: [] },
+      file: null,
+    });
+  });
+
+  it("touches nothing outside the path prefix it was given", async () => {
+    const at = { host: "jobs.ashbyhq.com", path: null, pathPrefix: "/example" };
+    expect(await onPage("https://jobs.ashbyhq.com/other/123", at)).toEqual({
+      result: { moved: true, results: [] },
+      file: null,
+    });
+  });
+
+  it("touches nothing on another port of the same host", async () => {
+    expect(await onPage("https://boards.greenhouse.io:8443/example/jobs/123", AT)).toEqual({
+      result: { moved: true, results: [] },
+      file: null,
+    });
   });
 });

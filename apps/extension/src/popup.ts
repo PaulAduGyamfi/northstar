@@ -145,6 +145,9 @@ const oneClickPorts: OneClickPorts = {
   injectFiles: async (tabId, files, at, names) => {
     const [injected] = await chrome.scripting.executeScript({
       target: { tabId, frameIds: [0] },
+      // The extension's own isolated world: the page's scripts never see the arguments, so a file
+      // no input took never reaches the page.
+      world: "ISOLATED",
       func: attachFiles,
       args: [files, at, names],
     });
@@ -168,8 +171,8 @@ function offerDownloads(files: FillFile[]): void {
       link.href = URL.createObjectURL(new Blob([bytes], { type: file.contentType }));
       link.download = file.fileName;
       link.click();
-      // The link has done its work once clicked; its address is let go at once.
-      setTimeout(() => URL.revokeObjectURL(link.href), 0);
+      // Let go once the download has started (Chrome may cancel one whose link is revoked at once).
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
     });
     oneClickDownloads.append(button);
   }

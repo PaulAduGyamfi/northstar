@@ -71,6 +71,8 @@ let packageFiles: { resume: typeof RESUME; coverLetter: typeof LETTER | null };
 let byHandBytes: Uint8Array;
 // Whether reading a stored file throws.
 let readThrows: boolean;
+// Whether the by-hand application has no usable resume.
+let byHandNone: boolean;
 
 beforeEach(async () => {
   clock = 1_000_000;
@@ -83,6 +85,7 @@ beforeEach(async () => {
   packageFiles = { resume: RESUME, coverLetter: LETTER };
   byHandBytes = BY_HAND_BYTES;
   readThrows = false;
+  byHandNone = false;
   stored = new Map([
     [RESUME.sha256, RESUME_BYTES],
     [LETTER.sha256, LETTER_BYTES],
@@ -155,7 +158,7 @@ beforeEach(async () => {
           return stored.get(sha) ?? null;
         },
         byHandResume: async (id) =>
-          id === APP
+          id === APP && !byHandNone
             ? {
                 bytes: byHandBytes,
                 sha256: hashOf(BY_HAND_BYTES),
@@ -485,18 +488,20 @@ describe("the approved files on an armed fill (NS-523, ADR-0083)", () => {
     await arm({ handoffId: HANDOFF });
     const res = await match(GH_PAGE);
     const body = JSON.parse(res.body);
-    expect([res.status, body.fields, body.files, prefills.map((p) => p.files)]).toEqual([
-      200,
-      { question_1: "Yes" },
-      undefined,
-      [undefined],
-    ]);
+    expect([
+      res.status,
+      body.fields,
+      body.files,
+      body.filesUnavailable,
+      prefills.map((p) => p.files),
+    ]).toEqual([200, { question_1: "Yes" }, undefined, true, [undefined]]);
   });
 
   it("serves no file when a stored file is missing", async () => {
     stored.delete(RESUME.sha256);
     await arm({ handoffId: HANDOFF });
-    expect(JSON.parse((await match(GH_PAGE)).body).files).toBeUndefined();
+    const body = JSON.parse((await match(GH_PAGE)).body);
+    expect([body.files, body.filesUnavailable]).toEqual([undefined, true]);
   });
 
   it("serves a by-hand application's usable tailored resume, and no cover letter", async () => {
@@ -543,9 +548,10 @@ describe("the approved files on an armed fill (NS-523, ADR-0083)", () => {
     byHandBytes = new TextEncoder().encode("%PDF-1.7 another resume");
     await arm({ applicationId: APP });
     const body = JSON.parse((await match(GOOGLE_PAGE)).body);
-    expect([body.fill, body.files, prefills.map((p) => p.files)]).toEqual([
+    expect([body.fill, body.files, body.filesUnavailable, prefills.map((p) => p.files)]).toEqual([
       "by_hand",
       undefined,
+      true,
       [undefined],
     ]);
   });
@@ -567,6 +573,22 @@ describe("the approved files on an armed fill (NS-523, ADR-0083)", () => {
     await arm({ handoffId: HANDOFF });
     const res = await match(GH_PAGE);
     const body = JSON.parse(res.body);
-    expect([res.status, body.fields, body.files]).toEqual([200, { question_1: "Yes" }, undefined]);
+    expect([res.status, body.fields, body.files, body.filesUnavailable]).toEqual([
+      200,
+      { question_1: "Yes" },
+      undefined,
+      true,
+    ]);
+  });
+
+  it("says nothing about files for a by-hand application with no usable resume yet", async () => {
+    byHandNone = true;
+    await arm({ applicationId: APP });
+    const body = JSON.parse((await match(GOOGLE_PAGE)).body);
+    expect([body.fill, "files" in body, "filesUnavailable" in body]).toEqual([
+      "by_hand",
+      false,
+      false,
+    ]);
   });
 });

@@ -3,6 +3,7 @@ import {
   type AttachResult,
   attachMessage,
   downloadsOf,
+  FILES_UNAVAILABLE_MESSAGE,
   type FillFile,
   filesOf,
 } from "./attach.js";
@@ -131,12 +132,20 @@ export function attachTarget(
 
 // After the fill, on the same press: the armed application's files into the page, where it has a
 // fitting input; every other file goes back to the popup as a download.
-async function attach(matched: Matched, files: FillFile[], ports: OneClickPorts) {
+async function attach(
+  matched: Matched,
+  files: FillFile[],
+  // The tab the match was asked for: its files go to that tab, at that very address, or nowhere.
+  // Some sites' page rule is the host alone (Apple, Deloitte, Google's careers host), so a tab Paul
+  // switched to on the same site would pass it with another job's form.
+  asked: { id: number; url: string },
+  ports: OneClickPorts,
+) {
   if (files.length === 0) return { words: "", downloads: [] };
-  // Read again: the tab Paul is on now is the one checked and attached to.
+  // Read again: the tab must still be the one asked for, on the same address.
   const tab = await ports.activeTab().catch(() => undefined);
-  const target =
-    tab?.id === undefined || tab.url === undefined ? null : attachTarget(matched, tab.url);
+  const same = tab?.id === asked.id && tab.url === asked.url;
+  const target = same ? attachTarget(matched, asked.url) : null;
   const result =
     target === null || tab?.id === undefined
       ? null
@@ -145,6 +154,12 @@ async function attach(matched: Matched, files: FillFile[], ports: OneClickPorts)
 }
 
 const only = (message: string): OneClickResult => ({ message, downloads: [] });
+
+// The server's flag for files it had but couldn't send (no name, hash or byte comes with it).
+const filesUnavailable = (body: unknown): boolean =>
+  body !== null &&
+  typeof body === "object" &&
+  (body as { filesUnavailable?: unknown }).filesUnavailable === true;
 
 export async function runOneClick(ports: OneClickPorts): Promise<OneClickResult> {
   const checked = await ports.settings().catch(() => null);
@@ -184,6 +199,11 @@ export async function runOneClick(ports: OneClickPorts): Promise<OneClickResult>
   } else {
     return only(NOT_READY_MESSAGE);
   }
-  const files = await attach(matched, filesOf(body), ports);
+  const served = filesOf(body);
+  // The armed application had files the server couldn't send: Paul gets them from Northstar.
+  if (served.length === 0 && filesUnavailable(body)) {
+    return { message: prefix + filled + FILES_UNAVAILABLE_MESSAGE, downloads: [] };
+  }
+  const files = await attach(matched, served, { id: tab.id, url: tab.url }, ports);
   return { message: prefix + filled + files.words, downloads: files.downloads };
 }

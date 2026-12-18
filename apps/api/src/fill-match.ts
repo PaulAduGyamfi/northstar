@@ -254,18 +254,21 @@ function checkedFile(
 
 // The armed application's files, read now by their stored hashes (ADR-0083 item 1): a handoff's
 // approved resume and cover letter, or a by-hand or Copilot page's usable tailored resume. All or
-// nothing: one file that can't be read or doesn't hash to its stored value serves none, and the
-// popup offers the download from Northstar instead. Never another file.
+// nothing: one file that can't be read or doesn't hash to its stored value serves none, and
+// `unavailable` says so, so the popup sends Paul to the application's page in Northstar. Never
+// another file. A by-hand application with no usable resume has nothing to serve: not unavailable.
 async function armFiles(
   ports: FillMatchPorts,
   found: NonNullable<Awaited<ReturnType<typeof armPage>>>,
   applicationId: string,
-): Promise<ServedFile[]> {
+): Promise<{ files: ServedFile[]; unavailable: boolean }> {
+  const none = { files: [], unavailable: false };
+  const failed = { files: [], unavailable: true };
   const files = ports.files;
-  if (files === undefined) return [];
+  if (files === undefined) return none;
   try {
     if (found.serve === "handoff") {
-      if (!found.read.ok) return [];
+      if (!found.read.ok) return none;
       const v = found.read.value;
       const named = v.kind === "package" ? v.package.files : v.fill.files;
       const wanted: [FillFileRole, { fileName: string; sha256: string }][] = [
@@ -275,18 +278,18 @@ async function armFiles(
       const served: ServedFile[] = [];
       for (const [role, file] of wanted) {
         const one = checkedFile(role, file.fileName, file.sha256, await files.read(file.sha256));
-        if (one === null) return [];
+        if (one === null) return failed;
         served.push(one);
       }
-      return served;
+      return { files: served, unavailable: false };
     }
     const resume = await files.byHandResume(applicationId);
-    if (resume === null) return [];
+    if (resume === null) return none;
     // Hashed again against the hash its tailored version names, as a handoff's files are.
     const one = checkedFile("resume", resume.fileName, resume.sha256, resume.bytes);
-    return one === null ? [] : [one];
+    return one === null ? failed : { files: [one], unavailable: false };
   } catch {
-    return [];
+    return failed;
   }
 }
 
@@ -417,12 +420,18 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
         fill: z.literal("package"),
         about: About.optional(),
         files: z.array(ServedFile).max(2).optional(),
+        filesUnavailable: z.literal(true).optional(),
       }),
-      LabelFill.extend({ about: About.optional(), files: z.array(ServedFile).max(2).optional() }),
+      LabelFill.extend({
+        about: About.optional(),
+        files: z.array(ServedFile).max(2).optional(),
+        filesUnavailable: z.literal(true).optional(),
+      }),
       Values.extend({
         fill: z.literal("by_hand"),
         about: About.optional(),
         files: z.array(ServedFile).max(2).optional(),
+        filesUnavailable: z.literal(true).optional(),
       }),
     ]),
     handler: async ({ url }, { span }) => {
@@ -475,8 +484,15 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
       ports.arms.use(current);
       try {
         // The files are read before the event, so the feed records exactly what leaves.
-        const files = await armFiles(ports, found, current.applicationId);
-        const withFiles = files.length === 0 ? {} : { files };
+        const armed = await armFiles(ports, found, current.applicationId);
+        const files = armed.files;
+        // Files when there are some; a flag alone (no name, hash or byte) when they couldn't be sent.
+        const withFiles =
+          files.length > 0
+            ? { files }
+            : armed.unavailable
+              ? { filesUnavailable: true as const }
+              : {};
         if (found.serve === "handoff") {
           // armPage gives a handoff's page only for a read that worked; kept for the type.
           if (!found.read.ok) {

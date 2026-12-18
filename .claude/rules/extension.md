@@ -46,9 +46,10 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   from the service worker or a content script's message, with a time limit, and fills through the
   pasted code's own steps (`fillPackage`, `fillByLabels`, `fillValues`), which read the tab again
   and check the page before injecting. The pasted code stays under More actions. Since NS-523
-  (ADR-0083) the same press then attaches the match's files (`attach.ts`): the tab read again and
-  held to the fill's own page rule (`attachTarget`), `attachFiles` injected into the main frame
-  only, re-checking the page. It puts a file only into the one visible, enabled, empty
+  (ADR-0083) the same press then attaches the match's files (`attach.ts`): only on the very tab
+  and address the match was asked for (some sites' page rule is the host alone), held to the fill's
+  own page rule (`attachTarget`), `attachFiles` injected into the main frame only, in the isolated
+  world (so a file no input took never reaches the page), re-checking the page. It puts a file only into the one visible, enabled, empty
   `type="file"` input whose label (its `<label>`s, aria-label or aria-labelledby, or a name in the
   package's `ADAPTERS` `files`) says resume or CV, or cover letter, never both, with an `accept`
   that allows the type, through a DataTransfer, firing `input` and `change` on it alone, then

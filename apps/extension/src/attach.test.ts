@@ -69,6 +69,12 @@ describe("what the popup says and offers", () => {
     ]);
   });
 
+  it("says them for two files Paul adds himself", () => {
+    expect(attachMessage(null, [RESUME, LETTER])).toBe(
+      " Northstar couldn't add your resume or cover letter here: download them below and add them yourself.",
+    );
+  });
+
   it("names each download plainly", () => {
     expect([downloadLabel(RESUME), downloadLabel(LETTER)]).toEqual([
       "Download your resume for this job",

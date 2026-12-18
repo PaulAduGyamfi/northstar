@@ -85,19 +85,27 @@ export function filesOf(body: unknown): FillFile[] {
 // The words a role's file goes by on screen.
 const NOUN: Record<FillFileRole, string> = { resume: "resume", cover_letter: "cover letter" };
 
+// The sentence for files Paul adds himself: "it" for one, "them" for two.
+const couldnt = (nouns: string[]) =>
+  ` Northstar couldn't add your ${nouns.join(" or ")} here: download ${nouns.length > 1 ? "them" : "it"} below and add ${nouns.length > 1 ? "them" : "it"} yourself.`;
+
+// When the armed application had files but the server couldn't send them (a file it couldn't read
+// or that no longer matched): Paul gets them from Northstar itself.
+export const FILES_UNAVAILABLE_MESSAGE =
+  " Northstar couldn't send your resume here: download it from the application's page in Northstar.";
+
 // What Paul reads after the attach: what went in, and what to download instead.
 export function attachMessage(result: AttachResult | null, files: FillFile[]): string {
   if (files.length === 0) return "";
   if (result === null || result.moved) {
-    return ` Northstar couldn't add your ${files.map((f) => NOUN[f.role]).join(" or ")} here: download it below and add it yourself.`;
+    return couldnt(files.map((f) => NOUN[f.role]));
   }
   const attached = result.results.filter((r) => r.outcome === "attached").map((r) => NOUN[r.role]);
   const missed = result.results.filter((r) => r.outcome !== "attached").map((r) => NOUN[r.role]);
   let words = "";
   if (attached.length > 0)
     words += ` Your ${attached.join(" and ")} ${attached.length > 1 ? "are" : "is"} attached: check before you submit.`;
-  if (missed.length > 0)
-    words += ` Northstar couldn't add your ${missed.join(" or ")} here: download it below and add it yourself.`;
+  if (missed.length > 0) words += couldnt(missed);
   return words;
 }
 
@@ -150,21 +158,30 @@ export function attachFiles(
         : prefix === "" ||
           location.pathname === prefix ||
           location.pathname.startsWith(`${prefix}/`);
-    if (location.protocol !== "https:" || host !== at.host.toLowerCase() || !pathFits) {
+    if (
+      location.protocol !== "https:" ||
+      location.port !== "" ||
+      host !== at.host.toLowerCase() ||
+      !pathFits
+    ) {
       return { moved: true, results: [] };
     }
   }
+  // A label as a plain phrase, then the role's own words: a copy of `packages/domain`'s
+  // `file-labels.ts` rule (the Gate's and the general filler's), which this function can't import.
+  // Field names read as words first: coverLetter, cover_letter, _systemfield_resume.
   const norm = (s: string) =>
     s
-      .normalize("NFKC")
-      // camelCase and snake_case field names read as words: coverLetter, cover_letter.
       .replace(/([a-z])([A-Z])/g, "$1 $2")
-      .replace(/[_\-*:()]/g, " ")
+      .replace(/[_-]+/g, " ")
+      .normalize("NFKC")
       .toLowerCase()
+      .replace(/\(required\)|\(optional\)/g, " ")
+      .replace(/[*:]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
-  const RESUME = /\b(resume|résumé|cv|curriculum vitae)\b/;
-  const LETTER = /\bcover letter\b/;
+  const RESUME = /(?<![\p{L}\p{N}])(r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/u;
+  const LETTER = /\bcover\s+letter\b/;
   const labelOf = (input: HTMLInputElement): string => {
     const parts: string[] = [];
     for (const l of Array.from(input.labels ?? [])) parts.push(l.textContent ?? "");
@@ -184,6 +201,10 @@ export function attachFiles(
     if (resume === letter) return null;
     return resume ? "resume" : "cover_letter";
   };
+  // Not `display: none`, `visibility: hidden` or the hidden attribute. A transparent or 1-pixel
+  // input still counts: real job sites hide their file inputs that way behind a styled button. A
+  // decoy can't take the file from a real one, since two fitting inputs attach nothing, and the
+  // page can read its own inputs anyway.
   const visible = (input: HTMLInputElement) => {
     if (input.hidden || input.getClientRects().length === 0) return false;
     const style = getComputedStyle(input);
