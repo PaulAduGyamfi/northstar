@@ -671,6 +671,7 @@ export async function driveGeneric(
           kind,
           value: mapped.value,
           optionIndex: mapped.optionIndex,
+          ...(mapped.optionIndexes === undefined ? {} : { optionIndexes: mapped.optionIndexes }),
         });
       }
     }

@@ -37,6 +37,8 @@ export type GenericFill = {
   kind: (typeof GENERIC_FIELD_KINDS)[number];
   value: string;
   optionIndex: number | null;
+  // Every box to tick in a group of several (NS-498); optionIndex is then null.
+  optionIndexes?: readonly number[];
 };
 // The resume, uploaded to the file field the approved map names.
 export type GenericUpload = { locator: string; fileName: string; bytes: Uint8Array };
