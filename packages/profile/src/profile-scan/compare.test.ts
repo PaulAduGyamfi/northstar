@@ -76,8 +76,25 @@ describe("targetKeywords (NS-530, PRF-005)", () => {
       ["AWS, GCP, Azure, Docker, Kubernetes, Terraform, React, Vue, Angular, Node.js"],
       ["Synergy and rockstar ninjas"],
     ]);
-    expect(words.length).toBeLessThanOrEqual(MAX_TARGET_KEYWORDS);
-    expect(words).not.toContain("Synergy");
+    expect(words).toHaveLength(MAX_TARGET_KEYWORDS);
+    // 22 named once each: the first 15 in STACK_TERMS' own order; "Synergy" is no term.
+    expect(words).toEqual([
+      "Node.js",
+      "React",
+      "Vue",
+      "Angular",
+      "Python",
+      "Go",
+      "Rust",
+      "Java",
+      "Kotlin",
+      "Scala",
+      "Swift",
+      "Ruby",
+      "PHP",
+      "C#",
+      "C++",
+    ]);
   });
 });
 
@@ -100,6 +117,27 @@ describe("keywordFindings (NS-530, PRF-005)", () => {
 
   it("skips a profile with no text, whose own check covers it", () => {
     expect(keywordFindings(["Kafka"], [{ profile: "site", text: "  " }])).toEqual([]);
+  });
+
+  it("counts a keyword a profile lists as a lowercase tag, as GitHub keeps topics", () => {
+    expect(
+      keywordFindings(
+        ["Kafka", "Go"],
+        [{ profile: "github", text: "Stream tools", tags: ["kafka"] }],
+      ),
+    ).toEqual([{ source: "keywords", code: "missing_keyword", subject: "Go", profile: "github" }]);
+  });
+
+  it("checks a profile with tags but no text", () => {
+    expect(keywordFindings(["Go"], [{ profile: "linkedin", text: "", tags: ["Rust"] }])).toEqual([
+      { source: "keywords", code: "missing_keyword", subject: "Go", profile: "linkedin" },
+    ]);
+  });
+
+  it("drops a keyword that isn't one of the fixed stack terms", () => {
+    expect(
+      keywordFindings(["Alex Example's secret project"], [{ profile: "resume", text: "Go" }]),
+    ).toEqual([]);
   });
 
   it("answers only valid keyword findings", () => {

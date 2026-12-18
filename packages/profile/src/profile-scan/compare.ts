@@ -1,11 +1,12 @@
 import {
   findingSubject,
   namesStackTerm,
+  namesWhole,
   type ProfileFinding,
   type ProfileKind,
   STACK_TERMS,
 } from "@northstar/domain";
-import type { Mismatch, MismatchField } from "../facts.js";
+import type { ClaimSource, Mismatch, MismatchField } from "../facts.js";
 
 // Consistency and keywords (NS-530 slice 4, PRF-004, PRF-005): plain code, no model.
 // - Consistency turns `checkEmploymentFacts`' mismatches (each profile's roles against the
@@ -23,19 +24,23 @@ const CODE: Record<MismatchField, ProfileFinding["code"]> = {
 };
 
 // The claim sources a profile scan covers; an application form's claims are checked elsewhere.
-const SCANNED: Partial<Record<Mismatch["source"], ProfileKind>> = {
+// A full record, so a new claim source can't be skipped without a decision here. GitHub states no
+// employment, so it has no claims and never a consistency finding.
+const SCANNED: Record<ClaimSource, ProfileKind | null> = {
   resume: "resume",
   linkedin: "linkedin",
   site: "site",
+  application_form: null,
 };
 
-// One finding per profile, code and employer, however many fields of it disagree.
+// One finding per profile, code and employer, however many fields of it disagree (two wrong
+// titles at one employer are one title_mismatch: the fix is the same edit).
 export function consistencyFindings(mismatches: readonly Mismatch[]): ProfileFinding[] {
   const findings: ProfileFinding[] = [];
   const seen = new Set<string>();
   for (const m of mismatches) {
     const profile = SCANNED[m.source];
-    if (profile === undefined) continue;
+    if (profile === null) continue;
     const code = CODE[m.field];
     const subject = findingSubject(m.employer);
     const key = `${profile}\u0000${code}\u0000${subject ?? ""}`;
@@ -63,22 +68,40 @@ export function targetKeywords(jobs: readonly (readonly string[])[]): string[] {
     .map((k) => k.term);
 }
 
-// One profile's text to search: the resume's lines, LinkedIn's headline, About and skills, the
-// site's visible text, GitHub's bio, descriptions and topics. Kept in memory only.
-export type ProfileText = { profile: ProfileKind; text: string };
+// One profile's words to search, kept in memory only:
+// - `text`: the resume's lines, LinkedIn's headline and About, the site's visible text, GitHub's
+//   bio and descriptions. An everyday-word term needs its capital here ("Go", not "go live").
+// - `tags`: names the profile lists one per entry (LinkedIn's skills, GitHub's topics, which
+//   GitHub keeps lowercase), matched without case since a tag is never an everyday sentence.
+// Synonyms ("Postgres" for "PostgreSQL") count as different keywords for now.
+export type ProfileText = { profile: ProfileKind; text: string; tags?: readonly string[] };
 
-// A missing_keyword finding for each keyword a profile's text never names. A profile with no
-// text at all is skipped: its own check already says what is missing.
+// True when the profile names the keyword, in its text or as one of its tags.
+function names({ text, tags = [] }: ProfileText, keyword: string): boolean {
+  return namesStackTerm(text, keyword) || tags.some((tag) => namesWhole(tag, keyword));
+}
+
+// The fixed names a keyword may be, so a caller can never put other words in a finding.
+const KNOWN = new Set(STACK_TERMS);
+
+// A missing_keyword finding for each keyword a profile's text never names. A keyword outside
+// STACK_TERMS is dropped. A profile with no text at all is skipped: its own check already says
+// what is missing.
 export function keywordFindings(
   keywords: readonly string[],
   profiles: readonly ProfileText[],
 ): ProfileFinding[] {
   const findings: ProfileFinding[] = [];
-  for (const { profile, text } of profiles) {
-    if (text.trim() === "") continue;
+  for (const p of profiles) {
+    if (p.text.trim() === "" && (p.tags ?? []).every((tag) => tag.trim() === "")) continue;
     for (const keyword of keywords) {
-      if (!namesStackTerm(text, keyword)) {
-        findings.push({ source: "keywords", code: "missing_keyword", subject: keyword, profile });
+      if (KNOWN.has(keyword) && !names(p, keyword)) {
+        findings.push({
+          source: "keywords",
+          code: "missing_keyword",
+          subject: keyword,
+          profile: p.profile,
+        });
       }
     }
   }

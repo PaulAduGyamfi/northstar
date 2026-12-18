@@ -20,8 +20,8 @@ ticket.
 ## Behavior
 Each scanner turns what it read into **findings**. A finding is a fixed code from
 `PROFILE_FINDING_CODES` (`packages/domain`), its source (`github`, `linkedin`, `site`,
-`consistency`, `keywords`), and at most one short subject: a public repo's name, a keyword, or a
-field name.
+`consistency`, `keywords`), and at most one short subject: a public repo's name, a keyword, or
+the employer a profile names (consistency findings), cleaned by `findingSubject`.
 - **Never stored or logged:** page text, READMEs, About text and headlines stay out of events,
   spans and logs.
 - **Pure functions:** the scanners are plain code over data a reader hands them, tested offline
@@ -52,10 +52,12 @@ Decided in slice 1, before storage fixes the shape:
 3. **LinkedIn.** `Profile.csv` (headline, summary) joins the export's reader, and `auditLinkedin`
    checks it (no headline, no About, no Featured, few skills).
 4. **Consistency and keywords** (plain code):
-   - titles, employers and dates from the resume, LinkedIn, site and GitHub against the official
-     record (`checkEmploymentFacts`);
-   - the profiles' words against the keywords the matched jobs ask for (`careerDirections`'
-     gaps).
+   - titles, employers and dates from the resume, LinkedIn and site against the official record
+     (`checkEmploymentFacts`); GitHub states no employment, so it has no consistency findings;
+   - the profiles' words and tags against the technologies the matched jobs name most (the fixed
+     `STACK_TERMS` list, ranked by how many jobs name each). Decision: not `careerDirections`'
+     gaps, which are a posting's raw requirement lines, so no posting's words can become a
+     finding's subject.
 5. **Storage.** One migration: append-only `profile_scan` (one row per run and source) and
    `profile_finding` (codes and subjects only), plus a `profile.scanned` event (counts only).
 6. **Readers and API.**
