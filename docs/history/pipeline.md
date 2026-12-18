@@ -161,19 +161,19 @@ Where the two disagree, AGENTS.md and the code win.
   `/pipeline/<id>` has "Prepare it again" (`prepare-again.tsx`, `prepareAgainWords`). It submits nothing. Its caller is the worker's job pipeline starter
   (NS-280 slice 3, on by default since NS-398). Since slice 2 `preparePackage`'s `filed` result also carries the package's
   `packageSha256`, which names its submission round.
-  Since NS-393 (#819, slice 1) `preparableKind` also names `by_hand`: a job none of whose sources has an ATS, with one on a site
-  Paul applies to himself (`byHandSite`, `packages/domain`: Google careers postings on
+  Since NS-393 (#819, slice 1) `preparableKind` also names `by_hand`: a job none of whose sources has an ATS, with a source on a
+  by-hand site (`byHandSite`, `packages/domain`: Google careers postings on
   `www.google.com` or `google.com` under `/about/careers/applications/`, `careers.google.com`, and
   `apply.deloitte.com`, and since NS-464 `jobs.apple.com`, whose apply flow needs an Apple
-  account; https, whole hosts). Paul chose "Prepare, you click" (2026-12-10): Google
-  needs his own sign-in and Deloitte refuses automated browsers. `genericApplyUrlOf` never names
+  account). All matches require https and whole hosts. The by-hand flow covers both personal
+  sign-in and sites that refuse automated browsers. `genericApplyUrlOf` never names
   such a page, the general driver refuses every such host (`byHandHost`) before loading
   (`readGenericPage` answers `bad_url` and `submitGeneric` `HostNotAllowed` before any claim), and
-  `preparePackage` reads no form, opens no browser and files nothing: once his contact and the
-  job's tailored PDF are stored it records `package.needs_human` with `apply_by_hand`
-  (`BY_HAND_REASON`). The application page says to apply there himself and links to the site's own
-  posting (`applyByHandLink` over the timeline's `byHandUrl`, through `safeHref`) and his saved answers. Since slice 2 he says he
-  applied: `markAppliedByHand` (`packages/db`, `by-hand-write.ts`) moves the application
+  `preparePackage` reads no form, opens no browser and files nothing. Once the applicant's contact
+  details and tailored PDF are stored it records `package.needs_human` with `apply_by_hand`
+  (`BY_HAND_REASON`). The application page links to the saved answers and the site's own posting
+  (`applyByHandLink` over the timeline's `byHandUrl`, through `safeHref`). Since slice 2 the applicant
+  can choose "I applied". Then `markAppliedByHand` (`packages/db`, `by-hand-write.ts`) moves the application
   `queued` → `submitted` by `user` (reason code `applied_by_hand`, `submittedVia: "handoff"`, one
   key per application). `transitionApplication` refuses that move otherwise (`NotAppliedByHand`),
   and it checks in the move's own transaction that the newest stop is `apply_by_hand`. The API's

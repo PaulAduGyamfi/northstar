@@ -6,9 +6,9 @@ Requirements: APPLY-002, RES-005
 Rules that apply: ADR-0028, ADR-0034, ADR-0042, `.claude/rules/gateways.md`
 
 ## Why
-Paul's first fill-only run (2026-12-16) stopped five of 20 real postings (both Ashby jobs, both
-Lever jobs, Apple's careers page) before any field was read: `page.goto` timed out. A diagnostic
-Paul ran loaded the same pages in his own Chromium with no proxy: Apple fired `load` only after
+The first fill-only run (2026-12-16) stopped on five of 20 real postings before reading any
+fields. Both Ashby jobs, both Lever jobs and one employer careers page timed out at `page.goto`.
+In a separate Chromium check with no proxy, the careers page fired `load` only after
 21 to 27 s, and Lever's never fired headless (an hCaptcha frame and `cdn.lever.co` stayed pending),
 while each page's document was there in seconds. Both browser drivers waited for `load`, so a
 busy page, or one request that never ends, read as the site timing out. `openPosting` also halves
@@ -35,7 +35,7 @@ its 44 s budget for a first attempt and then reloads from scratch, so a 26 s pag
 - [x] The settle never outlasts the remaining budget (unit test).
 - [x] In a real Chromium, a page with an image that never finishes opens and its form is found
   within the budget; with `load` restored the same test fails with `page.goto: Timeout`.
-- [ ] Fill-only reaches past `page.goto` on the Ashby and Apple postings that timed out.
+- [ ] Fill-only reaches past `page.goto` on the Ashby postings and the careers page that timed out.
 
 ## Failure modes
 - A page whose document never arrives still times out as before, counted against the host's

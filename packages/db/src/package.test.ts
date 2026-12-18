@@ -227,6 +227,7 @@ describe("readPackageInputs", () => {
       coverLetterSha256: null,
       coverLetterIsPauls: false,
       extraFiles: new Map(),
+      school: null,
       settings: [],
       bank: [],
       fieldAnswers: [],

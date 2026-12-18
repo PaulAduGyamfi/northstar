@@ -318,3 +318,12 @@ general reader's 100-choice limit (300 for "Country"), so the whole form was ref
 may now hold up to 5,000 choices whatever its question (radio and checkbox groups stay at 100),
 within the page's 20,000 total; the reader keeps 5,001 so a longer list is still too many. The
 job's stored form keeps such a dropdown too, and a page the store refuses stops as `no_form`.
+
+NS-497: the general filler refused every label with a "not" in it and hid it from Paul too, so
+"Which university … if your school is not listed" and a consent question ending "will not impact
+your candidacy" could be filled by nobody. The school question now takes the newest school in the
+current resume (`education:school`, `packages/domain/src/school-question.ts`), matched to the one
+option naming it, never "Other". Any other question with a "not" is asked of Paul on the
+application page and filled only with his own `this_application` answer, never a setting or banked
+one, and the drafter is never offered it. Its list of up to 100 choices reaches him whole or not
+at all (ADR-0079). The Gate checks both again, and both always get his package review.

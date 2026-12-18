@@ -1,20 +1,19 @@
-# NS-392: Apply on Deloitte's Avature site, making the account under Paul's rules
+# NS-392: Account creation on an Avature careers site
 
-Status: decided 2026-12-10: no Avature driver; Deloitte joins NS-393 (#819)
+Status: decided 2026-12-10. No Avature driver. This site follows NS-393 (#819).
 Requirements: APPLY-001, APPLY-003, ACC-001, ACC-006, ACC-008
 Rules that apply: ADR-0003 (no evasion), ADR-0039 (account steps), ADR-0034 (general filler),
 `.claude/rules/gateways.md`, `.claude/rules/tests.md`
 
 ## Why
-Paul (2026-12-10, #818, parent #794) wants Northstar to apply on its own on Deloitte's careers
-site, which runs on Avature. His example job page is
-`https://apply.deloitte.com/en_US/careers/InviteToApply?jobId=350555`. Its Apply button opens
-`/en_US/careers/Login?jobId=…`, which needs an account. His decisions:
+The proposed flow (2026-12-10, #818, parent #794) would handle a careers site that runs on
+Avature. Its Apply button opens `/en_US/careers/Login?jobId=<id>`, which needs an account.
+The original plan had three constraints.
 - Record the pages once, structure only, and never submit anything.
-- Northstar may make the account under his email, through the account-step engine's rules
+- Northstar may create the account with the applicant's email, through the account-step engine's rules
   (`runAccountSteps`, ADR-0039): required terms only, never marketing, and the email code read
-  through his connected Gmail.
-- The first application on each site still waits for his OK.
+  through their connected Gmail.
+- The first application on each site still requires the applicant's approval.
 
 ## Behavior (planned slices)
 1. Record the login, sign-up, verification and application pages as synthetic fixtures
@@ -31,8 +30,8 @@ typed and nothing was pressed.
 
 | Page | Answer |
 |---|---|
-| `/en_US/careers/Login?jobId=350555` | `406`, title "Request not processed", no form |
-| `/en_US/careers/InviteToApply?jobId=350555` | `406`, title "Request not processed", no form |
+| `/en_US/careers/Login?jobId=<id>` | `406`, title "Request not processed", no form |
+| `/en_US/careers/InviteToApply?jobId=<id>` | `406`, title "Request not processed", no form |
 
 Both pages refuse a plain headless browser before any content loads. The page asked for nothing
 else. The refusal comes from the site's own firewall, not from Avature's forms, so no form, login
@@ -45,21 +44,21 @@ slices 2–4 would meet the same refusal on every submission, and nothing here c
 Northstar stopped here and asked Paul (NS-396, #832, `needs:paul`).
 
 ## Paul's decision (2026-12-10)
-"Prepare, I click", recorded on #832 and #818. Deloitte is handled like Google careers (NS-393,
-#819):
+The decision on #832 and #818 was "Prepare, I click". This Avature site follows the
+same by-hand flow as the other sign-in sites in NS-393 (#819).
 - Northstar tailors the resume and prepares the answers.
 - The "Finish it yourself" card links to the posting.
 - The extension fills the form in Paul's own browser, and he presses Submit.
 
-Nothing tries to get past the site's firewall (ADR-0003). The Deloitte host joins NS-393's
+Nothing tries to get past the site's firewall (ADR-0003). The site joins NS-393's
 fill-in-your-browser work, so slices 2–4 above are not built. This ticket ends with this spec.
 
 ## Acceptance criteria
 - [x] The recording tried each page once, GET only, and stored nothing from the site in the repo.
-- [x] Paul decided (#832): no Avature driver; Deloitte goes to NS-393 (#819).
+- [x] Decision recorded (#832). No Avature driver. The site goes to NS-393 (#819).
 
 ## Failure modes
-None built. Today a Deloitte job saved in Northstar has no ATS Northstar knows; the general filler
+Today a job saved from this site has no ATS Northstar knows. The general filler
 would read its page and get the same `406`, which its read already reports as a form it can't read
 (`not_a_form` or `page_challenge`), so the application stops visibly for Paul's hands.
 

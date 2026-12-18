@@ -1502,3 +1502,109 @@ describe("genericMissingSettings", () => {
     expect(genericMissingSettings(p, ctx())).toEqual([]);
   });
 });
+
+// NS-497: the school question answered from the profile, and questions with a "not" asked of Paul.
+describe("the school question and questions with a not in them (NS-497)", () => {
+  const SCHOOL =
+    'Which university are you currently attending or did you last attend? Please select "Other (School Not Listed)" if your school is not listed.';
+  const CONSENT =
+    "We may use AI notetakers in interviews. Your decision to opt out will not impact your candidacy.";
+  const schools = field({
+    locator: "school",
+    kind: "select",
+    label: SCHOOL,
+    options: ["University 1", "University 2", "Other (School Not Listed)"],
+  });
+  const consent = field({
+    locator: "consent",
+    kind: "radio_group",
+    label: CONSENT,
+    options: ["I consent", "I do not consent"],
+  });
+  const own = (text: string, options = consent.options) =>
+    ctx({
+      fieldAnswers: new Map([
+        [
+          "consent",
+          {
+            question: CONSENT,
+            text,
+            canonicalId: genericChoiceAnswerId("consent", CONSENT, options),
+          },
+        ],
+      ]),
+    });
+
+  it("picks the profile's school in the list, or types it in a text box", () => {
+    const box = field({ locator: "typed", label: "Most recent school attended" });
+    const p = page(schools, box);
+    const c = ctx({ school: "University 2" });
+    const key = { source: "education", field: "school" };
+    expect(checkFieldMap(p, codePicks(p, c), c)).toEqual({
+      fields: [
+        { locator: "school", key, optionIndex: 1, value: "University 2" },
+        { locator: "typed", key, optionIndex: null, value: "University 2" },
+      ],
+      unmapped: [],
+    });
+  });
+
+  it("asks Paul, and never picks Other, when his school isn't listed or isn't known", () => {
+    const p = page(schools);
+    for (const c of [ctx({ school: "Lakeview College" }), ctx()]) {
+      expect(checkFieldMap(p, codePicks(p, c), c).fields).toEqual([]);
+      expect(genericDraftable(p, c)).toEqual([]);
+      expect(genericDraftable(p, c, true)).toMatchObject([
+        { fieldName: "school", options: schools.options, thisApplication: true },
+      ]);
+    }
+  });
+
+  it("offers a question with a not to Paul alone, with every option", () => {
+    const why = field({ locator: "why", kind: "textarea", label: "Why would you not join us?" });
+    const p = page(consent, why);
+    expect(genericDraftable(p, ctx())).toEqual([]);
+    const offered = genericDraftable(p, ctx(), true);
+    expect(offered.map((q) => [q.fieldName, q.options, q.thisApplication])).toEqual([
+      ["consent", ["I consent", "I do not consent"], true],
+      ["why", undefined, true],
+    ]);
+    expect(offered.every((q) => q.unavailableReason === undefined)).toBe(true);
+  });
+
+  it("fills Paul's own pick, the one with a not included, while the options are the same", () => {
+    const p = page(consent);
+    const c = own("I do not consent");
+    expect(checkFieldMap(p, codePicks(p, c), c).fields).toMatchObject([
+      { key: { source: "this_application" }, optionIndex: 1, value: "I do not consent" },
+    ]);
+    const changed = own("I do not consent", ["I consent", "I do not consent", "Ask me later"]);
+    expect(checkFieldMap(p, codePicks(p, changed), changed).unmapped).toMatchObject([
+      { locator: "consent", reason: "no_option" },
+    ]);
+  });
+
+  it("offers a short list on a question with a not whole or not at all, and others without unusable choices", () => {
+    // A Cyrillic о in the second "consent".
+    const hidden = page({ ...consent, options: ["I consent", "I do not cоnsent"] });
+    expect(genericDraftable(hidden, ctx(), true)).toMatchObject([
+      { fieldName: "consent", unavailableReason: "no_pick" },
+    ]);
+    const language = { label: "Preferred language", options: ["English", "Español", "中文"] };
+    expect(genericDraftable(page({ ...consent, ...language }), ctx(), true)[0]?.options).toEqual([
+      "English",
+      "Español",
+    ]);
+    const many = Array.from({ length: 4998 }, (_, i) => `University ${i}`);
+    const long = page({ ...schools, options: [...many, "Lakeview College", "Lakeview college"] });
+    expect(genericDraftable(long, ctx(), true)[0]?.options).toEqual(many);
+  });
+
+  it("keeps a disguised question blocked", () => {
+    // A Cyrillic о in "consent".
+    const p = page({ ...consent, label: "Do you cоnsent?" });
+    expect(genericDraftable(p, ctx(), true)).toMatchObject([
+      { fieldName: "consent", unavailableReason: "no_pick" },
+    ]);
+  });
+});
