@@ -56,6 +56,11 @@ export const discoverySeedFailureKey = (runId: string, pass: number): string =>
 export const postingCheckFailureKey = (runId: string, pass: number): string =>
   `posting_check:${runId}:${pass}`;
 
+// The job-data provider's poll dead-letter key for a failing pass (NS-527): one per pass, since a
+// run of 100 passes at six hours lasts weeks.
+export const providerPollFailureKey = (runId: string, pass: number): string =>
+  `provider_poll:${runId}:${pass}`;
+
 // The prep planning loop's dead-letter key for a failing pass (NS-355 slice 2): one per run.
 export const prepPlanFailureKey = (runId: string): string => `prep_plan:${runId}`;
 
