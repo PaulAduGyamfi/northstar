@@ -1,0 +1,13 @@
+{
+  "asOf": "2026-01-20T12:00:00Z",
+  "openings": [
+    { "id": "r1", "relevant": true, "postedAt": "2026-01-20T11:00:00Z" },
+    { "id": "r2", "relevant": true, "postedAt": "2026-01-20T11:40:00Z" },
+    { "id": "r3", "relevant": true, "postedAt": null },
+    { "id": "r4", "relevant": false, "postedAt": "2026-01-20T11:50:00Z" },
+    { "id": "r5", "relevant": true, "postedAt": "2026-01-19T12:00:00Z" },
+    { "id": "r6", "relevant": true, "postedAt": "2026-01-10T11:00:00Z" }
+  ],
+  "current": ["r1", "r5"],
+  "candidate": ["r1", "r2", "r2", "r3", "r4"]
+}

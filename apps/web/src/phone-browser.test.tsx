@@ -70,6 +70,7 @@ async function browserBundle(contents: string) {
     },
     jsx: "automatic",
     bundle: true,
+    loader: { ".module.css": "empty" },
     write: false,
     plugins: [
       {
@@ -80,7 +81,8 @@ async function browserBundle(contents: string) {
             namespace: "mock",
           }));
           builder.onLoad({ filter: /.*/, namespace: "mock" }, () => ({
-            contents: 'export const useRouter=()=>({refresh(){}}); export default "a";',
+            contents:
+              'const router = { refresh() { window.dispatchEvent(new Event("test-refresh")); return window.pendingRefresh; } }; export const useRouter=()=>router; export default "a";',
           }));
         },
       },
@@ -142,6 +144,76 @@ it("times each active application step from its saved start and stops when help 
     await show("needs_you");
     expect(await timer.count()).toBe(0);
     expect(errors).toEqual([]);
+  } finally {
+    await browser.close();
+  }
+}, 30000);
+
+it("refreshes the page and drawer past 30 minutes and follows the next step without a reload", async () => {
+  const content = await browserBundle(`
+    import {createRoot} from "react-dom/client";
+    import {PeekDrawer} from "./app/peek-drawer";
+    import {RefreshWhileWorking} from "./app/refresh-while-working";
+    const root = createRoot(document.body);
+    root.render(<><RefreshWhileWorking/><PeekDrawer applicationId="one" onClose={() => {}}/></>);
+  `);
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
+  try {
+    const page = await browser.newPage({ offline: true });
+    page.setDefaultTimeout(5000);
+    await page.clock.install({ time: new Date("2026-12-11T15:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-12-11T15:01:00Z"));
+    await page.evaluate(() => {
+      const counts = { page: 0, drawer: 0 };
+      Object.assign(window, { counts });
+      window.addEventListener("test-refresh", () => counts.page++);
+      const createdAt = new Date().toISOString();
+      window.fetch = async () => {
+        counts.drawer++;
+        if (counts.drawer === 361) return new Response(null, { status: 503 });
+        const step =
+          counts.drawer <= 361 ? "tailoring" : counts.drawer === 362 ? "filling" : "waiting";
+        const stepStartedAt = step === "tailoring" ? createdAt : new Date().toISOString();
+        return Response.json({
+          application: {
+            applicationId: "one",
+            status: step === "waiting" ? "awaiting_approval" : "queued",
+            jobTitle: "Designer",
+            company: "Example Studio",
+            ats: null,
+            fitScore: null,
+            fitBand: null,
+            createdAt,
+            updatedAt: stepStartedAt,
+            progress: { step, stepStartedAt, needs: null },
+          },
+          items: [],
+        });
+      };
+    });
+    await page.addScriptTag({ content });
+    const counts = () => page.evaluate<{ page: number; drawer: number }>("window.counts");
+    const timer = page.getByRole("timer").locator("time");
+    await timer.waitFor();
+    await page.clock.runFor(1_805_000);
+    expect((await counts()).drawer).toBe(362);
+    await page.getByText("Filling in the form", { exact: true }).first().waitFor();
+    await timer.filter({ hasText: "00:00" }).waitFor();
+    await page.clock.runFor(5000);
+    await timer.waitFor({ state: "detached" });
+    // Pending React transitions may skip a tick. The page keeps checking
+    // while the drawer, now waiting for approval, stays still.
+    await page.clock.runFor(600_000);
+    expect((await counts()).page).toBeGreaterThan(360);
+    expect((await counts()).drawer).toBe(363);
+    // Leave a route refresh in flight. Subsequent ticks must not pile up.
+    await page.evaluate(() => {
+      Object.assign(window, { pendingRefresh: new Promise(() => {}) });
+    });
+    await page.clock.runFor(10_000);
+    const pending = await counts();
+    await page.clock.runFor(15_000);
+    expect(await counts()).toEqual(pending);
   } finally {
     await browser.close();
   }

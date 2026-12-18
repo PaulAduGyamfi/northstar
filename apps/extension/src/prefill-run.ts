@@ -5,6 +5,7 @@ import {
   byHandMessage,
   byHandSite,
   byHandTarget,
+  type FillPosition,
   type LabelFill,
   type LabelFillResult,
   type LabelledValue,
@@ -56,6 +57,8 @@ export type PrefillPorts = {
     tabId: number,
     entries: LabelledValue[],
     at: ByHandTarget,
+    // Paul's employment record for date fields (NS-512); none for a handoff's labelled fill.
+    positions: FillPosition[],
   ) => Promise<LabelFillResult | null>;
 };
 
@@ -175,9 +178,12 @@ async function runByHand(
         ? byHandTarget(tab.url)
         : null;
   if (at === null) return byHandMessage("wrong_site");
-  const result = await ports.injectByLabel(tab.id, byHandEntries(body), at).catch(() => null);
+  const result = await ports
+    .injectByLabel(tab.id, byHandEntries(body), at, body.positions ?? [])
+    .catch(() => null);
   if (result === null) return NOT_FILLED_MESSAGE;
-  if (result.moved) return byHandMessage("moved");
+  // Moved partway (during a dropdown's wait): some fields may be filled, so never say none were.
+  if (result.moved) return byHandMessage(result.filled > 0 ? "moved_partway" : "moved");
   return byHandFilledMessage(result);
 }
 
@@ -190,8 +196,11 @@ async function fillByLabels(fill: LabelFill, ports: PrefillPorts): Promise<strin
   if (tab?.id === undefined || tab.url === undefined) return NO_TAB_MESSAGE;
   const at = labelFillTarget(tab.url, fill.fillAt);
   if (at === null) return byHandMessage("wrong_site");
-  const result = await ports.injectByLabel(tab.id, labelFillEntries(fill), at).catch(() => null);
+  const result = await ports
+    .injectByLabel(tab.id, labelFillEntries(fill), at, [])
+    .catch(() => null);
   if (result === null) return NOT_FILLED_MESSAGE;
-  if (result.moved) return byHandMessage("moved");
+  // Moved partway (during a dropdown's wait): some fields may be filled, so never say none were.
+  if (result.moved) return byHandMessage(result.filled > 0 ? "moved_partway" : "moved");
   return byHandFilledMessage(result);
 }

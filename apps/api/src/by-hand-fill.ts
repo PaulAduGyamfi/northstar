@@ -29,6 +29,27 @@ const MAX_VALUE = 5000;
 const OUTCOME = "northstar.by_hand.outcome";
 const RECORD_ERROR = "northstar.by_hand.record_error";
 
+// A stored employment date ("YYYY-MM" or "YYYY-MM-DD"), and how many positions are served.
+const DATE = /^\d{4}-\d{2}(-\d{2})?$/;
+const MAX_POSITIONS = 30;
+
+// The record's positions as the extension takes them: employer and dates only, a date of any other
+// shape (never stored, but never trusted) dropping the position.
+function fillPositions(
+  stored: { employer: string; startDate: string; endDate: string | null }[] | undefined,
+): { employer: string; start: string; end: string | null }[] {
+  return (stored ?? [])
+    .filter(
+      (p) =>
+        p.employer.length > 0 &&
+        p.employer.length <= MAX_LABEL &&
+        DATE.test(p.startDate) &&
+        (p.endDate === null || DATE.test(p.endDate)),
+    )
+    .slice(0, MAX_POSITIONS)
+    .map((p) => ({ employer: p.employer, start: p.startDate, end: p.endDate }));
+}
+
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 // Its own store, apart from the handoff grants: a handoff code never opens this read, and a
@@ -88,6 +109,9 @@ export type ByHandPorts = {
     contact: ContactDetails | null;
     settings: Setting[];
     bank: BankedAnswer[];
+    // Since NS-512 the official employment record (readEmploymentFacts), for the extension's date
+    // fields only: each position's employer and dates, never its title.
+    positions?: { employer: string; startDate: string; endDate: string | null }[];
   }>;
   // Writes by_hand.prefilled (recordByHandPrefill): true once it is stored.
   recordPrefill: (input: {
@@ -198,6 +222,17 @@ const Values = z.object({
   answers: z
     .array(z.object({ label: z.string().max(MAX_LABEL), value: z.string().max(MAX_VALUE) }))
     .max(MAX_ANSWERS),
+  // NS-512: present only when the record has positions.
+  positions: z
+    .array(
+      z.object({
+        employer: z.string().max(MAX_LABEL),
+        start: z.string().regex(DATE),
+        end: z.string().regex(DATE).nullable(),
+      }),
+    )
+    .max(MAX_POSITIONS)
+    .optional(),
 });
 
 type Refusal = { ok: false; status: 404 | 409; error: string };
@@ -265,6 +300,7 @@ export function byHandFillEndpoints(ports: ByHandPorts): AnyEndpoint[] {
       }
       const stored = await ports.values();
       const answers = byHandAnswers(checked.target.company, stored.settings, stored.bank);
+      const positions = fillPositions(stored.positions);
       // In the feed before anything leaves (OBS-001), keyed by this grant so a retry stores one
       // event. If it can't be written, nothing is served; the grant is already used.
       const recorded = await ports
@@ -299,6 +335,7 @@ export function byHandFillEndpoints(ports: ByHandPorts): AnyEndpoint[] {
               ? null
               : { firstName: c.firstName, lastName: c.lastName, email: c.email, phone: c.phone },
           answers,
+          ...(positions.length > 0 ? { positions } : {}),
         },
       };
     },
