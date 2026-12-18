@@ -86,6 +86,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   (`verifyApproval` for the stored package's subject and hash) and the package's own hash on every
   read. ADR-0029 (Accepted, option 2) allows serving it only with a one-time, 2-minute grant from
   Paul's own session plus the extension token; never on the token alone, and never widen that.
+  Since NS-522 (ADR-0080, accepted option 1) Paul's session may instead arm one application for
+  10 minutes, which the extension's one-click match serves once (`fill-match.ts`), through the
+  same `servePrefill` read; an arm is the grant, so the token alone still reads nothing.
   Since slice 2 the API's `prefill.ts` is that one place: it consumes the grant before any read. Never hand a package to the browser
   from anywhere else, never trust a package the caller sends, and never put a field value in a
   span, log, event or error. The extension fills; it never submits or touches the challenge

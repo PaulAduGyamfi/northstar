@@ -480,6 +480,26 @@ describe("recordHandoffPrefill", () => {
       .from(domainEvent)
       .where(eq(domainEvent.type, "handoff.prefilled"));
 
+  it("writes a one-click fill as the extension's, never Paul's (NS-522)", async () => {
+    const { handoffId, applicationId } = await openOne();
+    await recordHandoffPrefill(db, {
+      candidateId,
+      handoffId,
+      applicationId,
+      ats: "greenhouse",
+      fieldCount: 3,
+      grantKey: SAMPLE_GRANT,
+      via: "match",
+    });
+    expect(await prefilledEvents()).toEqual([
+      {
+        actor: "agent:extension",
+        reason: "The extension pre-filled the form on the company's job site for you to finish",
+        payload: { applicationId, ats: "greenhouse", fieldCount: 3, method: "match" },
+      },
+    ]);
+  });
+
   it("writes handoff.prefilled by Paul with ids, the ATS and a count, and no value", async () => {
     const { handoffId, applicationId } = await openOne();
     const r = await recordHandoffPrefill(db, {

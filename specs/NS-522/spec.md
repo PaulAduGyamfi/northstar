@@ -1,6 +1,6 @@
 # NS-522: Arm one application for the extension and fill it in one click
 
-Status: in progress (slice 1 of 2)
+Status: slice 1 done (server); slice 2 (clients) next
 Requirements: APPLY-006, ACC-007, NFR-SEC-004, OBS-001, RES-005
 Rules that apply: ADR-0080 (Accepted, option 1: the armed window), ADR-0019, ADR-0029, ADR-0030,
 ADR-0048, ADR-0051, ADR-0078, `.claude/rules/extension.md`, `.claude/rules/gateways.md`
@@ -36,7 +36,8 @@ Slice 1 (server):
   `extension.fill` dead letter (`arm_reused`), so Status's "Needs your attention" warns Paul.
 - A served match writes `handoff.prefilled` or `by_hand.prefilled` with `method: "match"`, actor
   `agent:extension`, keyed by the arm's id. If it can't be written, nothing is served.
-- The arm ends when Paul marks the application applied or asks for a pasted code for it.
+- The arm ends when Paul marks the application applied ("I applied", or "I submitted it" or "I
+  gave up" on a handoff) or asks for a pasted code for it.
 - The one-click switch `agent:one-click-fill` starts off: no stored row reads as off, off is not a
   problem on Status, and Status shows its real state so Paul can turn it on.
 
@@ -57,7 +58,9 @@ under More actions; `.claude/rules/extension.md` is rewritten for ADR-0080.
 
 ## Failure modes
 - Database down at arm time: the arm is refused (503), nothing armed.
-- Database down during a match: `no_match`, the arm is used up, Paul arms again or uses the code.
+- Database down during a match, before the page can be checked: `no_match`, counted as a miss, and
+  the arm stays (the page wasn't shown to pass). After the page passed: `no_match`, and the arm is
+  used up, so Paul arms again or uses the code.
 - API restart: arms and limits are forgotten; Paul arms again.
 
 ## Observability
@@ -75,3 +78,6 @@ Multi-page fill and "Mark as submitted" (#1313, #1314).
 - ADR-0080 says the switch's name needs a migration; `agent:` names already pass the CHECK, so
   "starts paused" is done in code with no schema change.
 - Split into two PRs on this ticket (server, then clients).
+- Slice 1 runs well over ~300 lines (about 460 changed and 1,200 new, most of it tests): the
+  arm, the match, its limits and its audit can't be shipped apart without an endpoint that serves
+  with only part of ADR-0080's rules.

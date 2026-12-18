@@ -265,6 +265,16 @@ export const KINDS: Record<string, KindWords> = {
       hand_off: "Noted. Stop Northstar and start it again when you can.",
     },
   },
+  // NS-522 (ADR-0080): the extension asked again for an application it had already filled. It may
+  // have been Paul pressing twice, or someone else using the one-click fill first.
+  "extension.fill": {
+    what: "Filling an application from the extension",
+    next: {
+      retry: "Nothing to try again. If it wasn't you, pause one-click filling on this page.",
+      skip: "Noted. Nothing more was filled.",
+      hand_off: "Noted. Check the application on its job site.",
+    },
+  },
   // NS-355 slice 2: a pass of the worker's interview prep planning. It plans again every hour, so
   // resolving only records Paul's choice.
   "calendar.prep_plan": {
@@ -450,6 +460,9 @@ const REASONS: Record<string, string> = {
   // the job site (none set up, or it didn't start). Status says what to set up.
   not_started_no_browser:
     "sending was on, but no browser was ready to open the job site. Status says what to set up",
+  // NS-522: a second ask for one armed application; nothing was filled the second time.
+  arm_reused:
+    "the extension asked twice for the same form. If that wasn't you, pause one-click filling",
   // The application wasn't waiting for your OK when its turn came, so nothing was tried.
   needs_human_status_conflict:
     "it wasn't waiting for your OK any more when its turn came, so nothing was sent",
@@ -465,6 +478,11 @@ export const FIXES: Record<string, LetterFix> = {
   // A browser left running needs a restart; until then Paul can pause sending here.
   "apply.browser_close": {
     label: "Pause sending until you restart",
+    href: "/health#pause-or-resume",
+  },
+  // A second ask may not have been Paul's: he can pause one-click filling here.
+  "extension.fill": {
+    label: "Pause one-click filling",
     href: "/health#pause-or-resume",
   },
   "calendar.interview_detection": { label: "Check your interviews", href: "/interviews" },

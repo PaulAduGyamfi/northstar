@@ -25,6 +25,9 @@ export type HandoffPorts = {
   missing?: () => Promise<Map<string, MissingFields>>;
   // needs_human → submitted through transitionApplication under this key; ok on a replay.
   markSubmitted: (applicationId: string, idempotencyKey: string) => Promise<{ ok: boolean }>;
+  // NS-522: Paul closed the handoff ("I submitted it" or "I gave up"), so a one-click arm for its
+  // application ends.
+  onResolved?: (applicationId: string) => void;
   // Paul's "My account is ready" on an account step's handoff (NS-322 slice 3d-2d):
   // finishAccountHandoff marks the account ready and sends the application back to be prepared.
   // Unbound, the route isn't served.
@@ -205,6 +208,7 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
         const moved = await ports.markSubmitted(r.value.applicationId, key);
         if (!moved.ok) throw new Error("handoff: application status move failed");
       }
+      ports.onResolved?.(r.value.applicationId);
       return { ok: true, body: { outcome: stored, replayed: r.value.replayed } };
     },
   });

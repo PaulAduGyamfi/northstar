@@ -1,4 +1,5 @@
 import type { BreakerState } from "./breaker.js";
+import { OFF_UNTIL_TURNED_ON } from "./one-click.js";
 
 // The health model (RES-013): every subsystem is healthy, degraded or down, with a reason in
 // plain words. Pure code over state other packages store: breakers and kill switches (NS-126)
@@ -64,6 +65,9 @@ export type SubsystemHealth = {
   retryAt: Date | null;
   // Why the sending pool stopped (NS-367), on that part only; absent otherwise.
   cause?: PoolStopCause;
+  // Whether a switch that starts off (`OFF_UNTIL_TURNED_ON`, NS-522) is on, on that part only:
+  // off is its normal state, so it stays healthy and this is how Status tells the two apart.
+  on?: boolean;
 };
 
 export type SystemHealth = { overall: Health; subsystems: SubsystemHealth[] };
@@ -92,6 +96,15 @@ function fromBreaker(b: HealthInput["breakers"][number]): SubsystemHealth {
 
 function fromSwitch(s: HealthInput["switches"][number]): SubsystemHealth {
   const base = { subsystem: s.subsystem, kind: "switch" as const, retryAt: null };
+  // A switch that starts off is fine either way: off is how it was made (NS-522, ADR-0080).
+  if (OFF_UNTIL_TURNED_ON.includes(s.subsystem)) {
+    return {
+      ...base,
+      health: "healthy",
+      reason: s.enabled ? "Switched on" : "Off until you turn it on",
+      on: s.enabled,
+    };
+  }
   if (s.enabled) return { ...base, health: "healthy", reason: "Switched on" };
   // A switched-off subsystem isn't running, so it is down, by choice (spec open question).
   const who = s.actor === "user" ? "you" : "Northstar";
