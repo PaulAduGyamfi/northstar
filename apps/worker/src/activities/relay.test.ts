@@ -131,8 +131,8 @@ describe("the relayPackageDecisions activity", () => {
     expect(seen).toEqual([candidateId]);
   });
 
-  it("lets a failed read or Temporal call through for the retry policy", async () => {
-    const boom = new Error("database down");
+  it("fails a pass whose read throws by the error's class only, still retryable", async () => {
+    const boom = new Error("duplicate key (email)=(jane@example.com)");
     const t = fakeTemporal({});
     const failing = createRelayActivities(
       async () => {
@@ -141,7 +141,11 @@ describe("the relayPackageDecisions activity", () => {
       () => t.port,
       db,
     );
-    await expect(failing.relayPackageDecisions({ candidateId })).rejects.toBe(boom);
+    await expect(failing.relayPackageDecisions({ candidateId })).rejects.toMatchObject({
+      message: "Error",
+      type: "StepError",
+      nonRetryable: false,
+    });
   });
 
   it("refuses a candidate id that isn't a uuid, without retry, before reading", async () => {
@@ -195,8 +199,10 @@ describe("a pass with a failing round", () => {
       .catch((error: unknown) => error);
     expect([failure, (t.signals as { workflowId: string }[]).map((x) => x.workflowId)]).toEqual([
       expect.objectContaining({
-        name: "RelayRoundsFailed",
-        counts: { signalled: 2, skipped: 0, failed: 1 },
+        type: "RelayRoundsFailed",
+        message: "1 of the pass's rounds failed",
+        nonRetryable: false,
+        details: [{ signalled: 2, skipped: 0, failed: 1 }],
       }),
       [id("a"), id("c")],
     ]);

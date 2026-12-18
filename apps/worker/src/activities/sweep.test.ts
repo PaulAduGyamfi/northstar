@@ -25,12 +25,16 @@ describe("the sweepStaleClaims activity", () => {
     expect(seen).toEqual([candidateId]);
   });
 
-  it("lets a failed pass through for the retry policy", async () => {
-    const boom = new Error("database down");
+  it("fails a pass by the error's class only, still retryable", async () => {
+    const boom = new Error("duplicate key (email)=(jane@example.com)");
     const activities = createSweepActivities(async () => {
       throw boom;
     }, db);
-    await expect(activities.sweepStaleClaims({ candidateId })).rejects.toBe(boom);
+    await expect(activities.sweepStaleClaims({ candidateId })).rejects.toMatchObject({
+      message: "Error",
+      type: "StepError",
+      nonRetryable: false,
+    });
   });
 
   it("refuses a candidate id that isn't a uuid, without retry, before sweeping", async () => {
