@@ -1,0 +1,36 @@
+{
+  "requestSha256": "325dd554bac7f929abbda24a8428fafd79f25f1c34570d9162e7004df944678a",
+  "response": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci9dhfpjCB2UhezA5sqZh",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"skills\":[\"Docker\",\"Dockerfile\",\"Docker Compose\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 119,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 762,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 28,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

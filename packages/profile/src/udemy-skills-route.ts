@@ -30,6 +30,10 @@ export function udemySectionSkillsRoute(): Route<SectionSkillInput, SkillExtract
   return {
     name: "udemy-section-skills",
     prompt,
+    // Haiku since NS-513 (ADR-0076 "Moves"): recorded at 4/6, passing every case Opus's 3/6
+    // passed. It has no server-side fallback; a refusal fails the call, and the caller keeps the
+    // deterministic rules' skills alone.
+    tier: "small",
     effort: "low",
     priority: "low",
     maxTokens: 256,
