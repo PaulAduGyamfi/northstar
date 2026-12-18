@@ -70,6 +70,7 @@ export default defineConfig({
     "./src/github-project-schema.ts",
     "./src/work-sample-schema.ts",
     "./src/provider-posting-schema.ts",
+    "./src/profile-scan-schema.ts",
   ],
   out: "./migrations",
 });

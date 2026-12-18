@@ -1338,6 +1338,20 @@
       "when": 1797626693808,
       "tag": "0190_network_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1797631695920,
+      "tag": "0191_profile_scan",
+      "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1797631698569,
+      "tag": "0192_profile_scan_append_only",
+      "breakpoints": true
     }
   ]
 }

@@ -945,6 +945,16 @@ export {
   requestPrepPlanApproval,
   type StoredPrepPlan,
 } from "./prep-plan-write.js";
+export * as profileScanSchema from "./profile-scan-schema.js";
+// Profile scans and their findings (NS-530 slice 5, PRF-001…005).
+export {
+  MAX_SCAN_FINDINGS,
+  type ProfileScanInput,
+  readLatestProfileScans,
+  type SaveProfileScanError,
+  type StoredProfileScan,
+  saveProfileScan,
+} from "./profile-scan-write.js";
 export * as profileSchema from "./profile-schema.js";
 export { PROFILE_SETTING_FIELDS, QUALIFIED_SETTING_FIELDS } from "./profile-schema.js";
 export {
