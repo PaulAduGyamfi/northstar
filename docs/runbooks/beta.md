@@ -440,7 +440,7 @@ resuming.
   knows and never presses a button. When you're done, choose **I applied**.
 
 **What to tick in Review.** Open **Open the resume** and **Show the answers** before you approve.
-An application sent through the general form filler (a hosted Lever posting) is approved on its
+An application sent through the general form filler (an Ashby or hosted Lever posting) is approved on its
 own card. Its answers may list saved answers to sensitive questions with a box beside each. Tick only the ones you're happy for a
 later page to get, then choose **Add the ticked answers**. It waits for your OK again.
 

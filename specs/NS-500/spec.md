@@ -1,6 +1,6 @@
 # NS-500: Sync docs with the tiered models and the headless freeze, and list ADRs for acceptance
 
-Status: draft
+Status: done
 Requirements: none new (docs drift; ADR-0076, ADR-0077, ADR-0078, NS-479, NS-480, NS-484, NS-486, NS-488)
 Rules that apply: AGENTS.md "Keep this file current", ADR-0016 (autonomous lane), NS-484 (no source names in user-facing copy)
 
