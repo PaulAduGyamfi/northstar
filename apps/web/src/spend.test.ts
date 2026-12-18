@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { spendView } from "./spend";
+import { applicationCost, spendView } from "./spend";
 
 // Model spend on Health (NS-219): the words for usage and for each paused priority.
 
@@ -118,5 +118,41 @@ describe("spendView", () => {
     expect(spendView({ ...both, paused: [{ priority: "low", cap: "daily" }] }).paused).toEqual([
       "Sorting job mail is paused: today's spend reached 80% of the daily limit. It starts again when the monthly limit resets, or sooner if you raise it.",
     ]);
+  });
+});
+
+describe("applicationCost", () => {
+  const month = {
+    ...body,
+    monthUsd: 1,
+    monthSubmissions: 20,
+    routes: [
+      row("answer-draft", { monthUsd: 0.7 }),
+      row("job-embed", { monthUsd: 0.1 }),
+      row("story-draft", { monthUsd: 0.2 }),
+    ],
+  };
+  it("shows the complete cost, ongoing model cost, sample and goal", () => {
+    const view = applicationCost(month);
+    expect(view.summary).toContain("$0.050");
+    expect(view.summary).toContain("within");
+    expect(view.detail).toContain("20 applications");
+    expect(view.detail).toContain("36 AI calls");
+    expect(view.detail).toContain("$0.035");
+    expect(view.detail).toContain("$0.10");
+    expect(view.detail).toContain("$0.20");
+    const higher = { ...month, monthUsd: 1.01, routes: [row("answer-draft", { monthUsd: 1.01 })] };
+    expect(applicationCost(higher).summary).toContain("above");
+  });
+  it("labels a cost that rounds back down to the goal", () => {
+    const near = { ...month, monthUsd: 1.001, routes: [row("answer-draft", { monthUsd: 1.001 })] };
+    expect(applicationCost(near).summary).toContain("Just over $0.050");
+  });
+  it("distinguishes zero, too few and incomplete data from a real estimate", () => {
+    expect(applicationCost({ ...month, monthSubmissions: 0 }).summary).toContain("No submissions");
+    expect(applicationCost({ ...month, monthSubmissions: 19 }).summary).toContain("Too few");
+    for (const variant of [{ routes: null }, { monthSubmissions: null }, { monthUsd: 2 }]) {
+      expect(applicationCost({ ...month, ...variant }).summary).toContain("unavailable");
+    }
   });
 });
