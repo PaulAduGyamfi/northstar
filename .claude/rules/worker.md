@@ -317,10 +317,13 @@ global `fetch` for the pass and restored after; never widen that stub to other h
 token swap and the model's drafting and rewording calls the only other stand-ins.
 Other domains' workflows arrive with their tickets.
 
-Since NS-536 the relay, sweep, notify and submit activities fail like the job pipeline's steps
+Since NS-536 the relay, sweep, notify and submit pass activities (`relayPackageDecisions`,
+`sweepStaleClaims`, `notifyHandoffs`, `submitApplication`) fail like the job pipeline's steps
 (`scrubbed`, `activities/pipeline.ts`): any error that isn't an `ApplicationFailure` reaches
 Temporal as a retryable `StepError` named by its class only, never its message (a database
-error's message can quote its parameters). A new activity does the same.
+error's message can quote its parameters). An `ApplicationFailure` passes through, so its message
+must be fixed wording. The `record*Failure` dead-letter activities and `recordSubmissionEnding` don't
+do this yet; wrap a new activity's errors the same way.
 
 Rules:
 

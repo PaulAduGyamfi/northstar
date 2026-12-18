@@ -38,5 +38,6 @@ The failure's type (`StepError`, `RelayRoundsFailed`) and the error's class stay
 Temporal; the activities' own spans and logs are unchanged.
 
 ## Out of scope
-The `record*Failure` activities, which write dead letters. They can also throw a database
-error, but the issue doesn't name them; a follow-up can wrap them the same way.
+The `record*Failure` activities (about a dozen across the worker's loops) and
+`recordSubmissionEnding`, which write dead letters. They write ids, codes and keys only, but can
+also throw a raw database error; #1366 (NS-541) wraps them the same way.

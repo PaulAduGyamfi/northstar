@@ -313,7 +313,11 @@ describe("heartbeats while the gateway works (NS-225 slice 4)", () => {
       now,
       (step) => beats.push(step),
     );
-    await expect(activities.submitApplication(args)).rejects.toMatchObject({ type: "StepError" });
+    await expect(activities.submitApplication(args)).rejects.toMatchObject({
+      message: "Error",
+      type: "StepError",
+      nonRetryable: false,
+    });
     await vi.advanceTimersByTimeAsync(BEAT_MS * 3);
     expect(beats).toEqual(["load"]);
   });
