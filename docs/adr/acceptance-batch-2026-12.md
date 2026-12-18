@@ -5,7 +5,7 @@ NS-500, #1258). **Done on 2026-12-18 (NS-535, #1352):** Paul approved the batch 
 allll", confirmed by him in the agent's session). Every ADR under "Accepted in this batch" now
 reads Accepted, ADR-0045 reads Superseded by ADR-0058, and ADR-0008 stays Proposed (below).
 
-Counted on `main` on 2026-12-18 from each file's status line, after the batch.
+Counted on `main` on 2026-12-18 from each file's status line, after the batch and NS-539.
 
 ## The count
 
@@ -13,9 +13,9 @@ Counted on `main` on 2026-12-18 from each file's status line, after the batch.
 
 | Status | Count |
 |---|---|
-| Accepted | 79 |
-| Proposed | 3 (0008; 0079 and `0080-label-fill-…`, written after this batch) |
-| Superseded | 1 (0045, by 0058) |
+| Accepted | 80 (0069 and 0070 partly superseded by 0077) |
+| Proposed | 1 (0008) |
+| Superseded | 2 (0045 by 0058; 0068 by 0077) |
 | Rejected | 1 (0027, Gmail labels) |
 | **Total** | **84** |
 
@@ -55,15 +55,15 @@ Paul's approval covered these as the list proposed: 0045 superseded, 0008 left a
 
 - 0066, 0067 and 0075 had no status line. Each now has a `**Status:** Accepted …` line under its
   title.
-- 0068 and 0069 still read Accepted. With 0077 now accepted, 0068 is superseded by it, and so are
-  the parts of 0069 and 0070 that used its background request. Their own status lines weren't in
-  this batch: changing an accepted ADR asks Paul, so saying so there is a follow-up for him.
+- Follow-up NS-539 (#1361), with Paul's yes in the agent's session on 2026-12-18:
+  - 0068 reads Superseded by 0077.
+  - 0069 and 0070 read partly superseded by 0077, for the parts that used 0068's background
+    request.
 - 0076 (model tiers) was accepted by Paul on 2026-12-17, so it wasn't listed.
-- 0079 (`0079-general-filler-school-and-negated-questions.md`) and
-  `0080-label-fill-ticks-picks-and-fills-job-dates.md` were written after this batch was prepared;
-  they stay Proposed until Paul answers them on their own.
-- Two files share number 0080: `0080-one-click-extension-fill.md` (Accepted) and
-  `0080-label-fill-ticks-picks-and-fills-job-dates.md` (Proposed). There is no 0082: it was
-  renumbered to 0083.
+- 0079 and the label-fill ADR were written after this batch was prepared. Paul confirmed in the
+  agent's session that his yes covers them ("Yes, accept both"), and NS-539 marked both Accepted.
+- Two files shared number 0080. NS-539 renumbered the label-fill one to
+  `0084-label-fill-ticks-picks-and-fills-job-dates.md`; `0080-one-click-extension-fill.md` keeps
+  0080. There is no 0082: it was renumbered to 0083, and 0083's own text quotes that number.
 - Two files share number 0072 (`0072-calendar-and-press-evidence.md` and
   `0072a-web-browser-tests.md`). Both are Accepted.
