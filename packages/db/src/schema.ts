@@ -59,6 +59,10 @@ const atsList = sql.raw(ATS_KINDS.map((a) => `'${a}'`).join(", "));
 export const JOB_PROVIDERS = ["fantastic_jobs"] as const;
 export type JobProvider = (typeof JOB_PROVIDERS)[number];
 const providerList = sql.raw(JOB_PROVIDERS.map((p) => `'${p}'`).join(", "));
+// A provider's posting id: the CHECK below and storeProviderPosting's own check read this one
+// pattern (a constant, so sql.raw is safe), so a bad id is refused before the database throws.
+export const PROVIDER_POSTING_ID = /^[A-Za-z0-9._:-]{1,200}$/;
+const providerPostingIdPattern = sql.raw(`'${PROVIDER_POSTING_ID.source}'`);
 
 // What a watch can poll (NS-282): an ATS board, or a permissive feed. `hn_hiring` is the monthly
 // Hacker News "Who is hiring?" thread; `feed` is an RSS, Atom or JSON Feed Paul names by its URL
@@ -183,7 +187,7 @@ export const jobSource = pgTable(
     ),
     check(
       "job_source_provider_posting_shape",
-      sql`${t.providerPostingId} is null or ${t.providerPostingId} ~ '^[A-Za-z0-9._:-]{1,200}$'`,
+      sql`${t.providerPostingId} is null or ${t.providerPostingId} ~ ${providerPostingIdPattern}`,
     ),
     check("job_source_ats_valid", sql`${t.ats} is null or ${t.ats} in (${atsList})`),
     check("job_source_url_http", sql`${t.url} ~ '^https?://'`),

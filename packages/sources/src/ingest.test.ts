@@ -696,10 +696,10 @@ describe("provider postings never reach discovery (NS-515, the provider's terms 
     deps.discover = async () => {
       discovered += 1;
     };
-    expect(await storeProviderPosting(deps, [], posting)).toMatchObject({
-      status: "created",
-      method: "provider",
-    });
+    const result = await storeProviderPosting(deps, [], posting);
+    expect(
+      result.status === "created" ? [result.status, result.jobId, result.method] : result,
+    ).toEqual(["created", "job-1", "provider"]);
     expect(discovered).toBe(0);
     expect(store.saves.map((s) => s.source)).toEqual([
       {
@@ -718,6 +718,14 @@ describe("provider postings never reach discovery (NS-515, the provider's terms 
     expect(
       await storeProviderPosting(deps, [], { ...posting, url: "http://careers.example.com/1" }),
     ).toEqual({ status: "refused", reason: "not_https" });
+    expect(store.saves).toHaveLength(0);
+  });
+
+  it("refuses a provider posting id the database wouldn't take, storing nothing", async () => {
+    const { deps, store } = setup({});
+    expect(
+      await storeProviderPosting(deps, [], { ...posting, providerPostingId: "fj 5001; drop" }),
+    ).toEqual({ status: "refused", reason: "bad_posting_id" });
     expect(store.saves).toHaveLength(0);
   });
 });

@@ -1,4 +1,10 @@
-import type { DedupeCandidate, JobFields, JobSourceInput, SaveResult } from "@northstar/db";
+import {
+  type DedupeCandidate,
+  type JobFields,
+  type JobSourceInput,
+  PROVIDER_POSTING_ID,
+  type SaveResult,
+} from "@northstar/db";
 import { ashbyApplyUrlOf, isBrandedGreenhouseSource, usesGreenhouseEmbed } from "@northstar/domain";
 import type { CallRecord, LlmGateway, Route } from "@northstar/llm";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
@@ -287,6 +293,11 @@ export function storeProviderPosting(
   // Untrusted provider data: only a well-formed https link becomes a source.
   if (!URL.canParse(posting.url) || new URL(posting.url).protocol !== "https:") {
     return Promise.resolve({ status: "refused", reason: "not_https" });
+  }
+  // The database's own shape (one pattern): refused here, never as a database error that could
+  // quote the row.
+  if (!PROVIDER_POSTING_ID.test(posting.providerPostingId)) {
+    return Promise.resolve({ status: "refused", reason: "bad_posting_id" });
   }
   const x: Extraction = {
     method: "provider",

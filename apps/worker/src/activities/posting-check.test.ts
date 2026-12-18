@@ -223,4 +223,31 @@ describe("provider pruning after a pass (NS-515)", () => {
     });
     expect(errors).toEqual(["TypeError"]);
   });
+
+  it("prunes nothing on a pass that found another pass running", async () => {
+    let release = () => {};
+    const hold = new Promise<void>((done) => {
+      release = done;
+    });
+    let prunes = 0;
+    const activities = createPostingCheckActivities({
+      check: async () => {
+        await hold;
+        return SUMMARY;
+      },
+      beat: () => {},
+      recordLetter: async () =>
+        ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" }),
+      prune: async () => {
+        prunes += 1;
+        return { pruned: 0, failed: 0 };
+      },
+    });
+    const first = activities.checkPostings({ candidateId: CANDIDATE });
+    const second = await activities.checkPostings({ candidateId: CANDIDATE });
+    const prunesWhileBusy = prunes;
+    release();
+    await first;
+    expect([second, prunesWhileBusy, prunes]).toEqual([{ busy: true }, 0, 1]);
+  });
 });

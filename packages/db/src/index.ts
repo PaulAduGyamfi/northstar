@@ -1152,7 +1152,7 @@ export {
   readRun,
 } from "./run-read.js";
 export * as schema from "./schema.js";
-export { JOB_PROVIDERS, type JobProvider } from "./schema.js";
+export { JOB_PROVIDERS, type JobProvider, PROVIDER_POSTING_ID } from "./schema.js";
 export { readSentApplication, type SentApplication } from "./sent-read.js";
 // Profile settings for factual questions (NS-141, ANS-001).
 export {

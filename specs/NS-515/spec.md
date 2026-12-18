@@ -1,6 +1,6 @@
 # NS-515: Store provider posting IDs, honor takedowns and prune expired postings
 
-Status: draft
+Status: built
 Requirements: SRC-006 (sources), SRC-010 (liveness); the job-data provider's terms §9.7 and §9.8
 (`docs/job-data-apis-terms.md`)
 Rules that apply: ADR-0012 (append-only), ADR-0003, `.claude/rules/db.md`, `.claude/rules/gateways.md`
@@ -25,11 +25,14 @@ career-site endpoints. Its terms require two things of the stored data:
   reason (`objection` or `personal_data`):
   - It records one removal for the posting (append-only `provider_posting_removal`). A repeat
     stores nothing.
-  - From then on the job reads as closed everywhere closure is read (`readClosedJobIds`,
-    `isJobPostingClosed`): it leaves Jobs, scoring and the queue, the Apply Gateway refuses it, and
-    the next liveness pass withdraws an application that hasn't gone out.
-  - For `personal_data`, it also erases the job's own posting text (description, requirements,
-    nice-to-haves).
+  - From then on a job whose every source is the provider's reads as closed where closure is read
+    for showing or queueing (`readClosedJobIds`, `isJobPostingClosed`): it leaves Jobs, scoring and
+    the queue. A job also found another way (Paul's link, a board poll) stays open.
+  - A takedown never withdraws an application or makes the Apply Gateway refuse one (their checks
+    read posting checks only): the employer's posting may still be live, and a withdrawal can't be
+    undone.
+  - For `personal_data`, it also erases the job's posting text (description, requirements,
+    nice-to-haves) when the provider's source is the job's first, where that text came from.
   - Nothing is hard-deleted. A job with an application keeps it and its whole history.
   - One `job.provider_removed` event carries ids and the reason only.
 - **Pruning.** `pruneExpiredProviderPostings` handles a job whose every source is the provider's,
@@ -40,15 +43,15 @@ career-site endpoints. Its terms require two things of the stored data:
   never fails the liveness pass.
 
 ## Acceptance criteria
-- [ ] A provider source stores its provider and posting ID; half of the pair is refused by the
+- [x] A provider source stores its provider and posting ID; half of the pair is refused by the
   database.
-- [ ] A takedown hides the job (it reads closed) and a repeat stores nothing.
-- [ ] A `personal_data` takedown erases the job's text, and an application on it keeps its status
+- [x] A takedown hides the job (it reads closed) and a repeat stores nothing.
+- [x] A `personal_data` takedown erases the job's text, and an application on it keeps its status
   and events.
-- [ ] Pruning takes only provider-only, unapplied jobs past the window.
-- [ ] `storeProviderPosting` never calls discovery, even when the posting names boards, and adds no
+- [x] Pruning takes only provider-only, unapplied jobs past the window.
+- [x] `storeProviderPosting` never calls discovery, even when the posting names boards, and adds no
   watch.
-- [ ] `packages/db`, `packages/sources` and `apps/worker` checks pass.
+- [x] `packages/db`, `packages/sources` and `apps/worker` checks pass.
 
 ## Failure modes
 - Database refusals surface to the caller as errors. A prune failure is logged by class on its
@@ -63,6 +66,9 @@ career-site endpoints. Its terms require two things of the stored data:
 - Erasing copies of posting text that append-only tables already hold (see Open questions).
 
 ## Open questions
+- A provider posting saved first under an ATS posting's URL keeps that URL, so a later board poll
+  of the same URL adds no ATS source and the job stays provider-only (pruned after 30 days). A
+  follow-up issue tracks letting the ATS source in.
 - Append-only tables keep copies of some posting text: company snapshot quotes, fit evidence and
   tailored resume notes. Erasing those would need a trigger to be weakened, which this ticket
   forbids. Paul's decision.

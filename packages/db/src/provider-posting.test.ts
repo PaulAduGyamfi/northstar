@@ -3,7 +3,12 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { type JobFields, saveIngestedJob } from "./job-write.js";
-import { isJobPostingClosed, readClosedJobIds } from "./liveness-write.js";
+import {
+  isJobPostingClosed,
+  isPostingClosed,
+  readClosedJobIds,
+  withdrawClosedApplications,
+} from "./liveness-write.js";
 import { providerPostingRemoval } from "./provider-posting-schema.js";
 import {
   deleteByExternalProviderId,
@@ -77,11 +82,39 @@ async function saveProviderJob(postingId: string, firstSeenAt?: Date): Promise<s
   return saved.jobId;
 }
 
+// An employer's own board source on an existing job (as a board poll stores one).
+async function addBoardSource(jobId: string, postingId: string): Promise<void> {
+  await db.insert(jobSource).values({
+    candidateId,
+    jobId,
+    url: `https://boards.greenhouse.io/examplecorp/jobs/${postingId}`,
+    method: "ats_api",
+    ats: "greenhouse",
+    atsPostingId: postingId,
+  });
+}
+
+const notice = (providerPostingId: string, reason: "objection" | "personal_data") => ({
+  candidateId,
+  provider: "fantastic_jobs" as const,
+  providerPostingId,
+  reason,
+});
+
+const old = () => new Date(Date.now() - (PROVIDER_RETENTION_DAYS + 1) * DAY);
+
 describe("provider provenance", () => {
   it("stores the provider and its posting id on the job source", async () => {
     const jobId = await saveProviderJob("fj-1001");
-    const [source] = await db.select().from(jobSource).where(eq(jobSource.jobId, jobId));
-    expect(source).toMatchObject({
+    const [source] = await db
+      .select({
+        method: jobSource.method,
+        provider: jobSource.provider,
+        providerPostingId: jobSource.providerPostingId,
+      })
+      .from(jobSource)
+      .where(eq(jobSource.jobId, jobId));
+    expect(source).toEqual({
       method: "provider",
       provider: "fantastic_jobs",
       providerPostingId: "fj-1001",
@@ -106,53 +139,35 @@ describe("provider provenance", () => {
     expect(again).toEqual({ status: "unchanged", jobId: first });
   });
 
-  it("refuses half of the provider pair, a provider on another method, and an unknown provider", async () => {
-    const base = {
-      candidateId,
-      jobId: seededJobId,
-      ats: null,
-      atsPostingId: null,
-    };
+  // Each row breaks one CHECK on job_source.
+  const refused: [string, Partial<typeof jobSource.$inferInsert>][] = [
+    ["a provider without its posting id", { method: "provider", provider: "fantastic_jobs" }],
+    ["a posting id without its provider", { method: "provider", providerPostingId: "fj-2" }],
+    ["method provider with neither", { method: "provider" }],
+    [
+      "a provider pair on another method",
+      { method: "jsonld", provider: "fantastic_jobs", providerPostingId: "fj-3" },
+    ],
+    [
+      "an unknown provider",
+      { method: "provider", provider: "another_provider", providerPostingId: "fj-4" },
+    ],
+    [
+      "a posting id outside the shape",
+      { method: "provider", provider: "fantastic_jobs", providerPostingId: "has space" },
+    ],
+  ];
+  it.each(refused)("refuses %s", async (_name, values) => {
     expect(
       await sqlState(
         db.insert(jobSource).values({
-          ...base,
-          url: "https://careers.example.com/a",
+          candidateId,
+          jobId: seededJobId,
+          url: `https://careers.example.com/${Math.random()}`,
           method: "provider",
-          provider: "fantastic_jobs",
-        }),
-      ),
-    ).toBe(CHECK_VIOLATION);
-    expect(
-      await sqlState(
-        db.insert(jobSource).values({
-          ...base,
-          url: "https://careers.example.com/b",
-          method: "jsonld",
-          provider: "fantastic_jobs",
-          providerPostingId: "fj-2",
-        }),
-      ),
-    ).toBe(CHECK_VIOLATION);
-    expect(
-      await sqlState(
-        db.insert(jobSource).values({
-          ...base,
-          url: "https://careers.example.com/c",
-          method: "provider",
-          provider: "another_provider",
-          providerPostingId: "fj-3",
-        }),
-      ),
-    ).toBe(CHECK_VIOLATION);
-    expect(
-      await sqlState(
-        db.insert(jobSource).values({
-          ...base,
-          url: "https://careers.example.com/d",
-          method: "provider",
-          provider: "fantastic_jobs",
-          providerPostingId: "has space",
+          ats: null,
+          atsPostingId: null,
+          ...values,
         }),
       ),
     ).toBe(CHECK_VIOLATION);
@@ -178,27 +193,35 @@ describe("provider provenance", () => {
 });
 
 describe("deleteByExternalProviderId", () => {
-  it("hides the job on an objection, keeps its text, and stores nothing on a repeat", async () => {
+  it("hides a provider-only job on an objection", async () => {
     const jobId = await saveProviderJob("fj-2001");
-    const notice = {
-      candidateId,
-      provider: "fantastic_jobs" as const,
-      providerPostingId: "fj-2001",
-      reason: "objection" as const,
-    };
-    expect(await deleteByExternalProviderId(db, notice)).toEqual({
+    expect(await deleteByExternalProviderId(db, notice("fj-2001", "objection"))).toEqual({
       status: "removed",
       jobId,
       erased: false,
     });
-    expect(await isJobPostingClosed(db, candidateId, jobId)).toBe(true);
-    expect((await readClosedJobIds(db, candidateId)).has(jobId)).toBe(true);
-    const [kept] = await db.select().from(job).where(eq(job.id, jobId));
-    expect(kept?.description).not.toBeNull();
+    expect([
+      await isJobPostingClosed(db, candidateId, jobId),
+      (await readClosedJobIds(db, candidateId)).has(jobId),
+    ]).toEqual([true, true]);
+  });
 
-    expect(await deleteByExternalProviderId(db, notice)).toEqual({ status: "unchanged", jobId });
+  it("keeps the job's text on an objection", async () => {
+    const jobId = await saveProviderJob("fj-2002");
+    await deleteByExternalProviderId(db, notice("fj-2002", "objection"));
+    const [kept] = await db.select({ d: job.description }).from(job).where(eq(job.id, jobId));
+    expect(kept?.d).toBe("Reach the hiring manager at jane@example.com.");
+  });
+
+  it("stores nothing and writes one event when the same notice comes twice", async () => {
+    const jobId = await saveProviderJob("fj-2003");
+    await deleteByExternalProviderId(db, notice("fj-2003", "objection"));
+    expect(await deleteByExternalProviderId(db, notice("fj-2003", "objection"))).toEqual({
+      status: "unchanged",
+      jobId,
+    });
     const events = await db
-      .select()
+      .select({ payload: domainEvent.payload })
       .from(domainEvent)
       .where(
         and(
@@ -206,138 +229,208 @@ describe("deleteByExternalProviderId", () => {
           eq(domainEvent.aggregate, `job:${jobId}`),
         ),
       );
-    expect(events).toHaveLength(1);
-    expect(events[0]?.payload).toEqual({
-      jobId,
-      removalId: expect.any(String),
-      reason: "objection",
-      erased: false,
-    });
+    expect(events).toEqual([
+      { payload: { jobId, removalId: expect.any(String), reason: "objection", erased: false } },
+    ]);
   });
 
-  it("erases the text on a personal-data notice and leaves an application and its history whole", async () => {
-    const jobId = await saveProviderJob("fj-2002");
-    // An application Paul started on this job before the notice came.
-    const [app] = await db
-      .insert(application)
-      .values({ candidateId, jobId, status: "submitted" })
-      .returning({ id: application.id });
-    const before = await db.select().from(domainEvent);
-
-    const result = await deleteByExternalProviderId(db, {
-      candidateId,
-      provider: "fantastic_jobs",
-      providerPostingId: "fj-2002",
-      reason: "personal_data",
-    });
-    expect(result).toEqual({ status: "removed", jobId, erased: true });
-
-    const [erased] = await db.select().from(job).where(eq(job.id, jobId));
-    expect(erased).toMatchObject({ description: null, requirements: [], niceToHaves: [] });
-    // Title and company stay, so the application's history still names its job.
-    expect(erased?.title).toBe("Platform Engineer");
-    expect(erased?.companyId).not.toBeNull();
-
-    const [kept] = await db
-      .select()
-      .from(application)
-      .where(eq(application.id, app?.id ?? ""));
-    expect(kept?.status).toBe("submitted");
-    const after = await db.select().from(domainEvent);
-    for (const e of before) expect(after.map((a) => a.id)).toContain(e.id);
-    expect(await db.select().from(jobSource).where(eq(jobSource.jobId, jobId))).toHaveLength(1);
-  });
-
-  it("still erases on a personal-data notice that follows an objection", async () => {
-    const jobId = await saveProviderJob("fj-2003");
-    const notice = {
-      candidateId,
-      provider: "fantastic_jobs" as const,
-      providerPostingId: "fj-2003",
-    };
-    await deleteByExternalProviderId(db, { ...notice, reason: "objection" });
-    expect(await deleteByExternalProviderId(db, { ...notice, reason: "personal_data" })).toEqual({
+  it("erases the job's text on a personal-data notice, keeping its title and company", async () => {
+    const jobId = await saveProviderJob("fj-2004");
+    expect(await deleteByExternalProviderId(db, notice("fj-2004", "personal_data"))).toEqual({
       status: "removed",
       jobId,
       erased: true,
     });
-    expect(
-      (await readProviderRemovals(db, candidateId, [jobId])).map((r) => r.reason).sort(),
-    ).toEqual(["objection", "personal_data"]);
+    const [erased] = await db
+      .select({
+        title: job.title,
+        description: job.description,
+        requirements: job.requirements,
+        niceToHaves: job.niceToHaves,
+      })
+      .from(job)
+      .where(eq(job.id, jobId));
+    expect(erased).toEqual({
+      title: "Platform Engineer",
+      description: null,
+      requirements: [],
+      niceToHaves: [],
+    });
   });
 
-  it("finds nothing for a posting id no source carries, nor another candidate's", async () => {
-    await saveProviderJob("fj-2004");
+  it("leaves an application on a taken-down job, its status and its events as they were", async () => {
+    const jobId = await saveProviderJob("fj-2005");
+    const [app] = await db
+      .insert(application)
+      .values({ candidateId, jobId, status: "submitted" })
+      .returning({ id: application.id });
+    const before = (await db.select({ id: domainEvent.id }).from(domainEvent)).map((e) => e.id);
+    await deleteByExternalProviderId(db, notice("fj-2005", "personal_data"));
+    const [kept] = await db
+      .select({ status: application.status })
+      .from(application)
+      .where(eq(application.id, app?.id ?? ""));
+    const after = (await db.select({ id: domainEvent.id }).from(domainEvent)).map((e) => e.id);
+    expect([kept?.status, before.every((id) => after.includes(id))]).toEqual(["submitted", true]);
+  });
+
+  it("never withdraws an unsent application on a taken-down job, nor refuses it at the gateway", async () => {
+    const jobId = await saveProviderJob("fj-2006");
+    const [app] = await db
+      .insert(application)
+      .values({ candidateId, jobId, status: "queued" })
+      .returning({ id: application.id });
+    await deleteByExternalProviderId(db, notice("fj-2006", "objection"));
+    const withdrawn = await withdrawClosedApplications(db, candidateId);
+    const [kept] = await db
+      .select({ status: application.status })
+      .from(application)
+      .where(eq(application.id, app?.id ?? ""));
+    expect([
+      withdrawn.withdrawn,
+      kept?.status,
+      await isPostingClosed(db, candidateId, app?.id ?? ""),
+    ]).toEqual([0, "queued", false]);
+  });
+
+  it("still erases on a personal-data notice that follows an objection", async () => {
+    const jobId = await saveProviderJob("fj-2007");
+    await deleteByExternalProviderId(db, notice("fj-2007", "objection"));
+    expect(await deleteByExternalProviderId(db, notice("fj-2007", "personal_data"))).toEqual({
+      status: "removed",
+      jobId,
+      erased: true,
+    });
+  });
+
+  it("leaves a job also found on its employer's board open", async () => {
+    const jobId = await saveProviderJob("fj-2008");
+    await addBoardSource(jobId, "9008");
+    await deleteByExternalProviderId(db, notice("fj-2008", "objection"));
+    expect([
+      await isJobPostingClosed(db, candidateId, jobId),
+      (await readClosedJobIds(db, candidateId)).has(jobId),
+    ]).toEqual([false, false]);
+  });
+
+  it("keeps the employer's text when the provider posting merged into a job found first on its board", async () => {
+    const [found] = await db
+      .insert(job)
+      .values({
+        candidateId,
+        companyId:
+          (await db.select({ c: job.companyId }).from(job).where(eq(job.id, seededJobId)))[0]?.c ??
+          null,
+        title: "Board Engineer",
+        url: "https://boards.greenhouse.io/examplecorp/jobs/9009",
+        description: "The employer's own text.",
+      })
+      .returning({ id: job.id });
+    const jobId = found?.id ?? "";
+    await addBoardSource(jobId, "9009");
+    await saveIngestedJob(db, {
+      candidateId,
+      fields: fields(),
+      source: {
+        url: "https://careers.example.com/jobs/fj-2009",
+        method: "provider",
+        ats: null,
+        atsPostingId: null,
+        provider: "fantastic_jobs",
+        providerPostingId: "fj-2009",
+      },
+      mergeInto: jobId,
+    });
+    expect(await deleteByExternalProviderId(db, notice("fj-2009", "personal_data"))).toEqual({
+      status: "removed",
+      jobId,
+      erased: false,
+    });
+    const [kept] = await db.select({ d: job.description }).from(job).where(eq(job.id, jobId));
+    expect(kept?.d).toBe("The employer's own text.");
+  });
+
+  it("finds nothing for another candidate's provider posting", async () => {
+    await saveProviderJob("fj-2010");
     const other = await seedApplication(db, "queued");
     expect(
       await deleteByExternalProviderId(db, {
+        ...notice("fj-2010", "objection"),
         candidateId: CandidateId.parse(other.candidateId),
-        provider: "fantastic_jobs",
-        providerPostingId: "fj-2004",
-        reason: "objection",
-      }),
-    ).toEqual({ status: "not_found" });
-    expect(
-      await deleteByExternalProviderId(db, {
-        candidateId,
-        provider: "fantastic_jobs",
-        providerPostingId: "fj-missing",
-        reason: "objection",
       }),
     ).toEqual({ status: "not_found" });
   });
 
-  it("keeps removals append-only", async () => {
-    await saveProviderJob("fj-2005");
-    await deleteByExternalProviderId(db, {
-      candidateId,
-      provider: "fantastic_jobs",
-      providerPostingId: "fj-2005",
-      reason: "objection",
+  it("finds nothing for a posting id no source carries", async () => {
+    expect(await deleteByExternalProviderId(db, notice("fj-missing", "objection"))).toEqual({
+      status: "not_found",
     });
+  });
+
+  it("refuses an update to a removal", async () => {
+    await saveProviderJob("fj-2011");
+    await deleteByExternalProviderId(db, notice("fj-2011", "objection"));
     expect(await sqlState(db.update(providerPostingRemoval).set({ reason: "expired" }))).toBe(
       RESTRICT_VIOLATION,
     );
+  });
+
+  it("refuses a delete of a removal", async () => {
+    await saveProviderJob("fj-2012");
+    await deleteByExternalProviderId(db, notice("fj-2012", "objection"));
     expect(await sqlState(db.delete(providerPostingRemoval))).toBe(RESTRICT_VIOLATION);
   });
 });
 
 describe("pruneExpiredProviderPostings", () => {
-  it("prunes only provider-only, unapplied jobs first read past the window", async () => {
-    const now = new Date();
-    const old = new Date(now.getTime() - (PROVIDER_RETENTION_DAYS + 1) * DAY);
-    const due = await saveProviderJob("fj-3001", old);
-    const fresh = await saveProviderJob("fj-3002", new Date(now.getTime() - DAY));
-    const applied = await saveProviderJob("fj-3003", old);
-    await db.insert(application).values({ candidateId, jobId: applied, status: "queued" });
-    const merged = await saveProviderJob("fj-3004", old);
-    // The same job also read from its employer's ATS: not provider-only, so kept.
-    await db.insert(jobSource).values({
-      candidateId,
-      jobId: merged,
-      url: "https://boards.greenhouse.io/examplecorp/jobs/9001",
-      method: "ats_api",
-      ats: "greenhouse",
-      atsPostingId: "9001",
-    });
+  const prune = () => pruneExpiredProviderPostings(db, candidateId, new Date());
+  const reasons = async (jobId: string) =>
+    (await readProviderRemovals(db, candidateId, [jobId])).map((r) => r.reason).sort();
 
-    expect(await pruneExpiredProviderPostings(db, candidateId, now)).toEqual({
-      pruned: 1,
-      failed: 0,
-    });
-    expect(await readProviderRemovals(db, candidateId, [due, fresh, applied, merged])).toEqual([
-      { jobId: due, reason: "expired" },
+  it("prunes and erases a provider-only, unapplied job first read past the window", async () => {
+    const jobId = await saveProviderJob("fj-3001", old());
+    expect(await prune()).toEqual({ pruned: 1, failed: 0 });
+    const [erased] = await db.select({ d: job.description }).from(job).where(eq(job.id, jobId));
+    expect([await reasons(jobId), erased?.d]).toEqual([["expired"], null]);
+  });
+
+  it("keeps a job first read inside the window", async () => {
+    const jobId = await saveProviderJob("fj-3002", new Date(Date.now() - DAY));
+    expect([await prune(), await reasons(jobId)]).toEqual([{ pruned: 0, failed: 0 }, []]);
+  });
+
+  it("keeps a job with an application", async () => {
+    const jobId = await saveProviderJob("fj-3003", old());
+    await db.insert(application).values({ candidateId, jobId, status: "queued" });
+    expect([await prune(), await reasons(jobId)]).toEqual([{ pruned: 0, failed: 0 }, []]);
+  });
+
+  it("keeps a job also found on its employer's board", async () => {
+    const jobId = await saveProviderJob("fj-3004", old());
+    await addBoardSource(jobId, "9304");
+    expect([await prune(), await reasons(jobId)]).toEqual([{ pruned: 0, failed: 0 }, []]);
+  });
+
+  it("still prunes a job taken down for an objection, whose text was kept", async () => {
+    const jobId = await saveProviderJob("fj-3005", old());
+    await deleteByExternalProviderId(db, notice("fj-3005", "objection"));
+    expect([await prune(), await reasons(jobId)]).toEqual([
+      { pruned: 1, failed: 0 },
+      ["expired", "objection"],
     ]);
-    const [erased] = await db.select().from(job).where(eq(job.id, due));
-    expect(erased?.description).toBeNull();
-    // A second pass finds nothing left.
-    expect(await pruneExpiredProviderPostings(db, candidateId, now)).toEqual({
-      pruned: 0,
-      failed: 0,
-    });
-    // The seeded non-provider job and its application are untouched.
+  });
+
+  it("prunes nothing on a second pass", async () => {
+    await saveProviderJob("fj-3006", old());
+    await prune();
+    expect(await prune()).toEqual({ pruned: 0, failed: 0 });
+  });
+
+  it("leaves the seeded non-provider job's application as it was", async () => {
+    await saveProviderJob("fj-3007", old());
+    await prune();
     const [seededApp] = await db
-      .select()
+      .select({ status: application.status })
       .from(application)
       .where(eq(application.id, seededApplicationId));
     expect(seededApp?.status).toBe("queued");

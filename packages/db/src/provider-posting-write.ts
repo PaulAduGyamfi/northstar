@@ -72,7 +72,7 @@ export async function deleteByExternalProviderId(
         return {
           status: "removed",
           jobId: source.jobId,
-          erased: ERASES.has(input.reason),
+          erased: stored.erased,
         } as const;
       }),
   );
@@ -80,7 +80,7 @@ export async function deleteByExternalProviderId(
 
 // Records the removal and, when the reason calls for it, erases the job's text, under the job's
 // row lock (the lock setJobField and the backfills take), so a concurrent edit can't write text
-// back between the two. Returns whether a removal was stored.
+// back between the two. Returns null when nothing was stored.
 async function removeJob(
   tx: Tx,
   span: Parameters<typeof appendEvent>[1],
@@ -91,22 +91,29 @@ async function removeJob(
     providerPostingId: string;
     reason: ProviderRemovalReason;
     now: Date;
-    // Pruning only: skip the job if an application arrived since it was read.
-    unlessApplied?: boolean;
+    // Pruning only: skip the job if an application or another source arrived since it was read.
+    pruning?: boolean;
   },
-): Promise<boolean> {
+): Promise<{ erased: boolean } | null> {
   await tx
     .select({ id: job.id })
     .from(job)
     .where(and(eq(job.id, r.jobId), eq(job.candidateId, r.candidateId)))
     .for("update");
-  if (r.unlessApplied) {
+  // The job's sources, oldest first: the first one wrote the job's text (a merge never changes it).
+  const sources = await tx
+    .select({ method: jobSource.method })
+    .from(jobSource)
+    .where(and(eq(jobSource.candidateId, r.candidateId), eq(jobSource.jobId, r.jobId)))
+    .orderBy(asc(jobSource.fetchedAt), asc(jobSource.id));
+  if (r.pruning) {
+    if (sources.some((x) => x.method !== "provider")) return null;
     const [applied] = await tx
       .select({ id: application.id })
       .from(application)
       .where(and(eq(application.candidateId, r.candidateId), eq(application.jobId, r.jobId)))
       .limit(1);
-    if (applied) return false;
+    if (applied) return null;
   }
   const inserted = await tx
     .insert(providerPostingRemoval)
@@ -119,8 +126,10 @@ async function removeJob(
     })
     .onConflictDoNothing()
     .returning({ id: providerPostingRemoval.id });
-  if (inserted.length === 0) return false;
-  const erased = ERASES.has(r.reason);
+  if (inserted.length === 0) return null;
+  // Erase only text the provider supplied: a job first found another way (Paul's link, a board
+  // poll) keeps its employer's text.
+  const erased = ERASES.has(r.reason) && sources[0]?.method === "provider";
   if (erased) {
     // Title and company stay: a ready job needs them (a CHECK), and an application's history
     // names its job by them. The posting's body is what could hold a person's details.
@@ -141,11 +150,11 @@ async function removeJob(
     idempotencyKey: `provider_posting_removal:${inserted[0]?.id}`,
     at: r.now,
   });
-  return true;
+  return { erased };
 }
 
 // Prunes provider postings past the retention window: jobs whose every source is a provider's,
-// with no application and no removal yet, first read over PROVIDER_RETENTION_DAYS ago. Each is
+// with no application and no erasing removal yet, first read over PROVIDER_RETENTION_DAYS ago. Each is
 // erased and recorded as `expired`, oldest first, at most PRUNE_BATCH a pass. One failing job is
 // counted and never stops the others. Counts only on the span.
 export async function pruneExpiredProviderPostings(
@@ -161,7 +170,7 @@ export async function pruneExpiredProviderPostings(
     for (const d of due) {
       try {
         const stored = await db.transaction((tx) =>
-          removeJob(tx, span, { candidateId, ...d, reason: "expired", now, unlessApplied: true }),
+          removeJob(tx, span, { candidateId, ...d, reason: "expired", now, pruning: true }),
         );
         if (stored) pruned++;
       } catch {
@@ -198,13 +207,16 @@ async function readPrunable(
     .select({ one: sql`1` })
     .from(application)
     .where(and(eq(application.candidateId, candidateId), eq(application.jobId, job.id)));
-  const aRemoval = db
+  // Only an erasing removal ends retention: a job taken down for an objection still had its text
+  // kept, so it is pruned (erased) like any other once past the window.
+  const anErasure = db
     .select({ one: sql`1` })
     .from(providerPostingRemoval)
     .where(
       and(
         eq(providerPostingRemoval.candidateId, candidateId),
         eq(providerPostingRemoval.jobId, job.id),
+        inArray(providerPostingRemoval.reason, ["personal_data", "expired"]),
       ),
     );
   const rows = await db
@@ -229,7 +241,7 @@ async function readPrunable(
         lt(job.firstSeenAt, cutoff),
         notExists(otherSource),
         notExists(anApplication),
-        notExists(aRemoval),
+        notExists(anErasure),
       ),
     )
     .orderBy(asc(job.firstSeenAt), asc(job.id), asc(jobSource.fetchedAt))
