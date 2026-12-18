@@ -1840,7 +1840,8 @@ async function scoreSavedJobs(db: Db, candidateId: CandidateId) {
 export function providerPollPorts(db: Db, jobData: JobDataConfig | null): ProviderPollPorts {
   return {
     pass: async (candidateId) => {
-      const holder = `provider-poll:${randomUUID()}`;
+      // A uuid, as the lease's holder column requires (one per pass).
+      const holder = randomUUID();
       if (!(await takePollLease(db, candidateId, holder))) return { status: "busy" };
       try {
         return await providerPass({
@@ -1857,9 +1858,21 @@ export function providerPollPorts(db: Db, jobData: JobDataConfig | null): Provid
           preferences: () => readPreferences(db, candidateId),
           existing: () => readDedupeCandidates(db, candidateId),
           store: { save: (input) => saveIngestedJob(db, { candidateId, ...input }) },
+          // The same holder renews its own lease (takePollLease's upsert).
+          renew: () => takePollLease(db, candidateId, holder),
         });
       } finally {
-        await releasePollLease(db, candidateId, holder);
+        // A release that fails never fails a pass whose request was already sent (a retry would
+        // spend another): the lease runs out on its own (POLL_LEASE_SECONDS). Its class is logged.
+        await releasePollLease(db, candidateId, holder).catch((error: unknown) =>
+          console.error(
+            JSON.stringify({
+              level: "warn",
+              msg: "provider poll lease not released",
+              errorClass: error instanceof Error ? error.constructor.name : "Unknown",
+            }),
+          ),
+        );
       }
     },
     score: (candidateId) => scoreSavedJobs(db, candidateId),

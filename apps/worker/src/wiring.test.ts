@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
@@ -9,10 +10,12 @@ import {
   readLoopPasses,
   recordInterviewDetection,
   registerTenant,
+  savePreferences,
   schema,
   setFeatureSetting,
   setKillSwitch,
   setProfileSetting,
+  takePollLease,
 } from "@northstar/db";
 import { createTestDb, pauseBuiltInKindRules, seedApplication } from "@northstar/db/testing";
 import { CandidateId, WORKER_LOOPS } from "@northstar/domain";
@@ -40,6 +43,7 @@ import {
   pausableReads,
   pipelinePorts,
   prepPlanPorts,
+  providerPollPorts,
   starterMayOpen,
   verificationPortFor,
   workerActivities,
@@ -1214,6 +1218,55 @@ describe("the starter's queue (NS-423)", () => {
     expect([starterMayOpen(true)(prohibited), starterMayOpen(false)(prohibited)]).toEqual([
       false,
       false,
+    ]);
+  });
+});
+
+// NS-527: the provider poll holds the board poll's lease, so one sourcing pass runs at a time.
+describe("providerPollPorts' lease", () => {
+  let leaseDb: Db;
+  let close: () => Promise<void>;
+  beforeAll(async () => {
+    ({ db: leaseDb, close } = await createTestDb());
+  });
+  afterAll(() => close());
+  // Off, so the pass sends nothing: only the lease is under test.
+  const off = { on: false, apiKey: null, dailyRequests: 4, monthlyRequests: 90 };
+  const titled = async (candidateId: CandidateId) => {
+    await savePreferences(leaseDb, {
+      candidateId,
+      values: {
+        titles: ["Backend Engineer"],
+        seniority: [],
+        locations: [],
+        remote: [],
+        dealbreakers: [],
+        compFloor: null,
+        compTarget: null,
+        currency: "USD",
+        queueAt: 80,
+        suggestAt: 60,
+      },
+      now: new Date(),
+    });
+  };
+
+  it("answers busy and asks nothing while another sourcing pass holds the lease", async () => {
+    const { candidateId } = await seedApplication(leaseDb, "queued");
+    const id = CandidateId.parse(candidateId);
+    await titled(id);
+    expect(await takePollLease(leaseDb, id, randomUUID())).toBe(true);
+    expect(await providerPollPorts(leaseDb, off).pass(id)).toEqual({ status: "busy" });
+  });
+
+  it("releases the lease after its pass, so the board poll can take it", async () => {
+    const { candidateId } = await seedApplication(leaseDb, "queued");
+    const id = CandidateId.parse(candidateId);
+    await titled(id);
+    const result = await providerPollPorts(leaseDb, off).pass(id);
+    expect([result, await takePollLease(leaseDb, id, randomUUID())]).toEqual([
+      { status: "off" },
+      true,
     ]);
   });
 });

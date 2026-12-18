@@ -18,6 +18,7 @@ const jobs = (over: Partial<Extract<ProviderPassResult, { status: "jobs" }>> = {
     unchanged: 1,
     refused: 0,
     failed: 0,
+    unsaved: 0,
     ...over,
   }) as const;
 
@@ -127,7 +128,7 @@ describe("pollProvider", () => {
 describe("Status's reading of a provider pass", () => {
   const read = (r: unknown) => LOOP_ACTIVITIES.pollProvider?.outcome(r);
 
-  it("reads off on purpose as off, trouble as failed, and everything else as ran", () => {
+  it("reads off on purpose as off, trouble (an open breaker too) as failed, and everything else as ran", () => {
     expect(
       [
         { status: "off" },
@@ -136,12 +137,12 @@ describe("Status's reading of a provider pass", () => {
         { status: "no_titles" },
         { status: "refused" },
         { status: "failed", code: "rate_limited" },
-        { status: "capped" },
         { status: "held_back" },
+        { status: "capped" },
         { status: "busy" },
         jobs(),
       ].map(read),
-    ).toEqual(["off", "off", "off", "off", "failed", "failed", "ran", "ran", "ran", "ran"]);
+    ).toEqual(["off", "off", "off", "off", "failed", "failed", "failed", "ran", "ran", "ran"]);
   });
 
   it("names the provider_poll loop", () => {

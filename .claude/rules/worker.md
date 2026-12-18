@@ -216,8 +216,12 @@ Since NS-527 the job-data provider's poll (`src/workflows/provider-poll.ts`,
 matching Paul's preferences (`providerPass`), on `pipeline`, every `providerPollMinutes` of the
 daily request cap, started only while `JOB_DATA=on` with a real key. A pass holds the board poll's
 database lease (never without it: one sourcing pass at a time, so two can't both pass the client's
-caps), scores after a save, and is one `jobs.poll` letter a failed pass. Never let it call
-discovery or the watchlist, and never name the provider in what Status shows.
+caps; renewed before the first save and every `RENEW_EVERY` saves, and a lost lease stops the
+saves), scores after a save, and is one `jobs.provider` letter a failed pass (its own words: it
+runs every few hours). Nothing that can throw follows the paid request but the saves, each
+counted, and a failed lease release is logged, never thrown, so a retry never spends another
+request. Never let it call discovery or the watchlist, and never name the provider in what
+Status shows.
 Since NS-355 slice 2 the prep planning loop (`src/workflows/prep-plan.ts`,
 `src/activities/prep-plan.ts`) runs `funnel prep`'s own `planPrep` hourly over stored busy time:
 it proposes and files plans with the Gate, never reads or writes a calendar, and starts only while

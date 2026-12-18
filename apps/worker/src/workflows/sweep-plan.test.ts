@@ -7,6 +7,7 @@ import {
   googleReadsUnreadableKey,
   planSweep,
   prepPlanFailureKey,
+  providerPollFailureKey,
   relayFailureKey,
 } from "./sweep-plan.js";
 
@@ -100,6 +101,16 @@ describe("discoverySeedFailureKey (NS-382)", () => {
     expect([discoverySeedFailureKey(run, 0), discoverySeedFailureKey(run, 1)]).toEqual([
       `discovery_seed:${run}:0`,
       `discovery_seed:${run}:1`,
+    ]);
+  });
+});
+
+describe("providerPollFailureKey (NS-527)", () => {
+  it("names one letter per pass, so a later failure in the same weeks-long run is never dropped", () => {
+    const run = "0f1e2d3c-4b5a-4968-8776-655443322110";
+    expect([providerPollFailureKey(run, 0), providerPollFailureKey(run, 1)]).toEqual([
+      `provider_poll:${run}:0`,
+      `provider_poll:${run}:1`,
     ]);
   });
 });

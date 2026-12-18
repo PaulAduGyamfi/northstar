@@ -55,15 +55,17 @@ export const LOOP_ACTIVITIES: Record<string, Reading> = {
   // #794 item 31: no setting of its own, so every pass ran (a held-back job site is counted).
   checkPostings: { loop: () => "posting_check", outcome: () => "ran" },
   // NS-527: off by its switch or settings, or waiting for Paul's job titles, reads as off; a
-  // refused or failed request is trouble. A pass another one held, or one capped for the day or
-  // month, ran.
+  // refused or failed request, or the provider's breaker open (held back), is trouble. A pass
+  // another one held, or one capped for the day or month (by design), ran.
   pollProvider: {
     loop: () => "provider_poll",
     outcome: (r) => {
       const status = field(r, "status");
       if (status === "off" || status === "no_key" || status === "paused" || status === "no_titles")
         return "off";
-      return status === "refused" || status === "failed" ? "failed" : "ran";
+      return status === "refused" || status === "failed" || status === "held_back"
+        ? "failed"
+        : "ran";
     },
   },
   startPipelines: {

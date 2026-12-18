@@ -67,6 +67,7 @@ export function createProviderPollActivities(ports: ProviderPollPorts) {
                 "merged",
                 "refused",
                 "failed",
+                "unsaved",
               ] as const) {
                 span.setAttribute(`northstar.provider_poll.${key}`, result[key]);
               }
@@ -132,11 +133,11 @@ export function createProviderPollActivities(ports: ProviderPollPorts) {
 
 export type ProviderPollActivities = ReturnType<typeof createProviderPollActivities>;
 
-// The letter's fields, kept here so the wiring and tests agree: the board poll's kind, so Status
-// and the web word it as the job search, with its own reason.
+// The letter's fields, kept here so the wiring and tests agree: its own kind, so Status words it
+// as this search (every few hours), never as the board poll's (every minute).
 export const providerPollLetter = (candidateId: CandidateId, key: string) => ({
   candidateId,
-  kind: "jobs.poll" as const,
+  kind: "jobs.provider" as const,
   subject: `candidate:${candidateId}`,
   reasonCode: "provider_pass_failed",
   attempts: PROVIDER_POLL_ATTEMPTS,

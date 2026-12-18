@@ -73,6 +73,7 @@ describe("providerPass", () => {
         unchanged: 0,
         refused: 0,
         failed: 0,
+        unsaved: 0,
       },
       [
         ["provider", "1900000001"],
@@ -104,6 +105,7 @@ describe("providerPass", () => {
         unchanged: 0,
         refused: 0,
         failed: 0,
+        unsaved: 0,
       },
       "job-old",
     ]);
@@ -174,5 +176,53 @@ describe("providerPass", () => {
     };
     await expect(providerPass(h.deps)).rejects.toThrow("database down");
     expect(h.sent.length).toBe(0);
+  });
+
+  it("stops saving, and counts what is left, once the sourcing lease is lost", async () => {
+    const h = harness(() => json([atsJob, remoteJob]));
+    const renewals: boolean[] = [];
+    h.deps.renew = async () => {
+      renewals.push(false);
+      return false;
+    };
+    expect([await providerPass(h.deps), h.saves.length, renewals.length]).toEqual([
+      {
+        status: "jobs",
+        asked: 2,
+        dropped: 0,
+        created: 0,
+        merged: 0,
+        unchanged: 0,
+        refused: 0,
+        failed: 0,
+        unsaved: 2,
+      },
+      0,
+      1,
+    ]);
+  });
+
+  it("renews the lease before the first save and every 20 saves after", async () => {
+    const many = Array.from({ length: 41 }, (_, i) => ({
+      ...atsJob,
+      id: 1_900_100_000 + i,
+      url: `${atsJob.url}${i}`,
+    }));
+    const h = harness(() => json(many));
+    let renewals = 0;
+    h.deps.renew = async () => {
+      renewals++;
+      return true;
+    };
+    const result = await providerPass(h.deps);
+    expect([renewals, (result as { unsaved: number }).unsaved]).toEqual([3, 0]);
+  });
+
+  it("treats a renewal that throws as a lost lease, never a thrown pass after the request", async () => {
+    const h = harness(() => json([atsJob]));
+    h.deps.renew = async () => {
+      throw new Error("database down");
+    };
+    expect([await providerPass(h.deps), h.sent.length]).toMatchObject([{ unsaved: 1 }, 1]);
   });
 });

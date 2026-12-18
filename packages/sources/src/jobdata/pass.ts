@@ -18,7 +18,13 @@ export type ProviderPassDeps = {
   existing: () => Promise<DedupeCandidate[]>;
   // Only the save: no `discover` port is ever part of this pass.
   store: Pick<IngestDeps["store"], "save">;
+  // Renews the sourcing lease the caller holds; false when it was lost. Asked after the request
+  // and every RENEW_EVERY saves, so a long pass never saves beside another sourcing pass.
+  renew?: () => Promise<boolean>;
 };
+
+// Saves between lease renewals: well inside the lease's 5 minutes.
+export const RENEW_EVERY = 20;
 
 // A client answer other than jobs, passed through by its kind.
 type NotJobs = Exclude<JobDataResult["kind"], "jobs" | "expired">;
@@ -36,6 +42,8 @@ export type ProviderPassResult =
       unchanged: number;
       refused: number;
       failed: number;
+      // Postings left unsaved because the lease was lost partway; the next pass asks again.
+      unsaved: number;
     };
 
 // Which provider this is, as the database names it (JOB_PROVIDERS).
@@ -78,8 +86,13 @@ export async function providerPass(deps: ProviderPassDeps): Promise<ProviderPass
       ? { status: "failed", code: answer.code }
       : { status: answer.kind };
   }
-  const counts = { created: 0, merged: 0, unchanged: 0, refused: 0, failed: 0 };
-  for (const posting of answer.postings) {
+  const counts = { created: 0, merged: 0, unchanged: 0, refused: 0, failed: 0, unsaved: 0 };
+  for (const [i, posting] of answer.postings.entries()) {
+    // Still the one sourcing pass? If not, nothing more is saved beside the other one.
+    if (i % RENEW_EVERY === 0 && deps.renew && !(await held(deps.renew))) {
+      counts.unsaved = answer.postings.length - i;
+      break;
+    }
     const fields = providerFields(posting);
     try {
       const saved = await storeProviderPosting({ store: deps.store }, existing, {
@@ -127,4 +140,14 @@ function remember(existing: DedupeCandidate[], jobId: string, url: string, f: Jo
     description: f.description,
     sources: [source],
   });
+}
+
+// Whether the lease is still held. A renewal that throws counts as lost, never as a thrown pass:
+// the request was already sent, and a retry would spend another.
+async function held(renew: () => Promise<boolean>): Promise<boolean> {
+  try {
+    return await renew();
+  } catch {
+    return false;
+  }
 }

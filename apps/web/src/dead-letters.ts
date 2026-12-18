@@ -222,6 +222,16 @@ export const KINDS: Record<string, KindWords> = {
       hand_off: "Noted. To pause it for one job site, turn off that site in Pause or resume.",
     },
   },
+  // NS-527: a pass of the search for new jobs at more companies, every few hours. The next pass
+  // asks again, so resolving only records Paul's choice. Never names where the jobs come from.
+  "jobs.provider": {
+    what: "Finding new jobs at more companies that match you",
+    next: {
+      retry: "The next search, in a few hours, looks again on its own.",
+      skip: "Nothing more is done about this search. The next one still runs.",
+      hand_off: "Noted. Northstar still searches again on its next round.",
+    },
+  },
   // NS-382: a pass of the worker's daily search of a public web index for companies' job lists.
   // The next day's pass searches again, so resolving only records Paul's choice.
   "jobs.discover": {
@@ -487,6 +497,7 @@ export const FIXES: Record<string, LetterFix> = {
   "jobs.poll": { label: "Check companies to watch", href: "/settings/companies" },
   "jobs.discover": { label: "Check companies to watch", href: "/settings/companies" },
   "jobs.check": { label: "See your jobs", href: "/jobs" },
+  "jobs.provider": { label: "See your jobs", href: "/jobs" },
   "google.read_pass": { label: "Check Gmail and Calendar", href: "/settings/google" },
   "google.write_pass": { label: "Check Gmail and Calendar", href: "/settings/google" },
 };

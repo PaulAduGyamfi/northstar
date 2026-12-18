@@ -343,6 +343,7 @@ Where the two disagree, AGENTS.md and the code win.
   `providerPollMinutes(JOB_DATA_DAILY_REQUESTS)` (6 hours at the default 4) on `pipeline`, started
   by `ensureLoops` only while `JOB_DATA=on` with a real key (else `loopsNotStarted` records it
   off). A pass holds the board poll's database lease (busy: again in 5 minutes), runs
-  `providerPass`, and scores after any save (`scoreSavedJobs`, shared with the board poll). Three
-  failed attempts are one `jobs.poll` letter a pass (`provider_pass_failed`). Status lists it as
-  `provider_poll` (migration 0187 widens the loop table's CHECK).
+  `providerPass` (renewing the lease before the first save and every 20), and scores after any
+  save (`scoreSavedJobs`, shared with the board poll). Three failed attempts are one
+  `jobs.provider` letter a pass (`provider_pass_failed`, its own words). Status lists it as
+  `provider_poll` (migration 0187 widens the loop table's CHECK); its breaker open reads failed.

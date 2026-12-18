@@ -29,6 +29,8 @@ describe("the workflow bundle", () => {
     expect(code).toContain("discoverySeedWorkflow");
     // #794 item 31: the hourly posting check (ensureLoops starts it by this name).
     expect(code).toContain("postingCheckWorkflow");
+    // NS-527: the job-data provider's poll (ensureLoops starts it by this name).
+    expect(code).toContain("providerPollWorkflow");
   }, 60_000);
 });
 
