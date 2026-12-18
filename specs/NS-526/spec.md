@@ -42,7 +42,7 @@ test proving the driver never presses an ambiguous action.
 - [x] No assertion removed or loosened. Only `oracle-site.test.ts` changes.
 - [x] The file passes 20 times in a row under full CPU load (a busy loop per CPU): 20 of 20, the
       posting-action test at most 1.6 s.
-- [ ] `/verify` passes in `packages/gateways`.
+- [x] `/verify` passes in `packages/gateways`: lint, typecheck and 72 files, 1,443 tests.
 
 ## Failure modes
 None at run time: test-only.
