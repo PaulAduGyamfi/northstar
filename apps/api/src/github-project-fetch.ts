@@ -5,24 +5,18 @@ import {
   GitHubUsername,
   githubRepository,
 } from "@northstar/domain";
-import { type FetchDeps, FetchRefused, safeFetch } from "@northstar/sources";
+import { type FetchDeps, FetchRefused } from "@northstar/sources";
 import { z } from "zod";
+import {
+  createPublicGitHub,
+  type PublicGitHub,
+  type GitHubReadError as ReadError,
+  GitHubReadFailure as ReadFailure,
+} from "./github-public.js";
 
-type ReadError =
-  | "not_public"
-  | "rate_limit"
-  | "unavailable"
-  | "github_network"
-  | "github_busy"
-  | "github_response";
 export type GitHubRead =
   | { ok: true; snapshot: GitHubSnapshot; cached: boolean }
   | { ok: false; reason: "invalid" | ReadError };
-class ReadFailure extends Error {
-  constructor(readonly reason: ReadError) {
-    super(reason);
-  }
-}
 const Metadata = z.object({
   private: z.literal(false),
   fork: z.boolean(),
@@ -61,53 +55,15 @@ export async function resolveGitHubHost(
 }
 
 // Public reads only. The local extension key, cookies and private page content never enter this
-// reader. All redirect hops still pass safeFetch's DNS/IP checks and this fixed-host check.
-export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now) {
+// reader. Requests go through the shared public client (github-public.ts), so a profile read
+// (NS-530) spends the same hourly budget when bin.ts passes one `api` to both.
+export function createGitHubReader(
+  deps: FetchDeps,
+  now: () => number = Date.now,
+  api: PublicGitHub = createPublicGitHub(deps, now),
+) {
   const cache = new Map<string, { until: number; value: Promise<GitHubRead> }>();
-  const requests: number[] = [];
-  const publicDeps: FetchDeps = {
-    resolve: async (host) => {
-      // Empty addresses make safeFetch reject foreign redirects without retrying DNS.
-      if (host !== "api.github.com") return [];
-      return deps.resolve(host);
-    },
-    fetch: async (input, init) => {
-      const url = new URL(String(input));
-      if (
-        url.protocol !== "https:" ||
-        url.hostname !== "api.github.com" ||
-        url.port ||
-        url.username ||
-        url.password
-      )
-        throw new ReadFailure("unavailable");
-      while (requests[0] !== undefined && requests[0] <= now() - 3_600_000) requests.shift();
-      if (requests.length >= 40) throw new ReadFailure("rate_limit");
-      requests.push(now());
-      return deps.fetch(input, {
-        ...init,
-        credentials: "omit",
-        headers: {
-          accept: "application/vnd.github+json",
-          "user-agent": "Northstar-public-project-sync",
-        },
-        signal: AbortSignal.any([
-          ...(init?.signal ? [init.signal] : []),
-          AbortSignal.timeout(5000),
-        ]),
-      });
-    },
-  };
-  async function request(path: string): Promise<unknown> {
-    const res = await safeFetch(publicDeps, `https://api.github.com${path}`, {
-      maxBytes: 512 * 1024,
-    });
-    if (res.status === 403 || res.status === 429) throw new ReadFailure("rate_limit");
-    if (res.status === 404 || res.status === 401) throw new ReadFailure("not_public");
-    if (res.status >= 500) throw new ReadFailure("github_busy");
-    if (res.status !== 200) throw new ReadFailure("unavailable");
-    return JSON.parse(res.body) as unknown;
-  }
+  const request = api.request;
   async function load(
     url: string,
     username: string | null,

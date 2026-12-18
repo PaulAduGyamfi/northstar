@@ -67,13 +67,13 @@ describe("saveProfileScan (NS-530 slice 5)", () => {
   it("stores a refused scan's outcome code with no findings", async () => {
     await saveProfileScan(db, {
       candidateId,
-      source: "site",
-      outcome: "robots_refused",
+      source: "github",
+      outcome: "rate_limit",
       findings: [],
     });
     const scans = await readLatestProfileScans(db, candidateId);
     expect(scans.map((s) => [s.source, s.outcome, s.findings.length])).toEqual([
-      ["site", "robots_refused", 0],
+      ["github", "rate_limit", 0],
     ]);
   });
 
@@ -81,7 +81,7 @@ describe("saveProfileScan (NS-530 slice 5)", () => {
     await saveProfileScan(db, {
       candidateId,
       source: "github",
-      outcome: "rate_limited",
+      outcome: "rate_limit",
       findings: [],
     });
     await saveProfileScan(db, {
@@ -143,7 +143,7 @@ describe("saveProfileScan (NS-530 slice 5)", () => {
     const saved = await saveProfileScan(db, {
       candidateId,
       source: "github",
-      outcome: "rate_limited",
+      outcome: "rate_limit",
       findings: GITHUB_FINDINGS,
     });
     expect(saved).toEqual({ ok: false, error: { kind: "FindingsOnRefusal" } });
@@ -158,6 +158,16 @@ describe("saveProfileScan (NS-530 slice 5)", () => {
       candidateId,
       source: "site",
       outcome: "Fetch failed: https://example.com/",
+      findings: [],
+    });
+    expect(saved).toEqual({ ok: false, error: { kind: "InvalidOutcome" } });
+  });
+
+  it("refuses a lowercase outcome that isn't on the fixed list", async () => {
+    const saved = await saveProfileScan(db, {
+      candidateId,
+      source: "site",
+      outcome: "acme_corp_blocked",
       findings: [],
     });
     expect(saved).toEqual({ ok: false, error: { kind: "InvalidOutcome" } });

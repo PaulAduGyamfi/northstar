@@ -67,6 +67,17 @@ Decided in slice 1, before storage fixes the shape:
      `readCompanySite` does.
    - LinkedIn: from an app upload of the export.
    - Session endpoints run a scan and list the findings.
+   Built as three PRs of about 300 lines:
+   - **6a, GitHub.** The NS-448 client's guarded request moves into `github-public.ts`, one
+     instance shared with the profile read (`github-profile-read.ts`), so both spend one hourly
+     budget. `POST /profile/scan/github` stores the scan whatever the outcome. Decision: no
+     cache on the profile read; a scan is a click, and the shared budget bounds it.
+   - **6b, site.** `POST /profile/scan/site` with the URL in the request (the open question
+     below: no stored setting yet).
+   - **6c, LinkedIn and comparisons.** The export upload, the consistency and keyword scans, and
+     `GET /profile/scans`.
+   Outcomes come from the fixed `PROFILE_SCAN_OUTCOMES` (`packages/domain`), which
+   `saveProfileScan` enforces: each reader adds its refusal codes there.
 7. **Extension.** On the user's click only, the popup reads their own open LinkedIn profile tab
    through `activeTab` (headline, About, Featured present). It sends findings, never the page's
    text. `no-background-linkedin.test.ts` keeps passing, and no host permission is added.
