@@ -1,11 +1,11 @@
 {
-  "requestSha256": "5546bc6dce04d11521db8c3730838a54a6f2445b5730bd5b1196ff59e8c1e337",
+  "requestSha256": "0935642a96189b2a6e21c55a2d3f6e0a9a595977d66644a780e658a1cc97341d",
   "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval outreach-draft --record.",
   "response": {
     "id": "msg_handwritten_4",
     "type": "message",
     "role": "assistant",
-    "model": "claude-sonnet-5-5",
+    "model": "claude-opus-5-5",
     "content": [
       {
         "type": "text",

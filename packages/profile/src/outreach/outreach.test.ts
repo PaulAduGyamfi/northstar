@@ -106,6 +106,41 @@ describe("validateOutreachDraft (NS-538)", () => {
     ]);
   });
 
+  it("refuses a third proof point", () => {
+    const claim = good.sentences[3] as OutreachDraft["sentences"][number];
+    const draft = {
+      sentences: [...good.sentences.slice(0, 4), claim, claim, ...good.sentences.slice(4)],
+    };
+    expect(problems(draft)).toEqual(["more than 2 proof points"]);
+  });
+
+  it("refuses a note of 130 words or more", () => {
+    const long = `I built the card payments flow at Globex for 12 merchants ${"and ".repeat(120)}more.`;
+    const draft: OutreachDraft = {
+      sentences: good.sentences.map((s) => (s.cites.length > 0 ? { ...s, text: long } : s)),
+    };
+    expect(problems(draft)).toEqual(["130 words or more"]);
+  });
+
+  it("refuses a quote that isn't in the evidence it cites, and an id that isn't evidence", () => {
+    const cite = (id: string, quote: string): OutreachDraft => ({
+      sentences: good.sentences.map((s) =>
+        s.cites.length > 0
+          ? { text: "I built the card payments flow at Globex.", cites: [{ id, quote }] }
+          : s,
+      ),
+    });
+    expect([
+      problems(cite("atom-1", "Built the billing system at Hooli.")),
+      problems(cite("atom-404", "Built the card payments flow at Globex")),
+      problems(cite("atom-1", "Built the card payments flow at Globex")),
+    ]).toEqual([
+      ["cite 0 quote is not in its item", "commitment word at word 4 is not in its quotes"],
+      ["cite 0 names an id not in the evidence", "name at word 7 is not in its cited items"],
+      [],
+    ]);
+  });
+
   it("offers the connection sentence only when Paul knows the person", () => {
     const stranger = { ...target, knownFrom: "none" as const };
     expect(problems(good, stranger)).toEqual(["framing is not one of the allowed sentences"]);
@@ -233,6 +268,39 @@ describe("draftOutreach (NS-538)", () => {
       "needs_human",
       "provenance",
     ]);
+  });
+
+  it("names a cut-off or malformed answer as such", async () => {
+    const reasons: (string | null)[] = [];
+    for (const kind of ["Truncated", "InvalidOutput"] as const) {
+      const { gateway } = gatewayAnswering({ kind, record } as never);
+      const result = await draftOutreach({ gateway, enabled: true }, request);
+      reasons.push(result.kind === "needs_human" ? result.reason : null);
+    }
+    expect(reasons).toEqual(["truncated", "invalid_output"]);
+  });
+
+  it("sends a draft holding a phrase Paul keeps deleting to him, named by its place only", async () => {
+    const { gateway } = gatewayAnswering({ kind: "Ok", output: good, record });
+    const result = await draftOutreach(
+      { gateway, enabled: true },
+      { ...request, avoid: ["thanks for your time"] },
+    );
+    expect(result).toEqual({
+      kind: "needs_human",
+      reason: "voice",
+      failures: [{ sentence: null, problem: "avoided phrase 0 is in the draft" }],
+      record,
+    });
+  });
+
+  it("gives the model at most the posting's first 4,000 characters", async () => {
+    const { gateway, inputs } = gatewayAnswering({ kind: "Ok", output: good, record });
+    await draftOutreach(
+      { gateway, enabled: true },
+      { ...request, posting: `card payments ${"x".repeat(9_000)}` },
+    );
+    expect(inputs[0]?.posting.length).toBe(4_000);
   });
 
   it("names a refusal as such", async () => {

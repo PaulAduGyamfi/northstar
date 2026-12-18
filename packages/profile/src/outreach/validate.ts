@@ -45,7 +45,7 @@ export type OutreachJob = {
 };
 
 export const MAX_CLAIMS = 2;
-// A short note (OUT-004): every sentence together.
+// A short note (OUT-004): every sentence together stays under this.
 export const MAX_WORDS = 130;
 
 // The asks, one of which the note makes. Each is small, and none commits Paul to anything.
@@ -175,7 +175,8 @@ export function checkOutreach(
   if (askCount !== 1) failures.push({ sentence: null, problem: "the note needs exactly one ask" });
 
   const words = draft.sentences.reduce((n, s) => n + wordCount(s.text), 0);
-  if (words > MAX_WORDS) failures.push({ sentence: null, problem: `more than ${MAX_WORDS} words` });
+  // "Under 130 words", as the prompt says.
+  if (words >= MAX_WORDS) failures.push({ sentence: null, problem: `${MAX_WORDS} words or more` });
 
   return failures.length === 0 ? { ok: true } : { ok: false, failures };
 }

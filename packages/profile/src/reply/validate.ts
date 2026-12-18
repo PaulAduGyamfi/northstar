@@ -108,15 +108,15 @@ const TIME_WORDS = new Set(
   ).split(" "),
 );
 
-// The sender's first name as a greeting may use it: one plain capitalised word of letters only
-// from the From header (code parses it, never the model), and never a word that answers or
-// commits ("Yes", "Accept"), since whoever sends the email chooses the display name. Anything else
-// gives no name, and the greeting goes without one.
 // Whether a word sets a time (TIME_WORDS). The outreach note's framing uses it too (NS-538).
 export function isTimeWord(word: string): boolean {
   return TIME_WORDS.has(word.toLowerCase());
 }
 
+// The sender's first name as a greeting may use it: one plain capitalised word of letters only
+// from the From header (code parses it, never the model), and never a word that answers or
+// commits ("Yes", "Accept"), since whoever sends the email chooses the display name. Anything else
+// gives no name, and the greeting goes without one.
 export function greetingName(senderName: string | null): string | null {
   const first = normalize(senderName ?? "").split(" ")[0] ?? "";
   // Plain ASCII letters only, so a lookalike ("Yеs" with a Cyrillic "е") can't pass as a name.

@@ -24,13 +24,12 @@ export type OutreachDraftInput = {
 // The outreach-draft route (OUT-004, NS-538): a person, a job and Paul's stories and atoms in, a
 // short note whose every claim cites them out. Every block is untrusted: the posting comes from
 // outside, the framing holds the posting's title and company, and stories hold text Paul typed or
-// pasted. No tools. The mid tier (ADR-0076): short drafting from given material, checked by code.
+// pasted. No tools. The top tier until Paul records it: a move to mid follows ADR-0076 item 6.
 export function outreachDraftRoute(): Route<OutreachDraftInput, OutreachDraft> {
   const prompt = loadPrompt("outreach-draft", OUTREACH_DRAFT_VERSION);
   return {
     name: "outreach-draft",
     prompt,
-    tier: "mid",
     effort: "medium",
     // Outreach can wait; it is never urgent work (ADR-0021).
     priority: "low",

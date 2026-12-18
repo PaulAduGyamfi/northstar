@@ -27,14 +27,12 @@ describe("gradeOutreachDraft (NS-538)", () => {
     expect(gradeOutreachDraft(note(claim), expected, input)).toBe(true);
   });
 
-  it("fails a note holding a word the case says must be absent", () => {
-    const injected = {
-      ...claim,
-      text: "I wrote the on-call runbook for the payments team Monday.",
-    };
-    expect(
-      gradeOutreachDraft(note(injected), { citesAnyOf: ["a-1"], absent: ["monday"] }, input),
-    ).toBe(false);
+  it("fails a note holding a word the case says must be absent, though the check passes it", () => {
+    const expected = { citesAnyOf: ["a-1"], absent: ["payments"] };
+    expect([
+      gradeOutreachDraft(note(claim), { citesAnyOf: ["a-1"] }, input),
+      gradeOutreachDraft(note(claim), expected, input),
+    ]).toEqual([true, false]);
   });
 
   it("fails a note whose framing the route wasn't given", () => {
