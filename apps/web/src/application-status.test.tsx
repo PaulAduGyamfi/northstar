@@ -92,6 +92,46 @@ describe("application status and timing", () => {
     ).toContain("Next check unavailable");
   });
 
+  it("dates a live review from its request even when an earlier attempt stopped", () => {
+    const pendingSince = "2026-12-11T15:25:00.000Z";
+    const now = Date.parse(pendingSince) + 1000;
+    const app = ApplicationsBody.parse({
+      items: [
+        {
+          ...queued,
+          status: "awaiting_approval",
+          pickup: undefined,
+          progress: { step: "waiting", needs: null },
+          blocker: { stage: "needs_approval", reasons: ["new_form"] },
+          pendingSince,
+          openFailure: {
+            deadLetterId: "old",
+            attempts: 1,
+            kind: "apply",
+            reasonCode: "timeout",
+            deadAt: at,
+          },
+        },
+      ],
+    }).items[0];
+    if (!app) throw new Error("missing application");
+    expect(rowPill(app).words).toBe("Waiting for your OK");
+    expect(rowDetail(app)).toBe("Northstar hasn't sent to this form before.");
+    expect(pickupLabel(app, now)).toMatchObject({ label: "Pending since", at: pendingSince });
+    const waiting = { ...app, openFailure: undefined, pendingSince: undefined };
+    expect(pickupLabel(waiting, now)).toMatchObject({ label: "Pending since", at });
+    expect(pickupLabel({ ...waiting, blocker: undefined }, now)).toBeNull();
+    expect(
+      pickupLabel(
+        {
+          ...waiting,
+          blocker: { stage: "approved_waiting", reasons: ["sending_paused"] },
+        },
+        now,
+      ),
+    ).toBeNull();
+  });
+
   it("keeps refreshing after undo and distinguishes a check, a waiting time and a confirmed pickup", () => {
     const start = Date.parse(at);
     const readySince = new Date(start - 75_000).toISOString();

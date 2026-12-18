@@ -179,6 +179,7 @@ const Application = z.object({
   progress: Progress.nullable(),
   submittedAt: z.iso.datetime().optional(),
   pickedUpAt: z.iso.datetime().optional(),
+  pendingSince: z.iso.datetime().optional(),
   readySince: z.iso.datetime().optional(),
   pickup: z.object({ at: z.iso.datetime(), kind: z.enum(["estimated", "scheduled"]) }).optional(),
   // Paul starred it to keep it in his queue (NS-405 slice 2); false when that couldn't be read.
@@ -266,6 +267,11 @@ const toApplication = (
   updatedAt: a.updatedAt.toISOString(),
   ...(a.submittedAt ? { submittedAt: a.submittedAt.toISOString() } : {}),
   ...(a.pickedUpAt ? { pickedUpAt: a.pickedUpAt.toISOString() } : {}),
+  ...(a.status === "awaiting_approval" &&
+  blocker?.stage === "needs_approval" &&
+  blocker.pendingSince
+    ? { pendingSince: blocker.pendingSince.toISOString() }
+    : {}),
   ...(a.status === "awaiting_approval" && blocker?.queuedApproval
     ? { readySince: blocker.queuedApproval.effectiveAt.toISOString() }
     : {}),

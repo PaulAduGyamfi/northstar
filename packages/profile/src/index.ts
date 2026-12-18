@@ -203,6 +203,26 @@ export {
   parseNetwork,
   workDomain,
 } from "./network.js";
+// The LinkedIn profile check (NS-530 slice 3, PRF-002): the export's Profile.csv and fixed codes.
+export {
+  type LinkedinProblem,
+  type LinkedinProfileFacts,
+  type LinkedinProfileFiles,
+  parseLinkedinProfile,
+} from "./linkedin.js";
+// Consistency and keywords (NS-530 slice 4, PRF-004, PRF-005): mismatches and target keywords.
+export {
+  consistencyFindings,
+  keywordFindings,
+  MAX_TARGET_KEYWORDS,
+  type ProfileText,
+  targetKeywords,
+} from "./profile-scan/compare.js";
+export {
+  auditLinkedin,
+  LINKEDIN_MIN_SKILLS,
+  type LinkedinCheckFacts,
+} from "./profile-scan/linkedin.js";
 export {
   CANONICAL_QUESTIONS,
   type CanonicalQuestion,

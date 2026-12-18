@@ -18,6 +18,8 @@ const KINDS = [
   "growth_plan",
   "prep_plan",
   "vault_reveal",
+  // NS-525: publishing the Career DNA card, approved only on its own card.
+  "career_dna_publish",
 ] as const;
 export type ApprovalKind = (typeof KINDS)[number];
 
@@ -30,6 +32,7 @@ export const KIND_WORDS: Record<ApprovalKind, string> = {
   growth_plan: "Growth plan",
   prep_plan: "Prep plan",
   vault_reveal: "Password reveal",
+  career_dna_publish: "Career DNA card",
 };
 
 // Each kind's picture on its card and row (NS-340): decoration only, the kind's words say it.
@@ -42,6 +45,7 @@ export const KIND_ICONS: Record<ApprovalKind, IconName> = {
   growth_plan: "sparkle",
   prep_plan: "calendar",
   vault_reveal: "gear",
+  career_dna_publish: "user",
 };
 
 const Item = z.object({
@@ -193,6 +197,8 @@ export const Outcome = z.union([
       "already_decided",
       "missing_draft",
       "approve_alone",
+      // approve_alone_card: a Career DNA card is approved only on its own card (NS-525).
+      "approve_alone_card",
       "missing_answer",
       "missing_package",
       // approve_alone_site: an application for any career site is approved only on its own card.
@@ -279,6 +285,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const gone = outcomes.filter((o) => o.outcome === "not_found").length;
   const empty = outcomes.filter((o) => o.outcome === "missing_draft").length;
   const alone = outcomes.filter((o) => o.outcome === "approve_alone").length;
+  const aloneCard = outcomes.filter((o) => o.outcome === "approve_alone_card").length;
   const noAnswer = outcomes.filter((o) => o.outcome === "missing_answer").length;
   const unseen = outcomes.filter((o) => o.outcome === "missing_package").length;
   const site = outcomes.filter((o) => o.outcome === "approve_alone_site").length;
@@ -299,6 +306,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (empty > 0) {
     parts.push(
       `${empty} ${empty === 1 ? "reply has" : "replies have"} no draft to show, so ${empty === 1 ? "it wasn't" : "they weren't"} approved.`,
+    );
+  }
+  if (aloneCard > 0) {
+    parts.push(
+      "Your Career DNA card is approved only on its own card: open it and approve it there.",
     );
   }
   if (alone > 0) {
@@ -580,6 +592,8 @@ export const APPROVE_MEANS: Record<ApprovalKind, string> = {
   profile_fix: NOT_YET,
   growth_plan: NOT_YET,
   vault_reveal: NOT_YET,
+  career_dna_publish:
+    "If you approve, you can publish this card at a link you share. You can take the link down at any time.",
 };
 
 // The daily digest (NS-353): routine items (an answer, a follow-up email, prep times) go on one card

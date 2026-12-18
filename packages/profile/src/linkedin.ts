@@ -66,7 +66,8 @@ export type LinkedinProblem =
   | { kind: "missing_header"; file: string; header: string }
   | { kind: "quote_not_in_description"; position: number }
   | { kind: "role_not_its_row"; position: number }
-  | { kind: "no_positions" };
+  | { kind: "no_positions" }
+  | { kind: "no_profile_row" };
 
 type Extract = ProfileImportInput["extract"];
 
@@ -262,5 +263,36 @@ export function describeLinkedinProblem(p: LinkedinProblem): string {
       return `position ${p.position + 1}: its company or title isn't the row's own`;
     case "no_positions":
       return "Positions.csv has no positions";
+    case "no_profile_row":
+      return "Profile.csv has no profile row";
   }
+}
+
+// The export's own profile files for the profile check (NS-530 slice 3, PRF-002): Profile.csv's
+// headline and summary, and how many skills Skills.csv lists. The texts are handed to the check in
+// memory only; the check keeps whether each is there, never the words.
+export type LinkedinProfileFiles = { profile: string; skills?: string };
+// `skillCount` is null when the export came without Skills.csv: unknown, never "no skills".
+export type LinkedinProfileFacts = {
+  headline: string;
+  summary: string;
+  skillCount: number | null;
+};
+
+export function parseLinkedinProfile(
+  files: LinkedinProfileFiles,
+): Result<LinkedinProfileFacts, LinkedinProblem> {
+  const profile = table("Profile.csv", files.profile, ["Headline", "Summary"]);
+  if (!profile.ok) return profile;
+  // The export has one row: the account's own profile. A file with none is unreadable, never an
+  // empty profile, which would read as a missing headline and About.
+  const row = profile.value[0];
+  if (row === undefined) return err({ kind: "no_profile_row" });
+  let skillCount: number | null = null;
+  if (files.skills !== undefined) {
+    const skills = table("Skills.csv", files.skills, ["Name"]);
+    if (!skills.ok) return skills;
+    skillCount = skills.value.filter((s) => (s.Name ?? "") !== "").length;
+  }
+  return ok({ headline: row.Headline ?? "", summary: row.Summary ?? "", skillCount });
 }

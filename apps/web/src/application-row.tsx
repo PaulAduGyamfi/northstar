@@ -2,7 +2,7 @@ import { rowDetail, rowPill } from "./activity-feed";
 import { waitedFor } from "./approvals";
 import { JobGrade } from "./job-grade";
 import { PickupTime } from "./pickup-time";
-import { type ApplicationView, preparationStart } from "./pipeline";
+import { type ApplicationView, approvalPendingSince, preparationStart } from "./pipeline";
 import { Monogram, StatusPill } from "./ui";
 
 export function ApplicationRow({
@@ -16,7 +16,10 @@ export function ApplicationRow({
 }) {
   const status = rowPill(app);
   const detail = rowDetail(app);
-  const age = now == null || preparationStart(app) !== null ? null : waitedFor(app.updatedAt, now);
+  const age =
+    now == null || preparationStart(app) !== null || approvalPendingSince(app) !== null
+      ? null
+      : waitedFor(app.updatedAt, now);
   return (
     <div className="application-row">
       <Monogram name={app.company ?? app.jobTitle ?? ""} />

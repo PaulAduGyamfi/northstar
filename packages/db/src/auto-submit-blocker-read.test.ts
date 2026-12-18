@@ -188,11 +188,17 @@ describe("readApplicationBlockers — needs_approval", () => {
     if (!filed.ok) throw new Error(filed.error.kind);
     expect(filed.value.decision).toBeNull();
 
+    // The wait starts at filing, even when this page is read much later.
+    const later = new Date(NOW.getTime() + 60 * 60 * 1000);
+    await db.execute(
+      sql`select set_config('northstar.gate_test_now', ${later.toISOString()}, false)`,
+    );
     const map = await readApplicationBlockers(db, candidateId, [fix.applicationId]);
     expect(map.get(fix.applicationId)).toEqual({
       stage: "needs_approval",
       reasons: ["profile_send_paused"],
       retryAt: null,
+      pendingSince: NOW,
     });
   });
 
@@ -222,6 +228,7 @@ describe("readApplicationBlockers — needs_approval", () => {
       stage: "needs_approval",
       reasons: ["low_fit"],
       retryAt: null,
+      pendingSince: NOW,
     });
   });
 

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { type ByHandSite, byHandSite } from "./by-hand-site.js";
 
 // One-click extension fill (ADR-0080, accepted option 1: the armed window; NS-522). Paul's click
@@ -26,6 +27,31 @@ export const MATCH_LIMITS = {
   missWindowMs: 10 * 60_000,
   lockoutMs: 10 * 60_000,
 } as const;
+
+// Files an armed fill may carry (NS-523, ADR-0083): the resume, and the cover letter Paul approved
+// with a handoff's package. Never another file.
+export const FILL_FILE_ROLES = ["resume", "cover_letter"] as const;
+export type FillFileRole = (typeof FILL_FILE_ROLES)[number];
+
+// The largest file a fill carries: `stored_file`'s own limit (5 MiB).
+export const FILL_FILE_MAX_BYTES = 5 * 1024 * 1024;
+
+// What the feed records of a served file: its role, hash and size, never its name or bytes
+// (`.claude/rules/db.md`: "events carry the hash and size only").
+export const FillFileMeta = z
+  .object({
+    role: z.enum(FILL_FILE_ROLES),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    byteSize: z.number().int().min(1).max(FILL_FILE_MAX_BYTES),
+  })
+  .strict();
+export type FillFileMeta = z.infer<typeof FillFileMeta>;
+
+// At most one file of each role.
+export const FillFileMetas = z
+  .array(FillFileMeta)
+  .max(FILL_FILE_ROLES.length)
+  .refine((files) => new Set(files.map((f) => f.role)).size === files.length, "one per role");
 
 // The hosts of each ATS the extension's pre-fill fills a deterministic package on: a copy of
 // `ADAPTERS`' hosts in `apps/extension/src/prefill.ts`, held equal by `one-click-parity.test.ts`.

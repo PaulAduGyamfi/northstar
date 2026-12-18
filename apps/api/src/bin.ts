@@ -70,6 +70,7 @@ import {
   readApplicationHistories,
   readApplicationPickups,
   readApplicationProgress,
+  readApplicationResume,
   readApplicationResumePdf,
   readApplicationSkipReasons,
   readApplicationStops,
@@ -731,6 +732,21 @@ try {
     byHand: byHandFillPorts,
     // Off until Paul turns it on (`OFF_UNTIL_TURNED_ON`); a failed read counts as off there.
     switchOn: async () => isSubsystemOn(db, await candidateId(), ONE_CLICK_SWITCH),
+    // NS-523 (ADR-0083): the armed application's own files, read by hash and hashed again there.
+    files: {
+      read: async (sha256) => readStoredFile(db, await candidateId(), sha256),
+      byHandResume: async (applicationId) => {
+        const owner = await candidateId();
+        const [resume, contact] = await Promise.all([
+          readApplicationResume(db, owner, applicationId),
+          readContact(db, owner),
+        ]);
+        if (resume === null || contact === null) return null;
+        // Named as the by-hand download names it (`resumeFileName`), with the hash its tailored
+        // version names, so the bytes are checked against it.
+        return { bytes: resume.bytes, sha256: resume.pdfSha256, fileName: resumeFileName(contact) };
+      },
+    },
     recordArmed: async (applicationId, armKey) =>
       (
         await recordExtensionFillEvent(db, await candidateId(), {
@@ -756,6 +772,7 @@ try {
         idempotencyKey: `extension.fill:${applicationId}:arm_reused:${armKey}`,
       });
     },
+    webOrigin: config.webOrigin,
     about: async (applicationId) => {
       const names = await readFeedNames(db, await candidateId(), [`application:${applicationId}`]);
       const found = names.get(`application:${applicationId}`);

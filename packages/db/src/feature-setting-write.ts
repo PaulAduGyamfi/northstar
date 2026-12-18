@@ -12,6 +12,7 @@ import {
 } from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
 import { and, desc, eq, sql } from "drizzle-orm";
+import { revokeCardLink } from "./career-dna-publish-write.js";
 import type { Db } from "./db.js";
 import { featureSetting } from "./feature-setting-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
@@ -115,6 +116,12 @@ export async function setFeatureSetting(
         // The candidate's row lock serializes changes, so two saves can't both see the same newest.
         await tx.execute(sql`select id from candidate where id = ${input.candidateId} for update`);
         const saved = await writeOne(tx, span, input.candidateId, key, text);
+        // ADR-0081 item 7: turning the share card off (or back to its starting setting, off)
+        // revokes the live link in this same transaction, so turning it on again never brings an
+        // old link back.
+        if (key === "share_card" && text !== "on") {
+          await revokeCardLink(tx, { candidateId: input.candidateId, reason: "feature_off" });
+        }
         span.setAttribute("northstar.features.saved", saved);
         return { ok: true as const, value: { saved } };
       }),

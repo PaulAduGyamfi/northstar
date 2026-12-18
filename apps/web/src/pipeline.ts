@@ -135,6 +135,7 @@ export type OpenFailureView = z.infer<typeof OpenFailure>;
 const Application = z.object({
   submittedAt: z.iso.datetime({ offset: true }).optional().catch(undefined),
   pickedUpAt: z.iso.datetime({ offset: true }).optional().catch(undefined),
+  pendingSince: z.iso.datetime({ offset: true }).optional().catch(undefined),
   readySince: z.iso.datetime({ offset: true }).optional().catch(undefined),
   // A best-effort check time from the worker. Older servers may omit it.
   pickup: z
@@ -169,6 +170,14 @@ const Application = z.object({
   skipReason: z.enum(["captcha"]).optional(),
 });
 export type ApplicationView = z.infer<typeof Application>;
+
+// A declined package can still have awaiting_approval status. Only a live request
+// needs an OK. Older servers give us the status transition time but not the filing time.
+export function approvalPendingSince(app: ApplicationView): string | null {
+  if (app.status !== "awaiting_approval" || app.blocker?.stage !== "needs_approval") return null;
+  const at = app.pendingSince ?? app.updatedAt;
+  return Number.isFinite(Date.parse(at)) ? at : null;
+}
 
 // An overall estimate can include both phases. Only time an actual step
 // with its own recorded start, never a pickup, hold or stopped application.

@@ -6,6 +6,8 @@ import {
   type CandidateId,
   copilotFillAt,
   copilotUrlOf,
+  type FillFileMeta,
+  FillFileMetas,
   genericHost,
 } from "@northstar/domain";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -153,6 +155,8 @@ export async function recordByHandPrefill(
     // Nothing proves Paul made that request, so its actor is the extension's, never `user`, and
     // `grantKey` is the arm's key.
     via?: "match";
+    // NS-523 (ADR-0083): the files served with an armed fill, by role, hash and size only.
+    files?: FillFileMeta[];
   },
 ): Promise<{ ok: true } | { ok: false; error: { kind: "NotFound" | "InvalidInput" } }> {
   if (
@@ -160,7 +164,9 @@ export async function recordByHandPrefill(
     !GRANT_KEY.test(input.grantKey) ||
     !Number.isInteger(input.answerCount) ||
     input.answerCount < 0 ||
-    input.answerCount > 1000
+    input.answerCount > 1000 ||
+    // Role, hash and size only, at most one file of each role (ADR-0083).
+    (input.files !== undefined && !FillFileMetas.safeParse(input.files).success)
   )
     return { ok: false, error: { kind: "InvalidInput" } };
   return inSpan("db.by_hand.prefilled", {}, (span) =>
@@ -197,6 +203,7 @@ export async function recordByHandPrefill(
           answers: input.answerCount,
           contact: input.contact,
           ...(input.via === "match" ? { method: "match" } : {}),
+          ...(input.files === undefined || input.files.length === 0 ? {} : { files: input.files }),
         },
         idempotencyKey: key,
         at: new Date(),

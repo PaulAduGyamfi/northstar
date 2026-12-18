@@ -56,8 +56,9 @@ Short rules that came from single tickets. Each line points to its ticket; the f
 
 ## Code boundaries
 
-- `requestApprovalWithFacts`, `requestApprovalIfEligible` and `requestTypedAnswer` are exported
-  from `approval-write.ts` only, never the package index; `editRequest` isn't exported.
+- `requestApprovalWithFacts`, `requestApprovalIfEligible`, `requestTypedAnswer` and (NS-525)
+  `requestCardApproval` are exported from `approval-write.ts` only, never the package index;
+  `editRequest` isn't exported.
 - Only Settings → Job site accounts names `markAccountPaulOwned` (a boundary test).
 - Nothing outside `packages/gateways/src/mail/` imports `drafts.ts` or `consent.ts`, and nothing
   outside tests replaces the global `fetch`.
