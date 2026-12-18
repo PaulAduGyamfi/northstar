@@ -133,8 +133,8 @@ describe("the submitApplication activity", () => {
     });
   });
 
-  it("lets any other gateway error through for the retry policy", async () => {
-    const boom = new Error("database down");
+  it("fails any other gateway error by its class only, still retryable", async () => {
+    const boom = new Error("duplicate key (email)=(jane@example.com)");
     const activities = createApplyActivities(
       async () => {
         throw boom;
@@ -142,7 +142,11 @@ describe("the submitApplication activity", () => {
       loaded,
       now,
     );
-    await expect(activities.submitApplication(args)).rejects.toBe(boom);
+    await expect(activities.submitApplication(args)).rejects.toMatchObject({
+      message: "Error",
+      type: "StepError",
+      nonRetryable: false,
+    });
   });
 
   it("refuses a candidate id that isn't a uuid, without retry, before calling the gateway", async () => {
@@ -204,8 +208,8 @@ describe("the submitApplication activity", () => {
     },
   );
 
-  it("lets a failed package read through for the retry policy", async () => {
-    const boom = new Error("database down");
+  it("fails a failed package read by its class only, still retryable", async () => {
+    const boom = new Error("duplicate key (email)=(jane@example.com)");
     const activities = createApplyActivities(
       async () => err({ kind: "AtsBusy" }),
       async () => {
@@ -213,7 +217,11 @@ describe("the submitApplication activity", () => {
       },
       now,
     );
-    await expect(activities.submitApplication(args)).rejects.toBe(boom);
+    await expect(activities.submitApplication(args)).rejects.toMatchObject({
+      message: "Error",
+      type: "StepError",
+      nonRetryable: false,
+    });
   });
 
   // NS-242: Temporal keeps activity arguments in plain text, so a package field must never come
@@ -305,7 +313,7 @@ describe("heartbeats while the gateway works (NS-225 slice 4)", () => {
       now,
       (step) => beats.push(step),
     );
-    await expect(activities.submitApplication(args)).rejects.toThrow("database down");
+    await expect(activities.submitApplication(args)).rejects.toMatchObject({ type: "StepError" });
     await vi.advanceTimersByTimeAsync(BEAT_MS * 3);
     expect(beats).toEqual(["load"]);
   });

@@ -22,6 +22,7 @@ import { PushHeldBack, PushRequestError, type PushResult } from "@northstar/gate
 import { ApplicationFailure } from "@temporalio/common";
 import { NOTIFY_ATTEMPTS } from "../workflows/types.js";
 import { pushApprovals } from "./notify-approvals.js";
+import { scrubbed } from "./pipeline.js";
 
 // The notifier's activities (NS-193 slice 3, ADR-0032 item 6; NS-199 item 1 slice 2; NS-204
 // slice 2; NS-374 item 23): one pass that pushes each new open handoff, each request newly waiting
@@ -401,9 +402,11 @@ export function createNotifyActivities(ports: NotifyPorts) {
   return {
     // A failure is thrown for the retry policy: a repeated pass reads and claims again, and the
     // claims keep it from sending anything twice.
-    async notifyHandoffs(args: { candidateId: string }): Promise<NotifyCounts> {
-      return notifyPass(ports, candidate(args.candidateId));
-    },
+    // Only the error's class reaches Temporal's history (NS-536); retries are unchanged.
+    notifyHandoffs: scrubbed(
+      async (args: { candidateId: string }): Promise<NotifyCounts> =>
+        notifyPass(ports, candidate(args.candidateId)),
+    ),
     // Records a pass that failed all its attempts. `key` names the workflow run, so every failing
     // pass of one run stores one letter, not one a minute.
     async recordNotifyFailure(args: { candidateId: string; key: string }): Promise<void> {
