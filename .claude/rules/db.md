@@ -750,6 +750,19 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   when the snapshot's SHA-256 differs from the newest). A row is a snapshot of scores and cited atom
   and story ids, checked by `CareerDnaSnapshot`: never atom or story text or the report's
   sentences. `career_dna.saved` carries the row id, version and a dimension count only.
+- The Career DNA share card (NS-525, ADR-0081, migration 0189) is `career_dna_publish_request`
+  (append-only, one per `career_dna_publish` request: the allow-listed view Paul approves),
+  `career_dna_link` (the frozen view and only its token's SHA-256; a guard trigger allows one
+  revoke and nothing else, and an insert check needs Paul's own live approval of exactly that view,
+  locking the request and decision first) and `career_dna_link_views` (a count only, from 0 up).
+  Written only through `career-dna-publish-write.ts` (a boundary test): `requestCardPublish` files
+  through `requestCardApproval` (as `user`, one request per click key), `publishCard` rebuilds the
+  view from storage and calls `verifyApproval` before minting a token (returned once, never stored
+  or logged, never in an event, span or error), at most `MAX_PUBLISHES_PER_DAY` by the Gate's clock,
+  and `revokeCardLink` is never refused. Turning `share_card` off revokes in `setFeatureSetting`'s
+  own transaction. `requestApproval` refuses the kind, `decideApprovals` refuses it in a batch
+  (`NotAlone`), and the approval pushes leave it out. Events carry ids, the report version, the
+  choices and a reason only.
 - Company snapshots (NS-283 slice 2, CAL-005, migrations 0116–0117) are `company_snapshot`, one
   row per version per company (the highest is current), append-only (a trigger), written only
   through `company-snapshot-write.ts`. `saveCompanySnapshot` locks the company row, reads the

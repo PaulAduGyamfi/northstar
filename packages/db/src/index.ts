@@ -269,6 +269,22 @@ export {
   readApplicationResumePdf,
 } from "./by-hand-write.js";
 export { soleCandidate } from "./candidate.js";
+// The Career DNA share card's Publish Gateway (NS-525, ADR-0081): its only write path, and the
+// public read for apps/api's public-card.ts.
+export {
+  type CardRequestError,
+  cardRequests,
+  cardServing,
+  countCardView,
+  MAX_PUBLISHES_PER_DAY,
+  type PublishError,
+  type PublishResult,
+  publishCard,
+  readLiveCardView,
+  requestCardPublish,
+  revokeCardLink,
+  tokenSha256 as cardTokenSha256,
+} from "./career-dna-publish-write.js";
 export * as careerDnaSchema from "./career-dna-schema.js";
 // Career DNA report history (NS-130 slice 4, DNA-008).
 export {

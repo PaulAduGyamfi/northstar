@@ -78,6 +78,8 @@ export type ApprovalPorts = {
   readReply: (requestId: string) => Promise<ReplyView | null>;
   missingReplies: (requestIds: string[]) => Promise<string[]>;
   otherDomainReplies: (requestIds: string[]) => Promise<string[]>;
+  // NS-525: the ids that ask to publish the Career DNA card, approved only on its own card.
+  cardRequests: (requestIds: string[]) => Promise<string[]>;
   // An answer draft behind an `answer` request (NS-281 slice 3b), and which of a batch's requests
   // are answers with no draft. Required for the same reason.
   readAnswer: (requestId: string) => Promise<AnswerDraftView | null>;
@@ -373,6 +375,8 @@ const Outcome = z.union([
       "already_decided",
       "missing_draft",
       "approve_alone",
+      // approve_alone_card: a Career DNA card is approved only on its own card (NS-525).
+      "approve_alone_card",
       "missing_answer",
       "missing_package",
       // approve_alone_site: an application for a site with no ready-made form is approved only on
@@ -725,6 +729,9 @@ export function approvalEndpoints(
       // A reply to another domain than the sender's is approved only on its own, so Paul has its
       // warning in front of him; a batch never carries one through (NS-237 slice 2).
       const alone = new Set(approving && asBatch ? await ports.otherDomainReplies(requestIds) : []);
+      // A Career DNA card (ADR-0081 item 2): a public page under Paul's name is approved only on
+      // its own card, after its preview, never in a batch, even a batch of one.
+      const aloneCard = new Set(approving && asBatch ? await ports.cardRequests(requestIds) : []);
       // An application for any career site: its card names the site that gets his details, so a
       // batch never carries one through, and one whose site can't be shown is never approved
       // (NS-336, ADR-0034 item 5).
@@ -771,25 +778,27 @@ export function approvalEndpoints(
               ? ("read_answer_first" as const)
               : missingPackage.has(id)
                 ? ("missing_package" as const)
-                : alone.has(id)
-                  ? ("approve_alone" as const)
-                  : aloneSite.has(id)
-                    ? ("approve_alone_site" as const)
-                    : aloneAnswers.has(id)
-                      ? ("approve_alone_answers" as const)
-                      : unread.has(id)
-                        ? ("read_answers_first" as const)
-                        : letterChanged.has(id)
-                          ? ("letter_changed" as const)
-                          : aloneLetter.has(id)
-                            ? ("approve_alone_letter" as const)
-                            : unreadLetter.has(id)
-                              ? ("read_letter_first" as const)
-                              : aloneFiles.has(id)
-                                ? ("approve_alone_files" as const)
-                                : aloneByHand.has(id)
-                                  ? ("approve_alone_by_hand" as const)
-                                  : null;
+                : aloneCard.has(id)
+                  ? ("approve_alone_card" as const)
+                  : alone.has(id)
+                    ? ("approve_alone" as const)
+                    : aloneSite.has(id)
+                      ? ("approve_alone_site" as const)
+                      : aloneAnswers.has(id)
+                        ? ("approve_alone_answers" as const)
+                        : unread.has(id)
+                          ? ("read_answers_first" as const)
+                          : letterChanged.has(id)
+                            ? ("letter_changed" as const)
+                            : aloneLetter.has(id)
+                              ? ("approve_alone_letter" as const)
+                              : unreadLetter.has(id)
+                                ? ("read_letter_first" as const)
+                                : aloneFiles.has(id)
+                                  ? ("approve_alone_files" as const)
+                                  : aloneByHand.has(id)
+                                    ? ("approve_alone_by_hand" as const)
+                                    : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -833,9 +842,11 @@ export function approvalEndpoints(
                     outcome:
                       o.result.error.kind === "AnswerLockChanged"
                         ? ("approve_alone_answers" as const)
-                        : o.result.error.kind === "AlreadyDecided"
-                          ? ("already_decided" as const)
-                          : ("not_found" as const),
+                        : o.result.error.kind === "NotAlone"
+                          ? ("approve_alone_card" as const)
+                          : o.result.error.kind === "AlreadyDecided"
+                            ? ("already_decided" as const)
+                            : ("not_found" as const),
                   },
             ),
           ],
