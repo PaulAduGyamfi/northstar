@@ -3,6 +3,7 @@ import { CandidateId } from "@northstar/domain";
 import { ApplicationFailure } from "@temporalio/common";
 import { roundWaiting, signalApproval, signalWithdrawn, type TemporalPort } from "../client.js";
 import { RELAY_ATTEMPTS } from "../workflows/types.js";
+import { scrubbed } from "./pipeline.js";
 
 // The package decision relay's activities (NS-213 slice 2, #195 item 2): one pass that tells each
 // waiting submission workflow the Gate's settled outcome for its package round, and the dead
@@ -75,9 +76,19 @@ async function relayRound(
 export function createRelayActivities(read: ReadSignals, port: () => TemporalPort, db: Db) {
   return {
     // A failure is thrown for the retry policy: a repeated pass reads and checks again.
-    async relayPackageDecisions(args: { candidateId: string }): Promise<RelayCounts> {
-      return relayPass(read, port(), candidate(args.candidateId));
-    },
+    // A failure leaves only its error's class in Temporal's history, never its message (NS-536:
+    // a database error's message can quote its parameters); retries are unchanged.
+    relayPackageDecisions: scrubbed(async (args: { candidateId: string }): Promise<RelayCounts> => {
+      try {
+        return await relayPass(read, port(), candidate(args.candidateId));
+      } catch (error) {
+        // A pass with failed rounds keeps its counts (numbers only, safe in history).
+        if (error instanceof RelayRoundsFailed) {
+          throw ApplicationFailure.retryable(error.message, "RelayRoundsFailed", error.counts);
+        }
+        throw error;
+      }
+    }),
     // Records a pass that failed all its attempts. `key` names the workflow run, so a retried call,
     // or every failing pass of one run (100 passes), stores one letter, not one a minute.
     async recordRelayFailure(args: { candidateId: string; key: string }): Promise<void> {

@@ -14,6 +14,7 @@ import {
 import { ApplicationFailure } from "@temporalio/common";
 import { extraKeyProblem, inputProblem } from "../workflows/ending.js";
 import { NOT_APPROVED, type SubmitStep, UNDO_WINDOW_OPEN } from "../workflows/types.js";
+import { scrubbed } from "./pipeline.js";
 
 // The apply-browser pool's activity (NS-157): one call to the Apply Gateway, which checks the
 // approval itself, claims the submission once and drives the form (ADR-0002). This wrapper only
@@ -99,7 +100,10 @@ export function createApplyActivities(
       tick();
       const handle = setInterval(tick, BEAT_MS);
       try {
-        return await submitOnce(args, (step) => {
+        // Only the error's class reaches Temporal's history (NS-536): the load and the gateway
+        // can throw a database error whose message quotes its parameters. ApplicationFailures
+        // (InvalidInput, NotApproved) pass through as they are, so the workflow reads them as before.
+        return await scrubbed(submitOnce)(args, (step) => {
           current = step;
           tick();
         });
@@ -163,7 +167,8 @@ export function createApplyActivities(
         throw ApplicationFailure.nonRetryable(error.reason, NOT_APPROVED);
       }
       // Anything else (database down, an invariant) is retried by the activity's retry
-      // policy: a repeat is safe because the gateway's claim finds the earlier attempt.
+      // policy: a repeat is safe because the gateway's claim finds the earlier attempt. The
+      // caller's scrubbed wrapper keeps only its class.
       throw error;
     }
     if (result.ok) {
