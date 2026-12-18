@@ -4,7 +4,7 @@ Status: draft (autonomous lane, ADR-0016; issue #1328, parent #1257)
 Requirements: OUT-003 (warm path first), OUT-001 (ex-colleague as a target), OUT-008 (only
 professional contact data, with source and date), NFR-SEC-005 (minimize, delete-all)
 Rules that apply: ADR-0012 (append-only, and its exceptions), ADR-0016, ADR-0040 (a real delete
-precedent), new ADR-0082 (other people's data), `.claude/rules/web.md`, `tests.md`,
+precedent), ADR-0082 (other people's data, accepted), `.claude/rules/web.md`, `tests.md`,
 `ticket-rules.md`
 
 ## Why

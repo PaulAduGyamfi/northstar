@@ -1,6 +1,6 @@
 # ADR-0082 — Keeping the people Paul knows, and forgetting them for real
 
-**Status:** Proposed · **Date:** 2026-12-18
+**Status:** Accepted (Paul, 2026-12-18: "Accept ADR-0082", and "i approve" in the orchestrator's session; recorded by NS-531, #1328) · **Date:** 2026-12-18
 
 ## Context
 OUT-003 asks Northstar to suggest a referral before cold outreach when Paul's LinkedIn
