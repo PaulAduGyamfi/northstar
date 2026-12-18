@@ -325,5 +325,5 @@ your candidacy" could be filled by nobody. The school question now takes the new
 current resume (`education:school`, `packages/domain/src/school-question.ts`), matched to the one
 option naming it, never "Other". Any other question with a "not" is asked of Paul on the
 application page and filled only with his own `this_application` answer, never a setting or banked
-one, and the drafter is never offered it. A list of up to 100 choices reaches him whole or not at
-all (ADR-0079). The Gate checks both again, and both always get his package review.
+one, and the drafter is never offered it. Its list of up to 100 choices reaches him whole or not
+at all (ADR-0079). The Gate checks both again, and both always get his package review.

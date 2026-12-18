@@ -178,10 +178,10 @@ function ownOptions(field: GenericField): Map<string, number> {
   );
 }
 
-// What the application page offers him. A short list goes whole or not at all: a consent question
-// must never reach him with its "no" missing. A longer dropdown is one he looks his entry up in,
-// so a choice that can't be offered (a repeated school) doesn't block the rest.
-function offeredOptions(field: GenericField): string[] {
+// What the application page offers him. For a question with a "not", a short list goes whole or not
+// at all: a consent question must never reach him with its "no" missing. Any other question, or a
+// longer dropdown he looks his entry up in, goes without the choices that can't be offered.
+function offeredOptions(field: GenericField, negated: boolean): string[] {
   const usable = ownOptions(field);
   const offered = field.options.filter(
     (option) =>
@@ -190,7 +190,9 @@ function offeredOptions(field: GenericField): string[] {
       option.length <= (field.maxLength ?? 5000) &&
       !/\p{Cc}/u.test(option),
   );
-  return offered.length < field.options.length && field.options.length <= MAX_GENERIC_OPTIONS
+  return negated &&
+    offered.length < field.options.length &&
+    field.options.length <= MAX_GENERIC_OPTIONS
     ? []
     : offered;
 }
@@ -540,7 +542,7 @@ export function genericDraftable(
     if (negated && !manual) continue;
     const singleChoice = manual && takesOwnChoice(field);
     if (!singleChoice && !isFreeText(field)) continue;
-    const options = singleChoice ? offeredOptions(field) : undefined;
+    const options = singleChoice ? offeredOptions(field, negated) : undefined;
     if (options?.length === 0) continue;
     const key = picks.get(miss.locator) ?? null;
     if (!negated && key?.source === "answer" && miss.reason === "no_value") {
