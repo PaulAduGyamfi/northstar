@@ -3,6 +3,7 @@ import type { CandidateId } from "@northstar/domain";
 import { and, asc, count, eq, inArray, or, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { networkContact, networkImport } from "./network-schema.js";
+import { forgetTargetsOfContacts } from "./outreach-write.js";
 import { inSpan } from "./resilience-event.js";
 import { candidate, domainEvent, job } from "./schema.js";
 
@@ -255,6 +256,24 @@ export async function forgetNetwork(
     db.transaction(async (tx) => {
       await lockCandidate(tx, candidateId);
       let forgotten: number;
+      // The outreach targets made from these people go with them (ADR-0085 item 3); replacing a
+      // list only unlinks them.
+      const forgetting = await tx
+        .select({ id: networkContact.id })
+        .from(networkContact)
+        .innerJoin(networkImport, eq(networkImport.id, networkContact.importId))
+        .where(
+          and(
+            eq(networkContact.candidateId, candidateId),
+            what.scope === "one" ? eq(networkContact.id, what.contactId) : undefined,
+            what.scope === "list" ? eq(networkImport.kind, what.kind) : undefined,
+          ),
+        );
+      await forgetTargetsOfContacts(
+        tx,
+        candidateId,
+        forgetting.map((c) => c.id),
+      );
       if (what.scope === "one") {
         const gone = await tx
           .delete(networkContact)

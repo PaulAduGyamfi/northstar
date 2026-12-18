@@ -2,14 +2,21 @@ import { randomUUID } from "node:crypto";
 import {
   type CandidateId,
   type EmailSource,
+  normalizeAddress,
   type OutreachPackage,
   outreachContentSha256,
   outreachSubject,
   parseOutreachPackage,
   statusOfSource,
 } from "@northstar/domain";
-import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
-import { type RequestError, type RequestResult, requestApproval } from "./approval-write.js";
+import { and, asc, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { approvalRequest } from "./approval-schema.js";
+import {
+  type RequestError,
+  type RequestResult,
+  requestApproval,
+  withdrawApproval,
+} from "./approval-write.js";
 import type { Db } from "./db.js";
 import { networkContact } from "./network-schema.js";
 import { outreachDraft, outreachTarget } from "./outreach-schema.js";
@@ -55,6 +62,10 @@ export type TargetInput = {
 };
 
 export type TargetRefusal =
+  // A field that isn't valid, named by field, never its value.
+  | { kind: "InvalidTarget"; fields: string[] }
+  // Someone with this address asked not to be written to (ADR-0085 item 5), on any application.
+  | { kind: "OptedOut" }
   | { kind: "ApplicationNotFound" }
   | { kind: "ContactNotFound" }
   | { kind: "TooManyAtCompany" }
@@ -129,15 +140,108 @@ async function companyOfApplication(
   return row ?? null;
 }
 
+const KNOWN_FROM = ["linkedin", "contacts", "none"] as const;
+const SOURCES = ["paul", "company_mail", "pattern"] as const;
+
+// The fields a target can't be stored with, by name only (so a CHECK never fires with the row's
+// values in its error): a plain address, names within 200 characters with no control character
+// and at least one given, and a known role, relation and source.
+function targetProblems(input: TargetInput, email: string | null): string[] {
+  const bad: string[] = [];
+  const name = (n: string) => n.length <= 200 && !/\p{Cc}/u.test(n);
+  if (email === null) bad.push("email");
+  if (
+    !name(input.firstName) ||
+    !name(input.lastName) ||
+    (input.firstName.trim() === "" && input.lastName.trim() === "")
+  ) {
+    bad.push("name");
+  }
+  if (!(OUTREACH_ROLES as readonly string[]).includes(input.role)) bad.push("role");
+  if (!(KNOWN_FROM as readonly string[]).includes(input.knownFrom)) bad.push("knownFrom");
+  if (!(SOURCES as readonly string[]).includes(input.emailSource)) bad.push("emailSource");
+  return bad;
+}
+
+// Withdraws, as Paul, every outreach request for these targets that is still open (waiting, or
+// approved and not yet in Gmail), so an opted-out or forgotten person's note can never be written.
+async function withdrawOpenNotes(
+  tx: Tx,
+  candidateId: CandidateId,
+  targetIds: string[],
+): Promise<void> {
+  if (targetIds.length === 0) return;
+  const requests = await tx
+    .select({ id: approvalRequest.id })
+    .from(approvalRequest)
+    .where(
+      and(
+        eq(approvalRequest.candidateId, candidateId),
+        eq(approvalRequest.kind, "outreach"),
+        inArray(approvalRequest.subject, targetIds.map(outreachSubject)),
+      ),
+    );
+  for (const r of requests) {
+    // AlreadyClosed and NotFound mean nothing is left open: nothing to do.
+    await withdrawApproval(tx as unknown as Db, { candidateId, requestId: r.id, by: "user" });
+  }
+}
+
+// Forgets the targets made from these people on Paul's imported list (ADR-0085 item 3), inside the
+// caller's transaction: forgetNetwork's way to delete them with the people.
+export async function forgetTargetsOfContacts(
+  tx: Tx,
+  candidateId: CandidateId,
+  contactIds: string[],
+): Promise<number> {
+  if (contactIds.length === 0) return 0;
+  const targets = await tx
+    .select({ id: outreachTarget.id })
+    .from(outreachTarget)
+    .where(
+      and(
+        eq(outreachTarget.candidateId, candidateId),
+        inArray(outreachTarget.contactId, contactIds),
+      ),
+    );
+  const ids = targets.map((t) => t.id);
+  await withdrawOpenNotes(tx, candidateId, ids);
+  if (ids.length > 0) {
+    await tx
+      .delete(outreachTarget)
+      .where(and(eq(outreachTarget.candidateId, candidateId), inArray(outreachTarget.id, ids)));
+  }
+  return ids.length;
+}
+
 // Makes a person Paul picked a target on one of his applications, with the address he gave or
 // code guessed. Refused at a company that already has MAX_TARGETS_PER_COMPANY active targets.
 export async function addOutreachTarget(
   db: Db,
   input: TargetInput,
 ): Promise<{ ok: true; id: string } | { ok: false; error: TargetRefusal }> {
+  const email = normalizeAddress(input.email);
+  const fields = targetProblems(input, email);
+  if (fields.length > 0) return { ok: false, error: { kind: "InvalidTarget", fields } };
   return inSpan("outreach.target_add", { "northstar.outreach.role": input.role }, (span) =>
     db.transaction(async (tx) => {
       await lockCandidate(tx, input.candidateId);
+      // An opt-out holds for the person's address everywhere, not only on the row it was given on.
+      const [optedOut] = await tx
+        .select({ id: outreachTarget.id })
+        .from(outreachTarget)
+        .where(
+          and(
+            eq(outreachTarget.candidateId, input.candidateId),
+            eq(outreachTarget.email, email ?? ""),
+            isNotNull(outreachTarget.optedOutAt),
+          ),
+        )
+        .limit(1);
+      if (optedOut) {
+        span.setAttribute("northstar.outreach.outcome", "opted_out");
+        return { ok: false, error: { kind: "OptedOut" } } as const;
+      }
       const app = await companyOfApplication(tx, input.candidateId, input.applicationId);
       if (app === null) return { ok: false, error: { kind: "ApplicationNotFound" } } as const;
       if (input.contactId !== null) {
@@ -181,7 +285,7 @@ export async function addOutreachTarget(
           lastName: input.lastName,
           role: input.role,
           knownFrom: input.knownFrom,
-          email: input.email,
+          email: email ?? "",
           emailStatus: status,
           emailSource: input.emailSource,
         })
@@ -256,6 +360,8 @@ export async function optOutTarget(
       .update(outreachTarget)
       .set({ optedOutAt: sql`now()` })
       .where(and(eq(outreachTarget.id, targetId), eq(outreachTarget.candidateId, candidateId)));
+    // A note already waiting for Paul, or approved and not yet in Gmail, is closed too.
+    await withdrawOpenNotes(tx, candidateId, [targetId]);
     await recordOutreachEvent(
       tx,
       candidateId,
@@ -278,6 +384,8 @@ export async function forgetOutreachTarget(
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
     await lockCandidate(tx, candidateId);
+    // Its open notes are closed first, so nothing approvable is left with no draft behind it.
+    await withdrawOpenNotes(tx, candidateId, [targetId]);
     const gone = await tx
       .delete(outreachTarget)
       .where(and(eq(outreachTarget.id, targetId), eq(outreachTarget.candidateId, candidateId)))
@@ -341,13 +449,16 @@ export async function fileOutreachDraft(
       if (!target) return refuse({ kind: "TargetNotFound" }, "target_not_found");
       if (target.optedOutAt !== null) return refuse({ kind: "OptedOut" }, "opted_out");
       if (target.email !== note.to) return refuse({ kind: "WrongAddress" }, "wrong_address");
+      // Counted from the Gate's own requests, which Forget never deletes, so forgetting someone
+      // never gives a day's notes back.
       const [today] = await tx
         .select({ n: count() })
-        .from(outreachDraft)
+        .from(approvalRequest)
         .where(
           and(
-            eq(outreachDraft.candidateId, input.candidateId),
-            sql`${outreachDraft.createdAt} >= date_trunc('day', northstar_gate_now() at time zone 'utc') at time zone 'utc'`,
+            eq(approvalRequest.candidateId, input.candidateId),
+            eq(approvalRequest.kind, "outreach"),
+            sql`${approvalRequest.requestedAt} >= date_trunc('day', northstar_gate_now() at time zone 'utc') at time zone 'utc'`,
           ),
         );
       if ((today?.n ?? 0) >= MAX_OUTREACH_PER_DAY)
@@ -397,7 +508,7 @@ export async function fileOutreachDraft(
 }
 
 // The stored note behind one of the candidate's outreach requests, for To approve's preview and
-// the Gmail draft writer; null when there is none (forgotten, or not the candidate's).
+// the Gmail draft writer; null when there is none (forgotten, opted out, or not the candidate's).
 export async function readOutreachDraft(
   db: Pick<Db, "select">,
   candidateId: CandidateId,
@@ -422,10 +533,13 @@ export async function readOutreachDraft(
       emailStatus: outreachTarget.emailStatus,
       firstName: outreachTarget.firstName,
       lastName: outreachTarget.lastName,
+      optedOutAt: outreachTarget.optedOutAt,
     })
     .from(outreachDraft)
     .innerJoin(outreachTarget, eq(outreachTarget.id, outreachDraft.targetId))
     .where(and(eq(outreachDraft.requestId, requestId), eq(outreachDraft.candidateId, candidateId)));
-  if (!row) return null;
-  return { ...row, emailStatus: row.emailStatus as "verified" | "pattern_guess" };
+  // An opted-out person's note is never shown or written (ADR-0085 item 5).
+  if (!row || row.optedOutAt !== null) return null;
+  const { optedOutAt: _, ...note } = row;
+  return { ...note, emailStatus: note.emailStatus as "verified" | "pattern_guess" };
 }

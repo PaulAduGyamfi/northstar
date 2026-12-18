@@ -26,9 +26,10 @@ export const outreachTarget = pgTable(
       .notNull()
       .references(() => candidate.id),
     applicationId: uuid("application_id").notNull(),
-    // The person on Paul's imported list, when the target came from it: forgetting that person
-    // forgets the target too (ON DELETE CASCADE). Null for a person Paul named himself.
-    contactId: uuid("contact_id").references(() => networkContact.id, { onDelete: "cascade" }),
+    // The person on Paul's imported list, when the target came from it. Replacing the list only
+    // unlinks the target (ON DELETE SET NULL), so its opt-out stays; forgetting the person
+    // deletes the target explicitly (forgetNetwork). Null for a person Paul named himself.
+    contactId: uuid("contact_id").references(() => networkContact.id, { onDelete: "set null" }),
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
     // hiring_manager, recruiter, team_engineer or connection (OUT-001).
@@ -69,11 +70,11 @@ export const outreachTarget = pgTable(
     ),
     check(
       "outreach_target_email_shape",
-      sql`char_length(${t.email}) between 3 and 254 and ${t.email} ~ '^[^@[:space:][:cntrl:]]+@[^@[:space:][:cntrl:]]+$'`,
+      sql`char_length(${t.email}) between 3 and 254 and ${t.email} ~ '^[a-z0-9._%+''-]{1,64}@[a-z0-9-]+([.][a-z0-9-]+)+$'`,
     ),
     check(
       "outreach_target_names",
-      sql`char_length(${t.firstName}) <= 200 and char_length(${t.lastName}) <= 200 and (${t.firstName} <> '' or ${t.lastName} <> '')`,
+      sql`char_length(${t.firstName}) <= 200 and char_length(${t.lastName}) <= 200 and (${t.firstName} <> '' or ${t.lastName} <> '') and (${t.firstName} || ${t.lastName}) !~ '[[:cntrl:]]'`,
     ),
   ],
 );
@@ -123,7 +124,7 @@ export const outreachDraft = pgTable(
     check("outreach_draft_sha256_shape", sql`${t.contentSha256} ~ '^[0-9a-f]{64}$'`),
     check(
       "outreach_draft_to_shape",
-      sql`char_length(${t.toAddress}) between 3 and 254 and ${t.toAddress} ~ '^[^@[:space:][:cntrl:]]+@[^@[:space:][:cntrl:]]+$'`,
+      sql`char_length(${t.toAddress}) between 3 and 254 and ${t.toAddress} ~ '^[a-z0-9._%+''-]{1,64}@[a-z0-9-]+([.][a-z0-9-]+)+$'`,
     ),
     // No line break or other control character in the subject or body: no header injection.
     check(

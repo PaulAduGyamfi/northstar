@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   guessAddress,
+  normalizeAddress,
   outreachContentSha256,
   outreachSubject,
   parseOutreachPackage,
@@ -59,6 +60,15 @@ describe("addresses (NS-538, ADR-0085)", () => {
       "verified",
       "pattern_guess",
     ]);
+  });
+
+  it("stores an address lower-cased, and refuses one a mail header could misread", () => {
+    expect([
+      normalizeAddress("  Dana.Quill@Initech.example "),
+      normalizeAddress("x@a.example>,y@b.example"),
+      normalizeAddress('"Dana" <dana@initech.example>'),
+      normalizeAddress("dana@localhost"),
+    ]).toEqual(["dana.quill@initech.example", null, null, null]);
   });
 
   it("guesses first.last at the company's domain from plain names only", () => {

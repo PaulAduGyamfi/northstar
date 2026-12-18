@@ -6,12 +6,18 @@ import { err, ok, type Result } from "./result.js";
 // Paul approves and what a later writer puts in a new Gmail draft. Never sent by Northstar. The
 // recipient's address and the body stay in the stored draft, never in an event, span or log.
 
-// One email address: one "@", no space or control character, the length a mail header allows.
-const Address = z
-  .string()
-  .min(3)
-  .max(254)
-  .regex(/^[^@\s\p{Cc}]+@[^@\s\p{Cc}]+$/u);
+// One plain email address, lower case: letters, digits and . _ % + ' - before the "@", and a
+// dotted host after it. Nothing a mail header could read as another address, a group or a
+// comment (no comma, angle bracket, quote, space or control character).
+const ADDRESS = /^[a-z0-9._%+'-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+const Address = z.string().min(3).max(254).regex(ADDRESS);
+
+// An address as stored: trimmed and lower-cased, or null when it isn't a plain address. Stored
+// lower-cased so "Dana@x" and "dana@x" are one person (an opt-out holds for both).
+export function normalizeAddress(raw: string): string | null {
+  const a = raw.trim().toLowerCase();
+  return a.length >= 3 && a.length <= 254 && ADDRESS.test(a) ? a : null;
+}
 
 export const OutreachPackage = z
   .object({

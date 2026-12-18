@@ -1,6 +1,7 @@
 import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { approvalRequest, approvalWithdrawal } from "./approval-schema.js";
 import type { Db } from "./db.js";
 import { networkContact } from "./network-schema.js";
 import { forgetNetwork, setNetworkImport } from "./network-write.js";
@@ -271,6 +272,96 @@ describe("forgetting (NS-538, ADR-0085 item 3)", () => {
   });
 });
 
+describe("an opt-out is final (NS-538, ADR-0085 item 5)", () => {
+  it("holds for the same address on another application, in any case", async () => {
+    const id = await added();
+    await optOutTarget(db, candidateId, id);
+    const other = await sameCompanyApplication();
+    expect(
+      await addOutreachTarget(
+        db,
+        target({ applicationId: other, email: "Dana.Quill@Initech.example" }),
+      ),
+    ).toEqual({ ok: false, error: { kind: "OptedOut" } });
+  });
+
+  it("closes a note already waiting for Paul, and its draft is never read again", async () => {
+    const id = await added();
+    const filed = await fileOutreachDraft(db, { candidateId, note: note(id) });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await optOutTarget(db, candidateId, id);
+    const withdrawn = await db
+      .select()
+      .from(approvalWithdrawal)
+      .where(eq(approvalWithdrawal.requestId, filed.value.requestId));
+    expect([
+      withdrawn.length,
+      await readOutreachDraft(db, candidateId, filed.value.requestId),
+    ]).toEqual([1, null]);
+  });
+
+  it("survives a newer import of Paul's list, which only unlinks the target", async () => {
+    const person = {
+      firstName: "Dana",
+      lastName: "Quill",
+      company: "Initech",
+      companyKey: "initech",
+      title: null,
+      connectedOn: null,
+      emailDomain: null,
+    };
+    const list = (sha: string) =>
+      setNetworkImport(db, {
+        candidateId,
+        kind: "linkedin",
+        sha256: sha,
+        skipped: 0,
+        people: [person],
+      });
+    await list("a".repeat(64));
+    const [contact] = await db.select().from(networkContact);
+    const id = await added({ contactId: contact?.id ?? null, knownFrom: "linkedin" });
+    await optOutTarget(db, candidateId, id);
+    await list("b".repeat(64));
+    const [kept] = await readOutreachTargets(db, candidateId, applicationId);
+    expect([kept?.id, kept?.contactId, kept?.optedOut]).toEqual([id, null, true]);
+  });
+});
+
+describe("closing what was filed (NS-538)", () => {
+  it("withdraws a forgotten target's waiting note, so nothing approvable is left behind", async () => {
+    const id = await added();
+    const filed = await fileOutreachDraft(db, { candidateId, note: note(id) });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await forgetOutreachTarget(db, candidateId, id);
+    const withdrawn = await db
+      .select()
+      .from(approvalWithdrawal)
+      .where(eq(approvalWithdrawal.requestId, filed.value.requestId));
+    expect(withdrawn.length).toBe(1);
+  });
+
+  it("keeps a forgotten target's notes in the day's count", async () => {
+    const id = await added();
+    await fileOutreachDraft(db, { candidateId, note: note(id) });
+    await forgetOutreachTarget(db, candidateId, id);
+    const requests = await db
+      .select()
+      .from(approvalRequest)
+      .where(eq(approvalRequest.kind, "outreach"));
+    expect(requests.length).toBe(1);
+  });
+
+  it("names the fields it can't store, never their values", async () => {
+    expect(
+      await addOutreachTarget(
+        db,
+        target({ email: "x@a.example>,y@b.example", firstName: "", lastName: "" }),
+      ),
+    ).toEqual({ ok: false, error: { kind: "InvalidTarget", fields: ["email", "name"] } });
+  });
+});
+
 describe("the tables' guards (NS-538)", () => {
   it("lets a target opt out once and change nothing else", async () => {
     const id = await added();
@@ -288,6 +379,14 @@ describe("the tables' guards (NS-538)", () => {
       db.update(outreachTarget).set({ optedOutAt: null }).where(eq(outreachTarget.id, id)),
     );
     expect([rename, results, clear]).toEqual(["23001", ["opted_out", "already"], "23001"]);
+  });
+
+  it("refuses to link a target to someone else on Paul's list", async () => {
+    const id = await added();
+    const state = await sqlState(
+      db.execute(sql`update outreach_target set contact_id = gen_random_uuid() where id = ${id}`),
+    );
+    expect(state).toBe("23001");
   });
 
   it("refuses to change a stored note, or to truncate either table", async () => {
