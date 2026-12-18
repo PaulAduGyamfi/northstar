@@ -202,6 +202,13 @@ export {
 } from "./profile-scan/github.js";
 // The personal site check (NS-530, PRF-003): fixed codes from a fetched page.
 export { auditSiteHtml } from "./profile-scan/site.js";
+// The personal site read (NS-530 slice 6b, PRF-003): one page at the user's own URL.
+export {
+  MAX_SITE_URL,
+  type ProfileSiteRead,
+  type ProfileSiteRefusal,
+  readProfileSite,
+} from "./profile-scan/site-read.js";
 // The queue's fresh-first order (SRC-013), for the jobs page (NS-130 slice 10).
 export { ageHours, freshness, queueScore } from "./queue.js";
 // Recruiter grading (NS-167, REC-001): A–F from the checked facts and the search preferences.

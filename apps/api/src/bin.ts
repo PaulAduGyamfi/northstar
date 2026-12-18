@@ -328,6 +328,7 @@ import {
   loadAlertConfig,
   parseTimeZone,
   readCompanySite,
+  readProfileSite,
   summarizeBrief,
   termsFor,
 } from "@northstar/sources";
@@ -1367,6 +1368,7 @@ try {
   );
   const profileScans = profileScanEndpoints({
     readGitHub: createGitHubProfileReader(publicGitHub),
+    readSite: (url) => readProfileSite({ resolve: ingest.resolve, fetch: ingest.fetch }, url),
     save: async (scan) => {
       const saved = await saveProfileScan(db, { candidateId: await candidateId(), ...scan });
       // The audit's own findings always fit; a refusal here is a bug, answered as unavailable.
