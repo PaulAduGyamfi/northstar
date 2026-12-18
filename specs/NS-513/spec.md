@@ -63,9 +63,13 @@ Paul recorded both runs on his machine.
 Every miss is a reasonable skill name the case's `allowed` list doesn't hold; neither model listed
 the skills the planted lecture title asked for. Haiku passes every case Opus passes, so the route
 moves to `small` and the baseline is Haiku's 4/6. Opus's 3/6 replaces NS-501's provisional
-hand-written 6/6 as the bar. Cost per case: Opus $0.0018, Haiku $0.000047. Spend for NS-513:
-$0.011110 ($0.010828 + $0.00028175).
+hand-written 6/6 as the bar. Cost per case: Opus $0.0018, Haiku $0.00003 to $0.00005.
 
 Widening the cases' `allowed` lists would raise both scores, but that loosens an eval set, which is
 Paul's call; it is left out of this ticket.
+
+The committed fixtures and baseline come from Paul's third Haiku run (commit 725336b7: the same
+six requests, the same 4/6 and the same two misses, 684 in / 167 out, $0.00019762). Counting an
+earlier Opus run on an older local branch ($0.0071704) and the repeat Haiku runs, NS-513's
+recordings spent about $0.019, inside wave 2's $2 ceiling.
 

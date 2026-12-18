@@ -15,7 +15,7 @@ The rest stay on `top`: `mail-classify`, `form-map`, `reply-draft` and `story-dr
 
 Mail classification stays on Opus. On its 43-case eval (NS-505, 2026-12-18), Opus passed 43 for $0.085, about $0.0020 a case. Sonnet passed 41 for $0.043. Haiku at medium effort passed 39 for $0.0029. Both cheaper models missed recruiter emails, which feed recruiter grading and replies.
 
-Course-section skills moved to Haiku. On its six-case eval (NS-513, 2026-12-18), Opus passed 3 for $0.0108, about $0.0018 a case, and Haiku passed 4 for $0.00028, about $0.00005 a case. Haiku passed every case Opus passed. Every miss on both was a reasonable skill name missing from the case's allowed list ("EXPLAIN Plans", "Merge Conflict Resolution"); neither model listed the skills a planted lecture title asked for.
+Course-section skills moved to Haiku. On its six-case eval (NS-513, 2026-12-18), Opus passed 3 for $0.0108, about $0.0018 a case, and Haiku passed 4 for $0.0002 to $0.0003, about $0.00003 to $0.00005 a case. Haiku passed every case Opus passed. Every miss on both was a reasonable skill name missing from the case's allowed list ("EXPLAIN Plans", "Merge Conflict Resolution"); neither model listed the skills a planted lecture title asked for.
 
 ### Rates used by the meter
 
