@@ -297,3 +297,10 @@ hash. Pages take `required` off a checkbox or radio group once a box is ticked (
 "Stay Connected" acknowledgement), which stopped every such form at `field_hash_changed`. Only a
 group in the fill's own list, only required to not required, with nothing else about it changed;
 any other change still presses nothing.
+
+NS-494: Lever's "Current location" box is a place lookup that clears typed words on blur unless a
+suggestion is picked, and writes the pick as Lever names it ("Austin, TX, USA") into the box and a
+hidden `selectedLocation`. The general driver, on `jobs.lever.co`, types the approved place a key
+at a time and clicks the one suggestion that is it (`lever-place.ts`, like Ashby's NS-401 picker),
+then reads back that the pick took. Only the approved words or those words and a three-letter
+country code count; no match or two matches stops before the press.

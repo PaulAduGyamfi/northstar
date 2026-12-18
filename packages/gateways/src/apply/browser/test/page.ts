@@ -28,6 +28,9 @@ export function fakePage(script: {
   // A server-side redirect: loading the key ends on the value (page.route never sees the hop).
   redirects?: Record<string, string>;
   submitButtons?: number;
+  // A click the page handles itself (NS-494: a Lever suggestion row): true when it did, so the
+  // click doesn't count as the submit press.
+  onClick?: (selector: string) => boolean;
 }): FakePage {
   const actions: Action[] = [];
   // How each navigation waited and each `load` wait's limit (NS-460), apart from `actions` so the
@@ -75,6 +78,13 @@ export function fakePage(script: {
       if (selector === 'button[type="submit"], input[type="submit"], button:not([type])') {
         return dom?.forms.length ? (script.submitButtons ?? 1) : 0;
       }
+      // Lever's suggestion rows (NS-494), from a form that lists them.
+      if (selector.endsWith(">> .dropdown-location")) {
+        const form = dom?.forms[0] as
+          | { querySelectorAll?(s: string): ArrayLike<unknown> }
+          | undefined;
+        return Array.from(form?.querySelectorAll?.(".dropdown-location") ?? []).length;
+      }
       // A field found by name or id: how many of the forms' elements have it.
       const found = matching(selector);
       if (found) return found.length;
@@ -84,6 +94,11 @@ export function fakePage(script: {
     fill: async (value) => {
       await step("fill", selector, value);
       for (const e of matching(selector) ?? []) (e as { value?: string }).value = value;
+    },
+    // Typing a key at a time ends with the same value as a fill (NS-494).
+    pressSequentially: async (text) => {
+      await step("pressSequentially", selector, text);
+      for (const e of matching(selector) ?? []) (e as { value?: string }).value = text;
     },
     selectOption: async (values) => {
       await step("selectOption", selector, values);
@@ -102,6 +117,7 @@ export function fakePage(script: {
       ),
     click: async () => {
       await step("click", selector);
+      if (script.onClick?.(selector)) return;
       if (script.afterSubmit) {
         url = script.afterSubmit.url;
         dom = script.afterSubmit.page();

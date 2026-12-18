@@ -4,7 +4,7 @@ Parent: #794 (via NS-489 #1235). Requirements: APPLY-004, APPLY-006, ADR-0034 it
 
 ## Problem
 
-Veeva's Lever form (and any form whose page does the same) stopped at `fill` with "the form
+An employer's Lever form (and any form whose page does the same) stopped at `fill` with "the form
 changed since it was opened" (`recheck_form`, `field_hash_changed`). A read-only probe that filled
 each field with made-up values and read the form again after each found one change: ticking the
 required "Stay Connected" box makes the page take `required` off that group. The driver compares

@@ -31,6 +31,8 @@ export interface DriverLocator {
   locator(selector: string): DriverLocator;
   count(): Promise<number>;
   fill(value: string): Promise<void>;
+  // Types a key at a time (NS-494: Lever's place lookup listens for keys, not a pasted value).
+  pressSequentially?(text: string, options: { delay: number }): Promise<void>;
   press?(key: "ArrowDown"): Promise<void>;
   selectOption(values: { label: string }[]): Promise<string[]>;
   setInputFiles(files: { name: string; mimeType: string; buffer: Buffer }[]): Promise<void>;

@@ -334,7 +334,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
   the approved first page (`fieldListSha256`) before anything is typed. Read again after filling,
   it must still be that form (`sameFormAfterFill`): the only change allowed is a box group the
-  fill ticked losing `required` (NS-493), never another. Every ending after submit is a
+  fill ticked losing `required` (NS-493), never another. Lever's location box (NS-494,
+  `lever-place.ts`) is a place lookup: type the approved place a key at a time and click the one
+  suggestion that is it (its words, or its words and Lever's three-letter country code), never
+  the first row, never a key; read back that the pick took. Every ending after submit is a
   handoff except Ashby's confirmation (`isAshbyConfirmation`, NS-401 slice 3): never record a
   generic submission as submitted on a guess, and add another site's only from a real page. Its page reader (slice 7a) is `collectGenericPage`, self-contained like
   `collectPage` (a test runs it from its own source), checked by `checkGenericCollected`. A
