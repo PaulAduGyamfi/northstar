@@ -136,6 +136,12 @@ describe("approval pushes (NS-204)", () => {
     ]).toEqual([null, null, null, null, null]);
   });
 
+  it("never pushes a request to publish the Career DNA card (NS-525)", () => {
+    expect(
+      encodePushPayload({ v: 1, kind: "approval", id: ID, request: "career_dna_publish" }),
+    ).toBe(null);
+  });
+
   it("keeps every approval push under the size cap", () => {
     for (const request of PUSH_REQUEST_KINDS) {
       const json = encodePushPayload({ v: 1, kind: "approval", id: ID, request });
