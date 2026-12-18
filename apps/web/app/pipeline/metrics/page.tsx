@@ -23,6 +23,7 @@ import { SESSION_COOKIE } from "../../../src/session";
 import { SetupBody } from "../../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { BackfillSection } from "./backfill-section";
+import { DiagnosticsSection } from "./diagnostics-section";
 import styles from "./metrics.module.css";
 import { TrackerSection } from "./tracker-section";
 
@@ -71,6 +72,7 @@ export default async function MetricsPage() {
             </Link>
           </p>
         </div>
+        <DiagnosticsSection />
         <TrackerSection />
         <BackfillSection />
       </AppShell>
@@ -108,7 +110,8 @@ export default async function MetricsPage() {
             ))}
           </ul>
           <p className="muted">
-            Screens and onsites aren't told apart yet: both count as interviewing.
+            Here screens and onsites both count as interviewing. Below, your full history shows each
+            step.
           </p>
           {gmail ? null : (
             <p>
@@ -157,6 +160,7 @@ export default async function MetricsPage() {
             </div>
           ))}
         </section>
+        <DiagnosticsSection />
         <TrackerSection />
         <BackfillSection />
       </div>
