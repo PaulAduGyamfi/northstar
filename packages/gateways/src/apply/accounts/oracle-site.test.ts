@@ -17,7 +17,7 @@ const CHROMIUM =
   ) ?? null;
 const RUNS = CHROMIUM !== null || process.env.CI === "true";
 // Every test here drives real Chromium, so each gets the same budget as the browser's start
-// (NS-518). Vitest's 5 s default is too tight for a browser under CI's parallel test files: "never
+// (NS-526). Vitest's 5 s default is too tight for a browser under CI's parallel test files: "never
 // chooses between a posting action and a different action" makes 240 browser round trips, since
 // the driver searches 30 times (VIEW_TRIES) for one unique action and the test needs the whole
 // search to show nothing is pressed. It took 0.8 s quiet, 2.1 s with four copies of this file

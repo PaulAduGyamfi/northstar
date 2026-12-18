@@ -1,4 +1,4 @@
-# NS-518: Make the Oracle site browser test stable
+# NS-526: Make the Oracle site browser test stable
 
 Status: in progress (autonomous lane). Parent: #1257. Issue: #1305.
 Rules that apply: AGENTS.md "Tests and evals" (never loosen an assertion), ADR-0078 (the Oracle
