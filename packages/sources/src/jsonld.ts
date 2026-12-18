@@ -16,7 +16,7 @@ const str = (v: unknown): string | null =>
   typeof v === "string" && v.trim() !== "" ? v.trim() : null;
 
 // Every JSON value in the page's ld+json script tags, unparseable blocks skipped.
-function ldBlocks(html: string): unknown[] {
+export function ldBlocks(html: string): unknown[] {
   const out: unknown[] = [];
   // Scan forward only. Repeated unclosed script tags on a remote page
   // must never cause a search over the rest of the document for each tag.

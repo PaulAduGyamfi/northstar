@@ -1,5 +1,6 @@
 import {
   type ByHandTarget,
+  type ByHandValues,
   byHandEntries,
   byHandFilledMessage,
   byHandMessage,
@@ -64,13 +65,14 @@ export type PrefillPorts = {
 
 export const BAD_CODE_MESSAGE =
   "That isn't a code from Northstar. Copy the code for this application again.";
-const NO_TAB_MESSAGE = "There is no form open to fill.";
-const UNREACHABLE_MESSAGE = "Northstar isn't running on this computer. Start it, then try again.";
+export const NO_TAB_MESSAGE = "There is no form open to fill.";
+export const UNREACHABLE_MESSAGE =
+  "Northstar isn't running on this computer. Start it, then try again.";
 const NOT_FILLED_MESSAGE = "Chrome didn't let the extension fill this page, so nothing was filled.";
 
 // The answer's shape, checked before prefillPlan reads it: a wrong answer from the API ends in a
 // message instead of an exception that leaves the popup on "Filling…".
-function looksLikePackage(body: unknown): body is PrefillPackage {
+export function looksLikePackage(body: unknown): body is PrefillPackage {
   if (body === null || typeof body !== "object") return false;
   const b = body as Record<string, unknown>;
   const c = b.contact as Record<string, unknown> | null | undefined;
@@ -125,8 +127,12 @@ export async function runPrefill(rawCode: string, ports: PrefillPorts): Promise<
   // A job site the general filler opened (NS-411, ADR-0051): its approved answers by label.
   if (looksLikeLabelFill(body)) return fillByLabels(body, ports);
   if (!looksLikePackage(body)) return prefillMessage("bad_answer");
-  const pkg = body;
+  return fillPackage(body, ports);
+}
 
+// A deterministic package's fill (ADR-0029, ADR-0030), shared by the pasted code and (NS-522) the
+// one-click match: only on the tab Paul is on now, only where prefillPlan accepts it.
+export async function fillPackage(pkg: PrefillPackage, ports: PrefillPorts): Promise<string> {
   // The tab is read again here, after the network wait, so a tab Paul switched to meanwhile is
   // the one checked, and the fill goes to that same tab id.
   const tab = await ports.activeTab().catch(() => undefined);
@@ -164,6 +170,12 @@ async function runByHand(
     return byHandMessage(error);
   }
   if (!looksLikeValues(body)) return byHandMessage("bad_answer");
+  return fillValues(body, ports);
+}
+
+// Paul's stored values by label (ADR-0048), shared by the pasted code and (NS-522) the one-click
+// match: only on the job's own site or the Copilot page the server named.
+export async function fillValues(body: ByHandValues, ports: PrefillPorts): Promise<string> {
   // Read again after the network wait: the tab Paul is on now is the one checked and filled.
   const tab = await ports.activeTab().catch(() => undefined);
   if (tab?.id === undefined || tab.url === undefined) return NO_TAB_MESSAGE;
@@ -190,7 +202,7 @@ async function runByHand(
 // A general filler handoff's fill (NS-411, ADR-0051): the approved first-page answers by their
 // labels, only on the tab the server named (the apply host and, on Ashby, the posting's path), in
 // its main frame, through ADR-0048's fillByLabel, which checks the page's host and path again.
-async function fillByLabels(fill: LabelFill, ports: PrefillPorts): Promise<string> {
+export async function fillByLabels(fill: LabelFill, ports: PrefillPorts): Promise<string> {
   // Read again after the network wait: the tab Paul is on now is the one checked and filled.
   const tab = await ports.activeTab().catch(() => undefined);
   if (tab?.id === undefined || tab.url === undefined) return NO_TAB_MESSAGE;

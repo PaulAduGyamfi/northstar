@@ -1,0 +1,132 @@
+---
+import Navigation from './Navigation.astro';
+import Score from './Score.astro';
+import { jobs } from '../examples.js';
+const current = jobs[0];
+---
+
+<section id="sky">
+  <div class="horizon"></div>
+  <header>
+    <a class="brand" href="#sky">
+      <img src="/assets/northstar.svg" width="38" height="38" alt="" />
+      Northstar
+    </a>
+    <nav>
+      <Navigation />
+    </nav>
+    <button class="cta black" data-panel="join">
+      Join the waitlist{' '}
+      <svg>
+        <use href="#ne" />
+      </svg>
+    </button>
+    <button class="menu" data-panel="menu" aria-label="Menu">
+      <svg viewBox="0 0 24 24">
+        <path d="M2 8h20M2 16h20" />
+      </svg>
+    </button>
+  </header>
+  <div class="hero">
+    <h1>
+      Your job search,
+      <br />
+      <i>on autopilot.</i>
+    </h1>
+    <p>Northstar finds jobs that fit, applies under your rules, and helps you prepare for interviews.</p>
+    <div class="actions">
+      <button class="cta primary" data-panel="join">
+        Get early access{' '}
+        <svg>
+          <use href="#arr" />
+        </svg>
+      </button>
+      <button class="cta frosted" data-show="0">
+        <svg class="play">
+          <use href="#play" />
+        </svg>
+        Try the demo
+      </button>
+    </div>
+  </div>
+  <div class="world">
+    <div class="orbit">
+      <svg aria-hidden="true" viewBox="0 0 1400 470" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="streak">
+            <stop stop-color="#fff" stop-opacity="0" />
+            <stop offset=".12" stop-color="#fff" stop-opacity=".8" />
+            <stop offset=".43" stop-color="#fff" />
+            <stop offset=".8" stop-color="#fff" stop-opacity=".83" />
+            <stop offset=".95" stop-color="#fff" stop-opacity="0" />
+          </linearGradient>
+          <path id="arc" d="M-40 318 C190 61 1089 15 1206 182 S355 466 134 261 S1195 82 1485 323" />
+          <path
+            id="arc2"
+            d="M-50,231 Q390,536 1123,288 C1460,175 1006,38 685,54 C244,75 218,284 1465,385"
+          />
+        </defs>
+        <g fill="none" stroke="url(#streak)">
+          <use href="#arc" stroke-width="1.4" opacity=".74" />
+          <use href="#arc2" opacity=".53" />
+          <use href="#arc" class="jet" />
+          <use href="#arc2" class="jet second" />
+        </g>
+      </svg>
+    </div>
+    <div class="lights" aria-hidden="true"></div>
+    <div class="shadow"></div>
+    <button class="star" aria-label="Spin Northstar to find another example job">
+      <span class="gem">
+        <img src="/assets/star.webp" alt="" />
+        <canvas aria-hidden="true" width="512" height="512"></canvas>
+      </span>
+    </button>
+    <div class="sat match" aria-live="polite" aria-atomic="true">
+      <button class="glass" data-show="match" title="Explore this example job match">
+        <span class="company">
+          <img width="38" height="38" alt="" src={current.logo} />
+        </span>
+        <span class="details">
+          <b>{current.title}</b>
+          <small>
+            {current.company} · {current.place}
+          </small>
+        </span>
+        <Score score={current.score} hero />
+      </button>
+    </div>
+    <div class="sat prepared">
+      <button class="glass" data-show="review" aria-label="Preview a tailored resume">
+        <span class="paper">
+          <svg>
+            <use href="#doc" />
+          </svg>
+        </span>
+        <span class="details">
+          <b>Resume tailored</b>
+          <small>Ready for review</small>
+        </span>
+        <span class="check">
+          <svg>
+            <use href="#tick" />
+          </svg>
+        </span>
+      </button>
+    </div>
+    <div class="burst" aria-hidden="true"></div>
+  </div>
+  <div class="base">
+    <button class="more">
+      <svg viewBox="0 0 24 24">
+        <path d="M5 8a8 8 0 1 1-.7 6M2 3v6h6" />
+      </svg>
+      Spin the star
+    </button>
+    <button class="motion" aria-label="Pause animations">
+      <svg>
+        <use href="#pause" />
+      </svg>
+    </button>
+  </div>
+</section>

@@ -1,0 +1,26 @@
+{
+  "name": "northstar-landing",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "start": "npm run build && npm run pages",
+    "build": "astro build",
+    "preview": "astro preview --ignore-lock",
+    "test": "node --test tests/waitlist.test.mjs && npm run build && playwright test",
+    "format": "prettier --write \"src/**/*.astro\"",
+    "pages": "wrangler d1 migrations apply WAITLIST --local --config wrangler.local.json && wrangler pages dev dist --d1 WAITLIST --compatibility-date 2026-01-01",
+    "deploy": "node scripts/deploy.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "astro": "7.5.2",
+    "prettier": "^3.7.4",
+    "prettier-plugin-astro": "1.1.2",
+    "wrangler": "4.176.0"
+  }
+}

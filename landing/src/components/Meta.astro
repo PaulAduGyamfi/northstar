@@ -1,0 +1,31 @@
+---
+const title = 'Northstar — Your AI job search assistant';
+const description =
+  'Find jobs that fit, tailor your resume and apply under your rules. Northstar tracks recruiter replies and helps you prepare for interviews.';
+const site = Astro.site;
+---
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>{title}</title>
+<meta name="description" content={description} />
+<meta name="theme-color" content="#fafbff" />
+{site ? <link rel="canonical" href={site.href} /> : <meta name="robots" content="noindex,nofollow" />}
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Northstar" />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta name="twitter:card" content="summary_large_image" />
+{site && (
+  <>
+    <meta property="og:url" content={site.href} />
+    <meta property="og:image" content={new URL('/assets/northstar-social.jpg', site).href} />
+    <meta property="og:image:alt" content="Northstar finds a sample design job and tailors a resume." />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+  </>
+)}
+<link rel="icon" href="/assets/northstar.svg" />
+<link rel="preload" href="/assets/inter.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+<link rel="preload" href="/assets/serif.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+<link rel="preload" href="/assets/horizon.webp" as="image" />

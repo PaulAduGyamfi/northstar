@@ -1,0 +1,95 @@
+# NS-530: Scan GitHub, LinkedIn exports and personal sites for profile gaps
+
+Status: in progress (autonomous lane, slice 1 of 7)
+Parent: #1257 (workstream 5C, part 1) · Issue: #1327
+Requirements: PRF-001, PRF-002, PRF-003, PRF-004, PRF-005 (07-profile-optimization), DX-011
+Rules that apply:
+- ADR-0003 (sourcing boundaries), ADR-0065 (public GitHub evidence), ADR-0077 (nothing loads
+  LinkedIn in the background);
+- ADR-0012 (append-only), ADR-0016 (lane);
+- `.claude/rules/gateways.md`, `.claude/rules/extension.md`, `.claude/rules/db.md`,
+  `.claude/rules/ticket-rules.md`.
+
+## Why
+Recruiters read a candidate's GitHub, LinkedIn and personal site next to the resume. Gaps there go
+unseen today: no profile README, repos with no description, a site with no title or no resume
+link, a LinkedIn headline that doesn't match the official record, or keywords the target jobs ask
+for that the profiles never mention. This ticket finds them as facts. Grading them is the next
+ticket.
+
+## Behavior
+Each scanner turns what it read into **findings**. A finding is a fixed code from
+`PROFILE_FINDING_CODES` (`packages/domain`), its source (`github`, `linkedin`, `site`,
+`consistency`, `keywords`), and at most one short subject: a public repo's name, a keyword, or a
+field name.
+- **Never stored or logged:** page text, READMEs, About text and headlines stay out of events,
+  spans and logs.
+- **Pure functions:** the scanners are plain code over data a reader hands them, tested offline
+  with synthetic fixtures. No test touches the network.
+- **Scoping:** every stored row is scoped by `candidate_id`.
+
+Decided in slice 1, before storage fixes the shape:
+- **`profile` field.** A finding names `profile` (`resume`, `linkedin`, `site`, `github`) on
+  `consistency` and `keywords` findings only, and null on the others, which are already one
+  profile. The schema refuses anything else.
+- **`site_not_https`.** `safeFetch` refuses `http:` (`not_https`), so slice 6 records a site the
+  user entered as `http:` as this finding rather than a refusal. `auditSiteHtml` also reports it
+  from the URL the fetcher ended on.
+
+## Slices (about 300 lines each)
+1. **Codes and the site check.** The codes, plus `auditSiteHtml` (`packages/sources`,
+   `profile-scan/site.ts`), which checks a fetched page:
+   - HTTPS;
+   - a title, a meta description and Open Graph tags (`og:title`, `og:description`);
+   - a schema.org `Person` with `sameAs` links;
+   - a resume link and a contact path (a `mailto:`, or a link to a contact page).
+2. **The GitHub check.** `auditGitHub` (pure) over the user's public profile, profile README and
+   repos:
+   - no profile README, no bio;
+   - repos with no description, license or topics;
+   - stale repos (no push in 12 months);
+   - no homepage or demo link.
+3. **LinkedIn.** `Profile.csv` (headline, summary) joins the export's reader, and `auditLinkedin`
+   checks it (no headline, no About, no Featured, few skills).
+4. **Consistency and keywords** (plain code):
+   - titles, employers and dates from the resume, LinkedIn, site and GitHub against the official
+     record (`checkEmploymentFacts`);
+   - the profiles' words against the keywords the matched jobs ask for (`careerDirections`'
+     gaps).
+5. **Storage.** One migration: append-only `profile_scan` (one row per run and source) and
+   `profile_finding` (codes and subjects only), plus a `profile.scanned` event (counts only).
+6. **Readers and API.**
+   - GitHub: the NS-448 client gains a profile read (`/users/{u}`, public repos, the profile
+     README), under its budget, cache and refusals.
+   - Site: a site URL the user enters, read through `safeFetch` behind robots.txt and terms, as
+     `readCompanySite` does.
+   - LinkedIn: from an app upload of the export.
+   - Session endpoints run a scan and list the findings.
+7. **Extension.** On the user's click only, the popup reads their own open LinkedIn profile tab
+   through `activeTab` (headline, About, Featured present). It sends findings, never the page's
+   text. `no-background-linkedin.test.ts` keeps passing, and no host permission is added.
+
+## Acceptance criteria
+- [ ] Each scanner's findings come from fixed codes, and a test fails on any other.
+- [ ] No page text reaches events, spans or logs (tested on the storage and API slices).
+- [ ] All tests are offline with synthetic fixtures (`example.com` and invented names).
+- [ ] `no-background-linkedin.test.ts` passes, and the manifest gains no host permission.
+- [ ] Reviewer and security-reviewer on each PR.
+
+## Failure modes
+- **GitHub.** No answer, a rate limit or a private profile gives a `github` scan ending in the
+  client's refusal code, with no findings and nothing retried blindly.
+- **Site.** A site that refuses (robots.txt, terms, unreachable) is the refusal code itself,
+  stored as the site scan's outcome. An `http:` address is the `site_not_https` finding instead.
+- **LinkedIn export.** An unreadable export is refused by field, as the importer does.
+
+## Observability
+- `profile.scanned` per run: the source, the outcome code and finding counts.
+- A `profile.scan` span with the same, never text.
+
+## Out of scope
+A grade or score (next ticket), Lighthouse or performance checks, scheduled re-scans (PRF-006),
+recommendations and contribution-graph gaps.
+
+## Open questions
+None blocking. Slice 6 decides where the user enters the site URL (a profile setting).
