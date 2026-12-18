@@ -333,3 +333,10 @@ one answer picked one option. Paul now ticks the boxes on the application page. 
 labels, one per line, bound to the whole list (`genericSelectionId`); the package carries their
 places (`optionIndexes`), and the driver ticks exactly those, clears the rest and reads them back.
 Groups of 2 to 50 clear, distinct labels qualify; only his own answer ever ticks several.
+
+NS-520: the general filler's reader listed an optional field inside a hidden section (Lever's
+disability signature), mapped its "Name" to the candidate's full name, and the browser waited its
+whole limit to type there. `collectGenericPage` now leaves out an optional text or dropdown field
+the page doesn't draw, by the browser's layout and never by an ancestor's `aria-hidden`. Required
+fields, box groups and uploads are read as before. An answer that brings such a section up still
+stops before the press: nobody approved its fields.

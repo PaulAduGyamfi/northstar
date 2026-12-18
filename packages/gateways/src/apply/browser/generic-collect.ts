@@ -63,6 +63,23 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
       style.includes("visibility:hidden")
     );
   };
+  // Whether the page draws the control at all (NS-520): a section around it may be what is hidden,
+  // by an attribute or a stylesheet. The browser's own layout decides. A marker on an ancestor does
+  // not: an open dialog puts `aria-hidden` on a form that still shows. A stand-in with no layout
+  // counts as drawn unless an ancestor has `hidden` or an inline `display:none`.
+  const isDrawn = (el: DomElement): boolean => {
+    if (typeof el.getBoundingClientRect === "function") {
+      const box = el.getBoundingClientRect();
+      const view = globalThis as { getComputedStyle?: (node: unknown) => { visibility?: string } };
+      const visibility = view.getComputedStyle?.(el).visibility ?? "visible";
+      return box.width > 0 && box.height > 0 && visibility === "visible";
+    }
+    for (let up = el.parentElement ?? null; up; up = up.parentElement ?? null) {
+      const style = clean(up.getAttribute("style")).toLowerCase().replace(/\s/g, "");
+      if (up.hasAttribute("hidden") || style.includes("display:none")) return false;
+    }
+    return true;
+  };
   // A locator must be one plain selector input: printable ASCII, at most 300 characters. A name or
   // id starting with "@" is never used, so it can't pass for another control's place.
   const usable = (s: string | null): s is string =>
@@ -235,6 +252,11 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
         if (required || group) unreachable++;
         continue;
       }
+      // An optional field inside a hidden section (NS-520: Lever's disability signature) is left
+      // out too: nobody is asked it, and the browser would wait its whole limit to type there.
+      // Only a field typed or picked in: a file input is often hidden behind its own button, and
+      // a box group is clicked by script. A required one stays, so the form never reads complete.
+      if (!required && !group && type !== "file" && !isDrawn(el)) continue;
       const name = el.getAttribute("name");
       if (group) {
         // A group is tied together only by its name, and every element with that name must be
