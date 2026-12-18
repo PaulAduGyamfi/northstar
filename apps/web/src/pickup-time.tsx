@@ -4,7 +4,7 @@ import { Clock3 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { undoDeadline } from "./auto-submit-blockers";
-import { type ApplicationView, preparationStart } from "./pipeline";
+import { type ApplicationView, approvalPendingSince, preparationStart } from "./pipeline";
 import { StepElapsed } from "./step-elapsed";
 import { UndoCountdown } from "./undo-countdown";
 
@@ -29,6 +29,8 @@ function localClock(date: Date, now: number) {
 function outcome(app: ApplicationView) {
   if (app.submittedAt || app.status === "submitted")
     return { label: "Submitted at", at: app.submittedAt ?? app.updatedAt };
+  const pending = approvalPendingSince(app);
+  if (pending) return { label: "Pending since", at: pending };
   if (app.openFailure) return { label: "Stopped at", at: app.openFailure.deadAt };
   if (app.status === "needs_human" || app.skipReason === "captcha")
     return { label: "Stopped at", at: app.updatedAt };
