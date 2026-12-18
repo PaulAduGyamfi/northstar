@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { sentencesOf, tooHard } from "./readability";
 import {
   channelRows,
+  DIAGNOSTICS_EMPTY,
   type DiagnosticsView,
   diagnosisLine,
   evidenceLine,
   ideaRows,
   knockoutLine,
+  LATENCY_ROWS,
+  STEPS_NOTE,
   stageRows,
   stepLine,
   stepName,
@@ -105,40 +109,61 @@ describe("search diagnostics words", () => {
   });
 
   it("words each kind of evidence, and nothing for a kind it doesn't know", () => {
+    const ctx = { minSample: 20, leakiest: "onsite>offer" };
     expect([
-      evidenceLine({ kind: "fast_rejections", fast: 6, timed: 20 }, 20),
-      evidenceLine({ kind: "fast_rejections", fast: 1, timed: 3 }, 20),
-      evidenceLine({ kind: "cold", cold: 18, known: 20 }, 20),
-      evidenceLine({ kind: "steps", steps: ["onsite>offer"], verdict: "leakiest" }, 20),
-      evidenceLine({ kind: "facts", mismatches: null }, 20),
-      evidenceLine({ kind: "facts", mismatches: 2 }, 20),
-      evidenceLine({ kind: "needs", data: "market" }, 20),
-      evidenceLine({ kind: "mystery" }, 20),
+      evidenceLine({ kind: "fast_rejections", fast: 6, timed: 20 }, ctx),
+      evidenceLine({ kind: "fast_rejections", fast: 1, timed: 1 }, ctx),
+      evidenceLine({ kind: "fast_rejections", fast: 1, timed: 3 }, ctx),
+      evidenceLine({ kind: "cold", cold: 18, known: 20 }, ctx),
+      evidenceLine({ kind: "cold", cold: 1, known: 1 }, ctx),
+      evidenceLine({ kind: "facts", mismatches: null }, ctx),
+      evidenceLine({ kind: "facts", mismatches: 1 }, ctx),
+      evidenceLine({ kind: "facts", mismatches: 2 }, ctx),
+      evidenceLine({ kind: "needs", data: "market" }, ctx),
+      evidenceLine({ kind: "mystery" }, ctx),
     ]).toEqual([
-      "6 of 20 noes came within a day.",
-      "3 timed noes so far. It needs 20.",
+      "6 of 20 turn-downs came within a day.",
+      "1 turn-down has a date so far. Northstar needs 20.",
+      "3 turn-downs have a date so far. Northstar needs 20.",
       "18 of 20 applications were on your own.",
-      "Onsite to Offer: the weakest step, under its guess.",
-      "Your past jobs haven't been checked yet.",
-      "Your last check found 2 things that differ.",
+      "1 application says how you applied. Northstar needs 20.",
+      "Your past jobs haven't been checked against your resume yet.",
+      "The last check of your past jobs found 1 thing that differs.",
+      "The last check of your past jobs found 2 things that differ.",
       "Your own history can't settle this one.",
       null,
     ]);
   });
 
-  it("gives a ruled-out idea no next test and leaves out an idea it doesn't know", () => {
+  it("names only the weakest of two interview steps, and calls both steps by one short name", () => {
+    const ctx = { minSample: 20, leakiest: "technical>onsite" };
+    const keys = ["screen>technical", "technical>onsite"];
+    expect([
+      evidenceLine({ kind: "steps", steps: keys, verdict: "leakiest" }, ctx),
+      evidenceLine({ kind: "steps", steps: keys, verdict: "at_baseline" }, ctx),
+      evidenceLine({ kind: "steps", steps: ["responded>screen"], verdict: "unclear" }, ctx),
+    ]).toEqual([
+      "The weakest step, Technical to Onsite, is under its guess.",
+      "Nothing in the interview steps is clearly under its guess.",
+      "Not enough data yet on Responded to Recruiter screen, or it isn't the weakest step.",
+    ]);
+  });
+
+  it("gives a ruled-out idea no next test, links the past jobs idea, and leaves out one it doesn't know", () => {
     const d = {
       ...base,
       hypotheses: [
         { id: "H6", status: "weakened", basis: { kind: "cold", cold: 2, known: 20 } },
-        { id: "H2", status: "untested", basis: { kind: "fast_rejections", fast: 0, timed: 0 } },
+        { id: "H11", status: "untested", basis: { kind: "facts", mismatches: null } },
         { id: "H42", status: "supported", basis: { kind: "needs", data: "market" } },
       ],
     };
-    expect(ideaRows(d).map((r) => [r.id, r.status, r.next === null])).toEqual([
-      ["H6", "Looks unlikely", true],
-      ["H2", "Not tested yet", false],
-    ]);
+    expect(ideaRows(d).map((r) => [r.id, r.status, r.next === null, r.link?.href ?? null])).toEqual(
+      [
+        ["H6", "Looks unlikely", true, null],
+        ["H11", "Not tested yet", false, "/settings/facts"],
+      ],
+    );
   });
 
   it("names the most likely leak, why and what to test next", () => {
@@ -148,8 +173,19 @@ describe("search diagnostics words", () => {
       diagnosis: { kind: "hypothesis", id: "H11" },
     };
     expect(diagnosisLine(d)).toBe(
-      "Most likely leak: dates or titles that don't match. Why: Your last check found 1 thing that differs. Next: Check your past jobs in Account and fix any that differ.",
+      "Most likely leak: dates or titles that don't match. The last check of your past jobs found 1 thing that differs. Next: Fix your past jobs in Account. The check itself doesn't run from the app yet.",
     );
+  });
+
+  it("falls back to the weakest step when it can't word the idea, and never claims too little data", () => {
+    const unknownIdea = { ...base, diagnosis: { kind: "hypothesis", id: "H42" } };
+    expect([
+      diagnosisLine({ ...unknownIdea, leakiest: "applied>responded" }),
+      diagnosisLine(unknownIdea),
+    ]).toEqual([
+      "Most likely leak: Applied to Responded. The cause isn't clear yet. Next: fill the gaps the ideas below still need.",
+      null,
+    ]);
   });
 
   it("names a weak step when no idea explains it, and says when there's too little to say", () => {
@@ -157,8 +193,70 @@ describe("search diagnostics words", () => {
       diagnosisLine({ ...base, diagnosis: { kind: "step", step: "applied>responded" } }),
       diagnosisLine(base),
     ]).toEqual([
-      "Most likely leak: applied to responded. The cause isn't clear yet. Next: fill the gaps the ideas below still need.",
+      "Most likely leak: Applied to Responded. The cause isn't clear yet. Next: fill the gaps the ideas below still need.",
       "Not enough data yet to name a leak.",
     ]);
+  });
+
+  // Lines built from numbers never pass through the static word scan, so check every one here.
+  it("keeps every generated line short and easy to read", () => {
+    const ideas = ["H1", "H2", "H3", "H4", "H5", "H6", "H8", "H9", "H10", "H11"];
+    const bases = [
+      { kind: "needs", data: "posting_dates" },
+      { kind: "needs", data: "market" },
+      { kind: "fast_rejections", fast: 6, timed: 20 },
+      { kind: "fast_rejections", fast: 1, timed: 3 },
+      { kind: "cold", cold: 18, known: 20 },
+      { kind: "cold", cold: 1, known: 3 },
+      { kind: "steps", steps: ["screen>technical", "technical>onsite"], verdict: "leakiest" },
+      { kind: "steps", steps: ["screen>technical", "technical>onsite"], verdict: "at_baseline" },
+      { kind: "steps", steps: ["responded>screen"], verdict: "unclear" },
+      { kind: "facts", mismatches: null },
+      { kind: "facts", mismatches: 0 },
+      { kind: "facts", mismatches: 3 },
+    ];
+    const lines: string[] = [];
+    for (const id of ideas) {
+      for (const basis of bases) {
+        const d = {
+          ...base,
+          leakiest: "technical>onsite",
+          hypotheses: [{ id, status: "supported", basis }],
+          diagnosis: { kind: "hypothesis", id },
+        };
+        lines.push(...ideaRows(d).flatMap((r) => [r.title, r.evidence, r.next ?? ""]));
+        lines.push(diagnosisLine(d) ?? "");
+      }
+    }
+    for (const key of [
+      "applied>responded",
+      "responded>screen",
+      "screen>technical",
+      "technical>onsite",
+      "onsite>offer",
+    ]) {
+      lines.push(diagnosisLine({ ...base, diagnosis: { kind: "step", step: key } }) ?? "");
+      lines.push(stepLine(step(key), 20));
+      lines.push(stepLine(step(key, { n: 40, k: 2, rate: 0.05, low: 0.014, high: 0.165 }), 20));
+    }
+    lines.push(
+      knockoutLine({ ...base, knockout: true, fastShare: 0.45 }) ?? "",
+      tooNewLine({ ...base, tooNew: 3 }) ?? "",
+      ...channelRows({
+        ...base,
+        channels: [
+          { channel: "cold", applications: 30, responded: 3 },
+          { channel: "referral", applications: 4, responded: 2 },
+        ],
+      }).flatMap((r) => [r.name, r.line]),
+      ...LATENCY_ROWS.map((r) => r.name),
+      DIAGNOSTICS_EMPTY,
+      STEPS_NOTE,
+    );
+    const hard = lines.flatMap(sentencesOf).flatMap((s) => {
+      const why = tooHard(s);
+      return why ? [`${s} (${why})`] : [];
+    });
+    expect(hard).toEqual([]);
   });
 });

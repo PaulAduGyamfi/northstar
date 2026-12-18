@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import {
@@ -49,12 +50,15 @@ export async function DiagnosticsSection() {
   }
   const recent = tooNewLine(d);
   const knockout = knockoutLine(d);
+  const diagnosis = diagnosisLine(d);
   return (
     <section className={`card ${styles.panel}`} aria-labelledby="metrics-search">
       <h2 id="metrics-search">Where your search loses people</h2>
-      <p>
-        <strong>{diagnosisLine(d)}</strong>
-      </p>
+      {diagnosis ? (
+        <p>
+          <strong>{diagnosis}</strong>
+        </p>
+      ) : null}
       <div className={styles.breakdown}>
         <h3>Each step</h3>
         <ul className={`switch-list ${styles.rows}`}>
@@ -107,6 +111,12 @@ export async function DiagnosticsSection() {
               <span className="muted">
                 {r.evidence}
                 {r.next ? ` Next: ${r.next}` : ""}
+                {r.link ? (
+                  <>
+                    {" "}
+                    <Link href={r.link.href}>{r.link.label}</Link>
+                  </>
+                ) : null}
               </span>
             </li>
           ))}

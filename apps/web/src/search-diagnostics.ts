@@ -99,9 +99,9 @@ export const STEPS_NOTE =
   "The guesses are rough starting points, not facts from a study. The range shows where the true rate likely is.";
 
 export const LATENCY_ROWS: { key: keyof DiagnosticsView["latency"]; name: string }[] = [
-  { key: "lt24h", name: "No within a day" },
-  { key: "d1to7", name: "No in 1 to 7 days" },
-  { key: "gt7d", name: "No after a week" },
+  { key: "lt24h", name: "Turned down within a day" },
+  { key: "d1to7", name: "Turned down in 1 to 7 days" },
+  { key: "gt7d", name: "Turned down after a week" },
   { key: "never", name: "Never heard back" },
 ];
 
@@ -145,7 +145,7 @@ const IDEAS: Record<string, { title: string; next: string }> = {
   },
   H4: {
     title: "How you come across on first calls",
-    next: "Practise your short pitch and check your pay ask against posted ranges.",
+    next: "Practice your short pitch and check your pay ask against posted ranges.",
   },
   H5: {
     title: "The gap since your last job",
@@ -157,7 +157,7 @@ const IDEAS: Record<string, { title: string; next: string }> = {
   },
   H8: {
     title: "How interviews go",
-    next: "Ask for feedback after technical rounds and practise the weak spots.",
+    next: "Ask for feedback after technical rounds and practice the weak spots.",
   },
   H9: {
     title: "The job market",
@@ -169,7 +169,7 @@ const IDEAS: Record<string, { title: string; next: string }> = {
   },
   H11: {
     title: "Dates or titles that don't match",
-    next: "Check your past jobs in Account and fix any that differ.",
+    next: "Fix your past jobs in Account. The check itself doesn't run from the app yet.",
   },
 };
 
@@ -179,20 +179,27 @@ export const STATUS_WORDS: Record<string, string> = {
   untested: "Not tested yet",
 };
 
-const steps = (keys: unknown): string =>
-  Array.isArray(keys)
-    ? keys
-        .map((k) => (typeof k === "string" ? stepName(k) : null))
-        .filter((n): n is string => n !== null)
-        .join(" and ")
-    : "";
 const num = (x: unknown): number | null => (typeof x === "number" ? x : null);
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+// The step or steps an idea covers, as a short name: one step by its own name, two as "the
+// interview steps" (H8), so the sentence stays short enough to read.
+function stepsName(keys: unknown): string | null {
+  if (!Array.isArray(keys)) return null;
+  const names = keys.map((k) => (typeof k === "string" ? stepName(k) : null));
+  if (names.length === 0 || names.some((n) => n === null)) return null;
+  return names.length === 1 ? (names[0] ?? null) : "the interview steps";
+}
+
+// What the evidence needs from the rest of the answer.
+type Context = Pick<DiagnosticsView, "minSample" | "leakiest">;
 
 // What the data says about one idea, from its basis; null when the page can't word it.
 export function evidenceLine(
   basis: { kind: string } & Record<string, unknown>,
-  minSample: number,
+  ctx: Context,
 ): string | null {
+  const need = ctx.minSample;
   switch (basis.kind) {
     case "needs":
       return basis.data === "market"
@@ -202,33 +209,38 @@ export function evidenceLine(
       const fast = num(basis.fast);
       const timed = num(basis.timed);
       if (fast === null || timed === null) return null;
-      return timed < minSample
-        ? `${timed} timed noes so far. It needs ${minSample}.`
-        : `${fast} of ${timed} noes came within a day.`;
+      return timed < need
+        ? `${plural(timed, "turn-down has a date", "turn-downs have a date")} so far. Northstar needs ${need}.`
+        : `${fast} of ${timed} turn-downs came within a day.`;
     }
     case "cold": {
       const cold = num(basis.cold);
       const known = num(basis.known);
       if (cold === null || known === null) return null;
-      return known < minSample
-        ? `${known} applications say how you applied. It needs ${minSample}.`
+      return known < need
+        ? `${plural(known, "application says", "applications say")} how you applied. Northstar needs ${need}.`
         : `${cold} of ${known} applications were on your own.`;
     }
     case "steps": {
-      const names = steps(basis.steps);
-      if (names === "") return null;
-      if (basis.verdict === "leakiest") return `${names}: the weakest step, under its guess.`;
-      if (basis.verdict === "at_baseline") return `${names}: at or above its guess.`;
-      return `${names}: not enough data, or not the weakest step.`;
+      const name = stepsName(basis.steps);
+      if (name === null) return null;
+      if (basis.verdict === "leakiest") {
+        // Name the one step that is under its guess, from the answer itself.
+        const weakest = ctx.leakiest ? stepName(ctx.leakiest) : null;
+        return weakest ? `The weakest step, ${weakest}, is under its guess.` : null;
+      }
+      // "ok" in the funnel means the likely range reaches the guess, not that the rate does.
+      if (basis.verdict === "at_baseline") return `Nothing in ${name} is clearly under its guess.`;
+      return `Not enough data yet on ${name}, or it isn't the weakest step.`;
     }
     case "facts": {
       const m = basis.mismatches;
-      if (m === null) return "Your past jobs haven't been checked yet.";
+      if (m === null) return "Your past jobs haven't been checked against your resume yet.";
       const n = num(m);
       if (n === null) return null;
       return n === 0
-        ? "Your last check found nothing that differs."
-        : `Your last check found ${n} ${n === 1 ? "thing that differs" : "things that differ"}.`;
+        ? "The last check of your past jobs found nothing that differs."
+        : `The last check of your past jobs found ${plural(n, "thing that differs", "things that differ")}.`;
     }
     default:
       return null;
@@ -241,6 +253,13 @@ export type IdeaRow = {
   status: string;
   evidence: string;
   next: string | null;
+  // A page in the app that helps with this idea, when there is one.
+  link: { href: string; label: string } | null;
+};
+
+// Where to act on an idea in the app (H11: the record of your past jobs).
+const LINKS: Record<string, IdeaRow["link"]> = {
+  H11: { href: "/settings/facts", label: "Your past jobs" },
 };
 
 // The board in words: an idea the page doesn't know, or can't word, is left out. A ruled-out idea
@@ -249,7 +268,7 @@ export function ideaRows(d: DiagnosticsView): IdeaRow[] {
   return d.hypotheses.flatMap((h) => {
     const idea = IDEAS[h.id];
     const status = STATUS_WORDS[h.status];
-    const evidence = evidenceLine(h.basis, d.minSample);
+    const evidence = evidenceLine(h.basis, d);
     if (!idea || !status || evidence === null) return [];
     return [
       {
@@ -258,24 +277,33 @@ export function ideaRows(d: DiagnosticsView): IdeaRow[] {
         status,
         evidence,
         next: h.status === "weakened" ? null : idea.next,
+        link: LINKS[h.id] ?? null,
       },
     ];
   });
 }
 
-// The one top diagnosis: the most likely leak, why and what to test next.
-export function diagnosisLine(d: DiagnosticsView): string {
+const stepLeak = (step: string): string | null => {
+  const name = stepName(step);
+  return name
+    ? `Most likely leak: ${name}. The cause isn't clear yet. Next: fill the gaps the ideas below still need.`
+    : null;
+};
+
+// The one top diagnosis: the most likely leak, why and what to test next. An idea the page can't
+// word falls back to the weakest step; with neither, no line at all, never a false "not enough".
+export function diagnosisLine(d: DiagnosticsView): string | null {
   const dx = d.diagnosis;
   if (dx.kind === "hypothesis" && typeof dx.id === "string") {
     const row = ideaRows(d).find((r) => r.id === dx.id);
-    if (row)
-      return `Most likely leak: ${row.title.toLowerCase()}. Why: ${row.evidence} Next: ${row.next ?? ""}`.trim();
-  }
-  if (dx.kind === "step" && typeof dx.step === "string") {
-    const name = stepName(dx.step);
-    if (name) {
-      return `Most likely leak: ${name.toLowerCase()}. The cause isn't clear yet. Next: fill the gaps the ideas below still need.`;
+    if (row) {
+      const next = row.next ? ` Next: ${row.next}` : "";
+      return `Most likely leak: ${row.title.toLowerCase()}. ${row.evidence}${next}`;
     }
+    return d.leakiest ? stepLeak(d.leakiest) : null;
   }
-  return "Not enough data yet to name a leak.";
+  if (dx.kind === "step" && typeof dx.step === "string") return stepLeak(dx.step);
+  if (dx.kind === "none") return NO_LEAK_YET;
+  return null;
 }
+export const NO_LEAK_YET = "Not enough data yet to name a leak.";

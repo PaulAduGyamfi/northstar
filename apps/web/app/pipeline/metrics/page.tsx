@@ -109,10 +109,7 @@ export default async function MetricsPage() {
               </li>
             ))}
           </ul>
-          <p className="muted">
-            Here screens and onsites both count as interviewing. Below, your full history shows each
-            step.
-          </p>
+          <p className="muted">Here screens and onsites both count as interviewing.</p>
           {gmail ? null : (
             <p>
               {MAIL_NOT_CONNECTED} <Link href="/settings/google">Connect Gmail and Calendar</Link>
