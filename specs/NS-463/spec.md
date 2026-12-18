@@ -6,7 +6,7 @@ Requirements: ANS-001, APPLY-004, OBS-001
 
 ## Why
 
-Vanta's Ashby form now reads fully, but it stops before approval as `unmapped_required` and
+The first Ashby form now reads fully, but it stops before approval as `unmapped_required` and
 nothing says which questions are missing. For a Greenhouse form, `missingSettingsForApplication`
 names each saved answer the package waits on, and the application page lists them, linked to
 "Answers for application forms". For a general filler job (Ashby, career sites) it answers

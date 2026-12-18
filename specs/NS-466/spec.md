@@ -4,7 +4,7 @@ Parent: #794 (fill-only round of NS-459, #1169). Issue: #1183.
 
 ## Why
 
-Plaid's Ashby form stopped at `not_a_form` (`unreachable_field`). Three diagnostics on its public
+The second Ashby form stopped at `not_a_form` (`unreachable_field`). Three diagnostics on its public
 application page (2026-12-17, read-only, structure only) show why. Its three required checkbox
 questions don't have one shared name per question:
 
@@ -40,8 +40,8 @@ another size touched nothing.
 
 ## Also: NS-465's title search (outside the plan)
 
-Re-running fill-only after NS-465 showed its title search finding nothing on Google's live posting:
-Google puts about 1 MB of inline styles before its `<title>`, past NS-465's 256 KiB cap. The search
+Re-running fill-only after NS-465 showed its title search missing a live careers posting.
+About 1 MB of inline styles preceded its `<title>`, past NS-465's 256 KiB cap. The search
 now reads up to the page's own `</head>` or `<body` (still forward scans only), and the 256 KiB cap
 applies only to a page that marks neither. Tests: a title deep in a large head is read; a title in
 the body is not; the existing tests are unchanged.

@@ -42,13 +42,13 @@ Start with **Up next** for the highest-priority action. **Finish setting up** op
 
 Select **Check now** on Jobs or Activity. Northstar checks employer boards that are due and searches your connected Gmail account for LinkedIn job alerts from the past 30 days. Select the listing count on the radar to see results while the scan continues.
 
-**Jobs → For you** combines recent matches, LinkedIn jobs, incomplete postings and jobs you saved in one list. Each page shows up to 25 jobs. Choose a page number or type one in **Go to** at either end of the list.
+**Jobs → For you** combines recent matches, jobs from alert emails, incomplete postings and jobs you saved in one list. Each page shows up to 25 jobs. Choose a page number or type one in **Go to** at either end of the list.
 
-**Saved by you** marks a job you added. **LinkedIn** shows where Northstar found a posting. A job can have both labels. The ring shows its fit score. Select the job title for details or **Open posting** for the original listing.
+**Saved by you** marks a job you added. The ring shows its fit score. Select the job title for details or **Open posting** for the original listing.
 
 Type a title, company or location to see matches from the first letter. Northstar updates the list as you type and searches across all pages. Clearing the search keeps your filters and sort order. Sort by recommendation, fit, date or company. **Filters** lets you narrow the entire view by source, work type, score and recency. Changing a search, filter or sort returns you to page 1. **Clear all** keeps your sort order.
 
-**Check now** also revisits [incomplete LinkedIn imports](#linkedin-job-alerts-in-gmail), even if no new email arrives. With a resume and job preferences saved, Northstar scores each complete posting as it arrives. Expand **Why this match** to see what went into a score. Select **Prepare an application** to start a draft. Expand **LinkedIn alerts → LinkedIn only** for the latest 20 unresolved postings. The 30-day totals separate repeat mentions, unchecked links, missing details and jobs without a score.
+**Check now** also revisits [incomplete LinkedIn imports](#linkedin-job-alerts-in-gmail), even if no new email arrives. With a resume and job preferences saved, Northstar scores each complete posting as it arrives. Expand **Why this match** to see what went into a score. Select **Prepare an application** to start a draft. Expand **Job alert emails → No company link yet** for the latest 20 unresolved postings. The 30-day totals separate repeat mentions, unchecked links, missing details and jobs without a score.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/jobs-dark.png">
@@ -61,7 +61,7 @@ Type a title, company or location to see matches from the first letter. Northsta
 | Other recent roles that match your resume | **Worth a look** |
 | Strong matches more than 30 days old | **Older** |
 | All the jobs you saved, including older jobs and drafts | **For you → Filters → Source → Saved by you** |
-| Jobs from LinkedIn | **Filters → Source → LinkedIn** |
+| Jobs from alert emails | **Filters → Source → Job alert emails** |
 
 **Received** shows when the alert arrived. **Posted** uses the employer's date. **First seen** tells you when Northstar found an undated posting.
 
@@ -151,8 +151,8 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 - **Resume tailoring.** Northstar checks wording changes against the layout of your uploaded PDF or DOCX. If it can't verify the changes, it keeps the original file. Text and Markdown imports produce a PDF with embedded Latin and extended Latin fonts. Northstar holds new files if the work history conflicts with your saved employment record. [Choose which file to send](#resume-setup).
 - **Answer bank.** Draft screening answers from your stories and reuse approved answers for matching questions. Application-specific answers stay with that application.
 - **Form filling.** Northstar can follow up to two unambiguous Apply links for the same job, wait for a late form and retry a temporary page load failure once. It checks contact details and profile answers against the form, including exact country and state choices. A local proxy checks public network addresses.
-- **Company careers pages.** Paste a link to one open job. Northstar can follow up to two clear Apply links for the same posting, including a form embedded on the same site. American Express and JPMorgan Chase use Oracle's email verification flow on supported boards. Databricks and MongoDB links can open the employer’s official Greenhouse form. Confirm any required eligibility choices for that application. If the destination changes or the receipt is unclear, Northstar stops to avoid submitting to the wrong role or applying twice.
-- **Hosted applications.** Northstar checks the employer and posting before preparing a recognized Lever or Workable link. Only compatible forms that post directly to that application qualify for this path. Custom widgets, a different destination or an unverified receipt can still require your help. Northstar never retries a submit click because a receipt is slow.
+- **Company careers pages.** Paste a link to one open job. Northstar can follow up to two clear Apply links for the same posting, including a form embedded on the same site. Databricks and MongoDB links can open the employer’s official Greenhouse form. Northstar sends by itself only on Greenhouse, Ashby and hosted Lever forms, where it can check for a receipt ([ADR-0078](docs/adr/0078-headless-sending-on-four-job-sites.md)). On other sites, including Oracle and Workday, it prepares the resume and answers and the extension fills the form for you to submit. SmartRecruiters pages, and sites whose terms forbid automated use, get no fill. Confirm any required eligibility choices for that application. If the destination changes or the receipt is unclear, Northstar stops to avoid submitting to the wrong role or applying twice.
+- **Hosted applications.** Northstar checks the employer and posting before preparing a recognized Lever or Workable link. Only a hosted Lever form that posts directly to that application is sent by Northstar; a Workable posting goes to the extension for you to submit. Custom widgets, a different destination or an unverified receipt can still require your help. Northstar never retries a submit click because a receipt is slow.
 - **Questions in common.** In **Needs you**, check which jobs ask the same question. Choose to remember an answer for matching jobs or open one job to answer only for that role. Saving automatically requests preparation. **Try again now** remains available if the worker was offline. Your sending rules stay in force.
 - **Human handoff.** On supported Ashby applications, you can [complete a reCAPTCHA or enter an email code](docs/runbooks/beta.md#live-verification-on-ashby) in the signed-in app before the countdown ends. Northstar waits for the receipt without pressing Submit again. Other challenges go to manual review. For eligible handoffs, use a short-lived code to let the extension prefill approved values.
 
@@ -264,7 +264,7 @@ In **Account → Resume and tailoring**, choose a PDF, Word document (`.docx`), 
 1. Follow the [Google read setup](docs/runbooks/beta.md#turning-things-on). Go to **Account → Connections → Gmail and Calendar** and connect the mailbox that receives your alerts. Read access is enough for importing.
 2. Choose **Check now** on Activity or Jobs. Northstar checks Gmail for alerts from the last 30 days, even if no employer boards are due.
 3. Watch the radar for progress. Northstar never opens LinkedIn in the background. It checks saved company links against existing jobs and can read missing details from the public employer posting. **Stop checking links** cancels that check. Gmail and board scans continue.
-4. In **Jobs → For you**, open **Filters** and choose **All sources** or **LinkedIn** under **Source**, then **Apply filters**. If a listing still has only a link, select **Open posting** and use **Save this job** in Chrome on the employer's page. Expand **LinkedIn alerts → LinkedIn only** to open postings without an external destination, then use **Save this job** in the [Chrome extension](#chrome-extension) on that open posting to add its company link and details. Importing a job never starts an application.
+4. In **Jobs → For you**, open **Filters** and choose **All sources** or **Job alert emails** under **Source**, then **Apply filters**. If a listing still has only a link, select **Open posting** and use **Save this job** in Chrome on the employer's page. Expand **Job alert emails → No company link yet** to open postings without an external destination, then use **Save this job** in the [Chrome extension](#chrome-extension) on that open posting to add its company link and details. Importing a job never starts an application.
 
 Northstar reads your alerts from Gmail and never loads LinkedIn pages you aren't viewing ([ADR-0077](docs/adr/0077-no-background-linkedin.md)). **Check now** can still [read saved employer postings](docs/adr/0070-linkedin-recovery.md) without browser cookies. Scheduled inbox checks only import and match alerts.
 
@@ -301,6 +301,13 @@ demands, expired deadlines or publication dates over 90 days old are skipped.
 USD hourly and monthly ranges use 2,080 hours or 12 months per year. Other
 currencies retain their published units. See [how coverage and expiry work](docs/adr/0060-job-channel.md).
 
+#### Board checks and freshness
+
+New watches may bring in older jobs. Northstar keeps undated inventory out of fresh alerts.
+A board shows how many postings Northstar couldn't read on the last successful check.
+Northstar keeps up to 500 automatically discovered boards per person. It stops watching
+one after 30 complete checks without a match. Boards you add yourself stay on your list.
+
 ### Developing & running checks
 
 ```bash
@@ -335,40 +342,3 @@ CI also runs repository scans, boundary and parity tests, replay evaluations and
 <div align="center">
   <sub>Built with care under the <a href="LICENSE">Apache-2.0 License</a>. Public repository — all screenshots and fixtures use 100% synthetic data.</sub>
 </div>
-
-### Board checks and freshness
-
-New watches may bring in older jobs. Northstar keeps undated inventory out of fresh alerts.
-A board shows how many postings Northstar couldn't read on the last successful check.
-Northstar keeps up to 500 automatically discovered boards per person. It stops watching
-one after 30 complete checks without a match. Boards you add yourself stay on your list.
-
-## Batch application notifications and offer a personal cover letter (NS-427)
-
-Schedule one application approval notification per hour. Keep Approve for a single item. Group submitted applications and checked receipts at the first pass from 19:00 in ALERT_TIME_ZONE or UTC. Include unchecked receipts in attention. Offer a letter in Activity after two distinct drafts and remember dismissal.
-
-## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
-
-Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.
-
-## Validate stored plans and report read failures consistently (NS-430)
-
-Complete the setup audit by validating weekly growth plans, returning 503 for unavailable database reads and routing runtime settings through configuration loaders.
-
-## Check Applications overflow in real Chromium (NS-431)
-
-Verify that Live, Queue and List stay within 320, 390 and 1280 pixel viewports, including the full segmented control. Use the actual view with compiled CSS in an offline browser.
-Install Chromium with `pnpm --filter @northstar/gateways exec playwright-core install chromium` before running the browser tests.
-
-## Review scanned résumé text locally before importing (NS-455)
-
-Detect pages with no text and image pages with fewer than 40 non-space text characters. Read up to four such pages with bounded local tools and present an editable review before profile extraction. Preserve the original attachment. Reject missing, protected, oversized and unreadable input without updating the profile. A searchable copy is still required for independent attachment checks before sending.
-Use optional Linux prlimit, Poppler pdftoppm and English Tesseract via pipes. Limit each process to 512 MiB, eight CPU seconds and ten elapsed seconds, with a 25-second scan budget. Keep only hashes and review tickets in memory for 30 minutes. Reviewed text follows the existing profile extraction route. No OCR service or new network access.
-
-## Hold forms with required Greenhouse disclosures before approval (NS-457)
-
-Inspect the separate demographic, compliance and data consent groups on Greenhouse forms. Keep voluntary questions optional. Stop required external disclosures before package assembly and at approval, and offer a link to finish by hand.
-
-## Suggest likely reposts from local job details (NS-458)
-
-Compare recent roles with existing applications before scoring. Offer one clear match for user review. Never merge based on the local score. Preserve dismissals and application history across detectors.

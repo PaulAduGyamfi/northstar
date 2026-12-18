@@ -3,5 +3,8 @@
   "total": 6,
   "model": "claude-opus-5-5",
   "promptVersion": 3,
-  "date": "2026-11-27"
+  "date": "2026-11-27",
+  "inputTokens": 2068,
+  "outputTokens": 872,
+  "costUsd": 0.037778
 }

@@ -172,7 +172,7 @@ finish. See [AI costs and limits](../cost-model.md) for details.
    is active under **Status** → **Pause or resume**. It needs `WORKER_CHROMIUM_PATH`
    in `.env.app`. `pnpm start` fills it in when it finds Chromium or Chrome. If it found none,
    ask for help setting the path to full Chromium. Playwright's smaller headless shell sends
-   on known sites but can't fill forms on other career sites. Status shows **Needs setting up**
+   on Greenhouse but can't fill Ashby or hosted Lever forms. Status shows **Needs setting up**
    while that shell is selected. Restart after changing the path. `WORKER_APPLY_BROWSER=off`
    starts sending off. Resume **Sending applications** last, when you're ready for pending
    approvals to take effect. Check **Needs your attention** for any that timed out.
@@ -422,27 +422,26 @@ resuming.
   If the site flags an invalid answer after sending or shows no clear receipt, open **What the
   browser saw** on the application and review the saved picture if available. Check the site
   or your email before trying again to avoid a duplicate.
-- **Other career sites**. Northstar fills the first page and uses approved answers on later
-  pages. It confirms submission when the form disappears and a new receipt appears at a
-  different path on the same host. If the result is unclear, open **Activity** → **Finish
-  it yourself** and check the site or your email before submitting again.
+- **Lever**: Northstar fills a hosted Lever posting's own application form after your OK and
+  presses Submit once. If the result is unclear, open **Activity** → **Finish it yourself** and
+  check the site or your email before submitting again.
+- **Everything else** (Workday, Oracle, Workable, iCIMS, a company's own career site): Northstar
+  no longer sends these by itself, because it can't yet prove the site received them
+  ([ADR-0078](../adr/0078-headless-sending-on-four-job-sites.md)). It tailors your resume and
+  prepares the answers, then the job stops for you. The application page has the resume to
+  download and **Fill the form with the extension**: open the posting, paste the code into the
+  extension on that tab, check what it filled and press Submit yourself. Then choose **I
+  applied**. A site whose terms forbid automated use gets no fill.
+- **SmartRecruiters**: prepared the same way, with the resume and answers ready, but the
+  extension doesn't fill these pages yet. Copy the answers in yourself and choose **I applied**.
 - **Google careers and Deloitte:** these need your own sign-in, so you apply yourself. The
   application page has the tailored resume to download and **Fill the form with the extension**.
   Sign in to the site, then paste the code into the extension on that tab; it fills the boxes it
   knows and never presses a button. When you're done, choose **I applied**.
-- **Workday:** once Gmail and Calendar are connected, Northstar prepares a Workday job whose links
-  all name one application page. Its account step usually stops for you under **Finish it
-  yourself**, since what Workday shows after each button isn't recorded yet. Other sites behind
-  an account wall are still left out.
-- **Oracle:** Northstar signs in with the code the site emails you, fills every section after
-  your OK and presses Submit once. It can't yet tell whether the site took it, so after sending it
-  shows under **Finish it yourself** for you to check it went through. See "Oracle sites" below.
-- **Lever and Workable:** Northstar prepares a link it can tie to one posting's own application
-  form. **SmartRecruiters:** Northstar can't prepare these yet and leaves them out.
 
 **What to tick in Review.** Open **Open the resume** and **Show the answers** before you approve.
-An application to a company's own career site is approved on its own card. Its answers may list
-saved answers to sensitive questions with a box beside each. Tick only the ones you're happy for a
+An application sent through the general form filler (an Ashby or hosted Lever posting) is approved on its
+own card. Its answers may list saved answers to sensitive questions with a box beside each. Tick only the ones you're happy for a
 later page to get, then choose **Add the ticked answers**. It waits for your OK again.
 
 A cover letter goes exactly as stored. A letter Northstar wrote says so on its card: choose **Show
@@ -466,60 +465,11 @@ under **Account** → **Profile & documents** → **Cover letter**.
 - **Another file**, such as a transcript. The page has **Files this job asks for**. Add each as a
   PDF while the application is still being prepared. The card in Review says which files go.
 
-**Oracle sites:**
-
-- Oracle's form needs **Your postal address** (see "Fill these in first"). Northstar picks your
-  country, ZIP code, city, state and county from the site's own lists, and your phone's country
-  code from your phone number or your country. Write your country as the site lists it, such as
-  "United States". Northstar types your street into the site's address box, and the site's own
-  address hints may see it, as when you type it yourself. Northstar never picks one of them.
-- The site signs you in with a code it emails you. Northstar reads that email itself, so connect
-  **Gmail and Calendar** and add the company under **Company web addresses**.
-- Its card in Review says "Approving lets Northstar sign it as: …" with your name, without a
-  click. Approving signs the company's e-signature statement with that name. The statement's
-  words are the company's own and aren't shown on the card: read them on its site first if you
-  want to. Approve only if that is right. The same name goes in the site's preferred name box.
-- If you saved details on the site from an earlier application (your education, say), Northstar
-  leaves them as they are and sends them with this one. An answer the site kept that you never
-  approved still makes it stop for you before Submit.
-- After Submit it shows under **Finish it yourself** for you to check it went through, until a
-  real confirmation page is recorded.
-
-**Oracle: what to watch on your first real run.** These are what a live Oracle site may do that
-the recorded pages and tests don't show. Each one stops the run safely and keeps what the
-browser saw (**What the browser saw** on the application's page); none sends anything twice.
-
-- **The code email.** Northstar waits only for mail from the company web addresses you saved, or
-  an address under one, such as mail.<company>.com (your example came from one of those). Save the
-  company's address before you approve. If another company's code comes from somewhere else,
-  Northstar never sees it and the run stops for you: tell an agent who sent it.
-- **Your resume and other files.** Northstar doesn't upload files on Oracle sites yet, and the
-  card in Review says so. If the site kept a resume from an earlier application, that one
-  goes, not the one tailored for this job. If none is kept and the site asks for one, or for a
-  cover letter, the run stops on the first page.
-- **Education.** If you never applied on this site, it asks you to add your education first.
-  That form isn't recorded, so the run stops on that page.
-- **Answers the site kept, and your title.** Gender, race, veteran status or a title it kept from
-  before, which you never approved here, make the run stop before Submit. Clear them on the site,
-  or apply there yourself. Northstar never picks a title (Mr., Ms. and the like), so a site that
-  requires one stops on the first page.
-- **Address Line 1.** Its suggestions come from Oracle's map service. Northstar types the line
-  and leaves them alone; if the list stays open over the next boxes, the run may stop there.
-- **Your state and phone.** The state list shows the short code, such as "NY". Save your state
-  that way. Check the phone box doesn't show the country code twice ("+1 +1 …"). If the country
-  code box shows only "+1" after the pick, the run stops on the first page.
-- **County and the last page's questions.** Neither is in the recorded pages. Northstar fills a
-  County box only from the county you saved with your address. The equal-opportunity questions
-  (gender, race, veteran status) on the last page stay empty when they are optional. If either is
-  required, the run stops before Submit: answer them on the site and choose **I submitted it**.
-- **A list that loads slowly.** Northstar waits about 5 seconds for a list's rows, types the
-  whole value once more for a list that answers only a whole value (such as ZIP codes), and
-  opens a list with its own arrow button when typing doesn't. A slower site stops the run.
-- **A stop part way.** Each section saves on the site when Northstar presses Next, so a stop
-  leaves a draft there that your next visit picks up. Northstar won't send that application again
-  by itself: finish it on the site (it emails you a new code), then choose **I submitted it**.
-- **Another kind of Oracle link.** Only links shaped `<company>.fa.<region>.oraclecloud.com`
-  are read as Oracle. Others go to the general filler, which stops for you.
+**Oracle sites.** Oracle jobs now stop for you like the other sites above. Northstar's own
+Oracle sign-in and section filling are kept in the code but don't run for new jobs
+([ADR-0078](../adr/0078-headless-sending-on-four-job-sites.md)). An Oracle application approved
+before that change ends as a stuck item under **Needs your attention**; apply on the site with the
+extension instead.
 
 **Saved jobs.** Choose **Remove** on a saved job or draft and confirm. This clears it
 from Saved jobs. It can still appear in matches. Applications and their history stay in
@@ -601,19 +551,16 @@ is sent. They need your Claude key in `.env.app`.
    `funnel inbox` and `funnel interviews` yourself. Follow step 5 of "Turning things on": the read
    sign-in in `.env.app`, then **Account** → **Connections** → **Gmail and Calendar** →
    **Connect Gmail and Calendar**. Check the connection with `pnpm beta:check`. Allow 20 minutes.
-4. **Re-record each AI helper once, so its cost is watched (#724).** Three helpers still run on
-   hand-written examples: `cover-letter`, `form-map` and `interview-brief-summary`. Record them too.
-   And no saved baseline has its cost yet, so CI can't catch a helper that
-   suddenly costs much more. For each helper, run one command, then hand the changed files
-   (`evals/<name>/`) to an agent for a pull request (`main` takes changes only through one):
+4. **Re-record the last two AI helpers, so their cost is watched (#724).** 13 of the 15 helpers
+   now have a recorded cost in their saved baseline, so CI catches one that suddenly costs much
+   more. Two don't yet: `reply-draft` and `story-draft`. For each, run one command, then hand the
+   changed files (`evals/<name>/`) to an agent for a pull request (`main` takes changes only
+   through one):
    `pnpm --filter evals eval <name> --record --update-baseline`
    Use one run, not a recording and then a separate live run: a second run can cost a little
-   differently, and CI compares against this one. The names are `answer-draft`, `job-extract`,
-   `job-match`, `mail-classify`, `positioning-thesis`, `profile-extract`, `question-confirm`,
-   `recruiter-extract`, `reply-draft`, `resume-tailor`, `story-draft` and
-   `verification-extract`. Do `profile-extract` after step 5. If a helper passes fewer cases than
-   its old `baseline.json` says, keep its old files and say so on #724. About 5 minutes and a few
-   cents each.
+   differently, and CI compares against this one. If a helper passes fewer cases than its old
+   `baseline.json` says, keep its old files and say so on #724. `cover-letter` still keeps its
+   hand-written examples until you decide #1219. About 5 minutes and a few cents each.
 5. **Fix the two-column resume case (#133).** Paste the text from the issue into the
    `two-column-pdf` case in `evals/profile-extract/cases.jsonl`. Then run
    `pnpm --filter evals eval profile-extract --record --update-baseline` and hand the files to an
@@ -626,32 +573,28 @@ is sent. They need your Claude key in `.env.app`.
    the job in Chrome and paste it into **Fill this form** in the Northstar extension.
    Check the answers before submitting. Report on the issue whether it filled the form.
    About 10 minutes.
-8. **Let Northstar make one test account on a Workday site (#568).** Northstar can't yet tell
-   what Workday shows after each button (signed in, a wrong password, "check your email"). Seeing
-   it once means making a real account under your name on a Workday career site you pick. Say yes
-   or no on the issue, and name the site. About 20 minutes with an agent.
-9. **Accept the decisions that have shipped.** [The acceptance batch](../adr/acceptance-batch-2026-12.md)
+8. **Accept the decisions that have shipped.** [The acceptance batch](../adr/acceptance-batch-2026-12.md)
    lists every decision still marked Proposed or with no status, with where its code is. Say
    which to accept. Two need a choice: [the observability stack](../adr/0008-observability-stack.md)
    is only partly built, and [the obsidian look](../adr/0045-obsidian-dark-look-and-three-tab-dock.md)
    was replaced by Daylight. About 15 minutes.
-10. **AI helpers.** Picking a sign-in code from an email (#164) and drafting your one-line
+9. **AI helpers.** Picking a sign-in code from an email (#164) and drafting your one-line
     summary (#166) are on by default with a Claude key; pause either on Status. Resume rewording
     (#149) stays off while **Applications made only from your details** is on, so a reworded
     resume always waits for your OK. Pause that rule to turn rewording on. Model help with job
     matching (#158) has its recordings but nothing turns it on yet.
-11. **Grade 50 recruiter emails (#266).** Give 50 real recruiter emails your own A–F grade, so
+10. **Grade 50 recruiter emails (#266).** Give 50 real recruiter emails your own A–F grade, so
     Northstar can measure how often it agrees with you. An agent makes the empty file in
     `evals/**/private/` (never committed); you paste the emails in yourself. Never paste them into
     a GitHub issue, and never run `--live` or `--record` on that file. About an hour.
-12. **Pick how alike two jobs must be (#469).** Put an OpenAI key in `.env.app`, run
+11. **Pick how alike two jobs must be (#469).** Put an OpenAI key in `.env.app`, run
     `pnpm --filter evals eval dupes --record` (less than a cent) and pick the number from its
     report. Then turn on **Spot the same job posted twice** under **Account** → **Automation**.
     About 15 minutes.
-13. **Let an agent tighten the shell-command guard (#381, really NS-264).** Agents may not change
+12. **Let an agent tighten the shell-command guard (#381, really NS-264).** Agents may not change
     `.claude/hooks/` without you. Say yes or no on the issue; if yes, approve the edit when it
     asks. About 5 minutes.
-14. **Look at the dependency updates (#769, #558, #345).** Dependabot opened them for the npm
+13. **Look at the dependency updates (#769, #558, #345).** Dependabot opened them for the npm
     packages, the compose images and the GitHub Actions. Agents may not change those, so each
     needs your review and merge. About 10 minutes each.
 
