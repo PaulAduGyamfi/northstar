@@ -200,7 +200,7 @@ async function checkTarget(deps: FetchDeps, raw: string): Promise<void> {
 // content-length said.
 const mb = (bytes: number) => `${bytes / 1024 / 1024} MB`;
 
-async function readCapped(res: Response, maxBytes: number): Promise<string> {
+export async function readCapped(res: Response, maxBytes: number): Promise<string> {
   if (!res.body) return "";
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];

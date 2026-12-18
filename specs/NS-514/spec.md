@@ -1,6 +1,6 @@
 # NS-514: Job-data provider client with an endpoint allowlist, caps and switches
 
-Status: draft
+Status: done
 Requirements: SRC-001, SRC-012, RES-002, RES-005, RES-009 (by analogy: request caps)
 Rules that apply: ADR-0003, ADR-0007, `docs/job-data-apis-terms.md`, `.claude/rules/gateways.md`
 (job sources), `.claude/rules/web.md` (no job sources on screen)
@@ -30,7 +30,7 @@ conditions are code before any request can go out.
   - `client.ts`: `requestJobData(ports, endpoint, query)`. Order: allowlist, setting on, key set,
     the `source:jobdata` kill switch, the day's and month's caps, the `source:jobdata` breaker,
     then the request is counted and sent: https to the fixed host only, the key in the
-    `Authorization` header, no redirects followed, 60 s, at most `JOB_DATA_MAX_BYTES`. No answer,
+    `Authorization` header, no redirects followed, 65 s (the provider allows 60 s, plus 5 s for the body), at most `JOB_DATA_MAX_BYTES`. No answer,
     429 and 5xx count against the breaker; any other answer is the provider answering. One
     `source.job_data` span: endpoint, status, counts, never the key, a query value or a posting.
 - `packages/db/src/job-data-request-write.ts`: `recordJobDataRequest` (one
@@ -39,13 +39,13 @@ conditions are code before any request can go out.
 - `.env.example`'s Apps part names the four settings with placeholders.
 
 ## Acceptance criteria
-- [ ] `active-jb` (and any path off the list) is refused before any port runs, with a test.
-- [ ] Off, no key, a paused switch, a reached cap and an open breaker each send nothing.
-- [ ] A request carries the key only in its header, to the fixed host, with redirects refused.
-- [ ] Parsed postings hold only the normalized fields; job-board and non-https items are dropped.
-- [ ] 429, 5xx and no answer count against the breaker; a 401 doesn't.
-- [ ] Tests run offline on synthetic answers shaped like the documented schema.
-- [ ] No visible text names the provider (`no-sources.test.ts` unchanged and passing).
+- [x] `active-jb` (and any path off the list) is refused before any port runs, with a test.
+- [x] Off, no key, a paused switch, a reached cap and an open breaker each send nothing.
+- [x] A request carries the key only in its header, to the fixed host, with redirects refused.
+- [x] Parsed postings hold only the normalized fields; job-board and non-https items are dropped.
+- [x] 429, 5xx and no answer count against the breaker; a 401 doesn't.
+- [x] Tests run offline on synthetic answers shaped like the documented schema.
+- [x] No visible text names the provider (`no-sources.test.ts` unchanged and passing).
 
 ## Failure modes
 Provider down or slow: the breaker opens and calls are held back. Garbage: the array is refused
@@ -57,7 +57,10 @@ day or month.
 
 ## Out of scope
 A caller (the worker loop), storing postings, the expired-id sweep, hiding a posting on a §9.8
-notice, the app's settings page. Nothing feeds `boardsIn` or the watchlist (§9.7).
+notice, the app's settings page. Nothing feeds `boardsIn` or the watchlist (§9.7). The caller
+that comes later must fetch a posting's link only through `safeFetch` (never trusted because the
+provider sent it), put its description inside `untrustedBlock` before any model reads it, and
+run as one loop so the count-then-record cap check can't be passed twice at once.
 
 ## Open questions
 None.

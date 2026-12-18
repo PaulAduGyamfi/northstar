@@ -631,6 +631,12 @@ export {
   removeSavedJob,
 } from "./job-added-write.js";
 export { readDirectOnly, recordJobChannel } from "./job-channel.js";
+// Requests to the job-data provider (NS-514), counted for its daily and monthly caps.
+export {
+  countJobDataRequests,
+  JOB_DATA_REQUESTED,
+  recordJobDataRequest,
+} from "./job-data-request-write.js";
 export { type JobDetail, readJobDetail } from "./job-detail-read.js";
 // Job embeddings and duplicate suggestions (NS-129 slice 2, ADR-0033): vectors of employer text
 // only, and suggestions that never merge a job.
