@@ -245,12 +245,17 @@ export function buildCompanySnapshot(input: {
   return { company, about, roles, stack };
 }
 
+// True when `text` names a STACK_TERMS technology as a whole name, with its capital when the term
+// is also an everyday word. Shared with the profile keyword check (NS-530 slice 4).
+export function namesStackTerm(text: string, term: string): boolean {
+  return namesWhole(text, term, EXACT_CASE_TERMS.has(term));
+}
+
 // True when the job's requirements or description name the term.
 function jobNames(job: Pick<SnapshotJob, "description" | "requirements">, term: string): boolean {
-  const exact = EXACT_CASE_TERMS.has(term);
   return (
-    job.requirements.some((r) => namesWhole(r, term, exact)) ||
-    namesWhole(job.description ?? "", term, exact)
+    job.requirements.some((r) => namesStackTerm(r, term)) ||
+    namesStackTerm(job.description ?? "", term)
   );
 }
 

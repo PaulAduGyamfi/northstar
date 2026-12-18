@@ -71,6 +71,8 @@ export type ApplicationBlocker = {
   stage: "approved_waiting" | "needs_approval";
   reasons: AutoSubmitBlockerCode[];
   retryAt: Date | null;
+  // Only while the current package's approval request awaits a decision.
+  pendingSince?: Date;
   // Only for an unblocked approval. Match the exact package round in the relay preview.
   queuedApproval?: { requestId: string; effectiveAt: Date };
 };
@@ -87,6 +89,7 @@ type PackageSnapshot = {
   applicationId: string;
   jobId: string;
   requestId: string;
+  requestedAt: Date;
   kind: "deterministic" | "generic";
   ats: string;
   applyUrl: string | null;
@@ -183,6 +186,7 @@ export async function readApplicationBlockers(
           n.application_id as "applicationId",
           n.job_id as "jobId",
           n.request_id as "requestId",
+          r.requested_at as "requestedAt",
           n.kind,
           n.ats,
           n.apply_url as "applyUrl",
@@ -202,7 +206,8 @@ export async function readApplicationBlockers(
         join approval_request r on r.id = n.request_id and r.candidate_id = n.candidate_id
         left join live_decision ld on ld.request_id = n.request_id
       `)) as unknown as {
-        rows: (Omit<PackageSnapshot, "effectiveAt"> & {
+        rows: (Omit<PackageSnapshot, "requestedAt" | "effectiveAt"> & {
+          requestedAt: Date | string;
           effectiveAt: Date | string | null;
           now: Date | string;
         })[];
@@ -220,6 +225,7 @@ export async function readApplicationBlockers(
         hasOracle: r.hasOracle === true,
         hasCoverLetter: r.hasCoverLetter === true,
         hasExtraFiles: r.hasExtraFiles === true,
+        requestedAt: new Date(r.requestedAt),
         effectiveAt: r.effectiveAt === null ? null : new Date(r.effectiveAt),
       }));
 
@@ -556,7 +562,12 @@ async function fillPendingBlockers(
     if (reasons.length === 0) {
       reasons.push(hasPackageRules ? "new_answers" : "auto_send_off");
     }
-    out.set(s.applicationId, { stage: "needs_approval", reasons, retryAt: null });
+    out.set(s.applicationId, {
+      stage: "needs_approval",
+      reasons,
+      retryAt: null,
+      pendingSince: s.requestedAt,
+    });
   }
 }
 
