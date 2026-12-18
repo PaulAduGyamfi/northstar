@@ -13,6 +13,8 @@ export type ApplicationProgressFacts = {
   // A tailored resume was stored for the application's job since the application was created
   // (NS-146): one Paul made earlier with `profile tailor` doesn't count as this one's tailoring.
   tailored: boolean;
+  // The saved version marks the transition into filling for this application.
+  tailoredAt?: Date;
   // The package step's stop (`package.needs_human`, NS-227) when it is the newest of the
   // application's own steps: no status move since. Reason codes and counts only, as stored. A stop
   // met again on identical inputs after a move (say, removed and put back) is written again
@@ -72,7 +74,12 @@ export async function readApplicationProgress(
       );
       for (const a of apps) {
         const at = tailoredAt.get(a.jobId);
-        facts.set(a.id, { tailored: at != null && at >= a.createdAt, needs: null });
+        facts.set(
+          a.id,
+          at != null && at >= a.createdAt
+            ? { tailored: true, tailoredAt: at, needs: null }
+            : { tailored: false, needs: null },
+        );
       }
       if (facts.size === 0) return facts;
 
@@ -107,8 +114,8 @@ export async function readApplicationProgress(
   );
 }
 
-// When each application's current step began (NS-337 slice 2, the time-left estimate): its newest
-// status move (an `application.*` event with a `to`), else its creation. Times only.
+// Start of the current stretch (NS-337): its newest step-changing status move,
+// or creation. Filing the prepared package continues the same form step.
 export async function readStepStartedAt(
   db: Db,
   candidateId: CandidateId,
@@ -141,8 +148,9 @@ export async function readStepStartedAt(
               [...started.keys()].map((id) => `application:${id}`),
             ),
             sql`${domainEvent.type} like 'application.%'`,
-            // Only a status move counts (the same rule as readApplicationHistories).
-            sql`${domainEvent.payload}->>'to' is not null`,
+            // Exclude non-moves (NULL) and the handoff inside preparation. This
+            // preserves the current queue entry even when a retry reused a resume.
+            sql`${domainEvent.payload}->>'to' <> 'package_ready'`,
           ),
         )
         .orderBy(domainEvent.aggregate, desc(domainEvent.position));

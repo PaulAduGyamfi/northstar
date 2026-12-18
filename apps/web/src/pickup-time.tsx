@@ -4,7 +4,8 @@ import { Clock3 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { undoDeadline } from "./auto-submit-blockers";
-import type { ApplicationView } from "./pipeline";
+import { type ApplicationView, preparationStart } from "./pipeline";
+import { StepElapsed } from "./step-elapsed";
 import { UndoCountdown } from "./undo-countdown";
 
 // The browser knows the reader's time zone. Never roll an elapsed check forward by
@@ -92,6 +93,8 @@ export function PickupTime({
   const until = app.status === "awaiting_approval" ? undoDeadline(app.blocker) : null;
   if (until)
     return refreshAfterUndo ? <DetailCountdown until={until} /> : <UndoCountdown until={until} />;
+  const start = preparationStart(app);
+  if (start !== null) return <StepElapsed start={start} />;
   const timing = now === null ? null : pickupLabel(app, now);
   if (!timing) {
     if (now === null && at) return null;

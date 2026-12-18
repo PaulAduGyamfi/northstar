@@ -9,11 +9,21 @@ import type { ApplicationView } from "./pipeline";
 // Codes are read as text so a step added on the server later never breaks the whole page.
 export const Progress = z.object({
   step: z.string(),
+  stepStartedAt: z.string().optional(),
   needs: z.record(z.string(), z.number()).nullable(),
   // How long this step usually takes (NS-337 slice 2), only while Northstar is working on it.
   estimate: z.object({ startedAt: z.string(), usualMinutes: z.number() }).optional(),
 });
 export type ProgressView = z.infer<typeof Progress>;
+
+// Duration, not a wall-clock time. Hours keep counting after midnight.
+export function elapsedTime(start: number, now: number) {
+  const seconds = Math.max(0, Math.floor((now - start) / 1000));
+  const hours = Math.floor(seconds / 3600);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const short = `${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`;
+  return { seconds, label: hours ? `${pad(hours)}:${short}` : short };
+}
 
 // Each step's short label, for a card or a list.
 const STEP_WORDS: Record<string, string> = {

@@ -24,7 +24,13 @@ import {
 } from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
-import { estimateOf, Progress, type ProgressView, progressOf } from "./progress.js";
+import {
+  estimateOf,
+  Progress,
+  type ProgressView,
+  preparationStart,
+  progressOf,
+} from "./progress.js";
 
 // The pipeline board and application timeline (NS-168, DSH-001, DSH-006): read-only views over
 // Paul's applications. Both need his session. Timeline lines come from feedLine in packages/db,
@@ -263,8 +269,11 @@ const toApplication = (
   ...(a.status === "awaiting_approval" && blocker?.queuedApproval
     ? { readySince: blocker.queuedApproval.effectiveAt.toISOString() }
     : {}),
-  // A predicted queue check and elapsed work describe different things.
-  progress: pickupAt && progress ? { step: progress.step, needs: progress.needs } : progress,
+  // Neither a pending pickup nor a stopped application is active work.
+  progress:
+    (pickupAt || openFailure) && progress
+      ? { step: progress.step, needs: progress.needs }
+      : progress,
   ...(pickupAt ? { pickup: { at: pickupAt.toISOString(), kind: "estimated" as const } } : {}),
   kept,
   ...(a.status === "needs_human" && stop
@@ -308,10 +317,17 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     ]);
     const viewFor = (r: ApplicationRow): ProgressView | null => {
       if (facts === null) return null;
-      const view = progressOf(r.status, facts.get(r.applicationId), preparing, running);
+      const fact = facts.get(r.applicationId);
+      const view = progressOf(r.status, fact, preparing, running);
       if (view === null) return null;
-      const estimate = estimateOf(view, r.status, starts?.get(r.applicationId), usual);
-      return estimate === undefined ? view : { ...view, estimate };
+      const enteredAt = starts?.get(r.applicationId);
+      const start = preparationStart(view.step, enteredAt, fact?.tailoredAt);
+      const estimate = estimateOf(view, r.status, enteredAt, usual);
+      return {
+        ...view,
+        ...(start ? { stepStartedAt: start.toISOString() } : {}),
+        ...(estimate ? { estimate } : {}),
+      };
     };
     return { viewFor, running: ports.running !== undefined && running === true };
   };

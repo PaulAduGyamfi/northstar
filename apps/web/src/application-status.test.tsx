@@ -8,7 +8,8 @@ import { liveMarks, liveRows, liveTone, workingCount } from "./applications";
 import { secondsLeft, undoTime } from "./approvals";
 import { JobGrade } from "./job-grade";
 import { pickupClock, pickupLabel } from "./pickup-time";
-import { ApplicationsBody, type ApplicationView, watchPickup } from "./pipeline";
+import { ApplicationsBody, type ApplicationView, preparationStart, watchPickup } from "./pipeline";
+import { elapsedTime } from "./progress";
 
 const at = "2026-12-11T15:18:39.000Z";
 const queued: ApplicationView = {
@@ -26,6 +27,43 @@ const queued: ApplicationView = {
 };
 
 describe("application status and timing", () => {
+  it("counts elapsed seconds from the step timestamp, including long runs and clock skew", () => {
+    const start = Date.parse(at);
+    expect(elapsedTime(start, start - 1000)).toEqual({ seconds: 0, label: "00:00" });
+    expect(elapsedTime(start, start + 61999).label).toBe("01:01");
+    expect(elapsedTime(start, start + 3600000).label).toBe("01:00:00");
+    expect(elapsedTime(start, start + 90065000).label).toBe("25:01:05");
+  });
+
+  it("times only active preparation, never a pending pickup or the whole preparation estimate", () => {
+    const active = { ...queued, pickup: undefined };
+    for (const step of ["tailoring", "filling"]) {
+      const progress = { step, needs: null, stepStartedAt: at };
+      const app = ApplicationsBody.parse({ items: [{ ...active, progress }] }).items[0];
+      if (!app) throw new Error("missing application");
+      expect(preparationStart(app)).toBe(Date.parse(at));
+      expect(preparationStart({ ...queued, progress })).toBeNull();
+      expect(
+        preparationStart({ ...active, progress: { ...progress, stepStartedAt: "invalid" } }),
+      ).toBeNull();
+      expect(
+        preparationStart({
+          ...active,
+          progress: { step, needs: null, estimate: { startedAt: at, usualMinutes: 5 } },
+        }),
+      ).toBeNull();
+      expect(renderToStaticMarkup(<ApplicationRow app={app} now={Date.parse(at)} />)).toContain(
+        'role="timer"',
+      );
+      expect(renderToStaticMarkup(<ApplicationProgress app={app} />)).toContain('role="timer"');
+    }
+    for (const step of ["sending", "waiting", "needs_you", "not_started", "not_running", "sent"]) {
+      expect(
+        preparationStart({ ...active, progress: { step, needs: null, stepStartedAt: at } }),
+      ).toBeNull();
+    }
+  });
+
   it("doesn't label a queued application as active or count it twice", () => {
     const active = { ...queued, applicationId: "two", pickup: undefined };
     expect(workingCount([queued, active])).toBe(1);
