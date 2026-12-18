@@ -300,3 +300,12 @@ The `udemy-section-skills` route's inline prompt moved word for word to
 `extractSectionSkills` in `apps/api` still calls it, rules first. `evals/udemy-section-skills/`
 has six synthetic cases with hand-written fixtures and a provisional 6/6 baseline until Paul
 records real ones. The route stays on the top tier, pinned in the tier test (ADR-0076).
+
+## NS-513 the Udemy skills route on the small tier
+
+Paul recorded `udemy-section-skills` on its six cases: Opus 3/6 ($0.010828), Haiku 4/6
+($0.00028175; the committed run, its third, cost $0.00019762). Haiku passes every case Opus
+passes, so the route runs on `small` with Haiku's real fixtures and a 4/6 baseline (the
+hand-written 6/6 is gone). The recordings spent about $0.019 in all. Every miss on both models was a
+skill name the case's `allowed` list lacks ("EXPLAIN Plans", "Merge Conflict Resolution"); neither
+listed the skills a planted lecture title asked for. Widening those lists is Paul's call.
