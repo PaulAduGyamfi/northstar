@@ -33,8 +33,9 @@ career-site endpoints. Its terms require two things of the stored data:
   - Nothing is hard-deleted. A job with an application keeps it and its whole history.
   - One `job.provider_removed` event carries ids and the reason only.
 - **Pruning.** `pruneExpiredProviderPostings` handles a job whose every source is the provider's,
-  whose posting is closed, which has no application and whose first read is over
-  `PROVIDER_RETENTION_DAYS` (30) ago. It erases the job's text and records a removal (`expired`).
+  which has no application, no removal yet, and whose first read is over
+  `PROVIDER_RETENTION_DAYS` (30) ago (a provider-only job has no ATS source for the liveness check
+  to read, so age is the rule; a job that old is past the freshness window anyway). It erases the job's text and records a removal (`expired`).
   The worker runs it after each hourly liveness pass, and its span carries counts only. A failure
   never fails the liveness pass.
 
@@ -44,7 +45,7 @@ career-site endpoints. Its terms require two things of the stored data:
 - [ ] A takedown hides the job (it reads closed) and a repeat stores nothing.
 - [ ] A `personal_data` takedown erases the job's text, and an application on it keeps its status
   and events.
-- [ ] Pruning takes only expired, provider-only, unapplied jobs past the window.
+- [ ] Pruning takes only provider-only, unapplied jobs past the window.
 - [ ] `storeProviderPosting` never calls discovery, even when the posting names boards, and adds no
   watch.
 - [ ] `packages/db`, `packages/sources` and `apps/worker` checks pass.

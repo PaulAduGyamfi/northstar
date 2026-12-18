@@ -11,6 +11,7 @@ import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { JOB_ADDED_BY_YOU } from "./job-added-write.js";
 import { type POSTING_OUTCOMES, postingCheck } from "./liveness-schema.js";
+import { providerPostingRemoval } from "./provider-posting-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { application, domainEvent, job, jobSource } from "./schema.js";
 import { transitionApplication } from "./transition-application.js";
@@ -375,17 +376,21 @@ export async function recordBoardListing(
   return result;
 }
 
-// Whether one job's two newest answers both found its posting closed (NS-293: Paul's "Queue it").
+// Whether one job's two newest answers both found its posting closed (NS-293: Paul's "Queue it"),
+// or a provider took its posting down (NS-515).
 export async function isJobPostingClosed(
   db: Pick<Db, "select">,
   candidateId: CandidateId,
   jobId: string,
 ): Promise<boolean> {
+  if ((await readProviderRemovedJobIds(db, candidateId, [jobId])).size > 0) return true;
   const c = (await readChecks(db, candidateId, jobId)).get(jobId);
   return c !== undefined && isClosed(c.answers);
 }
 
-// The jobs whose two newest answers both found the posting closed.
+// The jobs whose two newest answers both found the posting closed, and (NS-515) the jobs whose
+// provider posting was taken down or pruned: every reader that leaves closed jobs out leaves
+// those out too, so a takedown stops showing the posting everywhere at once.
 export async function readClosedJobIds(
   db: Pick<Db, "select">,
   candidateId: CandidateId,
@@ -393,7 +398,27 @@ export async function readClosedJobIds(
 ): Promise<Set<string>> {
   if (jobIds?.length === 0) return new Set();
   const checks = await readChecks(db, candidateId, jobIds);
-  return new Set([...checks].filter(([, c]) => isClosed(c.answers)).map(([id]) => id));
+  const closed = new Set([...checks].filter(([, c]) => isClosed(c.answers)).map(([id]) => id));
+  for (const id of await readProviderRemovedJobIds(db, candidateId, jobIds)) closed.add(id);
+  return closed;
+}
+
+// Jobs with a provider_posting_removal row (any reason), the candidate's own only.
+async function readProviderRemovedJobIds(
+  db: Pick<Db, "select">,
+  candidateId: CandidateId,
+  jobIds?: readonly string[],
+): Promise<Set<string>> {
+  const rows = await db
+    .select({ jobId: providerPostingRemoval.jobId })
+    .from(providerPostingRemoval)
+    .where(
+      and(
+        eq(providerPostingRemoval.candidateId, candidateId),
+        jobIds ? inArray(providerPostingRemoval.jobId, [...jobIds]) : undefined,
+      ),
+    );
+  return new Set(rows.map((r) => r.jobId));
 }
 
 // The statuses an application can leave the pipeline from when its posting closes (NS-218): it

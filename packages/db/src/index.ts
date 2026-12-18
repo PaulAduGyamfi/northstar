@@ -934,6 +934,21 @@ export {
   readApplicationProgress,
   readStepStartedAt,
 } from "./progress-read.js";
+// Provider postings (NS-515): takedowns within 30 days and pruning past the retention window.
+export {
+  PROVIDER_REMOVAL_REASONS,
+  type ProviderRemovalReason,
+  providerPostingRemoval,
+} from "./provider-posting-schema.js";
+export {
+  deleteByExternalProviderId,
+  PROVIDER_RETENTION_DAYS,
+  PRUNE_BATCH,
+  pruneExpiredProviderPostings,
+  readProviderRemovals,
+  type TakedownReason,
+  type TakedownResult,
+} from "./provider-posting-write.js";
 export {
   APPROVAL_PUSH_WINDOW_HOURS,
   ApprovalClaimMismatch,
@@ -1137,6 +1152,7 @@ export {
   readRun,
 } from "./run-read.js";
 export * as schema from "./schema.js";
+export { JOB_PROVIDERS, type JobProvider } from "./schema.js";
 export { readSentApplication, type SentApplication } from "./sent-read.js";
 // Profile settings for factual questions (NS-141, ANS-001).
 export {
