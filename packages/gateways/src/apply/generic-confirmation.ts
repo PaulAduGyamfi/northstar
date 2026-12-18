@@ -25,6 +25,13 @@ export function hasApplicationReceipt(text: string): boolean {
   return RECEIPT.test(shownText(text));
 }
 
+// The receipt's own words on `host`, and nothing else the page says; null when it has none.
+export function receiptWords(host: string, text: string): string | null {
+  const words = shownText(text);
+  const found = RECEIPT.exec(words) ?? (host === LEVER_HOST ? LEVER_RECEIPT.exec(words) : null);
+  return found?.[0] ?? null;
+}
+
 export function isGenericConfirmation(applyUrl: string, after: GenericPageState): boolean {
   if (after.kind !== "page" || after.shown === undefined || !after.shown.formGone) return false;
   const host = genericHost(applyUrl);
@@ -49,7 +56,6 @@ export function isGenericConfirmation(applyUrl: string, after: GenericPageState)
   if (workdayApplication(applyUrl)) {
     if (!after.shown.workdaySubmitted || !sameWorkdayJob(applyUrl, after.url)) return false;
   } else if (before.pathname === now.pathname) return false;
-  const receipt = (text: string): boolean =>
-    hasApplicationReceipt(text) || (host === LEVER_HOST && LEVER_RECEIPT.test(shownText(text)));
+  const receipt = (text: string): boolean => receiptWords(host, text) !== null;
   return receipt(after.shown.visibleText) && !receipt(after.shown.wordsBefore);
 }

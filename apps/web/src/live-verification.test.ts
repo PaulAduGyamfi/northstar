@@ -20,6 +20,14 @@ it("distinguishes a confirmed submission, a timeout, and an ambiguous close", ()
   expect(verificationEnding("unconfirmed", false, false).title).toBe("Submission unconfirmed");
 });
 
+it("names the job site that asked for the check", () => {
+  expect(verificationEnding("challenge", false, false, "Lever").title).toBe(
+    "Lever still showed a check",
+  );
+  expect(verificationEnding("challenge", false, false).title).toBe("Ashby still showed a check");
+  expect(verificationEnding("checking", false, false, "Lever").detail).toContain("for Lever to");
+});
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();

@@ -6,7 +6,14 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { livePuzzle, type PendingPick, type Point } from "./live-puzzle";
 import { type ApplicationView, TimelineBody } from "./pipeline";
 
-type Pending = { id: string; applicationId: string; kind: "captcha" | "code"; expiresAt: number };
+type Site = "Ashby" | "Lever";
+type Pending = {
+  id: string;
+  applicationId: string;
+  kind: "captcha" | "code";
+  expiresAt: number;
+  site?: Site;
+};
 type View = { ticket: string; digits?: number };
 const path = "/api/verification";
 type VerificationResult =
@@ -74,6 +81,7 @@ export function verificationEnding(
   result: VerificationResult,
   expired: boolean,
   codeEntered: boolean,
+  site: Site = "Ashby",
 ) {
   if (result === "sent") {
     return {
@@ -99,7 +107,7 @@ export function verificationEnding(
   }
   if (result === "invalid" || result === "challenge") {
     return {
-      title: result === "invalid" ? "Ashby flagged an answer" : "Ashby still showed a check",
+      title: result === "invalid" ? `${site} flagged an answer` : `${site} still showed a check`,
       detail:
         "Northstar didn’t see a receipt. Check the application and your email before sending again.",
       tone: "neutral",
@@ -115,7 +123,7 @@ export function verificationEnding(
   if (result === "checking") {
     return {
       title: codeEntered ? "Code entered" : "Checking your submission",
-      detail: "Northstar is waiting for Ashby to confirm that it received your application.",
+      detail: `Northstar is waiting for ${site} to confirm that it received your application.`,
       tone: "neutral",
     } as const;
   }
@@ -196,7 +204,7 @@ export function LiveVerification() {
         {items.map((item) => (
           <div key={item.id}>
             <span role="alert">
-              Ashby needs {item.kind === "captcha" ? "a CAPTCHA" : "an email code"}
+              {item.site ?? "Ashby"} needs {item.kind === "captcha" ? "a CAPTCHA" : "an email code"}
             </span>
             <Timer expiresAt={item.expiresAt} />
             <button type="button" className="primary" onClick={() => setOpened(item)}>
@@ -240,6 +248,7 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
   const [result, setResult] = useState<VerificationResult>("checking");
   const working = useRef(false);
   const code = item.kind === "code";
+  const site = item.site ?? "Ashby";
   const active = live && !expired && !done;
   useEffect(() => {
     dialog.current?.showModal();
@@ -310,7 +319,7 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
     if (active && code) loadCode();
   }, [active, code]);
 
-  const ending = verificationEnding(result, expired, done);
+  const ending = verificationEnding(result, expired, done, site);
   const EndingIcon =
     ending.tone === "success" ? CircleCheck : ending.tone === "timeout" ? Clock3 : Info;
   return (
@@ -327,13 +336,13 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
             <Timer expiresAt={item.expiresAt} />
           </div>
           <p>
-            jobs.ashbyhq.com ·{" "}
+            {site} ·{" "}
             <Link href={`/pipeline/${item.applicationId}`} target="_blank" rel="noopener">
               View application
             </Link>
           </p>
           <p>
-            Northstar will wait for the time shown. Ashby may expire{" "}
+            Northstar will wait for the time shown. {site} may expire{" "}
             {code ? "the code" : "the puzzle"} sooner.
           </p>
           {code ? (
@@ -375,7 +384,7 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
                 });
               }}
             >
-              <canvas ref={canvas} aria-label="Ashby verification challenge" />
+              <canvas ref={canvas} aria-label={`${site} verification challenge`} />
               {picks.map((pick) => (
                 <span
                   key={pick.id}
