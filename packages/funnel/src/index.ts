@@ -21,9 +21,13 @@ export {
   type PrepConfig,
 } from "./config.js";
 export { parseCsv, parseTracker, type TrackerError } from "./csv.js";
+export { buildDiagnostics, type Diagnostics, readBaselines } from "./diagnostics.js";
 export { type DraftsRunDeps, type DraftsRunReport, runDrafts } from "./drafts.js";
 export {
+  type Basis,
   COLD_SHARE,
+  type Diagnosis,
+  diagnose,
   FAST_REJECTION_SHARE,
   type Hypothesis,
   judgeHypotheses,
@@ -46,11 +50,16 @@ export * from "./records.js";
 export {
   Baselines,
   buildReport,
+  KNOCKOUT_SHARE,
   latencyBucket,
+  looksLikeKnockout,
   MIN_SAMPLE,
   type Report,
   renderReport,
+  STEP_KEYS,
   type Step,
+  type StepKey,
+  stepKey,
   TOO_NEW_DAYS,
   wilson,
 } from "./report.js";
