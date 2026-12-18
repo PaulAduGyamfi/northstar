@@ -211,6 +211,17 @@ Since NS-515 a pass that ran then prunes provider postings past their retention 
 throws is logged by class and never fails the pass.
 It has no lease across processes (the `running` set covers one worker): `jobs check` run beside it
 could count two quick closed answers as two in a row, so the docs say not to run both.
+Since NS-527 the job-data provider's poll (`src/workflows/provider-poll.ts`,
+`src/activities/provider-poll.ts`) asks the provider once a pass for the day's new postings
+matching Paul's preferences (`providerPass`), on `pipeline`, every `providerPollMinutes` of the
+daily request cap, started only while `JOB_DATA=on` with a real key. A pass holds the board poll's
+database lease (never without it: one sourcing pass at a time, so two can't both pass the client's
+caps; renewed before the first save and every `RENEW_EVERY` saves, and a lost lease stops the
+saves), scores after a save, and is one `jobs.provider` letter a failed pass (its own words: it
+runs every few hours). Nothing that can throw follows the paid request but the saves, each
+counted, and a failed lease release is logged, never thrown, so a retry never spends another
+request. Never let it call discovery or the watchlist, and never name the provider in what
+Status shows.
 Since NS-355 slice 2 the prep planning loop (`src/workflows/prep-plan.ts`,
 `src/activities/prep-plan.ts`) runs `funnel prep`'s own `planPrep` hourly over stored busy time:
 it proposes and files plans with the Gate, never reads or writes a calendar, and starts only while

@@ -1310,6 +1310,27 @@
       "when": 1797616857378,
       "tag": "0186_provider_postings",
       "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "7",
+      "when": 1797620389600,
+      "tag": "0187_provider_poll_loop",
+      "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "7",
+      "when": 1797622313231,
+      "tag": "0188_source_url_per_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1797624738817,
+      "tag": "0189_career_dna_publish",
+      "breakpoints": true
     }
   ]
 }

@@ -20,6 +20,8 @@ export const FEATURE_KEYS = [
   "discovery_seed",
   // Since NS-390: drafting a cover letter for a form that requires one, when Paul has none.
   "cover_letters",
+  // Since NS-525: the Career DNA share card (ADR-0081 item 12). Off by default, unlike the rest.
+  "share_card",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -34,6 +36,8 @@ export type FeatureSpec =
 export type FeatureValue = boolean | number;
 
 export const FEATURE_SPECS: Readonly<Record<FeatureKey, FeatureSpec>> = {
+  // ADR-0081 item 12: off until a hosting ADR exists; turning it off revokes the live link.
+  share_card: { key: "share_card", env: "SHARE_CARD", kind: "switch", default: false },
   job_pipeline: { key: "job_pipeline", env: "WORKER_JOB_PIPELINE", kind: "switch", default: true },
   // NS-351: the worker's board poll (NS-294), read on every pass like the job pipeline.
   board_poll: { key: "board_poll", env: "WORKER_BOARD_POLL", kind: "switch", default: true },

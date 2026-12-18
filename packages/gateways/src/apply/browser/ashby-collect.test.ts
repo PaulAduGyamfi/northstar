@@ -15,6 +15,7 @@ import {
   entry,
   pageHtml,
   pathCheckboxes,
+  pathRadios,
   phoneWithConsent,
   QUESTIONS,
   radios,
@@ -658,6 +659,82 @@ describe.runIf(RUNS)("collectAshbyPage's checkbox questions found by their path 
       );
       const ticked = await tab.evaluate(`document.querySelectorAll("input:checked").length`);
       expect([size, ticked]).toEqual([3, 0]);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+// NS-532, from a look at two public Ashby pages on 2026-12-18: radios named by a random id that is
+// new on every load, then the question's field path.
+const RATINGS = ["1 - Below average", "2 - Average", "N/A - Can't say"];
+const rate = (shape: Parameters<typeof pathRadios>[3] = {}, path = "q-rate") =>
+  pathRadios(path, "How would you rate us?", RATINGS, shape);
+
+describe.runIf(RUNS)("collectAshbyPage's radio questions found by their path (NS-532)", () => {
+  const lastField = async (question: string) => {
+    const answer = checkAshbyCollected(await read(withExtra([question])), PAGE_URL);
+    return answer.ok ? answer.page.fields.at(-1) : answer;
+  };
+
+  it.each(["q-rate", "_systemfield_recording_consent"])(
+    "gives the question %s the same locator on every load",
+    async (path) => {
+      const first = await lastField(rate({ load: "a" }, path));
+      expect(first).toEqual({
+        locator: `path:${path}`,
+        kind: "radio_group",
+        required: true,
+        label: "How would you rate us?",
+        options: RATINGS,
+        maxLength: null,
+      });
+      expect(await lastField(rate({ load: "b" }, path))).toEqual(first);
+    },
+    TIMEOUT_MS,
+  );
+
+  it.each([
+    ["a title that names another path", rate({ titleFor: "q-other" })],
+    ["a name that ends in another path", rate({ named: "q-other" })],
+    ["a path another element also carries", `${rate()}<div data-field-path="q-rate"></div>`],
+    ["the location box's own path", rate({}, "_systemfield_location")],
+  ])(
+    "keeps the radios' own name for %s",
+    async (_case, question) => {
+      const field = await lastField(question);
+      expect(field && "locator" in field ? field.locator : field).toMatch(/^aaaaaaaa-/);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "still leaves alone a blank optional self-identification question found by a path",
+    async () => {
+      const path = "cccccccc-0000-4000-8000-000000000001";
+      const survey = pathRadios(path, "Voluntary Self-Identification", ["A", "B"], {
+        required: false,
+      });
+      expect(checkAshbyCollected(await read(withExtra([survey])), PAGE_URL)).toEqual(
+        checkAshbyCollected(await read(withExtra([])), PAGE_URL),
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "chooses the approved radio by the saved locator on a later load and reads it back",
+    async () => {
+      const saved = await lastField(rate({ load: "a" }));
+      const locator = JSON.stringify(saved && "locator" in saved ? saved.locator : null);
+      await read(withExtra([rate({ load: "b" }), WHERE]));
+      const choose = (expected: number) =>
+        tab.evaluate(
+          `(${ashbyChoose.toString()})({ locator: ${locator}, index: 2, expected: ${expected} })`,
+        );
+      const value = () => tab.evaluate(`(${ashbyValueOf.toString()})({ locator: ${locator} })`);
+      // Another size than the approved one touches nothing.
+      expect([await choose(4), await value()]).toEqual([3, { count: 3, text: null, chosen: [] }]);
+      expect([await choose(3), await value()]).toEqual([3, { count: 3, text: null, chosen: [2] }]);
     },
     TIMEOUT_MS,
   );

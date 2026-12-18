@@ -39,6 +39,7 @@ export default defineConfig({
     "./src/recruiter-grade-schema.ts",
     "./src/interview-schema.ts",
     "./src/career-dna-schema.ts",
+    "./src/career-dna-publish-schema.ts",
     "./src/application-package-schema.ts",
     "./src/alert-setting-schema.ts",
     "./src/feature-setting-schema.ts",

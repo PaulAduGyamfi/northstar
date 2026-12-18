@@ -165,7 +165,15 @@ export const jobSource = pgTable(
       columns: [t.jobId, t.candidateId],
       foreignColumns: [job.id, job.candidateId],
     }),
-    unique("job_source_url_unique").on(t.candidateId, t.url),
+    // One source per candidate and URL within each kind (NS-528): an employer source (a board, a
+    // page, Paul's link) and a job-data provider's source may share a URL, so a board poll can add
+    // its own source to a job the provider gave first.
+    uniqueIndex("job_source_url_unique")
+      .on(t.candidateId, t.url)
+      .where(sql`${t.method} <> 'provider'`),
+    uniqueIndex("job_source_provider_url_unique")
+      .on(t.candidateId, t.url)
+      .where(sql`${t.method} = 'provider'`),
     uniqueIndex("job_source_ats_posting_unique")
       .on(t.candidateId, t.ats, t.atsPostingId)
       .where(sql`${t.atsPostingId} is not null`),

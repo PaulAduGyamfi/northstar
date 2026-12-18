@@ -222,6 +222,16 @@ export const KINDS: Record<string, KindWords> = {
       hand_off: "Noted. To pause it for one job site, turn off that site in Pause or resume.",
     },
   },
+  // NS-527: a pass of the search for new jobs at more companies, every few hours. The next pass
+  // asks again, so resolving only records Paul's choice. Never names where the jobs come from.
+  "jobs.provider": {
+    what: "Finding new jobs at more companies that match you",
+    next: {
+      retry: "The next search, in a few hours, looks again on its own.",
+      skip: "Nothing more is done about this search. The next one still runs.",
+      hand_off: "Noted. Northstar still searches again on its next round.",
+    },
+  },
   // NS-382: a pass of the worker's daily search of a public web index for companies' job lists.
   // The next day's pass searches again, so resolving only records Paul's choice.
   "jobs.discover": {
@@ -263,6 +273,16 @@ export const KINDS: Record<string, KindWords> = {
       retry: "Nothing to try again. Stop Northstar and start it again to clear the stuck browser.",
       skip: "The stuck browser stays until Northstar next restarts.",
       hand_off: "Noted. Stop Northstar and start it again when you can.",
+    },
+  },
+  // NS-522 (ADR-0080): the extension asked again for an application it had already filled. It may
+  // have been Paul pressing twice, or someone else using the one-click fill first.
+  "extension.fill": {
+    what: "Filling an application from the extension",
+    next: {
+      retry: "Nothing to try again. If it wasn't you, pause one-click filling on this page.",
+      skip: "Noted. Nothing more was filled.",
+      hand_off: "Noted. Check the application on its job site.",
     },
   },
   // NS-355 slice 2: a pass of the worker's interview prep planning. It plans again every hour, so
@@ -396,6 +416,8 @@ const REASONS: Record<string, string> = {
   poll_pass_failed: "none of the tries at checking your job boards worked",
   discover_pass_failed: "none of the tries at finding new companies worked",
   check_pass_failed: "none of the tries at checking saved job postings worked",
+  // NS-527: the search for new jobs at more companies. Never names where they come from.
+  provider_pass_failed: "none of the tries at finding new jobs at more companies worked",
   // #794 audit M2: the hourly check couldn't withdraw some applications whose job closed. One a day.
   withdraw_failed: "taking applications for closed jobs out of your queue failed",
   // NS-374 item 25: a step after scoring that threw. One a step a day; the next check tries again.
@@ -450,6 +472,9 @@ const REASONS: Record<string, string> = {
   // the job site (none set up, or it didn't start). Status says what to set up.
   not_started_no_browser:
     "sending was on, but no browser was ready to open the job site. Status says what to set up",
+  // NS-522: a second ask for one armed application; nothing was filled the second time.
+  arm_reused:
+    "the extension asked twice for the same form. If that wasn't you, pause one-click filling",
   // The application wasn't waiting for your OK when its turn came, so nothing was tried.
   needs_human_status_conflict:
     "it wasn't waiting for your OK any more when its turn came, so nothing was sent",
@@ -465,6 +490,11 @@ export const FIXES: Record<string, LetterFix> = {
   // A browser left running needs a restart; until then Paul can pause sending here.
   "apply.browser_close": {
     label: "Pause sending until you restart",
+    href: "/health#pause-or-resume",
+  },
+  // A second ask may not have been Paul's: he can pause one-click filling here.
+  "extension.fill": {
+    label: "Pause one-click filling",
     href: "/health#pause-or-resume",
   },
   "calendar.interview_detection": { label: "Check your interviews", href: "/interviews" },
@@ -485,6 +515,7 @@ export const FIXES: Record<string, LetterFix> = {
   "jobs.poll": { label: "Check companies to watch", href: "/settings/companies" },
   "jobs.discover": { label: "Check companies to watch", href: "/settings/companies" },
   "jobs.check": { label: "See your jobs", href: "/jobs" },
+  "jobs.provider": { label: "See your jobs", href: "/jobs" },
   "google.read_pass": { label: "Check Gmail and Calendar", href: "/settings/google" },
   "google.write_pass": { label: "Check Gmail and Calendar", href: "/settings/google" },
 };

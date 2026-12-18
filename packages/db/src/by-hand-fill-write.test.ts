@@ -155,6 +155,32 @@ describe("recordByHandPrefill", () => {
     ]);
   });
 
+  it("writes a one-click fill as the extension's, never Paul's (NS-522)", async () => {
+    await recordByHandPrefill(db, {
+      candidateId,
+      applicationId,
+      answerCount: 2,
+      contact: true,
+      grantKey: "0000000000000009",
+      via: "match",
+    });
+    const rows = await db
+      .select({
+        actor: domainEvent.actor,
+        reason: domainEvent.reason,
+        payload: domainEvent.payload,
+      })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "by_hand.prefilled"));
+    expect(rows).toEqual([
+      {
+        actor: "agent:extension",
+        reason: "The extension filled a job site's form from Northstar",
+        payload: { applicationId, answers: 2, contact: true, method: "match" },
+      },
+    ]);
+  });
+
   it("leaves the apply_by_hand stop in place after a fill", async () => {
     await stop({ apply_by_hand: 1 });
     await prefill();

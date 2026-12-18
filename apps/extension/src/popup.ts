@@ -22,9 +22,10 @@ import {
 } from "./cards.js";
 import { currentPage } from "./current-page.js";
 import { githubProjectRequest, githubProjectResult } from "./github-project.js";
+import { extensionKeys, readSettings as readSavedSettings } from "./key-store.js";
+import { runOneClick } from "./one-click.js";
 import { type FillResult, fillForm } from "./prefill.js";
-import { runPrefill } from "./prefill-run.js";
-import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
+import { type PrefillPorts, runPrefill } from "./prefill-run.js";
 import {
   isUdemyCourseUrl,
   type UdemySnapshot,
@@ -41,13 +42,8 @@ const show = (message: string) => {
   status.textContent = message;
 };
 
-async function readSettings() {
-  const stored = await chrome.storage.local.get(["apiOrigin", "token"]);
-  return checkSettings({
-    apiOrigin: String(stored.apiOrigin ?? DEFAULT_API_ORIGIN),
-    token: String(stored.token ?? ""),
-  });
-}
+// The key comes from the extension's own store (NS-532), never chrome.storage.local.
+const readSettings = () => readSavedSettings(chrome.storage.local, extensionKeys());
 
 async function save(): Promise<void> {
   const checked = await readSettings();
@@ -86,34 +82,37 @@ const codeInput = document.getElementById("code") as HTMLInputElement;
 const fillButton = document.getElementById("fill") as HTMLButtonElement;
 const fillStatus = document.getElementById("fill-status") as HTMLParagraphElement;
 
+// The fill's ports, shared by the pasted code and (NS-522) the one-click fill.
+const fillPorts: PrefillPorts = {
+  settings: readSettings,
+  fetch: (url, init) => fetch(url, init),
+  activeTab: async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0],
+  inject: async (tabId, fills, at) => {
+    // The tab's main frame only: an embedded frame never receives Paul's details.
+    const [injected] = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] },
+      func: fillForm,
+      args: [fills, null, at],
+    });
+    return (injected?.result as FillResult | undefined) ?? null;
+  },
+  // A site Paul applies to himself (NS-402): fields matched by label, main frame only.
+  injectByLabel: async (tabId, entries, at, positions) => {
+    const [injected] = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] },
+      func: fillByLabel,
+      args: [entries, at, null, null, positions],
+    });
+    return (injected?.result as LabelFillResult | undefined) ?? null;
+  },
+};
+
 fillButton.addEventListener("click", () => {
   const code = codeInput.value;
   codeInput.value = "";
   fillButton.disabled = true;
   fillStatus.textContent = "Filling…";
-  void runPrefill(code, {
-    settings: readSettings,
-    fetch: (url, init) => fetch(url, init),
-    activeTab: async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0],
-    inject: async (tabId, fills, at) => {
-      // The tab's main frame only: an embedded frame never receives Paul's details.
-      const [injected] = await chrome.scripting.executeScript({
-        target: { tabId, frameIds: [0] },
-        func: fillForm,
-        args: [fills, null, at],
-      });
-      return (injected?.result as FillResult | undefined) ?? null;
-    },
-    // A site Paul applies to himself (NS-402): fields matched by label, main frame only.
-    injectByLabel: async (tabId, entries, at, positions) => {
-      const [injected] = await chrome.scripting.executeScript({
-        target: { tabId, frameIds: [0] },
-        func: fillByLabel,
-        args: [entries, at, null, null, positions],
-      });
-      return (injected?.result as LabelFillResult | undefined) ?? null;
-    },
-  })
+  void runPrefill(code, fillPorts)
     .then((message) => {
       fillStatus.textContent = message;
     })
@@ -123,6 +122,27 @@ fillButton.addEventListener("click", () => {
     })
     .finally(() => {
       fillButton.disabled = false;
+    });
+});
+
+// "Fill this application" (NS-522, ADR-0080 option 1): only from this click handler, never from the
+// service worker or a content script's message, the tab's address goes once to Northstar, which
+// answers the application Paul got ready in the web app if this is its page.
+const oneClickButton = document.getElementById("fill-one-click") as HTMLButtonElement;
+const oneClickStatus = document.getElementById("one-click-status") as HTMLParagraphElement;
+
+oneClickButton.addEventListener("click", () => {
+  oneClickButton.disabled = true;
+  oneClickStatus.textContent = "Filling…";
+  void runOneClick(fillPorts)
+    .then((message) => {
+      oneClickStatus.textContent = message;
+    })
+    .catch(() => {
+      oneClickStatus.textContent = "Northstar couldn't fill this form.";
+    })
+    .finally(() => {
+      oneClickButton.disabled = false;
     });
 });
 

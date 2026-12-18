@@ -86,6 +86,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   (`verifyApproval` for the stored package's subject and hash) and the package's own hash on every
   read. ADR-0029 (Accepted, option 2) allows serving it only with a one-time, 2-minute grant from
   Paul's own session plus the extension token; never on the token alone, and never widen that.
+  Since NS-522 (ADR-0080, accepted option 1) Paul's session may instead arm one application for
+  10 minutes, which the extension's one-click match serves once (`fill-match.ts`), through the
+  same `servePrefill` read; an arm is the grant, so the token alone still reads nothing.
   Since slice 2 the API's `prefill.ts` is that one place: it consumes the grant before any read. Never hand a package to the browser
   from anywhere else, never trust a package the caller sends, and never put a field value in a
   span, log, event or error. The extension fills; it never submits or touches the challenge
@@ -250,7 +253,10 @@ and never hand its `gmail.modify` token to code that reads mail.
   header, `redirect: "error"`, `JOB_DATA_MAX_BYTES`, behind `JOB_DATA`, the daily and monthly
   caps, and the `source:jobdata` switch and breaker. Keep only `parseJobs`' normalized fields,
   never an `ai_*` or `org_*` field or the raw answer, never feed what it returns into `boardsIn`
-  or the watchlist (§9.7), and never name the provider in the UI.
+  or the watchlist (§9.7), and never name the provider in the UI. Since NS-527 `active-ats` also
+  takes `title` and `location`, only as `PHRASES` (quoted phrases joined by " OR ", each 1-80
+  letters, digits, spaces or `.,'&+#/()-`), built by `providerQuery` from Paul's preferences;
+  never widen that pattern to the provider's operators, and never ask without a title.
   A company's own site (NS-283, `research/site.ts`) is read only through `readCompanySite`: a
   domain Paul entered, `companySiteTerms` declared first, `robots.txt` asked first, the home page
   only, through `safeFetch`, and dropped unless it ends on that domain or its `www.` name (whose own
@@ -505,6 +511,11 @@ NS-466: an Ashby checkbox question whose boxes are named by their options' words
 holder of that path, nothing else to answer in it, the title's `for` naming it, one own label per
 box equal to its name, no repeated option. The filler finds its boxes by place in that holder's one
 checkbox fieldset. Never locate such a box by its id, which changes on every load.
+NS-532: a radio question whose radios are named `<random id>_<field path>` is found by that path too
+(`pathOf`), Ashby's system questions included but never the location box: the name is new on every
+load, so an answer saved under it is lost. Any other radio group keeps its own name. Before the
+press, every choice question found by its path that the fill doesn't answer must be blank: a choice
+the page ticked by itself presses nothing.
 
 NS-467: Lever's invisible hCaptcha is no challenge while its frames stay hidden; a shown frame is.
 Only on `jobs.lever.co`, and only for the recorded shape (one hidden CAPTCHA submit, exactly one
@@ -515,6 +526,12 @@ but Paul's. Lever's receipt page says only "Application submitted!" (NS-521): th
 Lever's host alone, and only after the form's POST went out, since anyone can open that page. Its
 cookie notice's untyped Dismiss, Accept and Deny buttons alone are left out of the "form is gone"
 check there.
+
+NS-529: on a hosted form site the form may be sent by the site's own script, seconds after the press
+(Lever's, once its invisible check answers). After the press the driver watches until the page moves
+on (a refused send moves it too), a check shows or the step's time is spent. It only watches:
+never press again there, and never go back to "networkidle" alone, which returns at once on a quiet
+page. `northstar.apply.form_posted` false is never a reason to apply again by itself.
 
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one

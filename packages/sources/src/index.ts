@@ -167,7 +167,15 @@ export {
   type JobDataEndpoint,
   jobDataUrl,
 } from "./jobdata/endpoints.js";
+// The provider's poll pass (NS-527): a request from Paul's preferences, saved without discovery.
+export {
+  type ProviderPassDeps,
+  type ProviderPassResult,
+  providerFields,
+  providerPass,
+} from "./jobdata/pass.js";
 export { type JobDataPosting, parseExpiredIds, parseJobs } from "./jobdata/postings.js";
+export { phrase, providerQuery } from "./jobdata/query.js";
 export { findJobPosting, fromJsonLd } from "./jsonld.js";
 // Posting liveness (NS-173), for the worker's own loop (#794 item 31) as well as `jobs check`.
 export {
@@ -184,6 +192,16 @@ export type { PollGuard } from "./poll.js";
 export { LISTING_CLOSED_GAP_MS, type PassSummary, type PollDeps, pollDue } from "./poll.js";
 export { dbPollGuard } from "./poll-guard.js";
 export { postingFetch } from "./posting-fetch.js";
+// The GitHub check (NS-530 slice 2, PRF-001): fixed codes from a public profile and repos.
+export {
+  auditGitHub,
+  type GitHubProfileFacts,
+  type GitHubRepoFacts,
+  MAX_AUDITED_REPOS,
+  STALE_AFTER_DAYS,
+} from "./profile-scan/github.js";
+// The personal site check (NS-530, PRF-003): fixed codes from a fetched page.
+export { auditSiteHtml } from "./profile-scan/site.js";
 // The queue's fresh-first order (SRC-013), for the jobs page (NS-130 slice 10).
 export { ageHours, freshness, queueScore } from "./queue.js";
 // Recruiter grading (NS-167, REC-001): A–F from the checked facts and the search preferences.

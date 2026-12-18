@@ -132,6 +132,8 @@ const ASHBY_RENDER_POLL_MS = 250;
 const ENTRY_HOPS = 2;
 const ENTRY_POLLS = 24;
 const ENTRY_POLL_MS = 250;
+// How often a hosted page is looked at while its script sends the form (NS-529).
+const HOSTED_SEND_POLL_MS = 250;
 
 function ashbyFormGone(left: unknown): boolean {
   return (
@@ -447,6 +449,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   // the destination on the outgoing request while the receipt page loads.
   let hostedPress: string | null = null;
   let posted = false;
+  // The press's span, kept so a POST that goes out late is still recorded on it.
+  let pressSpan: ReturnType<typeof trace.getActiveSpan>;
   const onEntry = (url: string, request = false): boolean => {
     if (pinned === null) return true;
     if (hosted) return hostedFormMatches(pinned, url);
@@ -567,6 +571,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           return;
         }
         posted = true;
+        pressSpan?.setAttribute("northstar.apply.form_posted", true);
       }
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
         if (
@@ -1278,6 +1283,26 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
           }
         }
+        // An Ashby question found by its path that this fill doesn't answer must be blank (NS-532):
+        // a choice the page made by itself would go out under a person's name unseen.
+        if (opened.index === NO_FORM) {
+          const answered = new Set(fills.map((fill) => fill.locator));
+          for (const field of opened.page.fields) {
+            const choice = field.kind === "radio_group" || field.kind === "checkbox_group";
+            if (!choice || !field.locator.startsWith("path:") || answered.has(field.locator)) {
+              continue;
+            }
+            detail = field.kind;
+            const now = await currentValue(opened.index, field.locator);
+            // Options that can't all be found again are not known to be blank.
+            if (now.count !== field.options?.length) {
+              throw new DriverError(`${shown(field.locator)} can't be read back`);
+            }
+            if (now.chosen.length > 0) {
+              throw new DriverError(`${shown(field.locator)} holds a choice nobody approved`);
+            }
+          }
+        }
         if (opened.index === WORKDAY_STEP) {
           for (const file of uploads) {
             if ((await currentValue(opened.index, file.locator)).text !== file.fileName)
@@ -1348,7 +1373,11 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       const posts = ashby ? options.observeAshbyPosts?.() : undefined;
       try {
         const latestWorkday = form?.index === WORKDAY_STEP ? form.page : null;
-        if (hosted) hostedPress = entry;
+        if (hosted) {
+          hostedPress = entry;
+          pressSpan = trace.getActiveSpan();
+          pressSpan?.setAttribute("northstar.apply.form_posted", false);
+        }
         pinned = null;
         form = null;
         await submit.click();
@@ -1402,6 +1431,24 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             workdaySubmitted = true;
             await page.locator(WORKDAY_NEXT).click();
             break;
+          }
+        }
+        // A hosted form may be sent by the site's own script, well after the press returns: Lever's
+        // sends it once its invisible check has answered (NS-529). The page was already quiet, so
+        // "networkidle" alone returns at once, and closing then would stop the form from going out.
+        // Only watch here, never press: until the page moves on (a refused send moves it to the
+        // browser's own error page), a check is shown, or the step's time is spent.
+        if (hosted) {
+          const until = Date.now() + timeout;
+          while (page.url() === clickedAt && Date.now() < until) {
+            guard();
+            // A read that meets the page leaving fails; the next turn sees the new address.
+            const shown = await page
+              .evaluate(collectPage, "facts")
+              .then((read) => challengeOf(checkCollected(read).signals))
+              .catch(() => null);
+            if (shown !== null) break;
+            await page.waitForTimeout(HOSTED_SEND_POLL_MS);
           }
         }
         // A busy Ashby page can keep making requests throughout the challenge.
