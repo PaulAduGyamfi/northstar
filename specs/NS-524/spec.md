@@ -25,16 +25,20 @@ closes. Paul also has to find the application in Northstar himself to say he sub
 2. **The page tally.** After each one-click fill, the popup records that page's counts (filled,
    couldn't be filled, needs your click) under the application's page, in `chrome.storage.session`
    (counts and that link only: never a value, label, address of the job site or title). It shows
-   every page so far: "Page 1: 8 filled, 1 couldn't be filled, 2 need your click." A fill for
-   another application starts a new tally. The record expires after 2 hours.
+   every page so far: "Page 1: 8 filled, 1 couldn't be filled, 2 need your click." The tally is
+   tied to the browser tab its pages were filled in: it shows only in that tab, and a fill for
+   another application or in another tab starts a new one. The record expires after 2 hours.
 3. **Get the next page ready.** With a tally, the popup offers "Get the next page ready". It opens
    the application's page in Northstar in a new tab, where Paul presses "Fill with the extension"
    again (a new arm), then comes back and presses "Fill this application". The same button
-   re-arms after the 10 minutes run out. When the match is refused and a tally exists, the popup
-   says to get the next page ready, instead of the first-time message.
-4. **Mark as submitted.** With a tally, the popup offers "Mark as submitted". It opens the
-   application's page in Northstar, says to press "I applied" (or "I submitted it") there, and
-   clears the tally. The extension never changes the application's status and never presses the
+   re-arms after the 10 minutes run out. When the match is refused (`no_match`) in the tally's
+   tab, the popup says to get the next page ready, instead of the first-time message; a server
+   error or another tab keeps the first-time message.
+4. **Mark as submitted.** With a tally, the popup offers "Mark as submitted". It clears the
+   tally, then opens the application's page in Northstar and says to press "I applied" (or "I
+   submitted it") there.
+   Both buttons open the page in a new tab behind the popup, because Chrome closes a popup that
+   loses focus, so the popup stays open to show the next step. The extension never changes the application's status and never presses the
    site's Submit.
 5. **A link is checked before it opens.** The popup opens only an `http` or `https` address on a
    loopback host or a `*.localhost` host, with no username, password or query, whose path is

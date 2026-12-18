@@ -7,8 +7,9 @@
 
 // Counts for one page's fill.
 export type PageCounts = { filled: number; skipped: number; needsClick: number };
-// The application's page in Northstar, each page's counts in order, and when the last was added.
-export type PageTally = { page: string; pages: PageCounts[]; at: number };
+// The application's page in Northstar, the browser tab its pages were filled in (so another job's
+// tab never shows it), each page's counts in order, and when the last was added.
+export type PageTally = { page: string; tab: number; pages: PageCounts[]; at: number };
 
 // A tally older than this (from its last page) is forgotten: the application has moved on.
 export const TALLY_TTL_MS = 2 * 60 * 60 * 1000;
@@ -76,7 +77,14 @@ export function readTally(raw: unknown, now: number): PageTally | null {
   const r = parsed as Record<string, unknown>;
   const page = northstarPage(r.page);
   const at = typeof r.at === "number" && Number.isFinite(r.at) ? r.at : null;
-  if (page === null || at === null || now - at > TALLY_TTL_MS || at - now > TALLY_TTL_MS)
+  const tab = typeof r.tab === "number" && Number.isInteger(r.tab) && r.tab >= 0 ? r.tab : null;
+  if (
+    page === null ||
+    tab === null ||
+    at === null ||
+    now - at > TALLY_TTL_MS ||
+    at - now > TALLY_TTL_MS
+  )
     return null;
   if (!Array.isArray(r.pages) || r.pages.length === 0 || r.pages.length > MAX_PAGES) return null;
   const pages: PageCounts[] = [];
@@ -85,7 +93,7 @@ export function readTally(raw: unknown, now: number): PageTally | null {
     if (counts === null) return null;
     pages.push(counts);
   }
-  return { page, pages, at };
+  return { page, tab, pages, at };
 }
 
 // The tally after one more page's fill: the next page of the same application, or a new tally for
@@ -93,23 +101,72 @@ export function readTally(raw: unknown, now: number): PageTally | null {
 export function addPage(
   previous: PageTally | null,
   page: string,
+  tab: number,
   counts: PageCounts,
   now: number,
 ): PageTally {
   const continues =
-    previous !== null && previous.page === page && now - previous.at <= TALLY_TTL_MS;
+    previous !== null &&
+    previous.page === page &&
+    previous.tab === tab &&
+    now - previous.at <= TALLY_TTL_MS;
   const pages = [...(continues ? previous.pages : []), counts].slice(-MAX_PAGES);
-  return { page, pages, at: now };
+  return { page, tab, pages, at: now };
 }
 
 // What to do after "Get the next page ready" opens the application in Northstar.
 export const NEXT_PAGE_STEPS =
-  "In Northstar, press Fill with the extension. Then come back to this page and press Fill this application.";
+  "Northstar opened in a new tab. There, press Fill with the extension. Then come back here and press Fill this application.";
 // What to do after "Mark as submitted" opens it. The extension never changes the status itself.
 export const MARK_STEPS =
-  "In Northstar, press I applied, or I submitted it. The extension never presses Submit on the job site.";
+  "Northstar opened in a new tab. There, press I applied, or I submitted it. The extension never presses Submit on the job site.";
 // The popup couldn't open Northstar's page.
 export const OPEN_FAILED = "Chrome didn't open Northstar. Open the application there yourself.";
+
+// The tally for the tab Paul is on, or null: a tally filled in another tab is another job's.
+export function tallyFor(tally: PageTally | null, tab: number | undefined): PageTally | null {
+  return tally !== null && tab !== undefined && tally.tab === tab ? tally : null;
+}
+
+// What the popup's two buttons need (NS-524): Chrome in popup.ts, fakes in tests.
+export type TallyActionPorts = {
+  read: () => Promise<PageTally | null>;
+  remove: () => Promise<void>;
+  // Opens the page in a new tab behind the popup, so the popup stays open to show the steps
+  // (Chrome closes a popup that loses focus).
+  open: (url: string) => Promise<void>;
+  activeTabId: () => Promise<number | undefined>;
+};
+
+// The checked Northstar page for this tab's tally, or null.
+async function tallyPage(ports: TallyActionPorts): Promise<string | null> {
+  const tab = await ports.activeTabId().catch(() => undefined);
+  const tally = tallyFor(await ports.read().catch(() => null), tab);
+  return tally === null ? null : northstarPage(tally.page);
+}
+
+// "Get the next page ready": opens the application's page in Northstar, where Paul's own click
+// arms the next page. The extension arms nothing.
+export async function nextPage(ports: TallyActionPorts): Promise<string> {
+  const page = await tallyPage(ports);
+  if (page === null) return OPEN_FAILED;
+  return ports.open(page).then(
+    () => NEXT_PAGE_STEPS,
+    () => OPEN_FAILED,
+  );
+}
+
+// "Mark as submitted": clears the tally first, then opens the application's page in Northstar,
+// where Paul's own "I applied" or "I submitted it" moves it. The extension changes no status.
+export async function markSubmitted(ports: TallyActionPorts): Promise<string> {
+  const page = await tallyPage(ports);
+  if (page === null) return OPEN_FAILED;
+  await ports.remove().catch(() => undefined);
+  return ports.open(page).then(
+    () => MARK_STEPS,
+    () => OPEN_FAILED,
+  );
+}
 
 // Each page's counts in words: "Page 1: 8 filled, 1 couldn't be filled, 2 need your click."
 export function tallyLines(tally: PageTally): string[] {

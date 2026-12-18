@@ -228,6 +228,7 @@ describe("the page tally on a multi-page form (NS-524)", () => {
     );
     expect(s.saved()).toEqual({
       page: PAGE,
+      tab: 7,
       pages: [
         { filled: 4, skipped: 0, needsClick: 0 },
         { filled: 2, skipped: 1, needsClick: 0 },
@@ -283,7 +284,12 @@ describe("the page tally on a multi-page form (NS-524)", () => {
   });
 
   it("points to the next page's go-ahead when Northstar refuses a page after an earlier one", async () => {
-    const s = store({ page: PAGE, pages: [{ filled: 4, skipped: 0, needsClick: 0 }], at: NOW });
+    const s = store({
+      page: PAGE,
+      tab: 7,
+      pages: [{ filled: 4, skipped: 0, needsClick: 0 }],
+      at: NOW,
+    });
     const p = ports({ fetch: async () => json(404, { error: "no_match" }) });
     expect([await runOneClick(p, s), p.inject.mock.calls.length]).toEqual([NEXT_PAGE_MESSAGE, 0]);
   });
@@ -303,5 +309,33 @@ describe("the page tally on a multi-page form (NS-524)", () => {
       p.inject.mock.calls.length,
       message.startsWith("For Platform Engineer at Acme: "),
     ]).toEqual([1, true]);
+  });
+});
+
+describe("the refusal message with a tally (NS-524)", () => {
+  const PAGE = `http://northstar.localhost:3100/pipeline/${APP}`;
+  const NOW = 1_800_000_000_000;
+  const tally = {
+    read: async (): Promise<PageTally | null> => ({
+      page: PAGE,
+      tab: 7,
+      pages: [{ filled: 4, skipped: 0, needsClick: 0 }],
+      at: NOW,
+    }),
+    write: async () => undefined,
+    now: () => NOW,
+  };
+
+  it("says the first-time message in another tab, whose job may not be the tally's", async () => {
+    const p = ports({
+      fetch: async () => json(404, { error: "no_match" }),
+      activeTab: async () => ({ id: 9, url: APPLY }),
+    });
+    expect(await runOneClick(p, tally)).toBe(NOT_READY_MESSAGE);
+  });
+
+  it("never reads a server error as the next page waiting for its go-ahead", async () => {
+    const p = ports({ fetch: async () => json(503, { error: "unavailable" }) });
+    expect(await runOneClick(p, tally)).toBe(NOT_READY_MESSAGE);
   });
 });

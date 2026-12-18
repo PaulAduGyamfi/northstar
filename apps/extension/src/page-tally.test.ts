@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   addPage,
+  MARK_STEPS,
+  markSubmitted,
+  NEXT_PAGE_STEPS,
+  nextPage,
   northstarPage,
+  OPEN_FAILED,
   type PageTally,
   readTally,
   TALLY_TTL_MS,
+  tallyFor,
   tallyLines,
 } from "./page-tally.js";
 
@@ -50,10 +56,11 @@ describe("northstarPage (NS-524)", () => {
 
 describe("addPage (NS-524)", () => {
   it("starts a tally at page 1 and adds each next page for the same application", () => {
-    const one = addPage(null, PAGE, { filled: 8, skipped: 1, needsClick: 2 }, NOW);
-    const two = addPage(one, PAGE, { filled: 5, skipped: 0, needsClick: 0 }, NOW + 60_000);
+    const one = addPage(null, PAGE, 7, { filled: 8, skipped: 1, needsClick: 2 }, NOW);
+    const two = addPage(one, PAGE, 7, { filled: 5, skipped: 0, needsClick: 0 }, NOW + 60_000);
     expect(two).toEqual({
       page: PAGE,
+      tab: 7,
       pages: [
         { filled: 8, skipped: 1, needsClick: 2 },
         { filled: 5, skipped: 0, needsClick: 0 },
@@ -63,17 +70,17 @@ describe("addPage (NS-524)", () => {
   });
 
   it("starts over for another application", () => {
-    const one = addPage(null, PAGE, { filled: 8, skipped: 1, needsClick: 2 }, NOW);
+    const one = addPage(null, PAGE, 7, { filled: 8, skipped: 1, needsClick: 2 }, NOW);
     const other = `http://northstar.localhost:3100/pipeline/${OTHER}`;
-    expect(addPage(one, other, { filled: 2, skipped: 0, needsClick: 0 }, NOW).pages).toEqual([
+    expect(addPage(one, other, 7, { filled: 2, skipped: 0, needsClick: 0 }, NOW).pages).toEqual([
       { filled: 2, skipped: 0, needsClick: 0 },
     ]);
   });
 
   it("starts over once the last page is older than the tally's life", () => {
-    const one = addPage(null, PAGE, { filled: 8, skipped: 1, needsClick: 2 }, NOW);
+    const one = addPage(null, PAGE, 7, { filled: 8, skipped: 1, needsClick: 2 }, NOW);
     expect(
-      addPage(one, PAGE, { filled: 1, skipped: 0, needsClick: 0 }, NOW + TALLY_TTL_MS + 1).pages,
+      addPage(one, PAGE, 7, { filled: 1, skipped: 0, needsClick: 0 }, NOW + TALLY_TTL_MS + 1).pages,
     ).toEqual([{ filled: 1, skipped: 0, needsClick: 0 }]);
   });
 });
@@ -81,6 +88,7 @@ describe("addPage (NS-524)", () => {
 describe("readTally (NS-524)", () => {
   const stored: PageTally = {
     page: PAGE,
+    tab: 7,
     pages: [{ filled: 3, skipped: 0, needsClick: 1 }],
     at: NOW,
   };
@@ -108,6 +116,7 @@ describe("tallyLines (NS-524)", () => {
     expect(
       tallyLines({
         page: PAGE,
+        tab: 7,
         pages: [
           { filled: 8, skipped: 1, needsClick: 2 },
           { filled: 5, skipped: 0, needsClick: 0 },
@@ -120,5 +129,81 @@ describe("tallyLines (NS-524)", () => {
       "Page 2: 5 filled.",
       "Page 3: 1 filled, 2 couldn't be filled, 1 needs your click.",
     ]);
+  });
+});
+
+describe("the tally's tab (NS-524)", () => {
+  it("starts over when a page is filled in another tab", () => {
+    const one = addPage(null, PAGE, 7, { filled: 8, skipped: 1, needsClick: 2 }, NOW);
+    expect(addPage(one, PAGE, 9, { filled: 1, skipped: 0, needsClick: 0 }, NOW).pages).toEqual([
+      { filled: 1, skipped: 0, needsClick: 0 },
+    ]);
+  });
+
+  it("shows a tally only in the tab its pages were filled in", () => {
+    const tally = addPage(null, PAGE, 7, { filled: 8, skipped: 1, needsClick: 2 }, NOW);
+    expect([tallyFor(tally, 7), tallyFor(tally, 9), tallyFor(tally, undefined)]).toEqual([
+      tally,
+      null,
+      null,
+    ]);
+  });
+});
+
+describe("the popup's two buttons (NS-524)", () => {
+  function actions(tally: PageTally | null, activeTab = 7) {
+    const order: string[] = [];
+    return {
+      order,
+      ports: {
+        read: async () => tally,
+        remove: async () => {
+          order.push("remove");
+        },
+        open: async (url: string) => {
+          order.push(`open ${url}`);
+        },
+        activeTabId: async () => activeTab,
+      },
+    };
+  }
+  const tally = (): PageTally => ({
+    page: PAGE,
+    tab: 7,
+    pages: [{ filled: 8, skipped: 1, needsClick: 2 }],
+    at: NOW,
+  });
+
+  it("Get the next page ready opens only the application's page in Northstar, and arms nothing", async () => {
+    const a = actions(tally());
+    expect([await nextPage(a.ports), a.order]).toEqual([NEXT_PAGE_STEPS, [`open ${PAGE}`]]);
+  });
+
+  it("Mark as submitted clears the tally before it opens Northstar, where Paul says he applied", async () => {
+    const a = actions(tally());
+    expect([await markSubmitted(a.ports), a.order]).toEqual([
+      MARK_STEPS,
+      ["remove", `open ${PAGE}`],
+    ]);
+  });
+
+  it("opens nothing for another tab's tally or with no tally", async () => {
+    const other = actions(tally(), 9);
+    const none = actions(null);
+    expect([
+      await nextPage(other.ports),
+      await markSubmitted(other.ports),
+      await nextPage(none.ports),
+      other.order,
+      none.order,
+    ]).toEqual([OPEN_FAILED, OPEN_FAILED, OPEN_FAILED, [], []]);
+  });
+
+  it("says Chrome didn't open Northstar when opening the tab fails", async () => {
+    const a = actions(tally());
+    a.ports.open = async () => {
+      throw new Error("blocked");
+    };
+    expect(await nextPage(a.ports)).toBe(OPEN_FAILED);
   });
 });

@@ -1,5 +1,5 @@
 import { looksLikeLabelFill, looksLikeValues } from "./by-hand.js";
-import { addPage, northstarPage, type PageCounts, type PageTally } from "./page-tally.js";
+import { addPage, northstarPage, type PageCounts, type PageTally, tallyFor } from "./page-tally.js";
 import {
   fillByLabels,
   fillPackage,
@@ -27,7 +27,7 @@ export const NOT_READY_MESSAGE =
 // A refused page after an earlier one filled (NS-524): ADR-0080 fills one page per go-ahead, so the
 // next page needs its own.
 export const NEXT_PAGE_MESSAGE =
-  "Each page needs its own go-ahead. Press Get the next page ready, then come back and fill this page.";
+  "Each page needs its own go-ahead. Press Get the next page ready below, then come back and fill this page.";
 
 // Where the popup keeps its page tally (NS-524): chrome.storage.session in popup.ts, fakes in
 // tests. A store that fails never stops a fill.
@@ -94,8 +94,11 @@ export async function runOneClick(ports: PrefillPorts, tally?: TallyStore): Prom
   if (res.status === 401)
     return "Northstar doesn't know this extension key. Open the extension's options.";
   if (!res.ok) {
-    // With an earlier page filled, the refusal is most likely the next page waiting for its arm.
-    const earlier = tally ? await tally.read().catch(() => null) : null;
+    // A refused match in a tab where an earlier page filled is most likely the next page waiting
+    // for its own arm. The popup can't tell which application a refused page is for, so this rests
+    // on the tab alone; a server error or a limit is never read that way.
+    const earlier =
+      res.status === 404 && tally ? tallyFor(await tally.read().catch(() => null), tab.id) : null;
     return earlier === null ? NOT_READY_MESSAGE : NEXT_PAGE_MESSAGE;
   }
   const body: unknown = await res.json().catch(() => null);
@@ -115,10 +118,11 @@ export async function runOneClick(ports: PrefillPorts, tally?: TallyStore): Prom
       : null;
   if (tally && page !== null && counts !== null) {
     const done: PageCounts = counts;
+    const tabId = tab.id;
     await tally
       .read()
       .catch(() => null)
-      .then((previous) => tally.write(addPage(previous, page, done, tally.now())))
+      .then((previous) => tally.write(addPage(previous, page, tabId, done, tally.now())))
       .catch(() => undefined);
   }
   return message === null ? NOT_READY_MESSAGE : prefix + message;

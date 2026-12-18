@@ -24,11 +24,12 @@ import { currentPage } from "./current-page.js";
 import { githubProjectRequest, githubProjectResult } from "./github-project.js";
 import { runOneClick, type TallyStore } from "./one-click.js";
 import {
-  MARK_STEPS,
-  NEXT_PAGE_STEPS,
-  northstarPage,
+  markSubmitted,
+  nextPage,
   OPEN_FAILED,
   readTally,
+  type TallyActionPorts,
+  tallyFor,
   tallyLines,
 } from "./page-tally.js";
 import { type FillResult, fillForm } from "./prefill.js";
@@ -161,9 +162,24 @@ const nextPageButton = document.getElementById("next-page") as HTMLButtonElement
 const markButton = document.getElementById("mark-submitted") as HTMLButtonElement;
 const tallyStatus = document.getElementById("tally-status") as HTMLParagraphElement;
 
-// Shows every page filled so far, with the two buttons, or nothing when there is no fresh tally.
+// The two buttons' Chrome side: the tally, its removal, the active tab, and a new tab behind the
+// popup (so the popup stays open to show the next step).
+const tallyActions: TallyActionPorts = {
+  read: tallyStore.read,
+  remove: async () => {
+    await chrome.storage.session.remove([TALLY_KEY]);
+  },
+  open: async (url) => {
+    await chrome.tabs.create({ url, active: false });
+  },
+  activeTabId: async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id,
+};
+
+// Shows every page filled so far in this tab, with the two buttons, or nothing when this tab has
+// no fresh tally.
 async function showTally(): Promise<void> {
-  const tally = await tallyStore.read().catch(() => null);
+  const tab = await tallyActions.activeTabId().catch(() => undefined);
+  const tally = tallyFor(await tallyStore.read().catch(() => null), tab);
   tallyBox.hidden = tally === null;
   tallyPages.replaceChildren(
     ...(tally === null ? [] : tallyLines(tally)).map((line) => {
@@ -172,16 +188,6 @@ async function showTally(): Promise<void> {
       return item;
     }),
   );
-}
-
-// Opens the application's page in Northstar in a new tab, only when the stored link still passes
-// the check. Never a page the API didn't name, and never the job site.
-async function openNorthstarPage(): Promise<boolean> {
-  const tally = await tallyStore.read().catch(() => null);
-  const page = tally === null ? null : northstarPage(tally.page);
-  if (page === null) return false;
-  await chrome.tabs.create({ url: page, active: true });
-  return true;
 }
 
 oneClickButton.addEventListener("click", () => {
@@ -204,27 +210,23 @@ oneClickButton.addEventListener("click", () => {
 // "Get the next page ready": ADR-0080 gives one page per go-ahead, so Paul gives the next one in
 // Northstar. This only opens that page; the arm is his click there.
 nextPageButton.addEventListener("click", () => {
-  void openNorthstarPage()
-    .then((opened) => {
-      tallyStatus.textContent = opened ? NEXT_PAGE_STEPS : OPEN_FAILED;
+  void nextPage(tallyActions)
+    .then((message) => {
+      tallyStatus.textContent = message;
     })
     .catch(() => {
       tallyStatus.textContent = OPEN_FAILED;
     });
 });
 
-// "Mark as submitted": opens the application in Northstar, where Paul's own "I applied" or "I
-// submitted it" moves it. The extension never changes the status and never presses Submit.
+// "Mark as submitted": clears the tally, then opens the application in Northstar, where Paul's own
+// "I applied" or "I submitted it" moves it. The extension never changes the status or presses
+// Submit.
 markButton.addEventListener("click", () => {
-  void openNorthstarPage()
-    .then(async (opened) => {
-      if (!opened) {
-        tallyStatus.textContent = OPEN_FAILED;
-        return;
-      }
-      await chrome.storage.session.remove([TALLY_KEY]).catch(() => undefined);
+  void markSubmitted(tallyActions)
+    .then(async (message) => {
+      oneClickStatus.textContent = message;
       await showTally();
-      oneClickStatus.textContent = MARK_STEPS;
     })
     .catch(() => {
       tallyStatus.textContent = OPEN_FAILED;
