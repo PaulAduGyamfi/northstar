@@ -13,6 +13,7 @@ import hashlib
 import re
 import sys
 import unicodedata
+from bisect import bisect_right
 from pathlib import Path
 
 # The longest denylisted phrase, in words. A longer phrase needs this raised.
@@ -76,6 +77,38 @@ def stream_hits(lines: list[str], hashes: set[str]) -> list[int]:
     return found
 
 
+# NS-506: catch attribution in public diagnostics without keeping a list of targets.
+# Use the word just before a possessive (the last word of a multi-word employer).
+VENDORS = {"Ashby", "Lever", "Greenhouse", "Oracle", "Workday", "SmartRecruiters",
+           "Avature", "Northstar", "LinkedIn"}
+NAME = r"[A-Z][\w&.-]*[a-zA-Z0-9]"
+ATTRIBUTION = re.compile(
+    rf"\b(?P<owner>{NAME})['’]s\s+(?:(?:Ashby|Lever|Greenhouse|Workday|Oracle)\s+form"
+    r"|university question|careers page|live posting|job page)\b"
+    r"|\b(?:I|Paul)(?: \(\d{4}-\d{2}-\d{2}\))?\s+(?:applied|am applying|wants to apply)"
+    rf"\s+(?:to|at)\s+(?P<target>{NAME})"
+    r"|\b(?:fill-only run|every load|\d+(?:\.\d+)? s)\s+\("
+    rf"(?P<label>{NAME}(?:[\s,]+{NAME}){{0,4}})\)"
+    r"|[?&]jobId=\d{4,}\b"
+)
+
+
+def diagnostic_hits(text: str) -> list[int]:
+    normalized = clean(text)
+    breaks = [m.start() for m in re.finditer("\n", normalized)]
+    lines = set()
+    for match in ATTRIBUTION.finditer(normalized):
+        if (match["owner"] or match["target"]) in VENDORS:
+            continue
+        if match["label"] and all(
+            token in VENDORS or re.fullmatch(r"[A-Z]+-\d+", token)
+            for token in re.split(r"[\s,]+", match["label"])
+        ):
+            continue
+        lines.add(bisect_right(breaks, match.start()) + 1)
+    return sorted(lines)
+
+
 def main(paths: list[str]) -> int:
     hashes = load_hashes()
     status = 0
@@ -95,6 +128,10 @@ def main(paths: list[str]) -> int:
         if b"\0" in data:
             continue
         text = data.decode("utf-8", errors="replace")
+        if file.suffix.lower() in {".md", ".mdx"} and {"docs", "specs"}.intersection(file.parts):
+            for number in diagnostic_hits(text):
+                print(f"{path}:{number}: use an anonymous form description or a placeholder posting ID")
+                status = 1
         for number in hits(text, hashes):
             print(f"{path}:{number}: a word from the personal denylist (scripts/personal-denylist.sha256)")
             status = 1

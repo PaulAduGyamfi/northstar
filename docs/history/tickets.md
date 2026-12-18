@@ -3,6 +3,8 @@
 Moved word for word from AGENTS.md by NS-471: what each ticket built, grouped by area.
  Every rule written here still applies; AGENTS.md summarises the main ones.
 Where the two disagree, AGENTS.md and the code win.
+The NS-427 to NS-458 sections were also copied, word for word, at the end of README.md until
+NS-500 removed that copy.
 
 ## Immediate preparation retry (NS-433)
 
@@ -267,7 +269,7 @@ the cut text is what is stored as the description and checked for provenance.
 ## NS-466 Ashby checkbox questions found by their path
 
 `collectAshbyPage` reads a checkbox question whose boxes are named by their option's words and
-whose ids change on every load (Plaid) as one `checkbox_group` with locator `path:<field path>`
+whose ids change on every load as one `checkbox_group` with locator `path:<field path>`
 (`readPathCheckboxes`), under the recorded shape only. `ashbyChoose` and `ashbyValueOf` find its
 boxes by place in that question's one checkbox fieldset.
 

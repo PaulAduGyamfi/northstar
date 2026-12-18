@@ -1,5 +1,10 @@
-import type { CandidateId, ContactDetails, PostalAddress } from "@northstar/domain";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import {
+  type CandidateId,
+  type ContactDetails,
+  latestSchool,
+  type PostalAddress,
+} from "@northstar/domain";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { readAddress } from "./address-write.js";
 import { type FieldAnswer, readFieldAnswers } from "./answer-draft-write.js";
 import type { BankAnswerView } from "./answer-write.js";
@@ -12,6 +17,7 @@ import type { Db } from "./db.js";
 import { readStoredFile } from "./file-write.js";
 import { fitScore } from "./fit-schema.js";
 import { type JobFormQuestion, jobForm } from "./job-form-schema.js";
+import { education, profileSource } from "./profile-schema.js";
 import { application, company, domainEvent, job, jobSource } from "./schema.js";
 import { type ProfileSettingView, readProfileSettings } from "./settings-write.js";
 import { readUsableTailoredResume } from "./tailor-usable.js";
@@ -46,6 +52,9 @@ export type PackageInputs = {
   // Files Paul added for this application's own upload fields (#794 item 11), by field name: the
   // only extra files a package may send.
   extraFiles: Map<string, ApplicationFile>;
+  // The newest school in the current resume import (NS-497, latestSchool); null when there is none
+  // or the profile doesn't say which is newest.
+  school: string | null;
   settings: ProfileSettingView[];
   // The newest approved answer per canonical question.
   bank: BankAnswerView[];
@@ -127,6 +136,7 @@ export async function readPackageInputs(
     coverLetterSha256: ownLetter ?? (await readDraftedCoverLetterSha(db, candidateId, app.id)),
     coverLetterIsPauls: ownLetter !== null,
     extraFiles: await readApplicationFiles(db, candidateId, app.id),
+    school: await readLatestSchool(db, candidateId),
     settings: await readProfileSettings(db, candidateId),
     bank,
     fieldAnswers: await readFieldAnswers(db, candidateId, app.id),
@@ -135,6 +145,28 @@ export async function readPackageInputs(
     fitBand: fit?.band ?? null,
     formSeenBefore: form ? await seenBefore(db, candidateId, jobId, form) : false,
   };
+}
+
+// The education rows of the current resume only, as the tailor reads them (readResumeMaster): a
+// LinkedIn import is also a current source, and may name the same school in other words.
+async function readLatestSchool(db: Db, candidateId: CandidateId): Promise<string | null> {
+  const rows = await db
+    .select({
+      school: education.school,
+      startMonth: education.startMonth,
+      endMonth: education.endMonth,
+    })
+    .from(education)
+    .innerJoin(profileSource, eq(profileSource.id, education.sourceId))
+    .where(
+      and(
+        eq(education.candidateId, candidateId),
+        eq(profileSource.candidateId, candidateId),
+        eq(profileSource.kind, "resume"),
+        isNull(profileSource.supersededAt),
+      ),
+    );
+  return latestSchool(rows);
 }
 
 // The package caller's earlier rounds on one application (NS-227 slice 6): each round starts
