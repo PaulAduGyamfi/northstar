@@ -621,6 +621,7 @@ function genericPageAndContext(
         inputs.coverLetterSha256 === null
           ? null
           : { fileName: coverLetterFileName(contact), sha256: inputs.coverLetterSha256 },
+      school: inputs.school,
       settings: inputs.settings,
       bank: bankByCanonical(inputs),
       company: inputs.companyName,
