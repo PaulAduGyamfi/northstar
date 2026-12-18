@@ -141,7 +141,7 @@ test("only the new insert schedules one private confirmation without waiting for
   assert.match(message.headers.idempotencyKey, /^[0-9a-f-]{36}$/);
   assert.match(message.subject, /Northstar waitlist/);
   for (const part of [message.htmlContent, message.textContent]) {
-    assert.ok(part.includes(origin + "/#demo"));
+    assert.doesNotMatch(part, /#demo|try (the )?demo/i);
     assert.ok(part.includes("early access"));
     assert.ok(!part.includes(address));
     assert.ok(!part.includes(mail.env.BREVO_API_KEY));
