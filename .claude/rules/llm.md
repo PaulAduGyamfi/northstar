@@ -16,6 +16,10 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   (`prompts/<route>/vN+1.md`) plus `pnpm --filter @northstar/prompts lock`; the lock test fails
   if a committed version changes.
 - Register every route's eval set in `evals/src/routes.ts`; CI replays them all.
+- Since NS-502 `evals/src/route-governance.test.ts` scans `packages/*/src` and `apps/*/src` for
+  route definitions (`: Route<`, `satisfies Route<`, `as Route<`) and fails, naming the file and
+  route, when one has an inline prompt, no `prompts/<route>/`, no `evals/<route>/cases.jsonl`, no
+  entry in `evals/src/routes.ts` or no pin in `evals/src/tier-pins.ts` (the tier test reads it).
 - Never run `profile import-resume`, `profile import-linkedin`, `profile show`,
   `profile interview` or `profile stories` yourself: they read and print Paul's real resume,
   LinkedIn export, profile, answers and stories. Test with the
