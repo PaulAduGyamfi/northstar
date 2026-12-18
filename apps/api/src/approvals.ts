@@ -373,6 +373,8 @@ const Outcome = z.union([
       "already_decided",
       "missing_draft",
       "approve_alone",
+      // approve_alone_card: a Career DNA card is approved only on its own card (NS-525).
+      "approve_alone_card",
       "missing_answer",
       "missing_package",
       // approve_alone_site: an application for a site with no ready-made form is approved only on
@@ -833,9 +835,11 @@ export function approvalEndpoints(
                     outcome:
                       o.result.error.kind === "AnswerLockChanged"
                         ? ("approve_alone_answers" as const)
-                        : o.result.error.kind === "AlreadyDecided"
-                          ? ("already_decided" as const)
-                          : ("not_found" as const),
+                        : o.result.error.kind === "NotAlone"
+                          ? ("approve_alone_card" as const)
+                          : o.result.error.kind === "AlreadyDecided"
+                            ? ("already_decided" as const)
+                            : ("not_found" as const),
                   },
             ),
           ],

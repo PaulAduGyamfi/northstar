@@ -67,8 +67,10 @@ const notEdited = sql`not exists (
 ) and "approval_request"."actor" <> 'user'`;
 
 // Reveals are filed, approved and used in one transaction (ADR-0024): never in the Queue, and a
-// push may never name one.
-const notReveal = sql`"approval_request"."kind" <> 'vault_reveal'`;
+// push may never name one. Nor a Career DNA card (NS-525, ADR-0081 item 2): it is approved only
+// on its own card in the app, never from a notification. Each kind is named: a new one is
+// included by default.
+const notReveal = sql`"approval_request"."kind" not in ('vault_reveal', 'career_dna_publish')`;
 
 // The requests waiting in Paul's Queue with no claim yet, filed in the last
 // APPROVAL_PUSH_WINDOW_HOURS, oldest first: never a reveal, a request a policy approved, one he

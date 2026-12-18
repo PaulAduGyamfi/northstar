@@ -904,6 +904,21 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     expect(calls).toContainEqual(["decide", { requestIds: [R1], decision: "approve" }]);
   });
 
+  it("answers a Career DNA card the Gate refused in a batch as approve on its own card (NS-525)", async () => {
+    ports.decide = async (input) => ({
+      ok: true,
+      value: input.requestIds.map((requestId) => ({
+        requestId,
+        result: { ok: false, error: { kind: "NotAlone" } },
+      })),
+    });
+    const batch = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
+    const outcomes = (
+      JSON.parse(batch.body) as { outcomes: { requestId: string; outcome: string }[] }
+    ).outcomes;
+    expect(outcomes.map((o) => o.outcome)).toEqual(["approve_alone_card", "approve_alone_card"]);
+  });
+
   it("grants batch eligibility only after showing the exact answer and rechecks on revoke", async () => {
     const question = "Tell us about yourself.";
     const text = "I manage a clinic.";
