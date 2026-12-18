@@ -1,7 +1,7 @@
 # Northstar landing page launch
 
-Updated 2026-12-18 UTC. The public waitlist is running. The release below is on the local
-`codex/landing-launch-checklist` branch in `landing/`. It has not been pushed or deployed.
+Updated 2026-12-18 UTC. The public waitlist is running. A GitHub merge and a Cloudflare
+Pages deployment are separate release steps. The normal build keeps the study disabled.
 Update this file after every release or account change. Mark a live item complete only after verifying it.
 
 ## Live and verified
@@ -11,7 +11,13 @@ Update this file after every release or account change. Mark a live item complet
 - [x] Incoming mail forwarding and Gmail send-as work. The test reply used the Northstar sender and passed SPF, DKIM and DMARC.
 - [x] Checked permissions. The current Cloudflare session covers Pages and D1. The browser connection failed before Search Console could open.
 
-## Prepared locally
+## Release checklist
+
+- [x] Release authorized for GitHub main and Cloudflare Pages. Preserve the existing database and sender configuration.
+- [ ] Merge the changes after the required checks pass.
+- [ ] Deploy the merged landing page and verify the public routes, signup API and sitemap.
+
+## Completed preparation
 
 - [x] Prepare the [www Single Redirect](cloudflare/www-redirect.json). Cloudflare Pages ignores hostname rules in `_redirects`, so use the zone rule instead.
 - [x] Draft the [privacy policy](src/pages/privacy.astro) and [terms](src/pages/terms.astro). Both are linked in the footer and signup form. Opening them preserves the typed email.
@@ -25,7 +31,7 @@ Update this file after every release or account change. Mark a live item complet
 ## Remaining work in priority order
 
 - [ ] **DNS and HTTPS** — Both live www checks failed. The current login lacks DNS and redirect permissions. Apply the [zone rule and proxied DNS record](README.md#domain-and-search-checks), then confirm `npm run check:live` passes all six checks, including a nested path and query.
-- [ ] **Legal review and release** — Confirm the site operator, data retention, contact, terms and privacy wording. Review the landing changes, approve the GitHub push and merge, then publish the normal Pages build. Verify both public policy URLs, the signup flow and the updated sitemap. Merging alone does not deploy this site.
+- [ ] **Legal review** — Confirm the site operator, data retention, contact, terms and privacy wording with an appropriate reviewer. The technical checks do not establish legal compliance.
 - [ ] **Search Console** — Verify ownership of the domain in Google Search Console, submit the sitemap and check indexing after a crawl. Keep all existing website and mail records.
 - [ ] **Measurement** — Decide whether to run the optional study. Set the goal, sample size and end date before enabling it. Review the separate counter table, test the invitation and check `npm run dashboard -- --study`. No experiment is collecting data today.
 - [ ] **Early access** — Confirm the onboarding destination, support capacity and removal process. Implement approved batches with suppression and duplicate protection before automating invitations. No invitations have been sent.
