@@ -33,6 +33,7 @@ import {
   fileTypedAnswer,
   fillDraftJob,
   finishAccountHandoff,
+  forgetNetwork,
   hasTenantSecret,
   isSubsystemOn,
   latestFactsCheck,
@@ -126,6 +127,7 @@ import {
   readLlmSpendByRoute,
   readLoopPasses,
   readManualRows,
+  readNetworkLists,
   readNewestBankAnswers,
   readNewestVoice,
   readOpenApplicationDeadLetters,
@@ -138,6 +140,8 @@ import {
   readPackageInputs,
   readPackageResume,
   readPasskey,
+  readPeopleAtCompanies,
+  readPeopleAtJob,
   readPlainEmail,
   readPreferences,
   readPrepPlanView,
@@ -233,6 +237,7 @@ import {
   setKept,
   setKillSwitch,
   setManualRows,
+  setNetworkImport,
   setOriginalOnly,
   setPlainEmail,
   setProfileSetting,
@@ -390,6 +395,7 @@ import { recoverLinkedInJobs } from "./linkedin-recovery.js";
 import { logoEndpoints } from "./logos.js";
 import { loopsEndpoints } from "./loops.js";
 import { createManualScan, manualScanEndpoints } from "./manual-scan.js";
+import { networkEndpoints, networkReads } from "./network.js";
 import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
@@ -1085,6 +1091,26 @@ try {
   const tracker = trackerImportEndpoints({
     rows: async () => (await readManualRows(db, await candidateId())).length,
     save: async (input) => setManualRows(db, { candidateId: await candidateId(), ...input }),
+  });
+  // "People you know" (NS-531, ADR-0082): Paul's own connections export, matched by plain code
+  // to his applications' companies and his past employers. Only network-write.ts writes them.
+  const network = networkEndpoints({
+    lists: async () => readNetworkLists(db, await candidateId()),
+    save: async (input) => setNetworkImport(db, { candidateId: await candidateId(), ...input }),
+    forget: async (what) => forgetNetwork(db, await candidateId(), what),
+    ...networkReads({
+      jobCompany: async (jobId) => {
+        const detail = await readJobDetail(db, await candidateId(), jobId);
+        return { found: detail !== null, company: detail?.company ?? null };
+      },
+      peopleAtJob: async (jobId, companyKey, limit) =>
+        readPeopleAtJob(db, { candidateId: await candidateId(), jobId, companyKey, limit }),
+      peopleAtCompanies: async (keys, limit) =>
+        readPeopleAtCompanies(db, { candidateId: await candidateId(), keys, limit }),
+      employers: async () =>
+        (await readEmploymentFacts(db, await candidateId())).map((p) => p.employer),
+      applications: async () => listApplications(db, await candidateId()),
+    }),
   });
   const pipeline = pipelineEndpoints({
     wake: wakeApplicationNow,
@@ -1823,6 +1849,7 @@ try {
       ...prepPlan,
       ...pipeline,
       ...tracker,
+      ...network,
       ...backfillEndpoints(backfill),
       ...inbox,
       ...growth,

@@ -9,12 +9,23 @@ import { err, ok, type Result } from "@northstar/domain";
 // RFC 4180: comma-separated, fields in double quotes may hold commas, newlines and "" for a
 // quote. CRLF or LF line ends; a final newline is optional; blank lines are skipped.
 export function parseCsv(text: string): Result<string[][], "unclosed_quote"> {
-  const rows: string[][] = [];
+  const rows = parseCsvRows(text);
+  return rows.ok ? ok(rows.value.map((r) => r.cells)) : rows;
+}
+
+// The same reading, each row with the line it starts on (1-based), so a problem can be named by
+// its line in the file (NS-531).
+export function parseCsvRows(
+  text: string,
+): Result<{ cells: string[]; line: number }[], "unclosed_quote"> {
+  const rows: { cells: string[]; line: number }[] = [];
   let row: string[] = [];
   let field = "";
   let quoted = false;
+  let line = 1;
+  let start = 1;
   // A leading byte-order mark is not part of the first header.
-  const src = text.startsWith("﻿") ? text.slice(1) : text;
+  const src = text.startsWith("\uFEFF") ? text.slice(1) : text;
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
     if (quoted) {
@@ -22,7 +33,10 @@ export function parseCsv(text: string): Result<string[][], "unclosed_quote"> {
         field += '"';
         i++;
       } else if (c === '"') quoted = false;
-      else field += c;
+      else {
+        if (c === "\n") line++;
+        field += c;
+      }
     } else if (c === '"' && field === "") quoted = true;
     else if (c === ",") {
       row.push(field);
@@ -30,14 +44,16 @@ export function parseCsv(text: string): Result<string[][], "unclosed_quote"> {
     } else if (c === "\n" || c === "\r") {
       if (c === "\r" && src[i + 1] === "\n") i++;
       row.push(field);
-      if (row.some((f) => f !== "")) rows.push(row);
+      if (row.some((f) => f !== "")) rows.push({ cells: row, line: start });
       row = [];
       field = "";
+      line++;
+      start = line;
     } else field += c;
   }
   if (quoted) return err("unclosed_quote");
   row.push(field);
-  if (row.some((f) => f !== "")) rows.push(row);
+  if (row.some((f) => f !== "")) rows.push({ cells: row, line: start });
   return ok(rows);
 }
 

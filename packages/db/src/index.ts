@@ -803,6 +803,18 @@ export {
 } from "./mail-status-write.js";
 // Whether the database's updates are applied (NS-295, beta:check).
 export { type MigrationState, readMigrationState, updatesWaiting } from "./migration-state.js";
+// The people Paul knows (NS-531, ADR-0082): their only writer and readers.
+export {
+  type ForgetScope,
+  forgetNetwork,
+  type KnownPerson,
+  type NetworkKindDb,
+  type NetworkPersonInput,
+  readNetworkLists,
+  readPeopleAtCompanies,
+  readPeopleAtJob,
+  setNetworkImport,
+} from "./network-write.js";
 // Which applications are due a follow-up nudge (NS-237 slice 3).
 export { readNudgeCandidates } from "./nudge-read.js";
 // Application origin and the credit report (NS-188, INB-007, INB-010).

@@ -28,6 +28,7 @@ import { Monogram, StatusPill } from "../../../src/ui";
 import { retryStatusRead } from "../../../src/visible-refresh";
 import { PutBack, QueueActions } from "../../queue-actions";
 import { RefreshWhileWorking } from "../../refresh-while-working";
+import { WarmPathsCard } from "../../warm-paths";
 import { DuplicateNotice } from "../duplicate-notice";
 import { QueueButton } from "../queue-button";
 import { JobResume } from "./job-resume";
@@ -65,6 +66,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   ]);
   if (found.kind === "signed_out") redirect("/sign-in");
   const job = found.kind === "ok" ? jobPageView(found.body) : null;
+  // The employer as the posting names it, for the warm-path card (NS-531).
+  const jobCompany = found.kind === "ok" ? found.body.company : null;
   const companyName = found.kind === "ok" ? (found.body.company ?? found.body.title ?? "") : "";
   const fit = found.kind === "ok" ? found.body.fit : null;
   const evidence = found.kind === "ok" ? found.body.why : null;
@@ -190,6 +193,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             {job.sameCompany === null ? null : <p className="muted">{job.sameCompany}</p>}
             {job.notQueued === null ? null : <p className="muted">{job.notQueued}</p>}
             {job.pressSubmit === null ? null : <p className="muted">{job.pressSubmit}</p>}
+            {/* NS-531: who Paul knows at this company. */}
+            <WarmPathsCard jobId={id} company={jobCompany} />
             {/* NS-413: the resume this job sends now, where each line came from, and Paul's choices. */}
             <section className="detail-section" aria-labelledby="resume-for-job">
               <h2 id="resume-for-job" className="visually-hidden">

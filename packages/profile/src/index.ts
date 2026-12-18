@@ -127,6 +127,7 @@ export {
   type Claim,
   type ClaimSource,
   checkEmploymentFacts,
+  employerKey,
   formatOfficialRecord,
   type Mismatch,
   type MismatchField,
@@ -185,6 +186,22 @@ export {
   SCRIPT,
   type Terminal,
 } from "./interview.js";
+// The people Paul knows, from his own LinkedIn or contacts export (NS-531, OUT-003).
+export {
+  connectedDate,
+  MAX_NETWORK_ROWS,
+  NETWORK_CODES,
+  NETWORK_KINDS,
+  type NetworkCode,
+  type NetworkColumn,
+  type NetworkKind,
+  type NetworkParse,
+  type NetworkPerson,
+  type NetworkProblem,
+  networkCompanyKey,
+  parseNetwork,
+  workDomain,
+} from "./network.js";
 export {
   CANONICAL_QUESTIONS,
   type CanonicalQuestion,

@@ -63,6 +63,7 @@ import { ByHandCode } from "../../prefill-code";
 import { ProgressBar } from "../../progress-bar";
 import { PutBack, QueueActions } from "../../queue-actions";
 import { RefreshWhileWorking } from "../../refresh-while-working";
+import { WarmPathsCard } from "../../warm-paths";
 import { AnswerUpdates } from "../remember-answer";
 import { TypedAnswerForm } from "./answers/typed-answer-form";
 import { BrowserSaw } from "./browser-saw";
@@ -71,6 +72,9 @@ import { ExtraFiles } from "./files-form";
 import { PrepareAgain } from "./prepare-again";
 import { PrepareNow } from "./prepare-now";
 import { WhatWasSent } from "./what-was-sent";
+
+// An application that has ended has no one to ask for a referral (NS-531).
+const ENDED = new Set(["rejected", "withdrawn"]);
 
 // Asked for on every request: the timeline grows as things happen, and it depends on Paul's session.
 export const dynamic = "force-dynamic";
@@ -241,6 +245,13 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             (application && questions === null && watchPickup(application)) ||
             (questions?.kind === "ok" && hasPendingApproval(questions.body.questions)) ? (
               <RefreshWhileWorking />
+            ) : null}
+            {/* NS-531: who Paul knows at this company, while the application hasn't ended. */}
+            {found.body.application.jobId && !ENDED.has(found.body.application.status) ? (
+              <WarmPathsCard
+                jobId={found.body.application.jobId}
+                company={found.body.application.company}
+              />
             ) : null}
             {!handoffs &&
             !canRetry &&
