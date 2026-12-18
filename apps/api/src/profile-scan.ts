@@ -2,10 +2,18 @@ import {
   PROFILE_FINDING_CODES,
   PROFILE_KINDS,
   PROFILE_SCAN_OUTCOMES,
+  PROFILE_SCAN_SOURCES,
   type ProfileFinding,
   type ProfileScanOutcome,
   type ProfileScanSource,
 } from "@northstar/domain";
+import {
+  auditLinkedin,
+  type Claim,
+  checkEmploymentFacts,
+  consistencyFindings,
+  parseLinkedinProfile,
+} from "@northstar/profile";
 import { auditGitHub, auditSiteHtml, MAX_SITE_URL, type ProfileSiteRead } from "@northstar/sources";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -19,6 +27,10 @@ import type { GitHubProfileRead } from "./github-profile-read.js";
 export type ProfileScanPorts = {
   readGitHub: (username: string) => Promise<GitHubProfileRead>;
   readSite: (url: string) => Promise<ProfileSiteRead>;
+  // The official record and every stored profile's roles, as claims.
+  consistencyInput: () => Promise<{ official: OfficialRecord; claims: Claim[] }>;
+  // Each source's newest stored scan.
+  latest: () => Promise<LatestScan[]>;
   // Stores one scan; throws when the database can't be written.
   save: (scan: {
     source: ProfileScanSource;
@@ -27,6 +39,19 @@ export type ProfileScanPorts = {
   }) => Promise<void>;
   now: () => Date;
 };
+
+// The official record as `checkEmploymentFacts` reads it (packages/db's `OfficialPosition`).
+type OfficialRecord = Parameters<typeof checkEmploymentFacts>[0];
+
+export type LatestScan = {
+  source: ProfileScanSource;
+  outcome: string;
+  createdAt: Date;
+  findings: ProfileFinding[];
+};
+
+// A LinkedIn export's two CSVs are small; these caps hold far larger profiles.
+export const MAX_LINKEDIN_CSV_CHARS = 256 * 1024;
 
 const ALL_CODES = Object.values(PROFILE_FINDING_CODES).flat() as [string, ...string[]];
 
@@ -101,5 +126,93 @@ export function profileScanEndpoints(ports: ProfileScanPorts): AnyEndpoint[] {
       return stored("site", "ok", auditSiteHtml(read.url, read.html));
     },
   });
-  return [github, site];
+  const linkedin = endpoint({
+    method: "POST",
+    path: "/profile/scan/linkedin",
+    auth: "session",
+    // Two CSVs as text, as the network import sends Connections.csv (NS-531); four bytes a
+    // character at most, plus the JSON around them.
+    maxBodyBytes: MAX_LINKEDIN_CSV_CHARS * 2 * 4 + 4096,
+    input: z.object({
+      profile: z.string().max(MAX_LINKEDIN_CSV_CHARS),
+      skills: z.string().max(MAX_LINKEDIN_CSV_CHARS).optional(),
+    }),
+    output: ScanAnswer,
+    handler: async ({ profile, skills }) => {
+      // Parsed in memory and dropped: the headline and About text never leave this handler.
+      const read = parseLinkedinProfile(skills === undefined ? { profile } : { profile, skills });
+      if (!read.ok) return stored("linkedin", "invalid", []);
+      return stored(
+        "linkedin",
+        "ok",
+        auditLinkedin({
+          headline: read.value.headline,
+          about: read.value.summary,
+          skillCount: read.value.skillCount,
+          // The export has no Featured section: only the tab read (slice 7) can tell.
+          hasFeatured: null,
+        }),
+      );
+    },
+  });
+  const consistency = endpoint({
+    method: "POST",
+    path: "/profile/scan/consistency",
+    auth: "session",
+    input: z.object({}),
+    output: ScanAnswer,
+    handler: async () => {
+      let input: { official: OfficialRecord; claims: Claim[] };
+      try {
+        input = await ports.consistencyInput();
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      if (input.official.length === 0) return stored("consistency", "no_record", []);
+      if (input.claims.length === 0) return stored("consistency", "no_profiles", []);
+      const mismatches = checkEmploymentFacts(input.official, input.claims);
+      return stored("consistency", "ok", consistencyFindings(mismatches));
+    },
+  });
+  const list = endpoint({
+    method: "GET",
+    path: "/profile/scans",
+    auth: "session",
+    input: z.object({}),
+    output: z.object({
+      scans: z.array(
+        ScanAnswer.extend({
+          source: z.enum(PROFILE_SCAN_SOURCES),
+          scannedAt: z.string(),
+        }),
+      ),
+    }),
+    handler: async () => {
+      let latest: LatestScan[];
+      try {
+        latest = await ports.latest();
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      // Field by field, and only outcomes on the fixed list (a stored row passed it already).
+      const scans = latest.flatMap((s) => {
+        const outcome = z.enum(PROFILE_SCAN_OUTCOMES).safeParse(s.outcome);
+        if (!outcome.success) return [];
+        return [
+          {
+            source: s.source,
+            outcome: outcome.data,
+            scannedAt: s.createdAt.toISOString(),
+            findings: s.findings.map((f) => ({
+              code: f.code,
+              subject: f.subject,
+              profile: f.profile,
+            })),
+          },
+        ];
+      });
+      return { ok: true, body: { scans } };
+    },
+  });
+  return [github, site, linkedin, consistency, list];
 }

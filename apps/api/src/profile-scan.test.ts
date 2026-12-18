@@ -1,10 +1,20 @@
 import { createServer, type Server } from "node:http";
 import type { ProfileFinding, ProfileScanOutcome, ProfileScanSource } from "@northstar/domain";
+import type { Claim } from "@northstar/profile";
 import type { ProfileSiteRead } from "@northstar/sources";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import type { GitHubProfileRead } from "./github-profile-read.js";
-import { profileScanEndpoints } from "./profile-scan.js";
+import { type LatestScan, profileScanEndpoints } from "./profile-scan.js";
+
+type OfficialRecord = {
+  employer: string;
+  title: string;
+  startDate: string;
+  endDate: string | null;
+  current: boolean;
+}[];
+
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { portOf, type Sent, send } from "./test/http.js";
@@ -21,6 +31,8 @@ let server: Server;
 let cookie: string;
 let answer: GitHubProfileRead;
 let siteAnswer: ProfileSiteRead;
+let consistency: { official: OfficialRecord; claims: Claim[] };
+let latest: LatestScan[];
 let asked: string[];
 let saved: Saved[];
 let failSave: boolean;
@@ -44,6 +56,8 @@ const PROFILE_OK: GitHubProfileRead = {
 
 beforeEach(async () => {
   answer = PROFILE_OK;
+  consistency = { official: [], claims: [] };
+  latest = [];
   siteAnswer = {
     ok: true,
     url: "https://alex.example.com/",
@@ -72,6 +86,13 @@ beforeEach(async () => {
           asked.push(url);
           return siteAnswer;
         },
+        consistencyInput: async () => {
+          asked.push("consistency");
+          // Standing in for Postgres being down.
+          if (consistency === undefined) throw new Error("connection refused (secret detail)");
+          return consistency;
+        },
+        latest: async () => latest,
         save: async (scan) => {
           if (failSave) throw new Error("connection refused (secret detail)");
           saved.push(scan);
@@ -198,5 +219,145 @@ describe("POST /profile/scan/site", () => {
       { outcome: "robots_disallow", findings: [] },
     ]);
     expect(saved).toEqual([{ source: "site", outcome: "robots_disallow", findings: [] }]);
+  });
+});
+
+const post = (path: string, body: unknown, headers: Record<string, string> = { cookie }) =>
+  send(server, {
+    method: "POST",
+    path,
+    headers: { "content-type": "application/json", origin: WEB, ...headers },
+    body: JSON.stringify(body),
+  });
+
+// A synthetic export's Profile.csv (invented person) and a short Skills.csv.
+const PROFILE_CSV = [
+  "First Name,Last Name,Headline,Summary",
+  'Alex,Example,"Backend engineer, payments","A secret summary the answer never shows."',
+].join("\n");
+
+describe("POST /profile/scan/linkedin", () => {
+  it("refuses no session with 401", async () => {
+    expect((await post("/profile/scan/linkedin", { profile: PROFILE_CSV }, {})).status).toBe(401);
+    expect(saved).toEqual([]);
+  });
+
+  it("audits the export, stores the scan and never answers its text", async () => {
+    const res = await post("/profile/scan/linkedin", {
+      profile: PROFILE_CSV,
+      skills: "Name\nGo\nKafka",
+    });
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      { outcome: "ok", findings: [{ code: "linkedin_few_skills", subject: null, profile: null }] },
+    ]);
+    expect(saved.map((s) => [s.source, s.outcome, s.findings.length])).toEqual([
+      ["linkedin", "ok", 1],
+    ]);
+    expect(res.body).not.toContain("secret summary");
+  });
+
+  it("stores an export it can't read as invalid", async () => {
+    const res = await post("/profile/scan/linkedin", { profile: "First Name\nAlex" });
+    expect([res.status, JSON.parse(res.body)]).toEqual([200, { outcome: "invalid", findings: [] }]);
+    expect(saved).toEqual([{ source: "linkedin", outcome: "invalid", findings: [] }]);
+  });
+});
+
+const ROLE = { employer: "Initech", title: "Engineer", start: "2021-03", end: null, current: true };
+const OFFICIAL = [
+  {
+    employer: "Initech",
+    title: "Software Engineer",
+    startDate: "2021-03-01",
+    endDate: null,
+    current: true,
+  },
+];
+
+describe("POST /profile/scan/consistency", () => {
+  it("stores no_record when no official record is stored", async () => {
+    consistency = { official: [], claims: [{ source: "resume", ...ROLE }] };
+    const res = await post("/profile/scan/consistency", {});
+    expect(JSON.parse(res.body)).toEqual({ outcome: "no_record", findings: [] });
+    expect(saved).toEqual([{ source: "consistency", outcome: "no_record", findings: [] }]);
+  });
+
+  it("stores no_profiles when no profile has roles to compare", async () => {
+    consistency = { official: OFFICIAL, claims: [] };
+    const res = await post("/profile/scan/consistency", {});
+    expect(JSON.parse(res.body)).toEqual({ outcome: "no_profiles", findings: [] });
+  });
+
+  it("finds a title that disagrees with the official record, naming the profile", async () => {
+    consistency = { official: OFFICIAL, claims: [{ source: "linkedin", ...ROLE }] };
+    const res = await post("/profile/scan/consistency", {});
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      {
+        outcome: "ok",
+        findings: [{ code: "title_mismatch", subject: "Initech", profile: "linkedin" }],
+      },
+    ]);
+  });
+
+  it("answers 503 when the stored profiles can't be read", async () => {
+    consistency = undefined as unknown as typeof consistency;
+    const res = await post("/profile/scan/consistency", {});
+    expect(res.status).toBe(503);
+    expect(res.body).not.toContain("secret detail");
+    expect(saved).toEqual([]);
+  });
+});
+
+describe("GET /profile/scans", () => {
+  it("answers each source's newest scan, codes and subjects only", async () => {
+    latest = [
+      {
+        source: "github",
+        outcome: "ok",
+        createdAt: new Date("2026-12-18T10:00:00Z"),
+        findings: [
+          {
+            source: "github",
+            code: "github_repo_no_license",
+            subject: "ledger-tools",
+            profile: null,
+          },
+        ],
+      },
+      {
+        source: "site",
+        outcome: "robots_disallow",
+        createdAt: new Date("2026-12-18T11:00:00Z"),
+        findings: [],
+      },
+    ];
+    const res = await send(server, { method: "GET", path: "/profile/scans", headers: { cookie } });
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      {
+        scans: [
+          {
+            source: "github",
+            outcome: "ok",
+            scannedAt: "2026-12-18T10:00:00.000Z",
+            findings: [{ code: "github_repo_no_license", subject: "ledger-tools", profile: null }],
+          },
+          {
+            source: "site",
+            outcome: "robots_disallow",
+            scannedAt: "2026-12-18T11:00:00.000Z",
+            findings: [],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("refuses no session with 401", async () => {
+    expect(
+      (await send(server, { method: "GET", path: "/profile/scans", headers: {} })).status,
+    ).toBe(401);
   });
 });

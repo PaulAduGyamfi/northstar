@@ -74,8 +74,13 @@ Decided in slice 1, before storage fixes the shape:
      cache on the profile read; a scan is a click, and the shared budget bounds it.
    - **6b, site.** `POST /profile/scan/site` with the URL in the request (the open question
      below: no stored setting yet).
-   - **6c, LinkedIn and comparisons.** The export upload, the consistency and keyword scans, and
-     `GET /profile/scans`.
+   - **6c, LinkedIn and consistency.** `POST /profile/scan/linkedin` takes `Profile.csv` (and
+     `Skills.csv`) as text, as the network import does (NS-531), parsed in memory and dropped.
+     `POST /profile/scan/consistency` compares the official record with every stored profile's
+     roles (resume, LinkedIn, site imports); with nothing to compare it stores `no_record` or
+     `no_profiles`, never an empty `ok`. `GET /profile/scans` lists each source's newest scan.
+   - **6d, keywords.** The keyword scan, which needs a reader for the matched jobs' requirements
+     and the profiles' text.
    Outcomes come from the fixed `PROFILE_SCAN_OUTCOMES` (`packages/domain`), which
    `saveProfileScan` enforces: each reader adds its refusal codes there.
 7. **Extension.** On the user's click only, the popup reads their own open LinkedIn profile tab
