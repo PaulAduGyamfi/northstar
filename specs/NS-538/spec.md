@@ -4,7 +4,7 @@ Status: draft (autonomous lane, ADR-0016; issue #1359, parent #1257)
 Requirements: OUT-001, OUT-002, OUT-004, OUT-005, OUT-006, OUT-007, OUT-008, DX-013
 Rules that apply: ADR-0004 (provenance), ADR-0017 and ADR-0043/0053 (outreach always waits for
 Paul), ADR-0025 and ADR-0052 (Gmail drafts through the stored write grant), ADR-0082 (people Paul
-knows), new ADR-0085 (an outreach address, its status and opt-out), `.claude/rules/db.md`,
+knows), ADR-0085 (an outreach address, its status and opt-out; accepted), `.claude/rules/db.md`,
 `web.md`, `tests.md`
 
 ## Why
