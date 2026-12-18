@@ -1057,7 +1057,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   sources by URL must give one row per job (`employerSourceJobs` uses `DISTINCT ON`).
   Since NS-537 (Paul's choice on #1301) provider-supplied text never goes into an append-only
   table: a job whose first source is a provider's (`hasProviderText`, `providerTextSql` in
-  `provider-text.ts`) is left out of `readSnapshotJobs`, and `saveFitScore` and
+  `provider-text.ts`) is left out of `readSnapshotJobs` and `readAuditInput`, and `saveFitScore` and
   `saveTailoredResume` blank its requirement lines (`scrubFitEvidence`, `scrubTailoredResume`,
   `scrubTailorScore`) before storing. A new append-only table that could copy posting text does the
   same, so a takedown only ever has to erase the `job` row.

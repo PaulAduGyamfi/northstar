@@ -1,4 +1,4 @@
-# NS-533: Keep provider-supplied text out of append-only tables
+# NS-537: Keep provider-supplied text out of append-only tables
 
 Status: built
 Issue: #1301 (Parent: #1289). Paul's decision, 2026-12-18: option 3.
@@ -23,6 +23,8 @@ write time. A takedown then never needs to touch history.
 - **Tailored resumes.** `saveTailoredResume` stores such a job's `resume.notClaimed` notes as a fixed
   sentence each, and its `score.keywords.missing` blanked, before the content hash, so counts
   survive and a repeat save still stores nothing.
+- **Resume audits.** `readAuditInput` leaves such jobs out, so their requirement lines never become
+  `resume_audit` targets or `resume_audit_suggestion` keys and messages.
 - A job first found on its board keeps today's behavior, even if a provider's source joins later.
 - No trigger is weakened and no migration is needed.
 
@@ -31,6 +33,7 @@ write time. A takedown then never needs to touch history.
 - [x] `readSnapshotJobs` never offers a provider-first job.
 - [x] `saveFitScore` stores a provider-first job's evidence without requirement lines; a board job's as given.
 - [x] `saveTailoredResume` stores a provider-first job's notes and missing keywords without the posting's lines; a board job's as given.
+- [x] `readAuditInput` never takes a provider-first job's requirements as targets.
 - [x] `packages/db` checks pass.
 
 ## Failure modes
@@ -41,5 +44,16 @@ No new events; the existing events already carry no posting text.
 
 ## Out of scope
 - Rewording a provider job's text for display. The job row still shows it until a takedown erases it.
-- Other append-only copies: none found. `job_form` labels come from the employer's own form page,
-  and `job_embedding` stores a vector and a hash, never text.
+- **Remaining copies, recorded as choices:**
+  - `job_form` labels come from the employer's own form page, not the provider.
+  - `job_embedding` stores a vector and a hash, never text. A vector can be partly inverted, but
+    it holds no readable text.
+  - A drafted cover letter (`cover_letter`, its PDF) names the job's title, which a takedown
+    keeps by design (NS-515: a ready job and its application history need it). Its body is held
+    to cited evidence.
+  - `tailored_resume.validation` is stored only when validation passed, so it holds no failure
+    terms.
+- **Rows stored before this change.** Provider jobs could reach these tables from NS-515 and
+  NS-527's provider poll until now. Rows already stored can't be erased without touching
+  triggers. That matters only if the provider poll ever ran with real data. If it did, that is a
+  separate decision for Paul.

@@ -1,11 +1,13 @@
 import { CandidateId } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readAuditInput } from "./audit-write.js";
 import { readSnapshotJobs } from "./company-snapshot-write.js";
 import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
 import { profileSource } from "./profile-schema.js";
+import { writeProfileImport } from "./profile-write.js";
 import { hasProviderText, PROVIDER_NOT_CLAIMED } from "./provider-text.js";
 import { job, jobSource } from "./schema.js";
 import { tailoredResume } from "./tailor-schema.js";
@@ -90,6 +92,36 @@ describe("company snapshots", () => {
     const provider = await jobWith("provider");
     const ids = (await readSnapshotJobs(db, candidateId, companyId))?.jobs.map((j) => j.id) ?? [];
     expect([ids.includes(board), ids.includes(provider)]).toEqual([true, false]);
+  });
+});
+
+describe("resume audits", () => {
+  it("never take a job whose text a provider supplied as a target", async () => {
+    await writeProfileImport(db, {
+      candidateId,
+      fileName: "resume.txt",
+      textSha256: "e".repeat(64),
+      promptVersion: 1,
+      model: "claude-opus-5-5",
+      traceId: null,
+      call: {},
+      extract: { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] },
+    });
+    const board = await jobWith("ats_api");
+    const provider = await jobWith("provider");
+    await db
+      .update(job)
+      .set({ requirements: ["Board line"] })
+      .where(eq(job.id, board));
+    await db
+      .update(job)
+      .set({ requirements: ["Provider line"] })
+      .where(eq(job.id, provider));
+    const targets = (await readAuditInput(db, candidateId))?.targets ?? [];
+    expect([targets.includes("Board line"), targets.includes("Provider line")]).toEqual([
+      true,
+      false,
+    ]);
   });
 });
 
