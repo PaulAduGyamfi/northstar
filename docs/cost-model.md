@@ -13,6 +13,8 @@ The [default model](../packages/llm/src/route.ts) is `claude-opus-5-5`. Under [A
 
 The rest stay on `top`: `mail-classify`, `form-map`, `reply-draft` and `story-draft`. `cover-letter` moved on prompt v2 (6/6 on Sonnet with no planted word in any letter): its eval costs $0.0033 per case on Sonnet against $0.0092 on Opus. ADR-0076's "Moves" section records each route's scores and why it moved or stayed. Routes choose effort separately. For example, mail classification uses low effort and answer drafting and resume tailoring use medium effort. Changing a route's tier requires evaluation under [ADR-0006](adr/0006-llm-strategy.md) and ADR-0076.
 
+Mail classification stays on Opus. On its 43-case eval (NS-505, 2026-12-18), Opus passed 43 for $0.085, about $0.0020 a case. Sonnet passed 41 for $0.043. Haiku at medium effort passed 39 for $0.0029. Both cheaper models missed recruiter emails, which feed recruiter grading and replies.
+
 ### Rates used by the meter
 
 These are the repository's estimates in US dollars per million tokens. Check provider rates before budgeting. The [chat price table](../packages/llm/src/pricing.ts) and [embedding client](../packages/llm/src/embed/client.ts) supply the values.
