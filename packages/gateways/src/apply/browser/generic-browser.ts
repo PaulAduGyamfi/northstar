@@ -101,6 +101,8 @@ import {
 // slice. Every value is read back before the click, and the form is read again right before it.
 
 const FORM_PROBLEM = "northstar.apply.form_problem";
+// How many optional fields the page keeps hidden were left out of the form (NS-520): a count only.
+const UNDRAWN_FIELDS = "northstar.apply.undrawn_fields";
 // Ashby's application page has no <form> (NS-373): on its host the page is read with
 // `collectAshbyPage`, fields are found page-wide (the reader checked each locator names exactly its
 // own control in the application container), and the one submit button is Ashby's own class.
@@ -111,6 +113,11 @@ const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not
 // Lever's host and its shown "Submit application" button (NS-467): pressed instead of the form's
 // hidden hCaptcha submit, which Lever's own script presses after its invisible check.
 const LEVER_HOST = "jobs.lever.co";
+// Lever's cookie notice (NS-521, its public receipt pages) has untyped "Dismiss", "Accept" and
+// "Deny" buttons that stay on the receipt page. They are no form's submit button, so on Lever alone
+// they don't keep a sent form from counting as gone. Any other button, or any <form>, still does.
+const LEVER_LEFT =
+  'button[type="submit"], input[type="submit"], button:not([type]):not(.cc-btn.cc-dismiss, .cc-btn.cc-allow, .cc-btn.cc-deny)';
 const LEVER_SUBMIT = 'button[type="button"]#btn-submit';
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
 // The initial request can leave Ashby's spinner up longer than the receipt takes: recorded
@@ -125,6 +132,8 @@ const ASHBY_RENDER_POLL_MS = 250;
 const ENTRY_HOPS = 2;
 const ENTRY_POLLS = 24;
 const ENTRY_POLL_MS = 250;
+// How often a hosted page is looked at while its script sends the form (NS-529).
+const HOSTED_SEND_POLL_MS = 250;
 
 function ashbyFormGone(left: unknown): boolean {
   return (
@@ -440,6 +449,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   // the destination on the outgoing request while the receipt page loads.
   let hostedPress: string | null = null;
   let posted = false;
+  // The press's span, kept so a POST that goes out late is still recorded on it.
+  let pressSpan: ReturnType<typeof trace.getActiveSpan>;
   const onEntry = (url: string, request = false): boolean => {
     if (pinned === null) return true;
     if (hosted) return hostedFormMatches(pinned, url);
@@ -560,6 +571,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           return;
         }
         posted = true;
+        pressSpan?.setAttribute("northstar.apply.form_posted", true);
       }
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
         if (
@@ -597,6 +609,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         page: GenericFormPage;
         getMethod: boolean;
         leverPress?: boolean;
+        undrawn?: number;
       }
     | { kind: "other"; ashbyProblem?: string; genericProblem?: string }
   > {
@@ -627,6 +640,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       if (!quiet) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, generic.problem);
       return { kind: "other", genericProblem: generic.problem };
     }
+    if (!quiet && generic.undrawn !== undefined)
+      trace.getActiveSpan()?.setAttribute(UNDRAWN_FIELDS, generic.undrawn);
     const facts = collected.facts[generic.formIndex];
     // Both readers walk the page's forms in the same order, in two separate reads: a different
     // count means a script changed the page between them, and nothing is judged on a mix.
@@ -669,6 +684,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       page: generic.page,
       getMethod: facts.getMethod,
       leverPress,
+      undrawn: generic.undrawn,
     };
   }
 
@@ -1064,6 +1080,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         lastProblem = problem ?? null;
         return { kind: "page", url: page.url() };
       }
+      // Reads while opening are quiet, so the count is set here, once, for the form Paul is shown.
+      if (now.undrawn !== undefined)
+        trace.getActiveSpan()?.setAttribute(UNDRAWN_FIELDS, now.undrawn);
       approvedPage = formUrl;
       form = {
         index: now.index,
@@ -1334,7 +1353,11 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       const posts = ashby ? options.observeAshbyPosts?.() : undefined;
       try {
         const latestWorkday = form?.index === WORKDAY_STEP ? form.page : null;
-        if (hosted) hostedPress = entry;
+        if (hosted) {
+          hostedPress = entry;
+          pressSpan = trace.getActiveSpan();
+          pressSpan?.setAttribute("northstar.apply.form_posted", false);
+        }
         pinned = null;
         form = null;
         await submit.click();
@@ -1388,6 +1411,24 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             workdaySubmitted = true;
             await page.locator(WORKDAY_NEXT).click();
             break;
+          }
+        }
+        // A hosted form may be sent by the site's own script, well after the press returns: Lever's
+        // sends it once its invisible check has answered (NS-529). The page was already quiet, so
+        // "networkidle" alone returns at once, and closing then would stop the form from going out.
+        // Only watch here, never press: until the page moves on (a refused send moves it to the
+        // browser's own error page), a check is shown, or the step's time is spent.
+        if (hosted) {
+          const until = Date.now() + timeout;
+          while (page.url() === clickedAt && Date.now() < until) {
+            guard();
+            // A read that meets the page leaving fails; the next turn sees the new address.
+            const shown = await page
+              .evaluate(collectPage, "facts")
+              .then((read) => challengeOf(checkCollected(read).signals))
+              .catch(() => null);
+            if (shown !== null) break;
+            await page.waitForTimeout(HOSTED_SEND_POLL_MS);
           }
         }
         // A busy Ashby page can keep making requests throughout the challenge.
@@ -1536,7 +1577,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         const formGone =
           (!workdaySubmitted || !(await page.locator(WORKDAY_NEXT).count())) &&
           (await page.locator(FORMS).count()) === 0 &&
-          (await page.locator(SUBMIT_SELECTOR).count()) === 0;
+          (await page.locator(host === LEVER_HOST ? LEVER_LEFT : SUBMIT_SELECTOR).count()) === 0;
         if (page.url() !== shownAt) return { kind: "page", url: page.url() };
         return {
           kind: "page",

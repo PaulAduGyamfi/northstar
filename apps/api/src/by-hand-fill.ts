@@ -119,8 +119,12 @@ export type ByHandPorts = {
     answerCount: number;
     contact: boolean;
     grantKey: string;
+    // NS-522: served by the one-click match (ADR-0080), recorded as the extension's.
+    via?: "match";
   }) => Promise<boolean>;
   grants: ByHandGrants;
+  // NS-522: a pasted-code grant for an application ends any one-click arm for it.
+  onGrant?: (applicationId: string) => void;
   // Whether a Copilot page's host may be filled at all (NS-477): the API's `termsFor`, so a site
   // whose terms forbid automated use never gets the extension's fill. Unbound, none may.
   allowsVisit?: (host: string) => boolean;
@@ -206,7 +210,7 @@ export function oneValuePerLabel(pairs: readonly LabelledValue[]): LabelledValue
 
 const Grant = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
-const Values = z.object({
+export const Values = z.object({
   applicationId: z.uuid(),
   site: z.enum(["google", "deloitte", "apple", "employer"]),
   // Only for a Copilot page (NS-477): where the extension may fill it. Null for a by-hand site.
@@ -237,10 +241,12 @@ const Values = z.object({
 
 type Refusal = { ok: false; status: 404 | 409; error: string };
 
-async function checkTarget(
-  ports: ByHandPorts,
+export type CheckedTarget = ByHandTarget & { site: ByHandSite | "employer" };
+
+export async function checkTarget(
+  ports: Pick<ByHandPorts, "target" | "allowsVisit">,
   applicationId: string,
-): Promise<{ ok: true; target: ByHandTarget & { site: ByHandSite | "employer" } } | Refusal> {
+): Promise<{ ok: true; target: CheckedTarget } | Refusal> {
   const target = await ports.target(applicationId);
   if (target === null) return { ok: false, status: 404, error: "not_found" };
   if (!target.stopped || target.site === null)
@@ -252,6 +258,59 @@ async function checkTarget(
   )
     return { ok: false, status: 409, error: "not_by_hand" };
   return { ok: true, target: { ...target, site: target.site } };
+}
+
+// Paul's values for one application stopped for him by hand, as they are now, recorded in the feed
+// before anything leaves (OBS-001) and keyed by `grantKey` so a retry stores one event. If the
+// event can't be written, nothing is served. The pasted-code read and (NS-522) the one-click match
+// both serve through here, so they can never serve different things.
+export async function serveByHandValues(
+  ports: Pick<ByHandPorts, "values" | "recordPrefill">,
+  applicationId: string,
+  target: CheckedTarget,
+  grantKey: string,
+  span: { setAttribute: (key: string, value: string) => unknown },
+  via?: "match",
+): Promise<{ ok: true; body: z.infer<typeof Values> } | { ok: false; status: 503; error: string }> {
+  const stored = await ports.values();
+  const answers = byHandAnswers(target.company, stored.settings, stored.bank);
+  const positions = fillPositions(stored.positions);
+  const recorded = await ports
+    .recordPrefill({
+      applicationId,
+      answerCount: answers.length,
+      contact: stored.contact !== null,
+      grantKey,
+      ...(via === undefined ? {} : { via }),
+    })
+    .catch((error: unknown) => {
+      span.setAttribute(RECORD_ERROR, errorClassOf(error));
+      return false;
+    });
+  if (!recorded) {
+    span.setAttribute(OUTCOME, "prefill_unrecorded");
+    return { ok: false, status: 503, error: "prefill_unrecorded" };
+  }
+  span.setAttribute(OUTCOME, "served");
+  const c = stored.contact;
+  return {
+    ok: true,
+    body: {
+      applicationId,
+      site: target.site,
+      fillAt:
+        target.site === "employer" && target.fillAt !== null
+          ? { host: target.fillAt.host, pathPrefix: target.fillAt.pathPrefix }
+          : null,
+      // Field by field: never spread a row into a response.
+      contact:
+        c === null
+          ? null
+          : { firstName: c.firstName, lastName: c.lastName, email: c.email, phone: c.phone },
+      answers,
+      ...(positions.length > 0 ? { positions } : {}),
+    },
+  };
 }
 
 export function byHandFillEndpoints(ports: ByHandPorts): AnyEndpoint[] {
@@ -269,6 +328,8 @@ export function byHandFillEndpoints(ports: ByHandPorts): AnyEndpoint[] {
         return checked;
       }
       const issued = ports.grants.issue(applicationId);
+      // Paul chose the code for this application, so a one-click arm for it ends (NS-522).
+      ports.onGrant?.(applicationId);
       span.setAttribute(OUTCOME, "issued");
       return {
         ok: true,
@@ -298,46 +359,14 @@ export function byHandFillEndpoints(ports: ByHandPorts): AnyEndpoint[] {
         span.setAttribute(OUTCOME, checked.error);
         return checked;
       }
-      const stored = await ports.values();
-      const answers = byHandAnswers(checked.target.company, stored.settings, stored.bank);
-      const positions = fillPositions(stored.positions);
-      // In the feed before anything leaves (OBS-001), keyed by this grant so a retry stores one
-      // event. If it can't be written, nothing is served; the grant is already used.
-      const recorded = await ports
-        .recordPrefill({
-          applicationId,
-          answerCount: answers.length,
-          contact: stored.contact !== null,
-          grantKey: sha256(given ?? "").slice(0, 16),
-        })
-        .catch((error: unknown) => {
-          span.setAttribute(RECORD_ERROR, errorClassOf(error));
-          return false;
-        });
-      if (!recorded) {
-        span.setAttribute(OUTCOME, "prefill_unrecorded");
-        return { ok: false, status: 503, error: "prefill_unrecorded" };
-      }
-      span.setAttribute(OUTCOME, "served");
-      const c = stored.contact;
-      return {
-        ok: true,
-        body: {
-          applicationId,
-          site: checked.target.site,
-          fillAt:
-            checked.target.site === "employer" && checked.target.fillAt !== null
-              ? { host: checked.target.fillAt.host, pathPrefix: checked.target.fillAt.pathPrefix }
-              : null,
-          // Field by field: never spread a row into a response.
-          contact:
-            c === null
-              ? null
-              : { firstName: c.firstName, lastName: c.lastName, email: c.email, phone: c.phone },
-          answers,
-          ...(positions.length > 0 ? { positions } : {}),
-        },
-      };
+      // The grant is already used, so a value that can't be recorded means Paul clicks again.
+      return serveByHandValues(
+        ports,
+        applicationId,
+        checked.target,
+        sha256(given ?? "").slice(0, 16),
+        span,
+      );
     },
   });
 

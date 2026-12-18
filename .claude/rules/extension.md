@@ -27,7 +27,22 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   `popup.ts` and `options.ts` only wire it to the browser.
 - The handoff pre-fill (NS-192) follows ADR-0029 option 2 (Accepted): the extension may read one
   open handoff's approved package only with a one-time, 2-minute grant from Paul's own session;
-  the extension token alone reads nothing. Since slice 2 that read is `POST /handoffs/package`
+  the extension token alone reads nothing. Since NS-522 (ADR-0080, accepted option 1) a second way:
+  Paul's session arms one application for 10 minutes (`POST /applications/fill-arm`), and
+  `POST /extension/handoff-match` (`apps/api/src/fill-match.ts`) serves that one application's
+  fill once, only when the tab's address passes the code flow's page rule (`armPageFits` in
+  `packages/domain`, held to this extension's `prefillPlan`, `labelFillTarget` and `byHandSite` by
+  `one-click-parity.test.ts`: change both together). Outside an arm the token still reads nothing.
+  Its limits (6 a minute, 30 an hour, a 10-minute lockout after 5 misses), the single `no_match`
+  answer, the `agent:one-click-fill` switch (off until Paul turns it on) and the extension actor
+  on its events are ADR-0080's; never loosen one, and never serve through it what the pasted-code
+  reads wouldn't (`servePrefill`, `serveByHandValues`), but for the armed job's own title and
+  company (`about`), read only after the fill was served. The popup's "Fill this application"
+  (`one-click.ts`, NS-522 slice 2) sends the tab's address only from its own click handler, never
+  from the service worker or a content script's message, with a time limit, and fills through the
+  pasted code's own steps (`fillPackage`, `fillByLabels`, `fillValues`), which read the tab again
+  and check the page before injecting. The pasted code stays under More actions. NS-192's read
+  is `POST /handoffs/package`
   with a grant from `POST /handoffs/prefill-grant` (`apps/api/src/prefill.ts`): send the grant,
   never store it, and never widen the read beyond that one handoff. Never add an `auth: "extension"`
   endpoint that reads Paul's data without an accepted ADR. The fill sets only fields the ATS
@@ -67,7 +82,7 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
     word list: robot, CAPTCHA, verification or one-time code, MFA), whatever was sent.
   - presses no dropdown row inside a link, button or label, waits at most 5 s in all, and fills
     no date in a section holding a school box or when more employer boxes are filled than jobs
-    stored. Proposed in ADR-0080, which amends ADR-0048 and ADR-0051 once Paul accepts it.
+    stored. ADR-0080 (accepted) amends ADR-0048 and ADR-0051 for the one-click arm.
 
   The popup lists `needsClick` (at most 10 labels of 80 characters) as text.
   Since NS-411 (ADR-0051) the handoff read may answer `fill: "by_label"` for a general filler

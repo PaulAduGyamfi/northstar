@@ -26,6 +26,9 @@ export {
 export * from "./autonomy-presets.js";
 export * from "./breaker.js";
 export * from "./by-hand-site.js";
+// The Career DNA share card's allow-listed public view and its page and image (NS-525, ADR-0081).
+export * from "./career-dna-card.js";
+export * from "./career-dna-card-render.js";
 export * from "./command-paths.js";
 export * from "./company-name.js";
 // The Research Service's company snapshot and the interview brief (NS-283 slice 1).
@@ -64,6 +67,7 @@ export * from "./interview-brief.js";
 export * from "./interview-prep.js";
 export * from "./mail-status.js";
 export * from "./mail-tag.js";
+export * from "./one-click.js";
 export * from "./oracle-tenant.js";
 export * from "./origin.js";
 export * from "./package-account.js";

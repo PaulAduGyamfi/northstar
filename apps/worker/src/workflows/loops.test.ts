@@ -7,6 +7,7 @@ import { GOOGLE_WRITES_INTERVAL_MINUTES } from "./google-writes.js";
 import { DEFAULT_NOTIFY_INTERVAL_MINUTES } from "./notify.js";
 import { DEFAULT_POSTING_CHECK_INTERVAL_MINUTES } from "./posting-check.js";
 import { DEFAULT_PREP_PLAN_INTERVAL_MINUTES } from "./prep-plan.js";
+import { DEFAULT_PROVIDER_POLL_INTERVAL_MINUTES } from "./provider-poll.js";
 import { DEFAULT_RELAY_INTERVAL_MINUTES } from "./relay.js";
 import { DEFAULT_STARTER_INTERVAL_MINUTES } from "./starter.js";
 import { DEFAULT_SWEEP_INTERVAL_MINUTES } from "./sweep-plan.js";
@@ -19,6 +20,7 @@ describe("the loop catalog's minutes", () => {
       board_poll: LOOP_SPECS.board_poll.everyMinutes,
       discovery_seed: LOOP_SPECS.discovery_seed.everyMinutes,
       posting_check: LOOP_SPECS.posting_check.everyMinutes,
+      provider_poll: LOOP_SPECS.provider_poll.everyMinutes,
       job_pipeline: LOOP_SPECS.job_pipeline.everyMinutes,
       decision_relay: LOOP_SPECS.decision_relay.everyMinutes,
       notify: LOOP_SPECS.notify.everyMinutes,
@@ -32,6 +34,7 @@ describe("the loop catalog's minutes", () => {
       board_poll: DEFAULT_BOARD_POLL_INTERVAL_MINUTES,
       discovery_seed: DEFAULT_DISCOVERY_SEED_INTERVAL_MINUTES,
       posting_check: DEFAULT_POSTING_CHECK_INTERVAL_MINUTES,
+      provider_poll: DEFAULT_PROVIDER_POLL_INTERVAL_MINUTES,
       job_pipeline: DEFAULT_STARTER_INTERVAL_MINUTES,
       decision_relay: DEFAULT_RELAY_INTERVAL_MINUTES,
       notify: DEFAULT_NOTIFY_INTERVAL_MINUTES,

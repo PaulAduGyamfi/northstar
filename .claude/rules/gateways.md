@@ -86,6 +86,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   (`verifyApproval` for the stored package's subject and hash) and the package's own hash on every
   read. ADR-0029 (Accepted, option 2) allows serving it only with a one-time, 2-minute grant from
   Paul's own session plus the extension token; never on the token alone, and never widen that.
+  Since NS-522 (ADR-0080, accepted option 1) Paul's session may instead arm one application for
+  10 minutes, which the extension's one-click match serves once (`fill-match.ts`), through the
+  same `servePrefill` read; an arm is the grant, so the token alone still reads nothing.
   Since slice 2 the API's `prefill.ts` is that one place: it consumes the grant before any read. Never hand a package to the browser
   from anywhere else, never trust a package the caller sends, and never put a field value in a
   span, log, event or error. The extension fills; it never submits or touches the challenge
@@ -250,7 +253,10 @@ and never hand its `gmail.modify` token to code that reads mail.
   header, `redirect: "error"`, `JOB_DATA_MAX_BYTES`, behind `JOB_DATA`, the daily and monthly
   caps, and the `source:jobdata` switch and breaker. Keep only `parseJobs`' normalized fields,
   never an `ai_*` or `org_*` field or the raw answer, never feed what it returns into `boardsIn`
-  or the watchlist (§9.7), and never name the provider in the UI.
+  or the watchlist (§9.7), and never name the provider in the UI. Since NS-527 `active-ats` also
+  takes `title` and `location`, only as `PHRASES` (quoted phrases joined by " OR ", each 1-80
+  letters, digits, spaces or `.,'&+#/()-`), built by `providerQuery` from Paul's preferences;
+  never widen that pattern to the provider's operators, and never ask without a title.
   A company's own site (NS-283, `research/site.ts`) is read only through `readCompanySite`: a
   domain Paul entered, `companySiteTerms` declared first, `robots.txt` asked first, the home page
   only, through `safeFetch`, and dropped unless it ends on that domain or its `www.` name (whose own
@@ -511,7 +517,16 @@ Only on `jobs.lever.co`, and only for the recorded shape (one hidden CAPTCHA sub
 shown `button[type="button"]#btn-submit` reading "Submit application"), does the driver press that
 button, and only while the read before the click finds the same shape. The hidden-frame reading
 holds on every site. Never press it elsewhere, and never treat a shown hCaptcha frame as anything
-but Paul's.
+but Paul's. Lever's receipt page says only "Application submitted!" (NS-521): those words count on
+Lever's host alone, and only after the form's POST went out, since anyone can open that page. Its
+cookie notice's untyped Dismiss, Accept and Deny buttons alone are left out of the "form is gone"
+check there.
+
+NS-529: on a hosted form site the form may be sent by the site's own script, seconds after the press
+(Lever's, once its invisible check answers). After the press the driver watches until the page moves
+on (a refused send moves it too), a check shows or the step's time is spent. It only watches:
+never press again there, and never go back to "networkidle" alone, which returns at once on a quiet
+page. `northstar.apply.form_posted` false is never a reason to apply again by itself.
 
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one
@@ -522,3 +537,8 @@ NS-480: on `jobs.lever.co` only, while the session is open, the guard lets non-n
 to hCaptcha's own service (`isHcaptchaService`: https, default port, hcaptcha.com or a subdomain)
 through, so Lever's invisible check can run; they are never the form's one POST. Never widen it to
 another host or service.
+
+NS-520: the general reader leaves out an optional text, textarea or single select the page doesn't
+draw (the browser's own layout, never an ancestor's `aria-hidden`) and puts only their count on the
+span (`northstar.apply.undrawn_fields`). A select goes only when what is around it isn't drawn
+either. Never leave out a required field, a box group, an upload or a kind the filler can't fill.

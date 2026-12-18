@@ -198,6 +198,7 @@ See [System design](docs/architecture/system-design.md#3-key-flows) for the curr
 
 | Path | Responsibility |
 |---|---|
+| [landing/](landing/) | Standalone Astro landing page and demo, Cloudflare Pages waitlist, D1 storage and optional Brevo confirmations |
 | [apps/web/](apps/web/) | Next.js web workspace (Activity, Jobs, Applications, Review and Inbox, plus Account, Interviews, Growth plan, Career DNA and Status) |
 | [apps/api/](apps/api/) | Local HTTP API (`127.0.0.1`), passkey/session auth, extension key auth, logo proxy, and safe link fetching |
 | [apps/worker/](apps/worker/) | Temporal worker running board polls, discovery, job pipeline, submissions, decision relay, inbox/calendar sync, and sweeps |
@@ -294,6 +295,11 @@ pnpm --filter @northstar/sources jobs poll
 ```
 
 Tier 3 polls hourly. Each read processes one response, up to 2,000 entries.
+
+With a job-data key in the apps' settings file and `JOB_DATA=on`, the worker also asks a licensed
+job-data service for the day's new career-site postings matching your saved job titles (and
+places, unless you want remote work), within the daily and monthly request caps. Saved postings
+are deduplicated against your other jobs and scored like any other (NS-527).
 Alongside RSS, Atom and JSON Feed, Northstar accepts Arbeitnow job-board JSON
 (`data`) and schema.org JSON-LD (`@graph` containing `JobPosting` objects with
 `url`, `title` and `hiringOrganization`). Structured entries with explicit payment

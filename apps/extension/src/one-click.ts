@@ -1,0 +1,97 @@
+import { looksLikeLabelFill, looksLikeValues } from "./by-hand.js";
+import {
+  fillByLabels,
+  fillPackage,
+  fillValues,
+  looksLikePackage,
+  NO_TAB_MESSAGE,
+  type PrefillPorts,
+  UNREACHABLE_MESSAGE,
+} from "./prefill-run.js";
+import type { Settings } from "./settings.js";
+
+// The popup's "Fill this application" (NS-522, ADR-0080 option 1): on Paul's click only, the tab's
+// address goes once to the API's one-click match, which answers the application he got ready in
+// the web app, if this page is one the pasted code would fill. The fill itself is the pasted code's
+// own (`fillPackage`, `fillByLabels`, `fillValues`), each reading the tab again and checking the
+// page before it injects, in the main frame only, and never pressing Submit. Plain code over ports
+// so tests use fakes; popup.ts only wires it to Chrome. Nothing here is stored or logged.
+
+// A time limit on the request (RES-005), as the pasted code's reads have.
+export const MATCH_TIMEOUT_MS = 30_000;
+
+export const NOT_READY_MESSAGE =
+  "This page isn't one you got ready. In Northstar, press Fill with the extension on its page first. Or use a one-time code below.";
+
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  return typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+    ? AbortSignal.timeout(ms)
+    : undefined;
+}
+
+// The one request: the tab's address, to the local API, with the extension's key.
+export function matchRequest(
+  settings: Settings,
+  tabUrl: string,
+): { url: string; init: RequestInit } {
+  const signal = timeoutSignal(MATCH_TIMEOUT_MS);
+  return {
+    url: `${settings.apiOrigin}/extension/handoff-match`,
+    init: {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${settings.token}`,
+      },
+      body: JSON.stringify({ url: tabUrl }),
+      ...(signal ? { signal } : {}),
+    },
+  };
+}
+
+// "For Platform Engineer at Acme: …" when the API named the job, else the result alone. The names
+// are the candidate's own job's, shown as text only.
+export function aboutPrefix(body: unknown): string {
+  if (body === null || typeof body !== "object" || !("about" in body)) return "";
+  const about = (body as { about?: unknown }).about;
+  if (about === null || typeof about !== "object") return "";
+  const { jobTitle, company } = about as { jobTitle?: unknown; company?: unknown };
+  const title = typeof jobTitle === "string" && jobTitle.trim() !== "" ? jobTitle.trim() : null;
+  const at = typeof company === "string" && company.trim() !== "" ? company.trim() : null;
+  if (title && at) return `For ${title} at ${at}: `;
+  if (title || at) return `For ${title ?? at}: `;
+  return "";
+}
+
+export async function runOneClick(ports: PrefillPorts): Promise<string> {
+  const checked = await ports.settings().catch(() => null);
+  if (checked === null) return UNREACHABLE_MESSAGE;
+  if (!checked.ok) return `${checked.message} Open the extension's options.`;
+  // The address of the tab Paul is on, read after his click (activeTab).
+  const tab = await ports.activeTab().catch(() => undefined);
+  if (tab?.id === undefined || tab.url === undefined) return NO_TAB_MESSAGE;
+  const { url, init } = matchRequest(checked.settings, tab.url);
+  let res: Response;
+  try {
+    res = await ports.fetch(url, init);
+  } catch {
+    return UNREACHABLE_MESSAGE;
+  }
+  if (res.status === 401)
+    return "Northstar doesn't know this extension key. Open the extension's options.";
+  if (!res.ok) return NOT_READY_MESSAGE;
+  const body: unknown = await res.json().catch(() => null);
+  const prefix = aboutPrefix(body);
+  const kind =
+    body !== null && typeof body === "object" && "fill" in body
+      ? String((body as { fill: unknown }).fill)
+      : "";
+  // Each kind goes to the pasted code's own fill, which checks the page again before it fills.
+  if (kind === "package" && looksLikePackage(body))
+    return prefix + (await fillPackage(body, ports));
+  if (kind === "by_label" && looksLikeLabelFill(body)) {
+    return prefix + (await fillByLabels(body, ports));
+  }
+  if (kind === "by_hand" && looksLikeValues(body)) return prefix + (await fillValues(body, ports));
+  return NOT_READY_MESSAGE;
+}

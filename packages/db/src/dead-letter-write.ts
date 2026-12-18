@@ -67,6 +67,9 @@ export const DEAD_LETTER_KINDS = [
   // #794 item 31: a pass of the worker's hourly posting liveness check that kept failing
   // (apps/worker posting-check.ts).
   "jobs.check",
+  // NS-527: a pass of the worker's job-data provider poll that kept failing (apps/worker
+  // provider-poll.ts). Its own kind: it runs every few hours, not every minute like the board poll.
+  "jobs.provider",
   // NS-320 slice 3: a pass of the worker's Gmail or Calendar reads with the stored grant that kept
   // failing (apps/worker google-reads.ts).
   "google.read_pass",
@@ -79,6 +82,9 @@ export const DEAD_LETTER_KINDS = [
   // NS-346: a general-filler browser that wouldn't close, left running until the worker restarts
   // (apps/worker wiring.ts, leftRunningLetter), one a candidate per worker process.
   "apply.browser_close",
+  // NS-522 (ADR-0080): an armed application asked for again after the extension had filled it,
+  // which may mean someone else used the arm first (`arm_reused`), one per arm.
+  "extension.fill",
 ] as const;
 export type DeadLetterKind = (typeof DEAD_LETTER_KINDS)[number];
 

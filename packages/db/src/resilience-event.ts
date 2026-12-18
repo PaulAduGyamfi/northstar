@@ -45,7 +45,8 @@ export async function appendEvent(
     candidateId: CandidateId;
     aggregate: string;
     type: string;
-    actor: "user" | "system";
+    // `agent:extension` (NS-522): a fill the one-click match served, which nothing proves Paul made.
+    actor: "user" | "system" | "agent:extension";
     reason: string;
     payload: Record<string, unknown>;
     idempotencyKey: string;

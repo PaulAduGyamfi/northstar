@@ -42,6 +42,7 @@ beforeEach(async () => {
       return id === A1 ? PDF : null;
     },
     fileName: async () => name,
+    onApplied: (id) => calls.push(`disarm:${id}`),
   };
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
@@ -82,6 +83,13 @@ describe("POST /applications/applied-by-hand", () => {
     waiting = false;
     const res = await applied(A1);
     expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "not_waiting" }]);
+  });
+
+  it("ends a one-click arm only once the application moved (NS-522)", async () => {
+    await applied(A1);
+    waiting = false;
+    await applied(A1);
+    expect(calls).toEqual([`applied:${A1}`, `disarm:${A1}`, `applied:${A1}`]);
   });
 
   it("answers 404 for an application that isn't his", async () => {

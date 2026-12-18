@@ -1,4 +1,5 @@
 import type { CandidateId } from "@northstar/domain";
+import { OFF_UNTIL_TURNED_ON } from "@northstar/domain";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
@@ -82,8 +83,9 @@ export async function currentState(db: Reader, candidateId: CandidateId, subsyst
     .where(and(eq(killSwitch.candidateId, candidateId), eq(killSwitch.subsystem, subsystem)))
     .orderBy(desc(killSwitch.position))
     .limit(1);
-  // No row: the subsystem has never been switched off.
-  return row?.enabled ?? true;
+  // No row: the subsystem has never been switched off. A switch that starts off (NS-522,
+  // `OFF_UNTIL_TURNED_ON`) has never been switched on.
+  return row?.enabled ?? !OFF_UNTIL_TURNED_ON.includes(subsystem);
 }
 
 // Is this subsystem on? Every automated action checks this right before it acts.

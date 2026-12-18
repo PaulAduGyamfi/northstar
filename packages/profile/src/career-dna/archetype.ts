@@ -66,3 +66,10 @@ export function archetypeOf(
     cites: top.flatMap((s) => s.cites),
   };
 }
+
+// Every label this table can give, for the share card's drift test (NS-525): the card's public
+// names in packages/domain must match these exactly.
+export const ARCHETYPE_LABELS: readonly string[] = [
+  ...Object.values(SINGLE),
+  ...Object.values(PAIR),
+];

@@ -71,6 +71,36 @@ describe("systemHealth: breakers", () => {
 });
 
 describe("systemHealth: kill switches", () => {
+  it("keeps a switch that starts off healthy either way and says whether it is on (NS-522)", () => {
+    const h = (enabled: boolean) =>
+      systemHealth({
+        ...NONE,
+        switches: [{ subsystem: "agent:one-click-fill", enabled, actor: "user", reason: "" }],
+      }).subsystems;
+    expect([h(false), h(true)]).toEqual([
+      [
+        {
+          subsystem: "agent:one-click-fill",
+          kind: "switch",
+          health: "healthy",
+          reason: "Off until you turn it on",
+          retryAt: null,
+          on: false,
+        },
+      ],
+      [
+        {
+          subsystem: "agent:one-click-fill",
+          kind: "switch",
+          health: "healthy",
+          reason: "Switched on",
+          retryAt: null,
+          on: true,
+        },
+      ],
+    ]);
+  });
+
   it("reports a subsystem Paul switched off as down, with his reason", () => {
     const h = systemHealth({
       ...NONE,
