@@ -138,6 +138,19 @@ describe("renderReport", () => {
     expect(text).toContain("(assumed baseline 10%)");
     expect(text).toContain("Leakiest stage: not enough data to say yet.");
   });
+
+  const KNOCKOUT_LINE =
+    "  30% of timed rejections came within 24 h: likely knockout questions or ATS filters, not a person reading.";
+  it("prints the knockout line at exactly 30% fast rejections of 20 timed (NS-509 keeps it)", () => {
+    const records = [...recs(6, "applied", "rejected", 5), ...recs(14, "applied")];
+    expect(renderReport(buildReport(records, BASELINES, NOW))).toContain(KNOCKOUT_LINE);
+  });
+
+  it("leaves the knockout line out just below 30%", () => {
+    const records = [...recs(5, "applied", "rejected", 5), ...recs(15, "applied")];
+    const lines = renderReport(buildReport(records, BASELINES, NOW));
+    expect(lines.some((l) => l.includes("knockout"))).toBe(false);
+  });
 });
 
 describe("funnel-baselines.json", () => {

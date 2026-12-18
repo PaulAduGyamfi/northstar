@@ -12,13 +12,17 @@ export const MIN_SAMPLE = 20;
 export const TOO_NEW_DAYS = 14;
 const DAY_MS = 86_400_000;
 
-const STEP_KEYS = [
+export const STEP_KEYS = [
   "applied>responded",
   "responded>screen",
   "screen>technical",
   "technical>onsite",
   "onsite>offer",
 ] as const;
+
+export type StepKey = (typeof STEP_KEYS)[number];
+// A step's key, such as "applied>responded" (one of STEP_KEYS).
+export const stepKey = (s: Pick<Step, "from" | "to">): StepKey => `${s.from}>${s.to}` as StepKey;
 
 // funnel-baselines.json: an assumed rate per step, each with where it came from.
 export const Baselines = z
@@ -159,6 +163,18 @@ export function buildReport(
   };
 }
 
+// The knockout call-out (DX-005): 30% or more of timed rejections within 24 h. It needs the same
+// sample as the H2 rule: one fast "no" isn't a pattern.
+export const KNOCKOUT_SHARE = 0.3;
+export function looksLikeKnockout(r: Report): boolean {
+  const l = r.latency;
+  return (
+    r.fastShare !== null &&
+    r.fastShare >= KNOCKOUT_SHARE &&
+    l.lt24h + l.d1to7 + l.gt7d >= MIN_SAMPLE
+  );
+}
+
 const pct = (x: number) => `${Math.round(x * 1000) / 10}%`;
 
 // The report as terminal lines (DX-003): every number with its sample size, baselines marked
@@ -185,10 +201,9 @@ export function renderReport(r: Report): string[] {
   lines.push(
     `Rejection latency: < 24 h ${l.lt24h} · 1–7 d ${l.d1to7} · > 7 d ${l.gt7d} · never answered ${l.never}`,
   );
-  // The call-out needs the same sample as the H2 rule: one fast "no" isn't a pattern.
-  if (r.fastShare !== null && r.fastShare >= 0.3 && l.lt24h + l.d1to7 + l.gt7d >= MIN_SAMPLE) {
+  if (looksLikeKnockout(r)) {
     lines.push(
-      `  ${pct(r.fastShare)} of timed rejections came within 24 h: likely knockout questions or ATS filters, not a person reading.`,
+      `  ${pct(r.fastShare ?? 0)} of timed rejections came within 24 h: likely knockout questions or ATS filters, not a person reading.`,
     );
   }
   lines.push(

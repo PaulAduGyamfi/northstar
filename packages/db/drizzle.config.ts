@@ -67,6 +67,7 @@ export default defineConfig({
     "./src/application-answer-schema.ts",
     "./src/github-project-schema.ts",
     "./src/work-sample-schema.ts",
+    "./src/provider-posting-schema.ts",
   ],
   out: "./migrations",
 });

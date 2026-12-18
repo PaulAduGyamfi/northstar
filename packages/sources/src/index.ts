@@ -131,6 +131,8 @@ export {
   type IngestResult,
   ingestText,
   ingestUrl,
+  type ProviderPosting,
+  storeProviderPosting,
 } from "./ingest.js";
 export {
   checkJobProvenance,

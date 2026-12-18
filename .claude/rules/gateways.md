@@ -470,6 +470,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   as for a submission). A driver refusal is `bad_url` (never retried), a navigation its guard
   stopped off the apply host is `not_a_form`, and a browser that fails the WebRTC check is `off`. Never let it fill
   or press, and never read a page with no browser bound through the checking proxy.
+- A job-data provider's postings (NS-515) are stored only through `storeProviderPosting`
+  (`ingest.ts`): an https link, the same dedupe and write path, and never discovery or the
+  watchlist (the provider's terms §9.7), so it drops any `discover` port it is handed. Never feed
+  a provider's boards, companies or links to `discoverBoard`, `boardsIn` or a watch.
 - Job sources declare their terms status (`official-api`, `public-feed`, `user-session-capture`,
   `prohibited`). `prohibited` can't be enabled.
 - Tests run against recorded fixtures of ATS pages and APIs, never the live site.
@@ -510,7 +514,10 @@ Only on `jobs.lever.co`, and only for the recorded shape (one hidden CAPTCHA sub
 shown `button[type="button"]#btn-submit` reading "Submit application"), does the driver press that
 button, and only while the read before the click finds the same shape. The hidden-frame reading
 holds on every site. Never press it elsewhere, and never treat a shown hCaptcha frame as anything
-but Paul's.
+but Paul's. Lever's receipt page says only "Application submitted!" (NS-521): those words count on
+Lever's host alone, and only after the form's POST went out, since anyone can open that page. Its
+cookie notice's untyped Dismiss, Accept and Deny buttons alone are left out of the "form is gone"
+check there.
 
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one
@@ -521,3 +528,8 @@ NS-480: on `jobs.lever.co` only, while the session is open, the guard lets non-n
 to hCaptcha's own service (`isHcaptchaService`: https, default port, hcaptcha.com or a subdomain)
 through, so Lever's invisible check can run; they are never the form's one POST. Never widen it to
 another host or service.
+
+NS-520: the general reader leaves out an optional text, textarea or single select the page doesn't
+draw (the browser's own layout, never an ancestor's `aria-hidden`) and puts only their count on the
+span (`northstar.apply.undrawn_fields`). A select goes only when what is around it isn't drawn
+either. Never leave out a required field, a box group, an upload or a kind the filler can't fill.

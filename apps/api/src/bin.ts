@@ -35,6 +35,7 @@ import {
   finishAccountHandoff,
   hasTenantSecret,
   isSubsystemOn,
+  latestFactsCheck,
   linkAlert,
   listApplications,
   listConsentRecords,
@@ -100,6 +101,7 @@ import {
   readFeedAfter,
   readFeedNames,
   readFitWhy,
+  readFunnelMessages,
   readGitHubProjects,
   readGoogleGrantStatus,
   readGoogleWriteGrantStatus,
@@ -254,7 +256,14 @@ import {
   usualStepMinutes,
   WORKER_STALE_SECONDS,
 } from "@northstar/domain";
-import { backfillStop, runBackfillWith } from "@northstar/funnel";
+import {
+  backfillStop,
+  buildDiagnostics,
+  gmailRecords,
+  mergeRecords,
+  readBaselines,
+  runBackfillWith,
+} from "@northstar/funnel";
 import {
   finishGoogleConnect,
   finishGoogleWriteConnect,
@@ -358,6 +367,7 @@ import { contactHints } from "./contact-suggestion.js";
 import { coverLetterEndpoints } from "./cover-letter.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
 import { diagnosticEndpoints } from "./diagnostic.js";
+import { diagnosticsEndpoints } from "./diagnostics.js";
 import { duplicateEndpoints } from "./duplicates.js";
 import { eligibilityEndpoint } from "./eligibility.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
@@ -806,6 +816,22 @@ try {
     readFeatures: async () => readFeatureSettings(db, await candidateId()),
     readLastBoardScan: async () => readLastBoardScan(db, await candidateId()),
     readPasses: async () => readLoopPasses(db, await candidateId()),
+  });
+  // Search diagnostics on the metrics page (NS-509): the funnel report and hypothesis board over
+  // the session's candidate's stored backfill and tracker rows, as `funnel report` builds them.
+  const diagnostics = diagnosticsEndpoints({
+    read: async () => {
+      const owner = await candidateId();
+      const now = new Date();
+      const [messages, manual, facts, baselines] = await Promise.all([
+        readFunnelMessages(db, owner),
+        readManualRows(db, owner),
+        latestFactsCheck(db, owner),
+        readBaselines(),
+      ]);
+      const { records } = mergeRecords(gmailRecords(messages, now), manual);
+      return buildDiagnostics(records, baselines, facts, now);
+    },
   });
   const scan = createManualScan(pollBoards, scanAlerts);
   const linkScan = createLinkScan({
@@ -1834,6 +1860,7 @@ try {
       ...alertSettings,
       ...featureSettings,
       ...loops,
+      ...diagnostics,
       ...manualScan,
       ...sendForMe,
       ...typedAnswers,
