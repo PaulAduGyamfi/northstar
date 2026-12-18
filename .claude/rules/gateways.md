@@ -265,7 +265,8 @@ and never hand its `gmail.modify` token to code that reads mail.
   posting or mail.
   Paul's own site (NS-530 slice 6b) is read only through `readProfileSite`
   (`profile-scan/site-read.ts`): the one https URL he typed, on his click, terms declared first,
-  robots.txt asked first (`robotsBlock`, shared with the company read), through `safeFetch`, and
+  robots.txt asked first and obeyed for that exact path (`robotsAllowsPath`, RFC 9309: longest
+  match, Allow wins a tie; the company read keeps its home-page rule), through `safeFetch`, and
   dropped unless it ends on the same host or its `www.` name (whose robots.txt is asked too). A
   shared host is allowed (it is his page), an http: address is never read (`site_not_https`), a
   redirect to a port is another site, every fetch passes `hideHost` (his domain names him, so

@@ -71,7 +71,9 @@ async function readSite(deps: FetchDeps, rawUrl: string): Promise<ProfileSiteRea
   if (companySiteTerms(asked).terms === "prohibited") return { ok: false, reason: "terms" };
 
   // Every fetch keeps the host out of its span: Paul's own domain names him.
-  const blocked = await robotsBlock(deps, url.hostname, true);
+  // robots.txt is obeyed for the path asked, not only for the home page.
+  const path = url.pathname + url.search;
+  const blocked = await robotsBlock(deps, url.hostname, true, path);
   if (blocked) return { ok: false, reason: blocked };
 
   const page = await fetched(() => safeFetch(deps, asked, { hideHost: true }));
@@ -87,7 +89,7 @@ async function readSite(deps: FetchDeps, rawUrl: string): Promise<ProfileSiteRea
   }
   // A page served by the other name answers to that host's own robots.txt too.
   if (host !== url.hostname) {
-    const otherBlocked = await robotsBlock(deps, host, true);
+    const otherBlocked = await robotsBlock(deps, host, true, ended.pathname + ended.search);
     if (otherBlocked) return { ok: false, reason: otherBlocked };
   }
   if (p.status !== 200) return { ok: false, reason: "http_error" };

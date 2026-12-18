@@ -73,6 +73,27 @@ describe("readProfileSite", () => {
     expect(web.asked).toEqual([ROBOTS]);
   });
 
+  it("never reads a page whose own path robots.txt keeps out", async () => {
+    const web = fakeWeb({ [ROBOTS]: { body: "User-agent: *\nDisallow: /about" }, [SITE]: PAGE });
+    expect(await readProfileSite(web.deps, SITE)).toEqual({
+      ok: false,
+      reason: "robots_disallow",
+    });
+    expect(web.asked).toEqual([ROBOTS]);
+  });
+
+  it("reads a page when robots.txt keeps out only other paths", async () => {
+    const web = fakeWeb({ [ROBOTS]: { body: "User-agent: *\nDisallow: /drafts" }, [SITE]: PAGE });
+    expect(await readProfileSite(web.deps, SITE)).toEqual({ ok: true, url: SITE, html: HTML });
+  });
+
+  it("follows the www name back to the bare host and asks its robots.txt too", async () => {
+    const www = "https://www.alex.example.com/about";
+    const web = fakeWeb({ [www]: { status: 301, location: SITE }, [SITE]: PAGE });
+    expect(await readProfileSite(web.deps, www)).toEqual({ ok: true, url: SITE, html: HTML });
+    expect(web.asked).toEqual(["https://www.alex.example.com/robots.txt", www, SITE, ROBOTS]);
+  });
+
   it("refuses a site whose terms forbid reading it before asking anything", async () => {
     const web = fakeWeb({});
     expect(await readProfileSite(web.deps, "https://www.linkedin.com/in/alex-example")).toEqual({
