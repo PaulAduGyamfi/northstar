@@ -64,6 +64,7 @@ export const ROUTES: Record<string, string> = {
   "reply-draft": "Drafting email replies",
   "resume-tailor": "Tailoring your resume",
   "story-draft": "Drafting your stories",
+  "udemy-section-skills": "Reading your course sections for skills",
   "verification-extract": "Reading email codes",
   "job-embed": "Spotting duplicate jobs",
   // Not model routes: the built-in rules that say yes for Paul to fixed-text items (NS-408,

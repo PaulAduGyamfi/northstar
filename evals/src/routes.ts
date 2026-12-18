@@ -12,6 +12,7 @@ import { recruiterExtractEval } from "./sets/recruiter-extract.js";
 import { replyDraftEval } from "./sets/reply-draft.js";
 import { resumeTailorEval } from "./sets/resume-tailor.js";
 import { storyDraftEval } from "./sets/story-draft.js";
+import { udemySectionSkillsEval } from "./sets/udemy-section-skills.js";
 import { verificationExtractEval } from "./sets/verification-extract.js";
 import type { RegisteredEval } from "./types.js";
 
@@ -31,5 +32,6 @@ export const registry: Readonly<Record<string, RegisteredEval>> = {
   "reply-draft": replyDraftEval,
   "resume-tailor": resumeTailorEval,
   "story-draft": storyDraftEval,
+  "udemy-section-skills": udemySectionSkillsEval,
   "verification-extract": verificationExtractEval,
 };

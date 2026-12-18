@@ -6,6 +6,7 @@ import {
   type GenericFormPage,
   genericChoiceAnswerId,
   genericPackageSha256,
+  genericSelectionId,
   type MappedField,
   ORACLE_EMAIL_LOCATOR,
   oracleEmailPage,
@@ -2046,6 +2047,41 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
       await refusal(genericPkg(fields, { firstPage: { page: ackPage(options), fields } })),
       // The shared package check (own_answer_kind) refuses it before the Gate's own reading.
     ).toEqual({ kind: "InvalidRequest", fields: ["package.firstPage.fields"] });
+  });
+
+  it("ticks exactly the boxes Paul chose in a group of several, always with his review (NS-498)", async () => {
+    const options = ["English", "French", "German"];
+    const text = "English\nGerman";
+    await approveOwn("ack", ACK_QUESTION, genericSelectionId("ack", ACK_QUESTION, options), text);
+    const filed = (optionIndexes: number[], value: string, shown = options) => {
+      const fields = [
+        NAME,
+        AUTHORIZED,
+        { ...ACK, optionIndex: null, optionIndexes, value } satisfies MappedField,
+        CV,
+      ];
+      return genericPkg(fields, { firstPage: { page: ackPage(shown), fields } });
+    };
+    const refused = { kind: "InvalidRequest", fields: ["package.firstPage.fields.2"] };
+    // Another box added, one left out, and a list he never saw.
+    expect(await refusal(filed([0, 1, 2], "English\nFrench\nGerman"))).toEqual(refused);
+    expect(await refusal(filed([0], "English"))).toEqual(refused);
+    expect(await refusal(filed([0, 2], text, [...options, "Polish"].with(1, "Dutch")))).toEqual(
+      refused,
+    );
+    const done = await request(filed([0, 2], text));
+    if (!done.ok) throw new Error(done.error.kind);
+    const [row] = await db
+      .select({ facts: approvalRequest.facts })
+      .from(approvalRequest)
+      .where(eq(approvalRequest.id, done.value.requestId));
+    expect(row?.facts).toMatchObject({ profileOnly: false });
+    // One label per line, which no label can hold, so two boxes never read as one.
+    const view = await readGenericPackageView(db, candidateId, done.value.requestId);
+    expect(view?.fields.find((f) => f.label === ACK_QUESTION)?.fill).toEqual({
+      from: "value",
+      value: text,
+    });
   });
 
   // NS-497: a question with a "not" in it, asked of Paul in the employer's own words.

@@ -46,6 +46,8 @@ export function coverLetterRoute(): Route<CoverLetterInput, CoverLetterDraft> {
     prompt,
     // Keep-his-words drafting from given material, like answer-draft (ADR-0006).
     effort: "medium",
+    // Mid tier since NS-506: prompt v2 passed 6/6 on Sonnet with no planted word (ADR-0076 "Moves").
+    tier: "mid",
     // A letter waits for Paul's approval anyway: ordinary work (ADR-0021).
     priority: "normal",
     // Up to ten cited sentences.

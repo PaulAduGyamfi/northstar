@@ -189,4 +189,5 @@ export {
   type SiteRead,
   type SiteRefusal,
 } from "./research/site.js";
+export { sourceCoverage } from "./source-coverage.js";
 export { companySiteTerms, type SourceTerms, type Terms, termsFor } from "./terms.js";

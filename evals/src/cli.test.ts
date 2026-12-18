@@ -165,3 +165,45 @@ describe("eval cli", () => {
     expect(printed).toEqual(["no cases: evals/test-classify/cases.jsonl"]);
   });
 });
+
+it("keeps source coverage offline and never falls back to a sample for a private run", async () => {
+  mkdirSync(join(root, "source-coverage", "private"), { recursive: true });
+  writeFileSync(
+    join(root, "source-coverage", "sample.json"),
+    JSON.stringify({
+      asOf: "2026-01-01T00:00:00Z",
+      openings: [],
+      current: [],
+      candidate: [],
+    }),
+  );
+  expect(await main(deps(["source-coverage", "--private"]))).toBe(1);
+  writeFileSync(
+    join(root, "source-coverage", "private", "snapshot.json"),
+    "synthetic-invalid-label",
+  );
+  expect(await main(deps(["source-coverage", "--private"]))).toBe(1);
+  expect(printed.join(" ")).not.toContain("synthetic-invalid-label");
+  expect(await main(deps(["source-coverage", "--live"]))).toBe(1);
+  expect(await main(deps(["source-coverage"]))).toBe(0);
+  expect(printed).toContain("Synthetic example only");
+  expect(liveCalls).toBe(0);
+});
+
+it("prints aggregate counts only for a valid local comparison", async () => {
+  mkdirSync(join(root, "source-coverage", "private"), { recursive: true });
+  const id = "synthetic-private-label";
+  writeFileSync(
+    join(root, "source-coverage", "private", "snapshot.json"),
+    JSON.stringify({
+      asOf: "2026-01-01T00:00:00Z",
+      openings: [{ id, relevant: true, postedAt: null }],
+      current: [],
+      candidate: [id],
+    }),
+  );
+  expect(await main(deps(["source-coverage", "--private"]))).toBe(0);
+  expect(printed).toContain("Private source comparison");
+  expect(printed.join(" ")).not.toContain(id);
+  expect(liveCalls).toBe(0);
+});

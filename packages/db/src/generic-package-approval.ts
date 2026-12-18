@@ -18,6 +18,7 @@ import {
   genericChoiceAnswerId,
   genericHost,
   genericPackageSha256,
+  genericSelectionId,
   hostedApplyUrlOf,
   hostedFormHost,
   isBrandedGreenhouseSource,
@@ -40,7 +41,9 @@ import {
   postalAddressFieldOf,
   postalAddressOption,
   schoolOption,
+  selectionIndexes,
   takesOwnChoice,
+  takesSeveralChoices,
   type ValueKey,
   workdayApplication,
   yesNoOption,
@@ -450,12 +453,24 @@ function resolves(
       if (field === undefined || field.label === null) return false;
       // A pick-one field, or a group of one box Paul ticks by choosing its option (NS-489).
       const singleChoice = takesOwnChoice({ kind: field.kind, options: choice?.options ?? [] });
-      if (field.kind !== "text" && field.kind !== "textarea" && !singleChoice) return false;
+      // Or a group of several he ticks some of (NS-498).
+      const group = { kind: field.kind, options: choice?.options ?? [] };
+      const several = takesSeveralChoices(group);
+      if (field.kind !== "text" && field.kind !== "textarea" && !singleChoice && !several)
+        return false;
       const label = field.label;
       const row = inputs.fieldAnswers.find(
         (a) => a.fieldName === field.locator && a.question === askedAs(label),
       );
       if (row === undefined) return false;
+      if (several) {
+        // The very boxes he ticked, in the list he saw; mapProblems holds the places to the text.
+        return (
+          row.text === value &&
+          selectionIndexes(group, value) !== null &&
+          row.canonicalId === genericSelectionId(field.locator, row.question, group.options)
+        );
+      }
       if (singleChoice) {
         const index = choice?.index ?? null;
         return (

@@ -3,6 +3,7 @@ import {
   accountTenantOf,
   byHandHost,
   fieldListSha256,
+  type GenericField,
   type GenericFormPage,
   genericHost,
   hostedFormHost,
@@ -374,9 +375,15 @@ export function genericValueOf(
 }
 
 // Runs in the page: in a radio or checkbox group of the `expected` size, makes exactly the member
-// at `index` checked, clicking so the page's own handlers see it. Returns the group's size.
+// at `index` (or a checkbox group's members at those places, NS-498) checked, clicking so the
+// page's own handlers see it. Returns the group's size.
 export function genericChoose(
-  arg: { formIndex: number; locator: string; index: number; expected: number },
+  arg: {
+    formIndex: number;
+    locator: string;
+    index: number | readonly number[];
+    expected: number;
+  },
   doc?: DomDocument,
 ): number {
   const d = doc ?? (globalThis as unknown as { document: DomDocument }).document;
@@ -394,7 +401,7 @@ export function genericChoose(
   for (let i = 0; i < members.length; i++) {
     const m = members[i];
     if (!m) continue;
-    const want = i === arg.index;
+    const want = typeof arg.index === "number" ? i === arg.index : arg.index.includes(i);
     if (m.checked !== want && (want || m.getAttribute("type") === "checkbox")) m.click?.();
   }
   return members.length;
@@ -701,7 +708,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     if (fill.kind === "text" || fill.kind === "textarea") return now.text === fill.value;
     // The location box holds the place it shows, as Ashby wrote it from the picked suggestion.
     if (fill.kind === "combobox") return now.text !== null && sameWords(now.text, fill.value);
-    return now.chosen.length === 1 && now.chosen[0] === fill.optionIndex;
+    const approved = fill.optionIndexes ?? [fill.optionIndex];
+    return now.chosen.length === approved.length && now.chosen.every((c, i) => c === approved[i]);
   }
 
   // Ashby's location box (NS-401): type the approved place, wait for the site's own suggestions,
@@ -822,6 +830,37 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     leverPlaced.add(locator);
   }
 
+  // A group of several boxes (NS-498): the first call clears what Paul didn't choose and ticks his
+  // first box, and each later call ticks one more, so a page that redraws on a tick can do so
+  // before the next. The read-back before the press holds the whole set.
+  async function tickSeveral(index: number, field: GenericField, places: readonly number[]) {
+    const where = shown(field.locator);
+    if (
+      field.kind !== "checkbox_group" ||
+      index === WORKDAY_STEP ||
+      places.length === 0 ||
+      places.some((place) => field.options[place] === undefined)
+    ) {
+      throw new DriverError(`${where} has no such options`);
+    }
+    const { locator } = field;
+    const expected = field.options.length;
+    for (let n = 1; n <= places.length; n++) {
+      const ticked = places.slice(0, n);
+      guard();
+      const size =
+        index === NO_FORM
+          ? await page.evaluate(ashbyChoose, { locator, index: ticked, expected })
+          : await page.evaluate(genericChoose, {
+              formIndex: index,
+              locator,
+              index: ticked,
+              expected,
+            });
+      if (size !== expected) throw new DriverError(`${where} changed`);
+    }
+  }
+
   async function fillOne(index: number, approved: GenericFormPage, fill: GenericFill) {
     const field = approved.fields.find((f) => f.locator === fill.locator);
     if (!field || field.kind !== fill.kind)
@@ -852,6 +891,10 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         throw new DriverError(`${shown(fill.locator)} has no such option`);
       }
       await choosePlace(fill.value);
+      return;
+    }
+    if (fill.optionIndexes !== undefined) {
+      await tickSeveral(index, field, fill.optionIndexes);
       return;
     }
     const option = fill.optionIndex === null ? undefined : field.options[fill.optionIndex];

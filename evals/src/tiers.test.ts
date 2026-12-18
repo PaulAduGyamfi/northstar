@@ -13,7 +13,7 @@ const noCalls = {
 // new tier at or above its Opus baseline (NS-480); anything else stays on claude-opus-5-5.
 const EARNED: Record<string, string> = {
   "answer-draft": "claude-sonnet-5-5",
-  "cover-letter": "claude-opus-5-5",
+  "cover-letter": "claude-sonnet-5-5",
   "form-map": "claude-opus-5-5",
   "interview-brief-summary": "claude-sonnet-5-5",
   "job-extract": "claude-haiku-5-5",
@@ -26,6 +26,8 @@ const EARNED: Record<string, string> = {
   "reply-draft": "claude-opus-5-5",
   "resume-tailor": "claude-sonnet-5-5",
   "story-draft": "claude-opus-5-5",
+  // NS-501: on the default tier until a real recording earns a move (wave 2).
+  "udemy-section-skills": "claude-opus-5-5",
   "verification-extract": "claude-haiku-5-5",
 };
 

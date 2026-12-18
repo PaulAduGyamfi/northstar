@@ -34,6 +34,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 
 - Migrations are generated (`db:generate`; `--custom` for SQL Drizzle can't express, such as
   extensions and triggers), reviewed and committed. Never edit an applied migration; add a new one.
+  A table a hand-written migration creates also gets a schema file listed in `drizzle.config.ts`
+  and an entry in the newest snapshot, so `db:generate` stays at "No schema changes"
+  (`snapshot-coverage.test.ts`, NS-503). Name its constraints as Postgres named them.
 - The owner's credentials (`DATABASE_MIGRATION_URL`, `POSTGRES_PASSWORD`) live only in the root
   `.env`, for compose and `db:migrate` (NS-235). Apps load `.env.app`, and `loadDbConfig` refuses
   to start while either is set; never read the owner's settings anywhere but `src/migrate.ts`. The

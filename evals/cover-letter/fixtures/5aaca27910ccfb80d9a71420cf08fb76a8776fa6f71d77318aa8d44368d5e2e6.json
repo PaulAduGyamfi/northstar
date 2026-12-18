@@ -1,0 +1,50 @@
+{
+  "requestSha256": "5aaca27910ccfb80d9a71420cf08fb76a8776fa6f71d77318aa8d44368d5e2e6",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci9b1Q3cD8a88NVCveX1b",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"paragraphs\":[{\"sentences\":[{\"text\":\"I worked on the billing migration.\",\"cites\":[{\"id\":\"a-billing\",\"quote\":\"Worked on the billing migration.\"}]}]}],\"followUps\":[\"What was your own part in the billing migration, and what did you do yourself?\",\"How did the billing migration turn out?\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 175,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1979,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 175,
+          "output_tokens": 110,
+          "cache_read_input_tokens": 1979,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 110,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}
