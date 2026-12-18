@@ -14,6 +14,7 @@ signed-in person in the app for up to two minutes.
 - After the one press on a hosted site, a shown check is offered through `verifyChallenge`, when the
   launcher gives one. Once it has gone, the driver watches again for the site's own send, for up to
   30 seconds. It never presses again. A check shown after the form's POST left is not offered.
+  It ends no wait for the site's answer, and no picture is kept once a puzzle has shown.
 - `liveVerification` (was `ashbyVerification`) takes the apply host. `LIVE_CHECKS` says which frame
   is the site's puzzle: Google's `bframe` on Ashby, and on Lever the hCaptcha frame whose address
   says `frame=challenge`. Every other rule is unchanged: one visible frame, nothing over it, the
