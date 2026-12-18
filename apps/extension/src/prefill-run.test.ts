@@ -275,6 +275,17 @@ describe("runPrefill on a job site the general filler opened (NS-411, ADR-0051)"
   const labelPorts = (tabUrl = SITE, body: unknown = LABELS) =>
     ports({ fetch: async () => json(200, body), activeTab: async () => ({ id: 9, url: tabUrl }) });
 
+  it("never says nothing was filled when the page moved partway through the fill", async () => {
+    const p = ports({
+      fetch: async () => json(200, LABELS),
+      activeTab: async () => ({ id: 9, url: SITE }),
+      injectByLabel: async () => ({ filled: 2, skipped: 0, moved: true as const }),
+    });
+    expect(await runPrefill(CODE, p)).toBe(
+      "This tab moved to another page while Northstar was filling it, so it stopped. Check the form before you submit it.",
+    );
+  });
+
   it("passes no employment dates to a handoff's labelled fill", async () => {
     const p = labelPorts();
     await runPrefill(CODE, p);

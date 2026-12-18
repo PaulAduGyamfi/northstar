@@ -182,7 +182,8 @@ async function runByHand(
     .injectByLabel(tab.id, byHandEntries(body), at, body.positions ?? [])
     .catch(() => null);
   if (result === null) return NOT_FILLED_MESSAGE;
-  if (result.moved) return byHandMessage("moved");
+  // Moved partway (during a dropdown's wait): some fields may be filled, so never say none were.
+  if (result.moved) return byHandMessage(result.filled > 0 ? "moved_partway" : "moved");
   return byHandFilledMessage(result);
 }
 
@@ -199,6 +200,7 @@ async function fillByLabels(fill: LabelFill, ports: PrefillPorts): Promise<strin
     .injectByLabel(tab.id, labelFillEntries(fill), at, [])
     .catch(() => null);
   if (result === null) return NOT_FILLED_MESSAGE;
-  if (result.moved) return byHandMessage("moved");
+  // Moved partway (during a dropdown's wait): some fields may be filled, so never say none were.
+  if (result.moved) return byHandMessage(result.filled > 0 ? "moved_partway" : "moved");
   return byHandFilledMessage(result);
 }

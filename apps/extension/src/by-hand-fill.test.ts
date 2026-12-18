@@ -435,4 +435,27 @@ describe("what a page can't make the fill do (review findings)", () => {
       true,
     ]);
   });
+
+  it("leaves a dropdown for Paul when the page ignores the pick and empties its list on blur", async () => {
+    const html = `
+      <label for="loc">Location</label>
+      <input id="loc" type="text" role="combobox" aria-controls="loc-list">
+      <ul id="loc-list" role="listbox"><li role="option">Remote</li></ul>
+      <script>
+        document.getElementById("loc").addEventListener("blur", () => {
+          document.getElementById("loc-list").innerHTML = "";
+        });
+      </script>`;
+    const { page, result } = await run(html, [{ label: "Location", value: "Remote" }]);
+    expect([result, await value(page, "#loc")]).toEqual([
+      { filled: 0, skipped: 0, needsClick: ["Location"] },
+      "",
+    ]);
+  });
+
+  it("leaves a box labelled only Sign for Paul", async () => {
+    const html = `<label for="sg">Sign</label><input id="sg" type="checkbox">`;
+    const { result } = await run(html, []);
+    expect(result.needsClick).toEqual(["Sign"]);
+  });
 });

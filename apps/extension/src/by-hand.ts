@@ -335,7 +335,7 @@ export async function fillByLabel(
   // A box no answer may tick on a guess: terms, consent, certifications, signatures, EEO,
   // marketing. Without a sent answer it is Paul's.
   const SENSITIVE =
-    /\b(agree|consent|terms|privacy|policy|acknowledg|certif|attest|authori[sz]|signature|sign\\b|gender|sex|race|racial|ethnic|hispanic|latin|veteran|disab|orientation|pronoun|marketing|newsletter|text messages?|sms|background check)/;
+    /\b(agree|consent|terms|privacy|policy|acknowledg|certif|attest|authori[sz]|signature|sign\b|gender|sex|race|racial|ethnic|hispanic|latin|veteran|disab|orientation|pronoun|marketing|newsletter|text messages?|sms|background check)/;
   // A sign-in or human check (ADR-0003): never filled, ticked or picked, whatever was sent.
   const CHALLENGE =
     /\b(robot|captcha|are you (a )?human|human verification|verification code|security code|one[- ]time|passcode|mfa|two[- ]factor|2fa|authenticat)/;
@@ -537,7 +537,8 @@ export async function fillByLabel(
     if (moved()) {
       setValue(el, "");
       fire(el);
-      return result;
+      if (needs.length > 0) result.needsClick = needs;
+      return { ...result, moved: true };
     }
     const pick = hits[0];
     // A synthetic click still runs the default action of a link, button or label around the
@@ -548,21 +549,23 @@ export async function fillByLabel(
       pick !== undefined &&
       !(pick as unknown as { closest(s: string): unknown }).closest(PRESSABLE) &&
       !pick.querySelector(PRESSABLE);
+    // The box already holds the typed words, so they prove nothing: the page must have taken the
+    // pick (the option marked selected, or the list closed around it with the box still holding
+    // the answer). Read right after the click, before the blur, since many pages empty their list
+    // when the box loses focus whether or not a row was picked.
+    let taken = false;
     if (hits.length === 1 && plain) {
       mouse(pick, "mousedown");
       mouse(pick, "mouseup");
       mouse(pick, "click");
       await wait(0);
+      taken =
+        pick?.getAttribute("aria-selected") === "true" ||
+        ((pick as unknown as { isConnected?: boolean } | undefined)?.isConnected === false &&
+          norm(el.value) === norm(value));
     }
     if (focusable.blur) focusable.blur();
     else el.dispatchEvent(new Event("blur"));
-    // The box already holds the typed words, so they prove nothing: the page must have taken the
-    // pick (the option marked selected, or the list closed around it with the box still holding
-    // the answer).
-    const taken =
-      pick?.getAttribute("aria-selected") === "true" ||
-      ((pick as unknown as { isConnected?: boolean } | undefined)?.isConnected === false &&
-        norm(el.value) === norm(value));
     const held = hits.length === 1 && plain && taken;
     if (held) {
       result.filled++;
@@ -807,6 +810,8 @@ const MESSAGES: Record<string, string> = {
   prefill_unrecorded: "Northstar couldn't record the fill, so nothing was filled. Try again.",
   wrong_site: "This tab isn't on that job's site, so nothing was filled.",
   moved: "This tab moved to another site, so nothing was filled.",
+  moved_partway:
+    "This tab moved to another page while Northstar was filling it, so it stopped. Check the form before you submit it.",
 };
 
 export function byHandMessage(code: string): string {
