@@ -77,10 +77,30 @@ export function emptyCounts(): BackfillCounts {
   };
 }
 
+// What a run will do before it asks the model anything (NS-510): the app shows it and waits for
+// Paul's click. Counts and a rough cost only.
+export type BackfillEstimate = {
+  jobEmails: number;
+  byRules: number;
+  forModel: number;
+  // Job emails left for a later run by the message limit.
+  deferred: number;
+  estimatedUsd: number;
+};
+
+export type BackfillOptions = {
+  since: string;
+  maxMessages: number;
+  // Asked once the estimate is known and before any job email is classified or stored; false
+  // stops the run there (mail already found not to be job mail stays stored, as on any stopped
+  // run). The command line passes none and goes straight on, as it always did.
+  approve?: (estimate: BackfillEstimate) => Promise<boolean>;
+};
+
 // `counts` is filled in as the run goes, so a caller still has the progress if the run stops.
 export async function runBackfill(
   deps: BackfillDeps,
-  options: { since: string; maxMessages: number },
+  options: BackfillOptions,
   counts: BackfillCounts = emptyCounts(),
 ): Promise<BackfillCounts> {
   const listed = await deps.gmail.listIds(backfillQuery(options.since));
@@ -159,6 +179,16 @@ export async function runBackfill(
   deps.print(
     `${jobs.length} job emails: ${jobs.length - needModel} by rules, ${allowed} for the model (about $${(allowed * ESTIMATED_USD_PER_CALL).toFixed(2)})${counts.deferred > 0 ? `, ${counts.deferred} left for the next run (--max-messages)` : ""}.`,
   );
+  if (options.approve) {
+    const go = await options.approve({
+      jobEmails: jobs.length,
+      byRules: jobs.length - needModel,
+      forModel: allowed,
+      deferred: counts.deferred,
+      estimatedUsd: allowed * ESTIMATED_USD_PER_CALL,
+    });
+    if (!go) return counts;
+  }
 
   const placed: FunnelMessageRow[] = [...stored];
   let modelBudget = allowed;

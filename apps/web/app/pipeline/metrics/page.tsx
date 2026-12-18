@@ -22,6 +22,7 @@ import {
 import { SESSION_COOKIE } from "../../../src/session";
 import { SetupBody } from "../../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import { BackfillSection } from "./backfill-section";
 import styles from "./metrics.module.css";
 import { TrackerSection } from "./tracker-section";
 
@@ -71,6 +72,7 @@ export default async function MetricsPage() {
           </p>
         </div>
         <TrackerSection />
+        <BackfillSection />
       </AppShell>
     );
   }
@@ -156,6 +158,7 @@ export default async function MetricsPage() {
           ))}
         </section>
         <TrackerSection />
+        <BackfillSection />
       </div>
     </AppShell>
   );

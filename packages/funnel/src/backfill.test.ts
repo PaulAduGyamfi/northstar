@@ -349,3 +349,44 @@ describe("hardening", () => {
     expect(gateway.calls).toHaveLength(1);
   });
 });
+
+describe("waiting for Paul's go-ahead (NS-510)", () => {
+  it("shows the estimate and classifies nothing when the go-ahead is refused", async () => {
+    const { deps, gateway, store } = setup();
+    const seen: unknown[] = [];
+    const counts = await runBackfill(deps, {
+      ...OPTIONS,
+      approve: async (estimate) => {
+        seen.push(estimate);
+        return false;
+      },
+    });
+    const classified = (await store.messages()).filter((m) => m.status === "classified");
+    expect([
+      seen.length,
+      gateway.calls.length,
+      classified.length,
+      counts.ruleClassified,
+      counts.modelCalls,
+    ]).toEqual([1, 0, 0, 0, 0]);
+  });
+
+  it("gives an estimate that matches what the run then does", async () => {
+    const { deps } = setup();
+    let estimate: { byRules: number; forModel: number; deferred: number } | null = null;
+    const counts = await runBackfill(deps, {
+      ...OPTIONS,
+      approve: async (e) => {
+        estimate = e;
+        return true;
+      },
+    });
+    expect(estimate).toEqual(
+      expect.objectContaining({
+        byRules: counts.ruleClassified,
+        forModel: counts.modelCalls + counts.verificationSkipped,
+        deferred: 0,
+      }),
+    );
+  });
+});

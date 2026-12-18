@@ -49,6 +49,7 @@ import {
   loadDbConfig,
   markAccountPaulOwned,
   markAppliedByHand,
+  markGoogleGrantBroken,
   nextAtomForInterview,
   offerCoverLetter,
   pageSha256,
@@ -173,6 +174,7 @@ import {
   recordCallOutcome,
   recordCheckIn,
   recordDraftOutcome,
+  recordFunnelEvent,
   recordHandoffPrefill,
   recordJobAddedByUser,
   recordPasskeyUse,
@@ -249,10 +251,12 @@ import {
   usualStepMinutes,
   WORKER_STALE_SECONDS,
 } from "@northstar/domain";
+import { runBackfillWith } from "@northstar/funnel";
 import {
   finishGoogleConnect,
   finishGoogleWriteConnect,
   googleConsentUrl,
+  googleReadAccess,
   googleWriteConsentUrl,
   listVerifications,
   loadVaultKey,
@@ -264,7 +268,9 @@ import {
   type CallGuard,
   createAnthropicClient,
   createLlmGateway,
+  HeldBack,
   type LlmGateway,
+  LlmTransportError,
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
@@ -319,6 +325,7 @@ import { answerEndpoints } from "./answers.js";
 import { applicationFileEndpoints } from "./application-files.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { ANSWERS_READ_MS, approvalEndpoints } from "./approvals.js";
+import { backfillEndpoints, createBackfillRunner, type Stop } from "./backfill.js";
 import { byHandEndpoints } from "./by-hand.js";
 import { byHandFillEndpoints, createByHandGrants } from "./by-hand-fill.js";
 import { cachedFor } from "./cached.js";
@@ -1625,6 +1632,65 @@ try {
   });
   // The write grant (NS-415, ADR-0052): the same steps on its own client, table, seal and callback,
   // so Paul can let Northstar put approved drafts and prep blocks in Gmail and Calendar.
+  // "Read your past job emails" on the metrics page (NS-510, DX-001): `funnel backfill`'s own
+  // steps with the stored read-only grant (ADR-0040, no new scope), swapped for a token inside
+  // packages/gateways for each run only, behind `google_reads`, the `google` and `gmail`
+  // breakers, `agent:mail-classify`, the `anthropic` breaker and the spend cap. Paul starts it.
+  const backfill = createBackfillRunner({
+    ready: async () => {
+      if (googleReadsClient === null || vaultKeySettings.VAULT_MASTER_KEY_FILE === undefined)
+        return "not_set_up";
+      if (!isRealKey(runtime.anthropicKey)) return "no_key";
+      const status = await readGoogleGrantStatus(db, await candidateId());
+      if (!status.connected) return "not_connected";
+      return status.broken ? "broken" : "ok";
+    },
+    run: async (options, counts) => {
+      const masterKey = await vaultKeyOrNull();
+      if (googleReadsClient === null || masterKey === null) return "access";
+      const owner = await candidateId();
+      const access = await googleReadAccess(
+        {
+          masterKey,
+          client: googleReadsClient,
+          isOn: guard.isOn,
+          breaker: { acquire: guard.acquire, report: guard.report },
+          readSealed: (c) => readSealedGoogleGrant(db, c),
+          markBroken: (c, grantId) =>
+            markGoogleGrantBroken(db, { candidateId: c, grantId, now: new Date() }),
+        },
+        owner,
+      );
+      if (access.kind !== "ok") return "access";
+      await runBackfillWith(
+        {
+          db,
+          candidateId: owner,
+          guard,
+          gateway: lazyGateway,
+          accessToken: access.token.value(),
+        },
+        options,
+        counts,
+      );
+      return "ran";
+    },
+    record: async (finished, counts, stop) =>
+      recordFunnelEvent(db, {
+        candidateId: await candidateId(),
+        type: "funnel.backfilled",
+        reason: finished ? "Gmail backfill finished" : "Gmail backfill stopped",
+        payload: { ...counts, ...(stop === null ? {} : { stopped: stop }) },
+      }),
+    stopOf: (error): Stop => {
+      if (error instanceof HeldBack) return "paused";
+      if (error instanceof LlmTransportError) return "claude";
+      // packages/inbox's own errors, by class name only (the API doesn't import it).
+      if (error instanceof Error && /^Gmail/.test(error.name)) return "gmail";
+      return "failed";
+    },
+    now: () => new Date(),
+  });
   const googleWriteConnect = googleConnectEndpoints(
     {
       canConnect:
@@ -1736,6 +1802,7 @@ try {
       ...prepPlan,
       ...pipeline,
       ...tracker,
+      ...backfillEndpoints(backfill),
       ...inbox,
       ...growth,
       ...growthTracks,
