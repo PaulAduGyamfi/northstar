@@ -24,7 +24,11 @@ The test is bound by browser round trips, not by a fixed wait, slow setup or sha
   - 2.1 s with four copies of the file at once (four Chromiums) beside those loops;
   - over 5 s in CI, which runs many browser test files in parallel.
 - **The rest of the file.** Eight of its 14 tests, and its browser start, already use the file's
-  60 s budget. The other six use 0.1 to 2 s.
+  60 s budget. Two of the other six use the driver's real 500 ms waits: "closes the notice and
+  never presses its own Agree" (about 1.8 s under load) and "opens an asynchronously rendered
+  Apply Now once" (about 1.3 s). Each has at least 1 s of fixed waiting and is about as close to 5 s
+  under CI load. That is why the budget covers the whole suite, not only the failing test. The
+  other four drive Chromium for 0.1 to 1 s.
 
 The search can't be shortened without changing the frozen driver. Fewer polls would also stop the
 test proving the driver never presses an ambiguous action.
