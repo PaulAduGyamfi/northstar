@@ -2076,10 +2076,11 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
       .from(approvalRequest)
       .where(eq(approvalRequest.id, done.value.requestId));
     expect(row?.facts).toMatchObject({ profileOnly: false });
+    // One label per line, which no label can hold, so two boxes never read as one.
     const view = await readGenericPackageView(db, candidateId, done.value.requestId);
     expect(view?.fields.find((f) => f.label === ACK_QUESTION)?.fill).toEqual({
       from: "value",
-      value: "English; German",
+      value: text,
     });
   });
 

@@ -631,6 +631,25 @@ describe.runIf(RUNS)("collectAshbyPage's checkbox questions found by their path 
   );
 
   it(
+    "ticks exactly the approved options of a path question and clears the rest (NS-498)",
+    async () => {
+      await read(withExtra([WHERE_TOO]));
+      const choose = (index: string) =>
+        tab.evaluate(
+          `(${ashbyChoose.toString()})({ locator: "path:q-where-too", index: ${index}, expected: 4 })`,
+        );
+      // One the page or an earlier step ticked, which Paul didn't choose.
+      await choose("1");
+      const sizes = [await choose("[0]"), await choose("[0, 3]")];
+      const now = await tab.evaluate(
+        `(${ashbyValueOf.toString()})({ locator: "path:q-where-too" })`,
+      );
+      expect([sizes, now]).toEqual([[4, 4], { count: 4, text: null, chosen: [0, 3] }]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "touches nothing when the path question's size isn't the approved one",
     async () => {
       await read(withExtra([WHERE]));

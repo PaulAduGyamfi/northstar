@@ -92,9 +92,7 @@ export async function readGenericPackageView(
   const fields = pkg.firstPage.page.fields.flatMap((field) => {
     const m = mapped.get(field.locator);
     if (m === undefined) return [];
-    // Ticked boxes are stored one per line (NS-498), which a page would run together.
-    const value = m.optionIndexes === undefined ? m.value : m.value.split("\n").join("; ");
-    return [{ label: field.label, required: field.required, fill: fillOf(m.key, value) }];
+    return [{ label: field.label, required: field.required, fill: fillOf(m.key, m.value) }];
   });
   const laterPages = pkg.laterPageValues.map((v) => ({
     fill: fillOf(v.key, v.value),
