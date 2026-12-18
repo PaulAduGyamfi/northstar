@@ -25,6 +25,12 @@ write time. A takedown then never needs to touch history.
   survive and a repeat save still stores nothing.
 - **Resume audits.** `readAuditInput` leaves such jobs out, so their requirement lines never become
   `resume_audit` targets or `resume_audit_suggestion` keys and messages.
+- **Drafted cover letters.** `saveDraftedCoverLetter` stores such a job's draft with no model
+  follow-ups, which could quote the posting's requirements.
+- **Rewording reuse.** `rewordOrReuse` (`packages/profile`) takes the not-claimed notes from the
+  fresh page when it re-checks a stored rewording. The notes are code's finding, never the
+  model's. Without this, a provider job's scrubbed notes would never match, and every rerun would
+  pay for a new rewording.
 - A job first found on its board keeps today's behavior, even if a provider's source joins later.
 - No trigger is weakened and no migration is needed.
 
@@ -34,7 +40,9 @@ write time. A takedown then never needs to touch history.
 - [x] `saveFitScore` stores a provider-first job's evidence without requirement lines; a board job's as given.
 - [x] `saveTailoredResume` stores a provider-first job's notes and missing keywords without the posting's lines; a board job's as given.
 - [x] `readAuditInput` never takes a provider-first job's requirements as targets.
-- [x] `packages/db` checks pass.
+- [x] A stored rewording with scrubbed notes is reused with no model call, and a repeat save stores nothing.
+- [x] A provider job's drafted cover letter keeps no follow-ups.
+- [x] `packages/db` and `packages/profile` checks pass.
 
 ## Failure modes
 The extra read happens inside the writers' own work. A database error fails the save as before.
@@ -53,6 +61,8 @@ No new events; the existing events already carry no posting text.
     to cited evidence.
   - `tailored_resume.validation` is stored only when validation passed, so it holds no failure
     terms.
+  - The approval card lists one fixed "not claimed" sentence per note for a provider job, so the
+    count stays visible. The repetition is accepted.
 - **Rows stored before this change.** Provider jobs could reach these tables from NS-515 and
   NS-527's provider poll until now. Rows already stored can't be erased without touching
   triggers. That matters only if the provider poll ever ran with real data. If it did, that is a

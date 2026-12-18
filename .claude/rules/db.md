@@ -1059,7 +1059,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   table: a job whose first source is a provider's (`hasProviderText`, `providerTextSql` in
   `provider-text.ts`) is left out of `readSnapshotJobs` and `readAuditInput`, and `saveFitScore` and
   `saveTailoredResume` blank its requirement lines (`scrubFitEvidence`, `scrubTailoredResume`,
-  `scrubTailorScore`) before storing. A new append-only table that could copy posting text does the
+  `scrubTailorScore`) before storing, and `saveDraftedCoverLetter` keeps no model follow-ups for it
+  (the tailor's rewording reuse takes the notes from the fresh page). A new append-only table that could copy posting text does the
   same, so a takedown only ever has to erase the `job` row.
 
 ## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)

@@ -3,13 +3,15 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readAuditInput } from "./audit-write.js";
 import { readSnapshotJobs } from "./company-snapshot-write.js";
+import { saveDraftedCoverLetter } from "./cover-letter-draft-write.js";
+import { coverLetter } from "./cover-letter-schema.js";
 import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
 import { profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
 import { hasProviderText, PROVIDER_NOT_CLAIMED } from "./provider-text.js";
-import { job, jobSource } from "./schema.js";
+import { application, job, jobSource } from "./schema.js";
 import { tailoredResume } from "./tailor-schema.js";
 import { saveTailoredResume } from "./tailor-write.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
@@ -29,6 +31,7 @@ beforeEach(async () => {
   const seeded = await seedApplication(db, "queued");
   candidateId = CandidateId.parse(seeded.candidateId);
   companyId = seeded.companyId;
+  sourceId = null;
 });
 
 afterEach(async () => {
@@ -50,10 +53,13 @@ async function jobWith(first: "provider" | "ats_api", then?: "provider" | "ats_a
     })
     .returning({ id: job.id });
   const jobId = row?.id ?? "";
-  for (const method of then ? [first, then] : [first]) {
+  const methods = then ? [first, then] : [first];
+  for (const [i, method] of methods.entries()) {
     await db.insert(jobSource).values({
       candidateId,
       jobId,
+      // Read times set here, so the order never falls back to the random id.
+      fetchedAt: new Date(NOW.getTime() + i * 1000),
       url: `https://jobs.example.com/${n}/${method}`,
       method,
       ats: method === "ats_api" ? "greenhouse" : null,
@@ -66,12 +72,16 @@ async function jobWith(first: "provider" | "ats_api", then?: "provider" | "ats_a
   return jobId;
 }
 
+// One resume import per test, so a repeat save compares like with like.
+let sourceId: string | null = null;
 async function profileSourceId(): Promise<string> {
+  if (sourceId !== null) return sourceId;
   const [row] = await db
     .insert(profileSource)
     .values({ candidateId, kind: "resume", fileName: "resume.md", textSha256: "c".repeat(64) })
     .returning({ id: profileSource.id });
-  return row?.id ?? "";
+  sourceId = row?.id ?? "";
+  return sourceId;
 }
 
 describe("hasProviderText", () => {
@@ -212,7 +222,56 @@ describe("tailored resumes", () => {
     });
   });
 
+  it("store nothing new when the same provider job is saved again", async () => {
+    const jobId = await jobWith("provider");
+    await tailorAndRead(jobId);
+    await tailorAndRead(jobId);
+    const versions = await db
+      .select({ version: tailoredResume.version })
+      .from(tailoredResume)
+      .where(eq(tailoredResume.jobId, jobId));
+    expect(versions).toEqual([{ version: 1 }]);
+  });
+
   it("store a board job's notes and score as given", async () => {
     expect(await tailorAndRead(await jobWith("ats_api"))).toEqual({ resume, score });
+  });
+});
+
+describe("drafted cover letters", () => {
+  async function draftAndRead(jobId: string) {
+    const [app] = await db
+      .insert(application)
+      .values({ candidateId, jobId, status: "queued" })
+      .returning({ id: application.id });
+    const applicationId = app?.id ?? "";
+    await saveDraftedCoverLetter(db, {
+      candidateId,
+      applicationId,
+      draft: { paragraphs: [], followUps: ["Ask about Run Postgres"] },
+      letterText: "Dear hiring team,\n\nI am applying for this role.",
+      evidenceIds: ["story-1"],
+      promptVersion: "v1",
+      pdf: new TextEncoder().encode(`%PDF-1.7 letter ${applicationId}`),
+    });
+    const [row] = await db
+      .select({ draft: coverLetter.draft })
+      .from(coverLetter)
+      .where(eq(coverLetter.applicationId, applicationId));
+    return row?.draft;
+  }
+
+  it("keep no model follow-ups for a job whose text a provider supplied", async () => {
+    expect(await draftAndRead(await jobWith("provider"))).toEqual({
+      paragraphs: [],
+      followUps: [],
+    });
+  });
+
+  it("keep a board job's draft as given", async () => {
+    expect(await draftAndRead(await jobWith("ats_api"))).toEqual({
+      paragraphs: [],
+      followUps: ["Ask about Run Postgres"],
+    });
   });
 });
