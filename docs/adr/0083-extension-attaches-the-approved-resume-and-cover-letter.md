@@ -1,4 +1,4 @@
-# ADR-0082 — The extension attaches the approved resume and cover letter in an armed fill
+# ADR-0083 — The extension attaches the approved resume and cover letter in an armed fill
 
 **Status:** Proposed · **Date:** 2026-12-18 · **Amends:** ADR-0080 ("Never: a file") and
 ADR-0048 ("Never … the resume or any file"); ADR-0051 the same way for label fills
@@ -121,7 +121,7 @@ file's bytes under its file name through a blob URL inside the popup. When no fi
   with its own tests in real Chromium: the label rule, a single fitting input, `accept`, a full
   input, a refusal, the read-back, and nothing outside the main frame.
 - ADR-0080's and ADR-0048's "never a file" lines become "never a file outside an armed fill under
-  ADR-0082". `.claude/rules/extension.md` changes in the code's PR.
+  ADR-0083". `.claude/rules/extension.md` changes in the code's PR.
 
 ## Open questions
 - **By-hand and Copilot pages.** Item 1 serves those applications' usable tailored resume, which

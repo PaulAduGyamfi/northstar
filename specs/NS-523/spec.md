@@ -1,8 +1,8 @@
 # NS-523: Attach the approved resume and cover letter from the extension
 
-Status: draft, waiting on ADR-0082 (Proposed)
+Status: draft, waiting on ADR-0083 (Proposed)
 Requirements: parent #1257 (workstream 4, task 2); issue #1313
-Rules that apply: ADR-0082 (Proposed), ADR-0080, ADR-0048, ADR-0051, ADR-0034, ADR-0049, NS-454,
+Rules that apply: ADR-0083 (Proposed), ADR-0080, ADR-0048, ADR-0051, ADR-0034, ADR-0049, NS-454,
 `.claude/rules/extension.md`, `.claude/rules/db.md`
 
 ## Why
@@ -11,7 +11,7 @@ file dialog on nearly every application. The extension should attach the approve
 fall back to a download when a page won't take it.
 
 ## Behavior
-Exactly as ADR-0082's Decision says:
+Exactly as ADR-0083's Decision says:
 - An armed match also serves the application's files: a handoff's package `resume` and
   `coverLetter`, or a by-hand or Copilot page's usable tailored resume. Each is read by hash and
   hashed again.
@@ -45,5 +45,5 @@ Extra files (`extraFiles`), the pasted-code flow, any new extension permission, 
 whether the attach worked.
 
 ## Open questions
-The two in ADR-0082: should by-hand and Copilot pages get files, and should files have their own
+The two in ADR-0083: should by-hand and Copilot pages get files, and should files have their own
 switch? Paul decides, by accepting the ADR or amending it.
