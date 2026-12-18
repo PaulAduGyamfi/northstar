@@ -1,8 +1,8 @@
 {
-  "requestSha256": "d162dc74a235c9a455c1ea39165860dee313fe7492b4f2774556ca5b49ec90b6",
+  "requestSha256": "51e154187b076a5de9babb9c0b05b23da0e546e7f1a143a7759e7f030a2bfa39",
   "response": {
-    "model": "claude-opus-5-5",
-    "id": "msg_011Ci9dCoDfrBf4jsYU8rSf6",
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Ci9dDzPA9asF5Jn8UkG9K",
     "type": "message",
     "role": "assistant",
     "content": [
@@ -16,27 +16,13 @@
     "stop_sequence": null,
     "stop_details": null,
     "usage": {
-      "input_tokens": 80,
+      "input_tokens": 106,
       "cache_creation_input_tokens": 0,
       "cache_read_input_tokens": 762,
       "cache_creation": {
         "ephemeral_5m_input_tokens": 0,
         "ephemeral_1h_input_tokens": 0
       },
-      "iterations": [
-        {
-          "input_tokens": 80,
-          "output_tokens": 10,
-          "cache_read_input_tokens": 762,
-          "cache_creation_input_tokens": 0,
-          "cache_creation": {
-            "ephemeral_5m_input_tokens": 0,
-            "ephemeral_1h_input_tokens": 0
-          },
-          "type": "message",
-          "model": null
-        }
-      ],
       "output_tokens": 10,
       "output_tokens_details": {
         "thinking_tokens": 0

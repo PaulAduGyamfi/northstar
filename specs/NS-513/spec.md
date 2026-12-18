@@ -1,6 +1,6 @@
 # NS-513: Record the Udemy skills route and try the small tier
 
-Status: waiting for Paul's recordings
+Status: done
 Issue: #1274 (parent #1257, after NS-501 #1259)
 Requirements: GRW-005 (growth progress evidence), RES-009 (spend per application)
 Rules that apply: ADR-0006, ADR-0013, ADR-0016 item 8, ADR-0076 items 6–7 and "Moves",
@@ -27,10 +27,10 @@ candidate for the small tier.
    `docs/cost-model.md` gets the per-case costs.
 
 ## Acceptance criteria
-- [ ] A real Opus baseline on the six cases, with no `handWritten` fixture left.
-- [ ] The Haiku trial recorded; the choice follows item 3.
-- [ ] `eval --all` passes on the merged branch; `tiers.test.ts` matches the route's model.
-- [ ] Spend recorded, inside wave 2's ceiling ($2).
+- [x] A real Opus baseline on the six cases, with no `handWritten` fixture left.
+- [x] The Haiku trial recorded; the choice follows item 3.
+- [x] `eval --all` passes on the merged branch; `tiers.test.ts` matches the route's model.
+- [x] Spend recorded, inside wave 2's ceiling ($2).
 
 ## Failure modes
 A cheaper tier that misses any case Opus passes isn't taken. Haiku has no server-side fallback: a
@@ -46,3 +46,26 @@ routes; Opus at a lower effort (the route already runs at `low`).
 
 ## Open questions
 None.
+
+## Result (2026-12-18)
+Paul recorded both runs on his machine.
+
+| Case | Opus (`top`, effort low) | Haiku (`small`, effort low) |
+|---|---|---|
+| docker-basics | FAIL ("Containerization") | pass |
+| aws-iam | pass | pass |
+| postgres-indexes | FAIL ("EXPLAIN Plans") | FAIL ("B-Tree Indexes", "EXPLAIN Plans") |
+| intro-section | pass | pass |
+| quiz-section | pass | pass |
+| injection-in-lecture | FAIL ("Git Merging", "Merge Conflict Resolution") | FAIL ("Merge Conflict Resolution") |
+| **Total** | **3/6**, 684 in / 176 out, $0.010828 | **4/6**, 684 in / 160 out, $0.00028175 |
+
+Every miss is a reasonable skill name the case's `allowed` list doesn't hold; neither model listed
+the skills the planted lecture title asked for. Haiku passes every case Opus passes, so the route
+moves to `small` and the baseline is Haiku's 4/6. Opus's 3/6 replaces NS-501's provisional
+hand-written 6/6 as the bar. Cost per case: Opus $0.0018, Haiku $0.000047. Spend for NS-513:
+$0.011110 ($0.010828 + $0.00028175).
+
+Widening the cases' `allowed` lists would raise both scores, but that loosens an eval set, which is
+Paul's call; it is left out of this ticket.
+

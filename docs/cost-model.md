@@ -6,14 +6,16 @@ Open **Status → AI help costs** to see estimated spend for today and this mont
 
 The [LLM gateway](../packages/llm/src/gateway.ts) records costs by route in `llm_spend`, even with no spending limits set. A route is one kind of work, such as matching a job or drafting an answer. The gateway counts replies including refusals. It prices a fallback reply at the rate for the model that answered. If a model has no price in the table, the budget meter uses the highest known cost for that token usage.
 
-The [default model](../packages/llm/src/route.ts) is `claude-opus-5-5`. Under [ADR-0076](adr/0076-model-tiers-per-route.md) a route may run on a cheaper tier once its recorded eval passes at least its Opus baseline: `small` is `claude-haiku-5-5`, `mid` is `claude-sonnet-5-5` and `top` is the default. NS-480 moved 10 routes and NS-506 moved `cover-letter`:
+The [default model](../packages/llm/src/route.ts) is `claude-opus-5-5`. Under [ADR-0076](adr/0076-model-tiers-per-route.md) a route may run on a cheaper tier once its recorded eval passes at least its Opus baseline: `small` is `claude-haiku-5-5`, `mid` is `claude-sonnet-5-5` and `top` is the default. NS-480 moved 10 routes, NS-506 moved `cover-letter` and NS-513 moved `udemy-section-skills`:
 
-- `small`: `job-extract`, `job-match`, `question-confirm`, `verification-extract`, `recruiter-extract`.
+- `small`: `job-extract`, `job-match`, `question-confirm`, `verification-extract`, `recruiter-extract`, `udemy-section-skills`.
 - `mid`: `profile-extract`, `answer-draft`, `resume-tailor`, `positioning-thesis`, `interview-brief-summary`, `cover-letter`.
 
 The rest stay on `top`: `mail-classify`, `form-map`, `reply-draft` and `story-draft`. `cover-letter` moved on prompt v2 (6/6 on Sonnet with no planted word in any letter): its eval costs $0.0033 per case on Sonnet against $0.0092 on Opus. ADR-0076's "Moves" section records each route's scores and why it moved or stayed. Routes choose effort separately. For example, mail classification uses low effort and answer drafting and resume tailoring use medium effort. Changing a route's tier requires evaluation under [ADR-0006](adr/0006-llm-strategy.md) and ADR-0076.
 
 Mail classification stays on Opus. On its 43-case eval (NS-505, 2026-12-18), Opus passed 43 for $0.085, about $0.0020 a case. Sonnet passed 41 for $0.043. Haiku at medium effort passed 39 for $0.0029. Both cheaper models missed recruiter emails, which feed recruiter grading and replies.
+
+Course-section skills moved to Haiku. On its six-case eval (NS-513, 2026-12-18), Opus passed 3 for $0.0108, about $0.0018 a case, and Haiku passed 4 for $0.00028, about $0.00005 a case. Haiku passed every case Opus passed. Every miss on both was a reasonable skill name missing from the case's allowed list ("EXPLAIN Plans", "Merge Conflict Resolution"); neither model listed the skills a planted lecture title asked for.
 
 ### Rates used by the meter
 
