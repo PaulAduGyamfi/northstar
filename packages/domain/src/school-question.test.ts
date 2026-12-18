@@ -10,7 +10,7 @@ const row = (school: string, startMonth: string | null, endMonth: string | null)
 });
 
 describe("latestSchool", () => {
-  it("gives the school attended now, else the one left last", () => {
+  it("gives the only school, or the one surely later than every other", () => {
     expect([
       latestSchool([
         row("University 1", "2012-09", "2016-05"),
@@ -30,7 +30,14 @@ describe("latestSchool", () => {
       latestSchool([row("University 1", "2020-09", null), row("University 2", "2021-09", null)]),
       latestSchool([row("University 1", null, "2016-05"), row("University 2", null, "2016-05")]),
       latestSchool([row("University 1", "2012-09", "2016-05"), row("University 2", null, null)]),
-    ]).toEqual([null, null, null, null]);
+      // No end date is "not stated", not "attending now".
+      latestSchool([
+        row("University 1", "2008-09", null),
+        row("University 2", "2012-09", "2016-05"),
+      ]),
+      // A year alone can't be ordered within that year.
+      latestSchool([row("University 1", null, "2016"), row("University 2", null, "2016-05")]),
+    ]).toEqual([null, null, null, null, null, null]);
   });
 });
 
@@ -56,6 +63,10 @@ describe("asksLatestSchool", () => {
     "Which university did you last attend? Do not answer if your school is not listed.",
     // A Cyrillic о in "school".
     "Most recent schоol",
+    "Which university are you currently attending?",
+    "What school do you currently attend?",
+    "Current university",
+    "Most recent institution",
     "Do you attend university?",
     "School",
   ])("never reads %j as the school question", (label) => {

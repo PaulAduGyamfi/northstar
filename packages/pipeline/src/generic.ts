@@ -24,6 +24,7 @@ import {
   isSingleChoiceKind,
   knownWording,
   LOOKUP_KEY,
+  MAX_GENERIC_OPTIONS,
   type MappedField,
   namesCoverLetter,
   officeAttendance,
@@ -163,14 +164,35 @@ function optionFor(field: GenericField, value: string): number | null {
   return hits.length === 1 ? (hits[0] ?? null) : null;
 }
 
-// The option Paul himself picks, or null: its own text, once in the list. One that reads "I do not
-// consent" is his to pick (NS-497): the "not" above only stops code reading an answer into it.
-function ownOptionFor(field: GenericField, value: string): number | null {
-  const same = field.options.flatMap((o, i) => (optionText(o) === optionText(value) ? [i] : []));
-  const index = same.length === 1 ? same[0] : undefined;
-  return index === undefined || field.options[index] !== value || isDisguisedLabel(value)
-    ? null
-    : index;
+// The options Paul himself may pick, by text, with their places: each once in the list and hiding
+// nothing. One that reads "I do not consent" is his to pick (NS-497): the "not" above only stops
+// code reading an answer into it. One pass, since a dropdown may hold 5,000 choices.
+function ownOptions(field: GenericField): Map<string, number> {
+  const texts = field.options.map(optionText);
+  const count = new Map<string, number>();
+  for (const text of texts) count.set(text, (count.get(text) ?? 0) + 1);
+  return new Map(
+    field.options.flatMap((option, i) =>
+      count.get(texts[i] ?? "") === 1 && !isDisguisedLabel(option) ? [[option, i] as const] : [],
+    ),
+  );
+}
+
+// What the application page offers him. A short list goes whole or not at all: a consent question
+// must never reach him with its "no" missing. A longer dropdown is one he looks his entry up in,
+// so a choice that can't be offered (a repeated school) doesn't block the rest.
+function offeredOptions(field: GenericField): string[] {
+  const usable = ownOptions(field);
+  const offered = field.options.filter(
+    (option) =>
+      usable.has(option) &&
+      option.trim() === option &&
+      option.length <= (field.maxLength ?? 5000) &&
+      !/\p{Cc}/u.test(option),
+  );
+  return offered.length < field.options.length && field.options.length <= MAX_GENERIC_OPTIONS
+    ? []
+    : offered;
 }
 
 // `knownWording` moved to packages/domain (NS-407), so the Gate holds a label to the same words.
@@ -370,7 +392,7 @@ export function checkFieldMap(
       }
       value = field.options[optionIndex] ?? value;
     } else if (isChoice(field) && key.source === "this_application") {
-      optionIndex = ownOptionFor(field, value);
+      optionIndex = ownOptions(field).get(value) ?? null;
       if (optionIndex === null) {
         miss("no_option");
         continue;
@@ -518,15 +540,7 @@ export function genericDraftable(
     if (negated && !manual) continue;
     const singleChoice = manual && takesOwnChoice(field);
     if (!singleChoice && !isFreeText(field)) continue;
-    const options = singleChoice
-      ? field.options.filter(
-          (option) =>
-            ownOptionFor(field, option) !== null &&
-            option.trim() === option &&
-            option.length <= (field.maxLength ?? 5000) &&
-            !/\p{Cc}/u.test(option),
-        )
-      : undefined;
+    const options = singleChoice ? offeredOptions(field) : undefined;
     if (options?.length === 0) continue;
     const key = picks.get(miss.locator) ?? null;
     if (!negated && key?.source === "answer" && miss.reason === "no_value") {

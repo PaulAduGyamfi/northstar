@@ -1584,6 +1584,17 @@ describe("the school question and questions with a not in them (NS-497)", () => 
     ]);
   });
 
+  it("offers a short list whole or not at all, and a long dropdown without its unusable choices", () => {
+    // A Cyrillic о in the second "consent".
+    const hidden = page({ ...consent, options: ["I consent", "I do not cоnsent"] });
+    expect(genericDraftable(hidden, ctx(), true)).toMatchObject([
+      { fieldName: "consent", unavailableReason: "no_pick" },
+    ]);
+    const many = Array.from({ length: 4998 }, (_, i) => `University ${i}`);
+    const long = page({ ...schools, options: [...many, "Lakeview College", "Lakeview college"] });
+    expect(genericDraftable(long, ctx(), true)[0]?.options).toEqual(many);
+  });
+
   it("keeps a disguised question blocked", () => {
     // A Cyrillic о in "consent".
     const p = page({ ...consent, label: "Do you cоnsent?" });

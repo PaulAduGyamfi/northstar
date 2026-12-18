@@ -283,7 +283,7 @@ export const ValueKey = z.discriminatedUnion("source", [
   z.object({ source: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }).strict(),
   // Paul's approved answer to this application's own question in this very field (NS-374 item
   // 10): the field is the mapped field's own locator, so the key holds nothing else. Only on the
-  // first page, on a free-text field; the Gate reads the answer again from storage.
+  // first page, on a free-text or single-choice field; the Gate reads the answer again from storage.
   z.object({ source: z.literal("this_application") }).strict(),
   // Paul's newest school from his profile (NS-497), only for a question asking exactly that
   // (asksLatestSchool). The Gate reads it again from the current resume import.

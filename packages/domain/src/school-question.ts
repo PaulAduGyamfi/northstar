@@ -10,31 +10,42 @@ export type SchoolRow = { school: string; startMonth: string | null; endMonth: s
 
 const plain = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ").trim();
 
-// The school attended now, else the one left last. Null when the profile doesn't say which: two
-// schools attended now, two left in the same month, or one of several with no dates at all.
+// Whether one stored date is surely after another. A date may be a year alone ("2016"): within
+// one year both need their month, or the order isn't known.
+function after(a: string, b: string): boolean {
+  const [yearA, yearB] = [a.slice(0, 4), b.slice(0, 4)];
+  if (yearA !== yearB) return yearA > yearB;
+  return a.length === 7 && b.length === 7 && a > b;
+}
+
+// The school attended last: the only one, or the one surely later than every other. Null when the
+// profile doesn't say. A missing end date means "not stated", never "attending now", so such a
+// school counts only from its start, and nothing is later than a school with no stated end.
 export function latestSchool(rows: readonly SchoolRow[]): string | null {
-  const names = (list: readonly SchoolRow[]) => [...new Set(list.map((r) => plain(r.school)))];
-  const only = (list: readonly SchoolRow[]) => {
-    const found = names(list);
-    return found.length === 1 ? found[0] || null : null;
-  };
-  if (names(rows).length <= 1) return only(rows);
-  // With no dates, a school could be the first or the last: no guess.
-  if (rows.some((r) => r.startMonth === null && r.endMonth === null)) return null;
-  const now = rows.filter((r) => r.endMonth === null);
-  if (now.length > 0) return only(now);
-  // Months are stored as YYYY-MM, so text order is date order.
-  const last = rows
-    .map((r) => r.endMonth ?? "")
-    .sort()
-    .at(-1);
-  return only(rows.filter((r) => r.endMonth === last));
+  const named = rows.map((r) => ({ ...r, school: plain(r.school) }));
+  const names = [...new Set(named.map((r) => r.school))];
+  if (names.length === 1) return names[0] || null;
+  const newest = names.filter((name) =>
+    named
+      .filter((other) => other.school !== name)
+      .every((other) =>
+        named.some((r) => {
+          const at = r.endMonth ?? r.startMonth;
+          return (
+            r.school === name && at !== null && other.endMonth !== null && after(at, other.endMonth)
+          );
+        }),
+      ),
+  );
+  return newest.length === 1 ? newest[0] || null : null;
 }
 
 const NOUN =
   "(?:university|college|school|institution)(?:(?: ?/ ?| or )(?:university|college|school|institution))?";
 const WHEN = "(?:currently |presently |last |most recently )?";
 const ATTEND = `(?:(?:are you ${WHEN}attending)|(?:(?:do|did) you ${WHEN}attend))`;
+// "Current institution" may be an employer or a bank: only a school word without "attend".
+const SCHOOL = "(?:university|college|school)(?:(?: ?/ ?| or )(?:university|college|school))?";
 const RECENCY = "(?:current|latest|last|most recent)";
 const SCHOOL_QUESTIONS = [
   // "Which university are you currently attending or did you last attend?"
@@ -45,9 +56,13 @@ const SCHOOL_QUESTIONS = [
   ),
   // "Current or most recent university"
   new RegExp(
-    `^(?:what is )?(?:your )?${RECENCY}(?:(?: or |/)${RECENCY})? ${NOUN}(?: attended)?(?: name)?$`,
+    `^(?:what is )?(?:your )?${RECENCY}(?:(?: or |/)${RECENCY})? ${SCHOOL}(?: attended)?(?: name)?$`,
   ),
 ];
+
+// The profile can't say Paul is enrolled now, so a question about the present alone ("Current
+// university") is his to answer: the wording must also take a school he has left.
+const PAST = /\b(?:last|latest|most recent|most recently|did you|attended)\b/;
 
 // What to pick when the school isn't in the list: an instruction about the options, not part of
 // the question. The only trailing text allowed, so no second question rides on the answer.
@@ -67,7 +82,7 @@ export function asksLatestSchool(label: string): boolean {
     .replace(NOT_LISTED, "")
     .replace(/[ ?:.]+$/, "")
     .trim();
-  return SCHOOL_QUESTIONS.some((q) => q.test(question));
+  return PAST.test(question) && SCHOOL_QUESTIONS.some((q) => q.test(question));
 }
 
 // Spelling only: case, "&" for "and", punctuation and a leading "The". "Example University -
