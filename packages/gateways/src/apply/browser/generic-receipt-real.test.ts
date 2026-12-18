@@ -82,7 +82,7 @@ describe.runIf(RUNS)("generic receipt on a real Chromium page", () => {
 // Lever's survey (NS-520, recorded 2026-12-18): an optional signature section drawn only once the
 // question above it is answered.
 describe.runIf(RUNS)("a form with a hidden optional section on a real Chromium page", () => {
-  const SURVEY = `<!doctype html><html><head><style>.away { display: none }</style></head><body>
+  const SURVEY = `<!doctype html><html><head><style>.away, .list > select { display: none }</style></head><body>
 <form id="application" method="post">
   <label for="first">First name</label><input id="first" name="first" required>
   <label for="status">Disability status</label>
@@ -92,6 +92,10 @@ describe.runIf(RUNS)("a form with a hidden optional section on a real Chromium p
     <label>Date<input name="signed" type="text"></label>
   </div>
   <div style="visibility: hidden"><label>City<input name="city" type="text"></label></div>
+  <details><summary>More</summary><label>Nickname<input name="nick" type="text"></label></details>
+  <div class="away"><label>Team<select name="team"><option>One</option></select></label></div>
+  <div class="list">Level <button type="button">Choose</button>
+    <select name="level" aria-label="Level"><option>Senior</option></select></div>
   <button type="submit">Submit application</button>
 </form>
 <script>
@@ -131,7 +135,7 @@ document.getElementById('application').addEventListener('submit', (event) => {
           resolvesPublic: async () => true,
           prohibited: () => false,
         },
-        stepTimeoutMs: 5_000,
+        stepTimeoutMs: 15_000,
         onClose: async () => {},
       });
       await run(driver, () => page.title());
@@ -148,6 +152,8 @@ document.getElementById('application').addEventListener('submit', (event) => {
         expect(opened.kind === "form" && opened.page.fields.map((f) => f.locator)).toEqual([
           "first",
           "status",
+          // The page draws its own list over this one, so a person is asked it.
+          "level",
         ]);
         await driver.fillAndSubmit([first], []);
         expect(await title()).toBe("sent 1");

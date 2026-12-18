@@ -15,20 +15,28 @@ section, by an attribute or a stylesheet, can do this.
 
 `collectGenericPage` leaves out an optional text, long-answer or dropdown field the page doesn't
 draw: no size, or not visible, by the browser's own layout. A marker such as `aria-hidden` on an
-ancestor doesn't count, because an open dialog puts it on a form that still shows.
+ancestor doesn't count, because an open dialog puts it on a form that still shows. How many were left
+out goes on the run's span (`northstar.apply.undrawn_fields`), never which.
 
 ## Limits
 
-- A required field, a box group and a file input are read as before. A required one is never dropped
-  quietly, and a file input is often hidden behind its own button.
+- A required field, a box group, a file input and a kind the filler can't fill are read as before. A
+  required one is never dropped quietly, and a file input is often hidden behind its own button. A
+  dropdown is left out only when what is around it isn't drawn either, since a page may draw its own
+  list over a hidden one.
+- An optional field in a section that stays closed (a collapsed panel, a later step of one long form)
+  is left out too, and the approval doesn't say so. A field only the site's script requires counts as
+  optional here.
 - If an answer Northstar fills brings a hidden section up, the form has fields nobody approved, so
-  the run stops before the press as a changed form. Before, it could type the candidate's name into
-  a signature nobody showed them.
+  the run stops before the press as a changed form. Preparing it again ends the same way, so that form
+  is finished by hand.
 - A package prepared before this change lists the hidden fields, so it stops as a changed form and
   must be prepared and approved again.
 
 ## Tests
 
-- Reader: hidden sections, with a required field, an upload and an `aria-hidden` ancestor kept.
-- Real Chromium: a section hidden by a stylesheet is not listed and the form is sent without it; an
-  answer that brings the section up stops before the press.
+- Reader: hidden sections, with a required field, an upload and an `aria-hidden` ancestor kept; a
+  hidden multi-select still refuses the form; the count.
+- Real Chromium: fields hidden by a stylesheet, by visibility or in a closed `details` are not listed
+  and the form is sent without them, while a dropdown under the page's own list is listed; an answer
+  that brings the section up stops before the press.
