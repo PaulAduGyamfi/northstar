@@ -3,7 +3,7 @@
 Status: in progress (agent 7, autonomous lane). Parent: #1257. Issue: #1286.
 ADR-0048 (by-hand fill), ADR-0051 (labelled handoff fill), ADR-0003 (no challenge), NS-477
 (Copilot pages).
-Rules that apply: ADR-0080 (proposed), amending ADR-0048 and ADR-0051 for the clicks and the job
+Rules that apply: ADR-0084 (proposed as ADR-0080; accepted 2026-12-18), amending ADR-0048 and ADR-0051 for the clicks and the job
 dates below.
 
 ## Why

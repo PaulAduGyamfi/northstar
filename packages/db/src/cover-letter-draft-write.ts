@@ -4,6 +4,7 @@ import { coverLetter } from "./cover-letter-schema.js";
 import type { Db } from "./db.js";
 import { storedFile } from "./file-schema.js";
 import { storeFileIn } from "./file-write.js";
+import { hasProviderText } from "./provider-text.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { application, job } from "./schema.js";
 
@@ -45,7 +46,7 @@ export async function saveDraftedCoverLetter(
       db.transaction(async (tx) => {
         // The application's row lock: two runs at once store one letter, never two.
         const [app] = await tx
-          .select({ id: application.id })
+          .select({ id: application.id, jobId: application.jobId })
           .from(application)
           .where(
             and(
@@ -60,6 +61,13 @@ export async function saveDraftedCoverLetter(
           span.setAttribute("northstar.cover_letter.saved", false);
           return { saved: false, sha256: existing };
         }
+        // The model's follow-ups may quote the posting's requirements: a job whose text a
+        // job-data provider supplied keeps none (NS-537), as the row is append-only.
+        const draft =
+          Array.isArray(input.draft.followUps) &&
+          (await hasProviderText(tx, input.candidateId, app.jobId))
+            ? { ...input.draft, followUps: [] }
+            : input.draft;
         const file = await storeFileIn(tx, {
           candidateId: input.candidateId,
           bytes: input.pdf,
@@ -71,7 +79,7 @@ export async function saveDraftedCoverLetter(
             candidateId: input.candidateId,
             applicationId: input.applicationId,
             pdfSha256: file.sha256,
-            draft: input.draft,
+            draft,
             letterText: input.letterText,
             evidenceIds: [...input.evidenceIds],
             promptVersion: input.promptVersion,

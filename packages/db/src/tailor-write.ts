@@ -5,6 +5,7 @@ import { atomLineEdit } from "./audit-schema.js";
 import type { Db } from "./db.js";
 import { readStoredFile, storeFileIn } from "./file-write.js";
 import { education, experienceAtom, profileSource, role, skill } from "./profile-schema.js";
+import { hasProviderText, scrubTailoredResume, scrubTailorScore } from "./provider-text.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { readOriginalOnly } from "./resume-mode.js";
 import { domainEvent, job } from "./schema.js";
@@ -283,6 +284,12 @@ export async function saveTailoredResume(
   db: Db,
   input: SaveTailoredInput,
 ): Promise<{ version: number; saved: boolean }> {
+  // A job whose text a job-data provider supplied keeps its requirement lines out of the stored
+  // resume notes and score (NS-537): the row is append-only, and the text must stay erasable. Read
+  // before the hash: a job's first source never changes (job_source is append-only).
+  const providerText = await hasProviderText(db, input.candidateId, input.jobId);
+  const resume = providerText ? scrubTailoredResume(input.resume) : input.resume;
+  const score = providerText ? scrubTailorScore(input.score) : input.score;
   const dropped = [...new Set(input.droppedSkills.map((s) => s.toLowerCase()))].sort();
   const contentSha256 = createHash("sha256")
     // The score too: a changed job title or requirement changes it, so it isn't left stale.
@@ -290,9 +297,9 @@ export async function saveTailoredResume(
       // An absent contact is left out, so a version without one hashes as it always did.
       stable({
         source: input.profileSourceId,
-        resume: input.resume,
+        resume,
         dropped,
-        score: input.score,
+        score,
         contact: input.contactSha256,
       }),
     )
@@ -363,9 +370,9 @@ export async function saveTailoredResume(
               jobId: input.jobId,
               version,
               profileSourceId: input.profileSourceId,
-              resume: input.resume,
+              resume,
               validation: input.validation,
-              score: input.score,
+              score,
               droppedSkills: dropped,
               contentSha256,
               pdfSha256: pdf.sha256,

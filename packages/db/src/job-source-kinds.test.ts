@@ -10,7 +10,7 @@ import {
   pruneExpiredProviderPostings,
 } from "./provider-posting-write.js";
 import { domainEvent, job, jobSource } from "./schema.js";
-import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
+import { createTestDb, seedApplication, sqlState, withTriggersOff } from "./test/pglite.js";
 
 // A board's source joining a job a job-data provider gave first (NS-528). Synthetic postings only.
 
@@ -74,6 +74,14 @@ async function providerFirst(): Promise<string> {
     mergeInto: null,
     firstSeenAt: new Date(Date.now() - (PROVIDER_RETENTION_DAYS + 1) * DAY),
   });
+  // Read a minute earlier, so the provider's source stays the job's first whatever the clock's
+  // resolution (a same-instant tie would fall back to the random id). Setup only, triggers off.
+  await withTriggersOff(db, () =>
+    db
+      .update(jobSource)
+      .set({ fetchedAt: new Date(Date.now() - 60_000) })
+      .where(eq(jobSource.jobId, saved.jobId)),
+  );
   return saved.jobId;
 }
 

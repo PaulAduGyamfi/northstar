@@ -1,5 +1,8 @@
 # ADR-0068 — Resolve employer links on Check now
 
+**Status:** Superseded by [ADR-0077](0077-no-background-linkedin.md) (Paul, 2026-12-18, in the
+agent's session; NS-539, #1361). Nothing loads LinkedIn in the background any more.
+
 Accepted for the owner's requested **Check now** behavior (SRC-002, SRC-005, SRC-006,
 INB-001 and UX-014). This decision makes a narrow exception to
 [ADR-0003](0003-sourcing-and-automation-boundaries.md) and

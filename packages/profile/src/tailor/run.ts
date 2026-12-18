@@ -518,8 +518,12 @@ async function rewordOrReuse(
     const parsed = TailoredResume.safeParse(latest);
     if (parsed.success) {
       // The projects section is the master's own, never stored text: the base hash covers it.
+      // The not-claimed notes are code's finding on this same page, never the model's, so they come
+      // from the fresh page: a provider job's stored notes are reworded without the posting's
+      // lines (NS-537), and would never match.
       const stored: TailoredResume = {
         ...parsed.data,
+        notClaimed: fitted.resume.notClaimed,
         ...(fitted.resume.independentWork === undefined
           ? {}
           : { independentWork: fitted.resume.independentWork }),

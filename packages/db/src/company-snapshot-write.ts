@@ -7,11 +7,12 @@ import {
   type SnapshotJob,
   type SnapshotProblem,
 } from "@northstar/domain";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, not, sql } from "drizzle-orm";
 import { readCompanyDomains } from "./company-domain-write.js";
 import { companySnapshot, type StoredSnapshotLine } from "./company-snapshot-schema.js";
 import type { Db } from "./db.js";
 import { readClosedJobIds } from "./liveness-write.js";
+import { providerTextSql } from "./provider-text.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { company, job } from "./schema.js";
 
@@ -54,7 +55,14 @@ export async function readSnapshotJobs(
     })
     .from(job)
     .where(
-      and(eq(job.candidateId, candidateId), eq(job.companyId, companyId), eq(job.status, "ready")),
+      and(
+        eq(job.candidateId, candidateId),
+        eq(job.companyId, companyId),
+        eq(job.status, "ready"),
+        // A job whose text a job-data provider supplied is never quoted or cited (NS-537): its
+        // text must stay erasable, and a snapshot row never changes.
+        not(providerTextSql(job.id)),
+      ),
     )
     .orderBy(desc(postedOrSeen), job.id)
     .limit(SNAPSHOT_JOB_LIMIT);
