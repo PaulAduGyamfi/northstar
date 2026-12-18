@@ -1,30 +1,30 @@
 # ADR acceptance batch, December 2026
 
-For Paul, so he can accept shipped decisions in one pass (NS-474, #1195). No ADR's status was
+For Paul, so he can accept shipped decisions in one pass (NS-474, #1195; updated by NS-500, #1258). No ADR's status was
 changed for this list. An accepted ADR needs Paul's own word (ADR-0016), so each status line stays
 as it is until he answers.
 
-Counted on `main` on 2026-12-17 from each file's status line.
+Counted on `main` on 2026-12-18 from each file's status line.
 
 ## The count
 
-76 ADR files in `docs/adr/`, not counting this list (0072 has two files, `0072-` and `0072a-`).
+79 ADR files in `docs/adr/`, not counting this list (0072 has two files, `0072-` and `0072a-`).
 
 | Status | Count |
 |---|---|
-| Accepted | 60 |
-| Proposed | 12 |
+| Accepted | 61 |
+| Proposed | 14 |
 | Rejected | 1 (0027, Gmail labels) |
 | No status line | 3 |
-| **Total** | **76** |
+| **Total** | **79** |
 
 The status line is written five ways:
 
 | Format | Files |
 |---|---|
-| `**Status:** Accepted · **Date:** …` | 54 |
-| `Status: Accepted` (plain) | 7 |
-| A first line that starts with the status (`Accepted for NS-431.`) | 11 |
+| `**Status:** Accepted · **Date:** …` | 55 |
+| `Status: …` (plain, such as `Status: Accepted`) | 8 |
+| A first line that starts with the status (`Accepted for NS-431.`) | 12 |
 | `Status — Proposed` | 1 (0061) |
 | No status line | 3 (0066, 0067, 0075) |
 
@@ -47,6 +47,8 @@ Each of these reads Proposed, or has no status line, but its decision is built a
 | 0067 | Explicit verification of reusable answers for manual batches | none | #1118 (a combined PR) | `packages/db/src/answer-locks.ts`, `apps/web/app/approvals/batch-lock.tsx` |
 | 0070 | Recover details for existing LinkedIn imports | Proposed (first line) | #1147 (SRC-005) | `apps/api/src/linkedin-recovery.ts`, `apps/api/src/alert-link-scan.ts` |
 | 0075 | Guide setup on Activity and recheck jobs after confirmation | none | #1168 (ANS-001, ANS-005, UX-001) | `packages/db/migrations/0185_country_sponsorship.sql`, `apps/api/src/common-answers.ts` |
+| 0077 | Nothing loads LinkedIn in the background (supersedes 0068, and the parts of 0069 and 0070 that used its request) | Proposed (first line) | #1210, #1215 (NS-476), #1218 (NS-481) | `apps/api/src/manual-scan.ts`; the extension asks for no `www.linkedin.com` access since 0.6.0 |
+| 0078 | Send headless only on job sites with a provable receipt | `Status: Proposed` | #1221 (NS-477), amended by #1234 (NS-488) | `headlessSendSite` in `packages/domain/src/preparable.ts`, `submitGeneric` in `packages/gateways` |
 
 ## Needs a decision, not just a yes
 
@@ -59,5 +61,9 @@ Each of these reads Proposed, or has no status line, but its decision is built a
 
 - The three files with no status line (0066, 0067, 0075) are built. When Paul accepts them, adding a
   `**Status:** Accepted` line brings them in line with the rest.
+- 0068 and 0069 still read Accepted. When Paul accepts 0077, 0068 is superseded by it, and so are
+  the parts of 0069 and 0070 that used its background request; their status lines say so only once
+  he does.
+- 0076 (model tiers) was accepted by Paul on 2026-12-17, so it isn't listed.
 - Two files share number 0072 (`0072-calendar-and-press-evidence.md` and
   `0072a-web-browser-tests.md`). Both are Accepted, so nothing to decide here.
