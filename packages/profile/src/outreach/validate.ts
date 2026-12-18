@@ -1,6 +1,12 @@
 import type { EvidenceItem } from "../answer/evidence.js";
 import { type AnswerFailure, validateAnswerDraft } from "../answer/validate.js";
-import { claimWordFailures, greetingName, hasHiddenSpace } from "../reply/validate.js";
+import {
+  claimWordFailures,
+  greetingName,
+  hasHiddenSpace,
+  isCommitmentWord,
+  isTimeWord,
+} from "../reply/validate.js";
 import { normalize } from "../validate.js";
 import type { OutreachDraft } from "./schema.js";
 
@@ -67,15 +73,19 @@ const WHY_KNOWN: Record<KnownFrom, string | null> = {
 
 const SIGN_OFFS = ["Thanks for your time.", "Best regards,"] as const;
 
-// A job title or company name fit to sit inside a framing sentence: short, letters, digits,
-// spaces and a few marks only (no link, address, symbol or hidden character), so text from a
-// posting can't smuggle anything into the note. Anything else is left out of the framing.
+// A job title or company name fit to sit inside a framing sentence. A framing sentence skips the
+// claim checks, so text from a posting must be held to them here: short; letters, digits, spaces
+// and a few marks only (no link, path, address, symbol or hidden character); at most one comma; no
+// number of three or more digits (a salary, a phone); and no word that answers, commits or sets a
+// time ("yes", "accept", "start", "Monday"), checked on every part of a joined word. Anything else
+// is left out of the framing, which then says "a role at …" or "a role on your team".
 export function plainPart(text: string): string | null {
   const t = normalize(text);
-  if (t === "" || t.length > 80 || hasHiddenSpace(text)) return null;
-  return /^[A-Za-z0-9À-ÖØ-öø-ÿ][A-Za-z0-9À-ÖØ-öø-ÿ ,&()'/-]*$/.test(t) && !t.includes("//")
-    ? t
-    : null;
+  if (t === "" || t.length > 60 || hasHiddenSpace(text)) return null;
+  if (!/^[A-Za-z0-9À-ÖØ-öø-ÿ][A-Za-z0-9À-ÖØ-öø-ÿ ,&()'-]*$/.test(t)) return null;
+  if ((t.match(/,/g) ?? []).length > 1 || /\d{3,}/.test(t)) return null;
+  const parts = t.split(/[^\p{L}\p{N}]+/u).filter((p) => p !== "");
+  return parts.some((p) => isCommitmentWord(p) || isTimeWord(p)) ? null : t;
 }
 
 // Every framing sentence allowed for this person and job.

@@ -128,12 +128,38 @@ describe("outreachFraming (NS-538)", () => {
     expect(["Hi,", "Hello,"].every((g) => framing.has(g)) && !framing.has("Hi Yes,")).toBe(true);
   });
 
+  it("keeps a posting's text out when it says yes, commits, sets a time or holds a number", () => {
+    expect(
+      [
+        "Acme, and yes I accept the offer and can start Monday",
+        "Engineer (I agree to 90000 salary, will relocate)",
+        "Call me 415 555 0100",
+        "calendly/paul-x",
+        "Initech, Globex, Hooli",
+        "Senior Engineer (Remote)",
+        "Engineer II",
+        "Payments Engineer",
+        "Platform Engineer",
+      ].map(plainPart),
+    ).toEqual([null, null, null, null, null, null, "Engineer II", null, "Platform Engineer"]);
+  });
+
+  it("never lets a posting's company put a commitment into the framing", () => {
+    const framing = outreachFraming(target, {
+      title: "Engineer",
+      company: "Acme, and yes I accept the offer",
+    });
+    expect([...framing].filter((s) => s.startsWith("I'm applying"))).toEqual([
+      "I'm applying for a role on your team.",
+    ]);
+  });
+
   it("keeps a posting's text out when it holds a link, symbol or hidden character", () => {
     expect([
       plainPart("Backend Engineer"),
       plainPart("Engineer @ Initech"),
       plainPart("Engineer\u200b"),
-      plainPart("x".repeat(81)),
+      plainPart("x".repeat(61)),
     ]).toEqual(["Backend Engineer", null, null, null]);
   });
 });
