@@ -149,6 +149,10 @@ export async function recordByHandPrefill(
     answerCount: number;
     contact: boolean;
     grantKey: string;
+    // NS-522 (ADR-0080): served by the one-click match on an armed application, not a pasted code.
+    // Nothing proves Paul made that request, so its actor is the extension's, never `user`, and
+    // `grantKey` is the arm's key.
+    via?: "match";
   },
 ): Promise<{ ok: true } | { ok: false; error: { kind: "NotFound" | "InvalidInput" } }> {
   if (
@@ -183,12 +187,16 @@ export async function recordByHandPrefill(
         candidateId: input.candidateId,
         aggregate: `application:${input.applicationId}`,
         type: "by_hand.prefilled",
-        actor: "user",
-        reason: "You filled a job site's form from Northstar",
+        actor: input.via === "match" ? "agent:extension" : "user",
+        reason:
+          input.via === "match"
+            ? "The extension filled a job site's form from Northstar"
+            : "You filled a job site's form from Northstar",
         payload: {
           applicationId: input.applicationId,
           answers: input.answerCount,
           contact: input.contact,
+          ...(input.via === "match" ? { method: "match" } : {}),
         },
         idempotencyKey: key,
         at: new Date(),

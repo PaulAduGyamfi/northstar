@@ -402,6 +402,11 @@ export {
   readRepostCandidates,
 } from "./duplicate-hold-read.js";
 export type { StoredEvent } from "./events.js";
+// The one-click fill's own events (NS-522, ADR-0080).
+export {
+  type ExtensionFillEvent,
+  recordExtensionFillEvent,
+} from "./extension-fill-write.js";
 export {
   type OfficialPosition,
   readEmploymentFacts,
