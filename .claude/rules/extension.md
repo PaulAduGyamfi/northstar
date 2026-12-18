@@ -63,8 +63,11 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   - fills date controls only from the server's `positions` (Paul's official employment record),
     inside the section whose employer box already holds that employer. It never invents a day
     and leaves a current job's end empty.
-  - never touches a control labelled as a human or sign-in check (robot, CAPTCHA,
-    verification or one-time code, MFA), whatever was sent.
+  - never touches a control whose label reads as a human or sign-in check (a best-effort English
+    word list: robot, CAPTCHA, verification or one-time code, MFA), whatever was sent.
+  - presses no dropdown row inside a link, button or label, waits at most 5 s in all, and fills
+    no date in a section holding a school box or when more employer boxes are filled than jobs
+    stored. Proposed in ADR-0080, which amends ADR-0048 and ADR-0051 once Paul accepts it.
 
   The popup lists `needsClick` (at most 10 labels of 80 characters) as text.
   Since NS-411 (ADR-0051) the handoff read may answer `fill: "by_label"` for a general filler

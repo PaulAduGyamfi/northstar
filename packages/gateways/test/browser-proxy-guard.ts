@@ -1,8 +1,8 @@
 import { chromium } from "playwright-core";
 import { POSITIVE_CONTROL, positiveControl, proxyProblem } from "../src/test/browser-proxy.js";
 
-// Vitest runs this before every test file (`setupFiles`) in packages/gateways, apps/worker and
-// apps/web (NS-491). It lives outside `src/` because only `src/apply/browser/launch.ts` may import
+// Vitest runs this before every test file (`setupFiles`) in packages/gateways, apps/worker,
+// apps/web (NS-491) and apps/extension (NS-512). It lives outside `src/` because only `src/apply/browser/launch.ts` may import
 // playwright-core there (launch.test.ts's boundary test); `test/tsconfig.json` typechecks it.
 // Each way of starting Chromium refuses, before anything starts, a launch whose options don't
 // name a proxy on this machine (see `proxyProblem`), unless they name one of the listed positive

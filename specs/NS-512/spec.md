@@ -3,6 +3,8 @@
 Status: in progress (agent 7, autonomous lane). Parent: #1257. Issue: #1286.
 ADR-0048 (by-hand fill), ADR-0051 (labelled handoff fill), ADR-0003 (no challenge), NS-477
 (Copilot pages).
+Rules that apply: ADR-0080 (proposed), amending ADR-0048 and ADR-0051 for the clicks and the job
+dates below.
 
 ## Why
 
@@ -68,6 +70,17 @@ Nothing is ever submitted. No button, link, CAPTCHA or sign-in control is presse
      passing.
    - `fillByLabel` stays self-contained (Chrome serialises it). It is now async, so a dropdown
      can wait for its options.
+
+## Review follow-ups
+
+- A dropdown pick counts only when the page marked the row selected, or closed the list with the
+  box holding the answer. A row inside a link, button, label or form control is never pressed.
+  All dropdowns together wait at most 5 s, and the page's host is checked again after each wait.
+- A date section is the smallest one holding the employer box and a date control, with exactly
+  one place for each date and no school box. With more filled employer boxes than stored jobs,
+  no date is filled.
+- A fieldset is a checkbox group only when its legend has an answer.
+- Labels shown to Paul lose control, format (bidi, zero-width) and quote characters.
 
 ## Tests
 

@@ -339,3 +339,100 @@ describe("a custom form", () => {
     expect([result, await checked(page, "#consent")]).toEqual([{ filled: 1, skipped: 0 }, true]);
   });
 });
+
+describe("what a page can't make the fill do (review findings)", () => {
+  it("leaves a dropdown for Paul when the page ignores the pick, clearing what it typed", async () => {
+    const html = `
+      <label for="dept">Department</label>
+      <input id="dept" type="text" role="combobox" aria-controls="dept-list">
+      <ul id="dept-list" role="listbox"><li role="option">Engineering</li></ul>`;
+    const { page, result } = await run(html, [{ label: "Department", value: "Engineering" }]);
+    expect([result, await value(page, "#dept")]).toEqual([
+      { filled: 0, skipped: 0, needsClick: ["Department"] },
+      "",
+    ]);
+  });
+
+  it("never presses an option that sits inside a link or a submit button", async () => {
+    const html = `
+      <form>
+        <label for="a">Team</label>
+        <input id="a" type="text" role="combobox" aria-controls="a-list">
+        <a href="#elsewhere" id="a-list" role="listbox"><span role="option">Platform</span></a>
+        <label for="b">Office</label>
+        <input id="b" type="text" role="combobox" aria-controls="b-list">
+        <button type="submit" id="b-list" role="listbox"><span role="option">Remote</span></button>
+      </form>`;
+    const { result, presses } = await run(html, [
+      { label: "Team", value: "Platform" },
+      { label: "Office", value: "Remote" },
+    ]);
+    expect([result, presses]).toEqual([
+      { filled: 0, skipped: 0, needsClick: ["Team", "Office"] },
+      [],
+    ]);
+  });
+
+  it("fills no school's dates from a job, even with one employer box on the form", async () => {
+    const html = `
+      <form>
+        <div><label for="e">Employer</label><input id="e" type="text" value="Example Corp"></div>
+        <div>
+          <label for="s">School</label><input id="s" type="text" value="Example University">
+          <label for="sd">Start date</label><input id="sd" type="month">
+        </div>
+      </form>`;
+    const { page, result } = await run(
+      html,
+      [],
+      [{ employer: "Example Corp", start: "2021-03", end: null }],
+    );
+    expect([result, await value(page, "#sd")]).toEqual([{ filled: 0, skipped: 0 }, ""]);
+  });
+
+  it("fills no dates when the page holds more filled employer boxes than stored jobs", async () => {
+    const row = (id: string, name: string) => `
+      <div><label for="${id}">Company</label><input id="${id}" type="text" value="${name}">
+      <label for="${id}d">Start date</label><input id="${id}d" type="month"></div>`;
+    const html = row("g1", "Guess One") + row("g2", "Example Corp") + row("g3", "Guess Three");
+    const { page } = await run(
+      html,
+      [],
+      [{ employer: "Example Corp", start: "2021-03", end: null }],
+    );
+    expect(await value(page, "#g2d")).toBe("");
+  });
+
+  it("keeps lone boxes inside a fieldset that wraps a whole section lone", async () => {
+    const html = `
+      <fieldset><legend>Application</legend>
+        <label for="p">I agree to the privacy policy</label><input id="p" type="checkbox">
+        <label for="r">Willing to relocate</label><input id="r" type="checkbox">
+      </fieldset>`;
+    const { page, result } = await run(html, [{ label: "Willing to relocate", value: "Yes" }]);
+    expect([result, await checked(page, "#r")]).toEqual([
+      { filled: 1, skipped: 0, needsClick: ["I agree to the privacy policy"] },
+      true,
+    ]);
+  });
+
+  it("drops quotes and direction marks from a label it shows Paul", async () => {
+    const html = `<label for="t">I agree" to ‮the terms</label><input id="t" type="checkbox" required>`;
+    const { result } = await run(html, []);
+    expect(result.needsClick).toEqual(["I agree to the terms"]);
+  });
+
+  it("still checks the one radio a legend's answer names", async () => {
+    const html = `
+      <fieldset><legend>Do you need sponsorship?</legend>
+        <label><input type="radio" name="s" id="y"> Yes</label>
+        <label><input type="radio" name="s" id="n"> No</label>
+      </fieldset>`;
+    const { page, result } = await run(html, [{ label: "Do you need sponsorship?", value: "No" }]);
+    expect([result, await checked(page, "#y"), await checked(page, "#n")]).toEqual([
+      { filled: 1, skipped: 0 },
+      false,
+      true,
+    ]);
+  });
+});

@@ -221,7 +221,9 @@ export async function fillByLabel(
   positions: FillPosition[] = [],
 ): Promise<LabelFillResult> {
   const page = doc ?? (document as unknown as LabelDocument);
-  if (at !== null) {
+  // Whether the page left `at`'s host and path; asked first and again after each wait.
+  const moved = () => {
+    if (at === null) return false;
     let here: URL | null = null;
     try {
       here = new URL(page.location?.href ?? "");
@@ -231,15 +233,15 @@ export async function fillByLabel(
     const path = here?.pathname ?? "";
     const underPrefix =
       at.pathPrefix === "" || path === at.pathPrefix || path.startsWith(`${at.pathPrefix}/`);
-    if (
+    return (
       here === null ||
       here.protocol !== "https:" ||
       here.port !== "" ||
       here.hostname !== at.host ||
       !underPrefix
-    )
-      return { filled: 0, skipped: 0, moved: true };
-  }
+    );
+  };
+  if (moved()) return { filled: 0, skipped: 0, moved: true };
   // Lowercase, NFKC, straight quotes, one space; a trailing required mark, colon, question mark
   // or full stop dropped ("Email address *" equals "Email address").
   const norm = (s: string) => {
@@ -310,8 +312,16 @@ export async function fillByLabel(
   // control characters (the popup shows them as text only).
   const needs: string[] = [];
   const needClick = (label: string) => {
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it drops
-    const words = label.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ");
+    // Control characters become spaces; format characters (bidi overrides, zero-width) and quotes
+    // go, so the page's words can't reorder or close the popup's own sentence around them.
+    const words = Array.from(label, (c) => {
+      const code = c.codePointAt(0) ?? 0;
+      return code < 0x20 || (code >= 0x7f && code <= 0x9f) ? " " : c;
+    })
+      .join("")
+      .replace(/\p{Cf}/gu, "")
+      .replace(/["'“”‘’«»]/g, "")
+      .replace(/\s+/g, " ");
     const shown = words.trim().slice(0, 80);
     if (shown !== "" && needs.length < 10 && !needs.includes(shown)) needs.push(shown);
   };
@@ -325,21 +335,30 @@ export async function fillByLabel(
   // A box no answer may tick on a guess: terms, consent, certifications, signatures, EEO,
   // marketing. Without a sent answer it is Paul's.
   const SENSITIVE =
-    /\b(agree|consent|terms|privacy|policy|acknowledg|certif|attest|authori[sz]|signature|sign|gender|sex|race|racial|ethnic|hispanic|latin|veteran|disab|orientation|pronoun|marketing|newsletter|text messages?|sms|background check)/;
+    /\b(agree|consent|terms|privacy|policy|acknowledg|certif|attest|authori[sz]|signature|sign\\b|gender|sex|race|racial|ethnic|hispanic|latin|veteran|disab|orientation|pronoun|marketing|newsletter|text messages?|sms|background check)/;
   // A sign-in or human check (ADR-0003): never filled, ticked or picked, whatever was sent.
   const CHALLENGE =
-    /\b(robot|captcha|human|verification code|security code|one[- ]time|passcode|mfa|two[- ]factor|2fa|authenticat)/;
+    /\b(robot|captcha|are you (a )?human|human verification|verification code|security code|one[- ]time|passcode|mfa|two[- ]factor|2fa|authenticat)/;
   const challenge = (el: LabelElement) => CHALLENGE.test(norm(labelOf(el)));
   const YES = ["yes", "true", "checked", "i agree", "agree"];
   const NO = ["no", "false", "unchecked"];
-  // A checkbox's group: the closest fieldset holding two or more checkboxes, else none.
+  // A fieldset's own checkboxes: those whose closest fieldset is this one (a fieldset wrapping a
+  // whole section doesn't make its lone boxes a group).
+  const closestSet = (el: LabelElement) =>
+    (el as unknown as { closest?: (s: string) => unknown }).closest?.("fieldset");
+  const ownBoxes = (set: LabelFieldset) =>
+    Array.from(set.querySelectorAll('input[type="checkbox"]')).filter((b) => {
+      if ((b.type ?? "").toLowerCase() !== "checkbox") return false;
+      const own = closestSet(b);
+      return own === undefined || own === set;
+    });
+  // A checkbox's group: its closest fieldset, when that holds two or more of its own boxes and its
+  // legend has a sent answer. Without one, a fieldset may only wrap a section, so each box is
+  // decided (or left for Paul) by its own label.
   const groupOf = (el: LabelElement) => {
-    const set = (el as unknown as { closest?: (s: string) => unknown }).closest?.("fieldset") as
-      | LabelFieldset
-      | null
-      | undefined;
-    if (!set) return null;
-    return set.querySelectorAll('input[type="checkbox"]').length >= 2 ? set : null;
+    const set = closestSet(el) as LabelFieldset | null | undefined;
+    if (!set || ownBoxes(set).length < 2) return null;
+    return wanted.has(norm(text(set.querySelector("legend")))) ? set : null;
   };
   // Ticks a box by clicking it, as a person would, so the page's own handlers hear it; the box
   // itself, never a label, button or link. True when it reads ticked afterwards.
@@ -436,7 +455,7 @@ export async function fillByLabel(
     const legend = text(set.querySelector("legend"));
     if (CHALLENGE.test(norm(legend))) continue;
     const value = wanted.get(norm(legend));
-    const boxes = Array.from(set.querySelectorAll('input[type="checkbox"]'));
+    const boxes = ownBoxes(set);
     if (boxes.length >= 2) {
       const shown = boxes.filter((b) => visible(b) && seen(b));
       if (value === undefined) {
@@ -444,7 +463,10 @@ export async function fillByLabel(
           needClick(legend);
         continue;
       }
-      const hits = value === null ? [] : shown.filter((b) => norm(labelOf(b)) === norm(value));
+      const hits =
+        value === null
+          ? []
+          : shown.filter((b) => !challenge(b) && norm(labelOf(b)) === norm(value));
       if (hits.length !== 1 || boxes.some((b) => b.checked)) {
         result.skipped++;
         continue;
@@ -478,7 +500,7 @@ export async function fillByLabel(
   };
   // The listboxes the box names (aria-controls, else aria-owns): never one found anywhere else.
   const listOf = (el: LabelElement) =>
-    (el.getAttribute("aria-controls") ?? el.getAttribute("aria-owns") ?? "")
+    (el.getAttribute("aria-controls") || el.getAttribute("aria-owns") || "")
       .split(/\s+/)
       .filter(Boolean)
       .map((id) => page.getElementById(id) as unknown as LabelFieldset | null)
@@ -490,6 +512,8 @@ export async function fillByLabel(
           (o) => !o.hidden && o.getAttribute("aria-disabled") !== "true" && seen(o),
         ) as Opt[],
     );
+  // All dropdowns together wait at most 5 seconds, so a page can't hold the popup.
+  const deadline = Date.now() + 5000;
   for (const el of dropdowns) {
     const label = labelOf(el);
     const value = wanted.get(norm(label));
@@ -504,29 +528,42 @@ export async function fillByLabel(
     fire(el);
     // The list may come after the page asks its server: up to 2 seconds for one equal option.
     let hits: Opt[] = [];
-    for (let waited = 0; waited <= 2000; waited += 50) {
+    for (let waited = 0; waited <= 2000 && Date.now() < deadline; waited += 50) {
       hits = optionsOf(el).filter((o) => norm(o.textContent ?? "") === norm(value));
       if (hits.length > 0) break;
       await wait(50);
     }
+    // The page moved during the wait: nothing more is touched.
+    if (moved()) {
+      setValue(el, "");
+      fire(el);
+      return result;
+    }
     const pick = hits[0];
-    // An option that is, or holds, a button or link is never pressed.
+    // A synthetic click still runs the default action of a link, button or label around the
+    // target: an option that is, holds or sits inside one (or any form control) is never pressed.
+    const PRESSABLE =
+      'a, button, label, summary, input, select, textarea, [href], [role="button"], [role="link"]';
     const plain =
       pick !== undefined &&
-      !["a", "button"].includes(pick.tagName.toLowerCase()) &&
-      !pick.querySelector("a, button, input");
+      !(pick as unknown as { closest(s: string): unknown }).closest(PRESSABLE) &&
+      !pick.querySelector(PRESSABLE);
     if (hits.length === 1 && plain) {
       mouse(pick, "mousedown");
       mouse(pick, "mouseup");
       mouse(pick, "click");
       await wait(0);
     }
-    focusable.blur?.();
-    el.dispatchEvent(new Event("blur"));
-    const held =
-      hits.length === 1 &&
-      plain &&
-      (norm(el.value) === norm(value) || pick?.getAttribute("aria-selected") === "true");
+    if (focusable.blur) focusable.blur();
+    else el.dispatchEvent(new Event("blur"));
+    // The box already holds the typed words, so they prove nothing: the page must have taken the
+    // pick (the option marked selected, or the list closed around it with the box still holding
+    // the answer).
+    const taken =
+      pick?.getAttribute("aria-selected") === "true" ||
+      ((pick as unknown as { isConnected?: boolean } | undefined)?.isConnected === false &&
+        norm(el.value) === norm(value));
+    const held = hits.length === 1 && plain && taken;
     if (held) {
       result.filled++;
       continue;
@@ -543,6 +580,8 @@ export async function fillByLabel(
     querySelectorAll?: (s: string) => ArrayLike<LabelElement>;
   };
   const EMPLOYER = ["company", "company name", "employer", "employer name", "organization"];
+  // Boxes that name another kind of row (education) whose dates aren't a job's.
+  const OTHER_ROW = /\b(school|institution|university|college|degree|field of study|major)\b/;
   const START = ["start date", "from", "date from", "from date", "start"];
   const END = ["end date", "to", "date to", "to date", "end"];
   const MONTHS = [
@@ -569,13 +608,39 @@ export async function fillByLabel(
     const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(d);
     return m ? { year: m[1] as string, month: Number(m[2]), day: m[3] ?? null } : null;
   };
+  // The section's start (or end) controls: date or month boxes labelled so, and fieldsets or groups
+  // labelled so holding exactly one Month and one Year.
+  const dateBoxes = (section: Box, words: string[]) =>
+    all(section, 'input[type="date"], input[type="month"]').filter(
+      (b) => visible(b) && seen(b) && words.includes(norm(labelOf(b))),
+    );
+  const dateGroups = (section: Box, words: string[]) =>
+    all(section, 'fieldset, [role="group"]').flatMap((g) => {
+      const groupLabel =
+        g.tagName.toLowerCase() === "fieldset"
+          ? text((g as unknown as LabelFieldset).querySelector("legend"))
+          : labelOf(g);
+      if (!words.includes(norm(groupLabel))) return [];
+      const pieces = all(g, "select, input").filter((b) => visible(b) && seen(b));
+      const month = pieces.filter((b) => norm(labelOf(b)) === "month");
+      const year = pieces.filter((b) => norm(labelOf(b)) === "year");
+      return month.length === 1 && year.length === 1
+        ? [{ month: month[0] as Box, year: year[0] as Box }]
+        : [];
+    });
   const fillDate = (section: Box, words: string[], date: string) => {
     const when = parts(date);
     if (when === null) return;
     const mm = String(when.month).padStart(2, "0");
+    const singles = dateBoxes(section, words);
+    const groups = dateGroups(section, words);
+    // Exactly one place for this date in the section, or none is filled.
+    if (singles.length + groups.length > 1) {
+      result.skipped++;
+      return;
+    }
     // A single date or month box labelled start or end.
-    for (const b of all(section, 'input[type="date"], input[type="month"]')) {
-      if (!visible(b) || !seen(b) || !words.includes(norm(labelOf(b)))) continue;
+    for (const b of singles) {
       const full = b.type === "date" ? (when.day ? `${when.year}-${mm}-${when.day}` : null) : null;
       const value = b.type === "month" ? `${when.year}-${mm}` : full;
       if (value === null || b.value !== "") {
@@ -587,16 +652,7 @@ export async function fillByLabel(
       result.filled++;
     }
     // Split Month and Year inside a fieldset or group labelled start or end.
-    for (const g of all(section, 'fieldset, [role="group"]')) {
-      const groupLabel =
-        g.tagName.toLowerCase() === "fieldset"
-          ? text((g as unknown as LabelFieldset).querySelector("legend"))
-          : labelOf(g);
-      if (!words.includes(norm(groupLabel))) continue;
-      const pieces = all(g, "select, input").filter((b) => visible(b) && seen(b));
-      const month = pieces.filter((b) => norm(labelOf(b)) === "month");
-      const year = pieces.filter((b) => norm(labelOf(b)) === "year");
-      if (month.length !== 1 || year.length !== 1) continue;
+    for (const { month, year } of groups) {
       const set = (b: Box, accepts: (o: { value: string; text: string }) => boolean, v: string) => {
         if (b.value !== "") {
           result.skipped++;
@@ -616,34 +672,42 @@ export async function fillByLabel(
       };
       const name = MONTHS[when.month - 1] ?? "";
       set(
-        month[0] as Box,
+        month,
         (o) =>
           [String(when.month), mm].includes(o.value.trim()) ||
           [String(when.month), mm, name, name.slice(0, 3)].includes(norm(o.text)),
         mm,
       );
-      set(
-        year[0] as Box,
-        (o) => o.value.trim() === when.year || norm(o.text) === when.year,
-        when.year,
-      );
+      set(year, (o) => o.value.trim() === when.year || norm(o.text) === when.year, when.year);
     }
   };
-  for (const box of employerBoxes(page as unknown as Box)) {
-    if (!visible(box) || box.value === "") continue;
+  // Filled employer boxes Paul can see. More of them than stored jobs means a page guessing
+  // employers to learn which one gets dates: then no date is filled at all.
+  const named = employerBoxes(page as unknown as Box).filter(
+    (b) => visible(b) && seen(b) && b.value !== "",
+  );
+  for (const box of named.length > positions.length ? [] : named) {
     const matches = positions.filter((p) => norm(p.employer) === norm(box.value));
     if (matches.length !== 1) continue;
     const job = matches[0] as FillPosition;
-    // The widest ancestor that still holds only this employer box.
+    // The smallest ancestor holding only this employer box and some date control: the job's row.
     let section: Box | null = null;
     let node = box.parentElement ?? null;
     for (let depth = 0; node && depth < 12; depth++) {
       if (employerBoxes(node).length !== 1) break;
-      section = node;
+      const dated = [START, END].some(
+        (w) => dateBoxes(node as Box, w).length + dateGroups(node as Box, w).length > 0,
+      );
+      if (dated) {
+        section = node;
+        break;
+      }
       if (["form", "body"].includes(node.tagName.toLowerCase())) break;
       node = node.parentElement ?? null;
     }
-    if (section === null) continue;
+    // A row that also holds a school's box is not only this job's: its dates may be the school's.
+    if (section === null || all(section, "input").some((b) => OTHER_ROW.test(norm(labelOf(b)))))
+      continue;
     fillDate(section, START, job.start);
     // A current job's end is left empty.
     if (job.end !== null) fillDate(section, END, job.end);

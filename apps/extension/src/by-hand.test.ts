@@ -237,4 +237,19 @@ describe("looksLikeValues", () => {
       false,
     );
   });
+
+  it("takes employment positions only with an employer and YYYY-MM or YYYY-MM-DD dates", () => {
+    const base = { applicationId: "x", site: "google", contact: null, answers: [] };
+    expect([
+      looksLikeValues({ ...base, positions: [{ employer: "A", start: "2021-03", end: null }] }),
+      looksLikeValues({
+        ...base,
+        positions: [{ employer: "A", start: "2021-03-01", end: "2022-01" }],
+      }),
+      looksLikeValues({ ...base, positions: [{ employer: "A", start: "March 2021", end: null }] }),
+      looksLikeValues({ ...base, positions: [{ employer: 7, start: "2021-03", end: null }] }),
+      looksLikeValues({ ...base, positions: [{ employer: "A", start: "2021-03" }] }),
+      looksLikeValues({ ...base, positions: "2021-03" }),
+    ]).toEqual([true, true, false, false, false, false]);
+  });
 });
