@@ -2,7 +2,9 @@
 
 **Status:** Accepted (Paul, 2026-12-10: shown its two-line summary in the orchestrator's session,
 he chose "Accept (Recommended)") · **Date:** 2026-12-10 · **Amends:** ADR-0029 (the grant reads an open
-handoff's approved package) and ADR-0030 (the pasted code names a handoff)
+handoff's approved package) and ADR-0030 (the pasted code names a handoff) · **Amended by:**
+ADR-0080 (option 1, the armed window): on by-hand and Copilot pages too, a click in the web app
+arms the application for 10 minutes in place of the pasted code, which stays as the fallback.
 
 ## Context
 Some job sites need Paul's own sign-in (Google careers needs his Google account) or refuse

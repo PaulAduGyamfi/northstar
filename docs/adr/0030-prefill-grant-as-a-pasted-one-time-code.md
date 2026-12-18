@@ -1,7 +1,9 @@
 # ADR-0030 — The pre-fill grant reaches the extension as a pasted one-time code
 
 **Status:** Accepted (Paul, by delegation to the orchestrator on 2026-11-27; option B chosen on #332) · **Date:** 2026-11-27 · **Amends:** ADR-0029's hand-off sentence ("The card
-hands it to the extension through the deep link Paul clicks")
+hands it to the extension through the deep link Paul clicks") · **Amended by:** ADR-0080 (option 1,
+the armed window): the web app's button arms the application instead of showing a code, so
+nothing is copied or pasted. The pasted code stays as the fallback.
 
 ## Context
 ADR-0029 (Accepted, option 2) lets the extension read one open handoff's approved package with a
