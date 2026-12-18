@@ -130,6 +130,26 @@ export function employerSourceJobs(
   );
 }
 
+// Whether a stored job names the same role as these fields: equal title and company, compared
+// case- and spacing-insensitively. Plain code; a missing title or company is never the same role.
+async function sameRole(
+  tx: Pick<Db, "select">,
+  candidateId: CandidateId,
+  jobId: string,
+  fields: Pick<JobFields, "title" | "company">,
+): Promise<boolean> {
+  const [stored] = await tx
+    .select({ title: job.title, company: company.name })
+    .from(job)
+    .leftJoin(company, and(eq(company.id, job.companyId), eq(company.candidateId, candidateId)))
+    .where(and(eq(job.id, jobId), eq(job.candidateId, candidateId)));
+  const norm = (v: string | null | undefined) => v?.trim().replace(/\s+/g, " ").toLowerCase() ?? "";
+  const [title, name] = [norm(fields.title), norm(fields.company)];
+  return (
+    title !== "" && name !== "" && norm(stored?.title) === title && norm(stored?.company) === name
+  );
+}
+
 // Stores one posting. A source already stored (same URL, or the same ATS posting) changes nothing,
 // except that an employer source may join a job only a provider's source holds (NS-528).
 // `mergeInto` names an existing job this posting duplicates (SRC-006): the source joins that job
@@ -156,13 +176,17 @@ export async function saveIngestedJob(
       .orderBy(asc(jobSource.fetchedAt), asc(jobSource.id));
     // A provider's posting already stored any way, or an employer source already stored, changes
     // nothing. An employer source whose only match is a provider's (NS-528: the provider gave the
-    // job first, under the posting's own URL) joins that job, so the job is found on its board too.
+    // job first, under the posting's own URL) joins that job, so the job is found on its board too,
+    // but only when the board names the same role (title and company): the provider's data is
+    // untrusted, and a job wrongly joined would pass as found on the employer's board.
     const employerMatch = matches.find((m) => m.method !== "provider");
     const [first] = matches;
     if (first && (source.method === "provider" || employerMatch)) {
       return { status: "unchanged", jobId: (employerMatch ?? first).jobId } as const;
     }
-    const joinJob = first?.jobId ?? input.mergeInto;
+    const joinJob =
+      (first && (await sameRole(tx, candidateId, first.jobId, fields)) ? first.jobId : null) ??
+      input.mergeInto;
 
     if (joinJob) {
       await tx.insert(jobSource).values({ candidateId, jobId: joinJob, ...source });

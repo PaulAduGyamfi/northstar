@@ -135,6 +135,42 @@ describe("a board poll after the provider (NS-528)", () => {
     expect(await isJobPostingClosed(db, candidateId, jobId)).toBe(false);
   });
 
+  it("still erases the provider's text on a personal-data notice once the board's source joined", async () => {
+    const jobId = await providerFirst();
+    await boardSave();
+    expect(
+      await deleteByExternalProviderId(db, {
+        candidateId,
+        provider: "fantastic_jobs",
+        providerPostingId: "fj-7001",
+        reason: "personal_data",
+      }),
+    ).toEqual({ status: "removed", jobId, erased: true });
+  });
+
+  it("gives the board's posting a job of its own when the board names another role", async () => {
+    const providerJob = await providerFirst();
+    const saved = await saveIngestedJob(db, {
+      candidateId,
+      fields: { ...fields, title: "Staff Data Engineer" },
+      source: boardSource(),
+      mergeInto: null,
+    });
+    expect([saved.status, saved.jobId === providerJob]).toEqual(["created", false]);
+  });
+
+  it("matches the role whatever the case and spacing of its title and company", async () => {
+    const jobId = await providerFirst();
+    expect(
+      await saveIngestedJob(db, {
+        candidateId,
+        fields: { ...fields, title: " platform  ENGINEER", company: "example provider co " },
+        source: boardSource(),
+        mergeInto: null,
+      }),
+    ).toEqual({ status: "merged", jobId });
+  });
+
   it("gives one employer hit for a job holding both sources", async () => {
     const jobId = await providerFirst();
     await boardSave();
