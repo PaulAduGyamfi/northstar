@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
+import { type Span, trace } from "@opentelemetry/api";
 import { type Browser, chromium } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isGenericConfirmation } from "../generic-confirmation.js";
 import type { DriverPage } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
@@ -148,7 +149,13 @@ document.getElementById('application').addEventListener('submit', (event) => {
     "doesn't list the fields nobody can see, and sends the form without them",
     () =>
       survey(async (driver, title) => {
-        const opened = await driver.open(APPLY);
+        // The read before approval says how many were left out, never which.
+        const setAttribute = vi.fn();
+        const active = vi
+          .spyOn(trace, "getActiveSpan")
+          .mockReturnValue({ setAttribute } as unknown as Span);
+        const opened = await driver.open(APPLY).finally(() => active.mockRestore());
+        expect(setAttribute).toHaveBeenCalledWith("northstar.apply.undrawn_fields", 5);
         expect(opened.kind === "form" && opened.page.fields.map((f) => f.locator)).toEqual([
           "first",
           "status",
