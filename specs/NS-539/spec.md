@@ -16,14 +16,19 @@ without amending ADR-0081. So this ticket starts with that record.
    built until Paul accepts it (a `needs:paul` step on #1362).
 1. After acceptance: the `career-dna-preview` route and an extraction that writes nothing
    (`packages/profile`), with its eval run and measured cost.
-2. The kill switch's migration, the config switch, and `POST /try/career-dna` in
-   `apps/api/src/public-dna.ts`, with its limits, plus the auth test amended to pin two public files.
+2. The config switch, `POST /try/career-dna` in `apps/api/src/public-dna.ts` with its limits and
+   parse worker, the one public POST in `server.ts`, and the auth tests amended as ADR-0084 item 2
+   says. No migration: pausing uses `agent:career-dna-preview`.
 3. The web page `/try/career-dna`: consent, upload, the card, and the waitlist link.
 
 ## Acceptance criteria (part 0)
 - [x] ADR-0084 covers retention and deletion, abuse, cost per report (with the estimate method) and
   consent, and names what it amends (ADR-0081 item 6).
-- [x] The record says what the first build leaves out (the market gap, GitHub) and why.
+- [x] The record says what the first build leaves out (the market gap, GitHub, LinkedIn exports,
+  DNA-009) and why.
+- [x] Both reviewers' findings are folded in: the parse worker, Paul's caps untouched, admission
+  before the body is read, the real cost ceiling, the `server.ts` and auth-test changes, the
+  preview's own footer, provenance.
 
 ## Out of scope
 Accounts for other people (Q-02), a public origin (Q-10), a market-gap job store, GitHub by
