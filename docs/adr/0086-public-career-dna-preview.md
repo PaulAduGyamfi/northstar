@@ -1,4 +1,4 @@
-# ADR-0084 — A public Career DNA preview that keeps nothing
+# ADR-0086 — A public Career DNA preview that keeps nothing
 
 **Status:** Proposed · **Date:** 2026-12-18 · **Amends:** ADR-0081 item 6 (a second public
 endpoint)
@@ -216,7 +216,7 @@ Facts the decision builds on:
 - **A thinner report.** It is built from a short resume alone, with no stories, GitHub or market
   gap.
 - **Upload code is shared.** The checks must change together with the resume upload's.
-- **ADR-0081's status line.** Once this is accepted, it gains "Amended by: ADR-0084" (Paul's edit,
+- **ADR-0081's status line.** Once this is accepted, it gains "Amended by: ADR-0086" (Paul's edit,
   since ADR-0081 is accepted).
 
 ## Open questions (for Paul)
