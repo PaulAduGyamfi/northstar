@@ -33,6 +33,7 @@ import {
   type GenericField,
   type GenericFormPage,
   genericChoiceAnswerId,
+  genericSelectionId,
   UNDO_WINDOW_MS,
 } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -193,7 +194,7 @@ describe("codePicks with checkFieldMap", () => {
     ]);
   });
 
-  it("never offers or fills a group of several checkboxes from one answer (NS-489)", () => {
+  it("offers a group of several to tick, and never fills it from a pick-one answer (NS-498)", () => {
     const p = page(
       field({
         locator: "cards[langs]",
@@ -203,7 +204,18 @@ describe("codePicks with checkFieldMap", () => {
       }),
     );
     const [offered] = genericDraftable(p, ctx(), true);
-    expect(offered?.unavailableReason).toBe("no_pick");
+    expect(offered).toMatchObject({
+      options: ["Python", "Java"],
+      multiple: true,
+      thisApplication: true,
+      canonicalId: genericSelectionId("cards[langs]", "Which languages do you use?", [
+        "Python",
+        "Java",
+      ]),
+    });
+    expect(offered?.unavailableReason).toBeUndefined();
+    // Never to the drafter.
+    expect(genericDraftable(p, ctx())).toEqual([]);
     const withAnswer = ctx({
       fieldAnswers: new Map([
         [
@@ -211,7 +223,7 @@ describe("codePicks with checkFieldMap", () => {
           {
             question: "Which languages do you use?",
             text: "Python",
-            // Bound to this very option list, so only the kind rule keeps it out.
+            // Bound to this very option list, but as a pick of one.
             canonicalId: genericChoiceAnswerId("cards[langs]", "Which languages do you use?", [
               "Python",
               "Java",
@@ -221,6 +233,33 @@ describe("codePicks with checkFieldMap", () => {
       ]),
     });
     expect(checkFieldMap(p, codePicks(p, withAnswer), withAnswer).fields).toEqual([]);
+  });
+
+  it("ticks exactly the boxes Paul chose, while the list is the same (NS-498)", () => {
+    const label = "Languages (check all that apply)";
+    const options = ["English", "French", "German"];
+    const p = page(field({ locator: "langs", kind: "checkbox_group", label, options }));
+    const answered = (text: string, saw = options) =>
+      ctx({
+        fieldAnswers: new Map([
+          [
+            "langs",
+            { question: label, text, canonicalId: genericSelectionId("langs", label, saw) },
+          ],
+        ]),
+      });
+    const mapped = (c: MapContext) => checkFieldMap(p, codePicks(p, c), c);
+    expect(mapped(answered("English\nGerman")).fields).toEqual([
+      {
+        locator: "langs",
+        key: { source: "this_application" },
+        optionIndex: null,
+        optionIndexes: [0, 2],
+        value: "English\nGerman",
+      },
+    ]);
+    for (const c of [answered("English\nSpanish"), answered("English", ["English", "French"])])
+      expect(mapped(c).unmapped).toMatchObject([{ locator: "langs", reason: "no_option" }]);
   });
 
   it("fills contact fields only when the whole label names them", () => {

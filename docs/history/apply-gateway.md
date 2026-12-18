@@ -327,3 +327,9 @@ option naming it, never "Other". Any other question with a "not" is asked of Pau
 application page and filled only with his own `this_application` answer, never a setting or banked
 one, and the drafter is never offered it. Its list of up to 100 choices reaches him whole or not
 at all (ADR-0079). The Gate checks both again, and both always get his package review.
+
+NS-498: a "check all that apply" group on a general filler page could be answered by nobody, since
+one answer picked one option. Paul now ticks the boxes on the application page. The answer is his
+labels, one per line, bound to the whole list (`genericSelectionId`); the package carries their
+places (`optionIndexes`), and the driver ticks exactly those, clears the rest and reads them back.
+Groups of 2 to 50 clear, distinct labels qualify; only his own answer ever ticks several.

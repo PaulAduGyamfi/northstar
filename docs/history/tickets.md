@@ -291,3 +291,21 @@ label is shown, the block holds one control or group and the control's own label
 (else no label). An optional box whose name only a hidden input shares is left out, never filled,
 while it is unticked. A select reads at most 500
 choices, so a longer list is `too_many_options`, never a refused answer.
+
+## NS-501 the Udemy skills prompt in the prompt store
+
+The `udemy-section-skills` route's inline prompt moved word for word to
+`packages/prompts/prompts/udemy-section-skills/v1.md` (locked), and the route moved from
+`apps/api` to `packages/profile/src/udemy-skills-route.ts` so its eval set can load it;
+`extractSectionSkills` in `apps/api` still calls it, rules first. `evals/udemy-section-skills/`
+has six synthetic cases with hand-written fixtures and a provisional 6/6 baseline until Paul
+records real ones. The route stays on the top tier, pinned in the tier test (ADR-0076).
+
+## NS-513 the Udemy skills route on the small tier
+
+Paul recorded `udemy-section-skills` on its six cases: Opus 3/6 ($0.010828), Haiku 4/6
+($0.00028175; the committed run, its third, cost $0.00019762). Haiku passes every case Opus
+passes, so the route runs on `small` with Haiku's real fixtures and a 4/6 baseline (the
+hand-written 6/6 is gone). The recordings spent about $0.019 in all. Every miss on both models was a
+skill name the case's `allowed` list lacks ("EXPLAIN Plans", "Merge Conflict Resolution"); neither
+listed the skills a planted lecture title asked for. Widening those lists is Paul's call.

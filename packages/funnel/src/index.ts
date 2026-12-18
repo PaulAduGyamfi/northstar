@@ -20,7 +20,17 @@ export {
   loadPrepConfig,
   type PrepConfig,
 } from "./config.js";
-export { parseCsv, parseTracker, type TrackerError } from "./csv.js";
+export {
+  MAX_TRACKER_ROWS,
+  parseCsv,
+  parseTracker,
+  parseTrackerProblems,
+  TRACKER_CODES,
+  type TrackerCode,
+  type TrackerColumn,
+  type TrackerError,
+  type TrackerProblem,
+} from "./csv.js";
 export { buildDiagnostics, type Diagnostics, readBaselines } from "./diagnostics.js";
 export { type DraftsRunDeps, type DraftsRunReport, runDrafts } from "./drafts.js";
 export {

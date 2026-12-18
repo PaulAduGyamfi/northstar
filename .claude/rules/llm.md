@@ -74,6 +74,12 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   `INTERVIEW_BRIEF_SUMMARY=on`, on Paul's press only. Show each kept sentence only with the brief
   lines it cites beside it: the check proves names and numbers, not meaning. Its fixtures are
   real recordings since NS-480, on the mid tier.
+- The `udemy-section-skills` route (NS-501) lives in `packages/profile/src/udemy-skills-route.ts`,
+  its prompt in `prompts/udemy-section-skills/`. Call it only through `extractSectionSkills`
+  (`apps/api/src/udemy-skills.ts`), which runs the plain rules first, adds the model's names
+  through the same normalizing and cap, and falls back to the rules on any failure. Course and
+  lecture titles stay inside its `untrustedBlock`. Since NS-513 its fixtures are real recordings
+  and it runs on the small tier: Haiku passed 4/6, every case Opus's 3/6 passed (ADR-0076).
 - The `cover-letter` route (NS-390) lives in `packages/profile/src/cover-letter/`. Call it only
   through `draftCoverLetter`, and use only a body `validateCoverLetter` passed, inside the frame
   `coverLetterParagraphs` builds in plain code. Never give the route the company, the role or
@@ -114,8 +120,9 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   Since NS-475 (ADR-0076, Accepted) a route may name a `tier` (`small`, `mid`, `top`;
   `MODEL_TIERS`), read only through `modelOf`. A route leaves `top` only once its eval is
   re-recorded on the new tier and the move is recorded in ADR-0076. Since NS-480 five routes are
-  on `small` and five on `mid`; mail-classify, form-map, reply-draft, story-draft and cover-letter
-  stayed on `top`
+  on `small` (six since NS-513 moved udemy-section-skills) and five on `mid` (six since NS-506
+  moved cover-letter); mail-classify, form-map,
+  reply-draft and story-draft stayed on `top`
   (ADR-0076 "Moves"). A test pins each registered route's model. The small tier (Haiku 5.5) gets no server-side `fallbacks` (`hasServerFallback`), and
   every tier's model must have a price in `pricing.ts`.
 - Every agent result is a structured output validated with its Zod schema on arrival. Check

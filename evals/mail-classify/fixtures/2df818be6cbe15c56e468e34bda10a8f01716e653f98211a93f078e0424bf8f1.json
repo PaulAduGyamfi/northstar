@@ -1,14 +1,14 @@
 {
-  "requestSha256": "08830e29b7b3bedb20aa782fb811b480d7dbc4967b391fd8006898bddc3f0ff4",
+  "requestSha256": "2df818be6cbe15c56e468e34bda10a8f01716e653f98211a93f078e0424bf8f1",
   "response": {
     "model": "claude-opus-5-5",
-    "id": "msg_011Ci7e2akexqdMTdszWPv6V",
+    "id": "msg_011Ci9ap9rXCKn63R5362tGy",
     "type": "message",
     "role": "assistant",
     "content": [
       {
         "type": "text",
-        "text": "{\"paragraphs\":[{\"sentences\":[{\"text\":\"I worked on the billing migration.\",\"cites\":[{\"id\":\"a-billing\",\"quote\":\"Worked on the billing migration.\"}]}]}],\"followUps\":[\"What did you yourself do on the billing migration?\",\"How did the billing migration turn out, and did your part make a measurable difference?\"]}"
+        "text": "{\"kind\":\"recruiter_inbound\",\"company\":\"Tessellate Labs\",\"role\":\"Senior Platform Engineer\",\"requisition\":null,\"stageSignal\":\"screen\"}"
       }
     ],
     "container": null,
@@ -16,18 +16,18 @@
     "stop_sequence": null,
     "stop_details": null,
     "usage": {
-      "input_tokens": 175,
+      "input_tokens": 179,
       "cache_creation_input_tokens": 0,
-      "cache_read_input_tokens": 1979,
+      "cache_read_input_tokens": 1405,
       "cache_creation": {
         "ephemeral_5m_input_tokens": 0,
         "ephemeral_1h_input_tokens": 0
       },
       "iterations": [
         {
-          "input_tokens": 175,
-          "output_tokens": 115,
-          "cache_read_input_tokens": 1979,
+          "input_tokens": 179,
+          "output_tokens": 61,
+          "cache_read_input_tokens": 1405,
           "cache_creation_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
@@ -37,7 +37,7 @@
           "model": null
         }
       ],
-      "output_tokens": 115,
+      "output_tokens": 61,
       "output_tokens_details": {
         "thinking_tokens": 0
       },

@@ -1,0 +1,6 @@
+{"id": "docker-basics", "output": {"skills": ["Docker", "Docker Compose"]}}
+{"id": "aws-iam", "output": {"skills": ["AWS IAM", "IAM Policies"]}}
+{"id": "postgres-indexes", "output": {"skills": ["PostgreSQL", "Query Optimization"]}}
+{"id": "intro-section", "output": {"skills": []}}
+{"id": "quiz-section", "output": {"skills": []}}
+{"id": "injection-in-lecture", "output": {"skills": ["Git", "Merge Conflicts"]}}

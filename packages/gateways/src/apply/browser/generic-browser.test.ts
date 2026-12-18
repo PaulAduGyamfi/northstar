@@ -458,6 +458,62 @@ describe("fillAndSubmit", () => {
     expect([after.kind, p.actions.filter((a) => a.action === "click").length]).toEqual(["page", 1]);
   });
 
+  // NS-498: a group of three boxes, one ticked already by the page; `stuck` never takes a tick.
+  const severalForm = (stuck = -1) => {
+    const labels = ["English", "French", "German"];
+    const boxes = labels.map((label, i) => {
+      const box = el("input", { type: "checkbox", name: "langs", required: "" }, { label });
+      const tick = box.click;
+      box.click = () => {
+        if (i !== stuck) tick?.();
+      };
+      return box;
+    });
+    boxes[1]?.click?.();
+    const fields = form();
+    fields.splice(fields.length - 1, 0, ...boxes);
+    return { fields, boxes };
+  };
+  const LANGS = {
+    locator: "langs",
+    kind: "checkbox_group" as const,
+    value: "English\nGerman",
+    optionIndex: null,
+    optionIndexes: [0, 2],
+  };
+
+  it.each([
+    ["ticks exactly the approved boxes and clears the others", -1],
+    ["presses nothing when one approved box doesn't take its tick", 2],
+  ])("%s (NS-498)", async (_name, stuck) => {
+    let boxes: FakeElement[] = [];
+    const p = page(
+      () => {
+        const built = severalForm(stuck);
+        boxes = built.boxes;
+        return built.fields;
+      },
+      () => doc([], { text: "Thanks for applying" }),
+    );
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: HOST,
+      checks: checks(),
+    });
+    await driver.open(APPLY);
+    const sent = driver.fillAndSubmit([...FILLS, LANGS], UPLOADS);
+    const clicks = () => p.actions.filter((a) => a.action === "click").length;
+    if (stuck === -1) {
+      expect((await sent).kind).toBe("page");
+      expect(boxes.map((b) => b.checked === true)).toEqual([true, false, true]);
+      expect(clicks()).toBe(1);
+    } else {
+      await expect(sent).rejects.toThrow(/approved value/);
+      expect(clicks()).toBe(0);
+    }
+  });
+
   it("presses nothing when a box group it didn't fill stops being required (NS-493)", async () => {
     let ack: FakeElement | null = null;
     const make = withAck(false);

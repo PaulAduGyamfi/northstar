@@ -47,9 +47,29 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   as for the gateways one) goes to `POST /applications/by-hand-values`, any other to the handoff
   read. It fills only by exact label (after `fillByLabel`'s normalizing) on the answer's own site,
   in the main frame, after re-checking the host and (on Google) the careers path inside the page.
-  It never fills a box already typed in, a password, a file, a hidden field, a checkbox or a
-  button, never a label sent with two values, and never clicks or submits. Never match labels
-  loosely or by a model (ADR-0048).
+  It never fills a box already typed in, a password, a file, a hidden field or a button, never a
+  label sent with two values, and never submits. Never match labels loosely or by a model
+  (ADR-0048).
+  Since NS-512 it also (all in `fillByLabel`, held by `by-hand-fill.test.ts` in real Chromium):
+  - ticks a checkbox only with a sent answer for it (a lone box's yes, or the one box of a
+    group its legend's answer names), by clicking that box only, read back, never unticking. An
+    unanswered box that is required or reads as terms, consent, EEO or marketing goes to
+    `needsClick`.
+  - fills a text-box ARIA dropdown by typing the answer, then pressing the one `role="option"`
+    of its own `aria-controls`/`aria-owns` listbox whose text equals it, within 2 s. It never
+    presses Enter, the highlighted row, a row that is or holds a link or button, or a dropdown
+    that isn't a text box (that one goes to `needsClick`). With no single match it clears what
+    it typed.
+  - fills date controls only from the server's `positions` (Paul's official employment record),
+    inside the section whose employer box already holds that employer. It never invents a day
+    and leaves a current job's end empty.
+  - never touches a control whose label reads as a human or sign-in check (a best-effort English
+    word list: robot, CAPTCHA, verification or one-time code, MFA), whatever was sent.
+  - presses no dropdown row inside a link, button or label, waits at most 5 s in all, and fills
+    no date in a section holding a school box or when more employer boxes are filled than jobs
+    stored. Proposed in ADR-0080, which amends ADR-0048 and ADR-0051 once Paul accepts it.
+
+  The popup lists `needsClick` (at most 10 labels of 80 characters) as text.
   Since NS-411 (ADR-0051) the handoff read may answer `fill: "by_label"` for a general filler
   handoff. Those values are filled the same way, only on a tab that `labelFillTarget` accepts:
   https on the default port, exactly the server's `fillAt.host`, and under its `pathPrefix` when one

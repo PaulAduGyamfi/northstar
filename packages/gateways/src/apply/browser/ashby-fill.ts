@@ -144,7 +144,7 @@ export function ashbyValueOf(arg: { locator: string }, d?: AshbyDoc): GenericVal
 // options the control has, or -1 when it isn't where the approved page had it; a control of
 // another size than `expected` is not touched at all.
 export function ashbyChoose(
-  arg: { locator: string; index: number; expected: number },
+  arg: { locator: string; index: number | readonly number[]; expected: number },
   d?: AshbyDoc,
 ): number {
   const doc = d ?? (globalThis as unknown as { document: AshbyDoc }).document;
@@ -193,6 +193,8 @@ export function ashbyChoose(
     return -1;
   }
   if (box !== null && members.length === 1) {
+    // Two buttons, one answer: never a list of places (NS-498).
+    if (typeof arg.index !== "number") return -1;
     if (arg.expected !== 2) return 2;
     const word = arg.index === 0 ? "Yes" : "No";
     const buttons = all(box, "button").filter((b) => (b.textContent ?? "").trim() === word);
@@ -205,7 +207,7 @@ export function ashbyChoose(
   for (let i = 0; i < members.length; i++) {
     const m = members[i];
     if (!m) continue;
-    const want = i === arg.index;
+    const want = typeof arg.index === "number" ? i === arg.index : arg.index.includes(i);
     if (m.checked !== want && (want || m.getAttribute("type") === "checkbox")) m.click?.();
   }
   return members.length;

@@ -21,6 +21,7 @@ import {
   parseGenericPackage,
   sameFormAfterFill,
   takesOwnChoice,
+  takesSeveralChoices,
   valueKeyId,
 } from "./generic-package.js";
 
@@ -859,6 +860,41 @@ describe("Paul's own answer on a checkbox group (NS-489)", () => {
     optionIndex: 0,
     value: "I understand.",
   };
+
+  // NS-498: several boxes ticked by one answer of Paul's, its labels one per line.
+  it("takes several boxes only as exactly the ones the answer's text names", () => {
+    const page = box(["English", "French", "German"]);
+    const several: MappedField = {
+      locator: "ack",
+      key: { source: "this_application" },
+      optionIndex: null,
+      optionIndexes: [0, 2],
+      value: "English\nGerman",
+    };
+    const problem = ["option_mismatch:ack"];
+    expect(mapProblems(page, [several])).toEqual([]);
+    expect(mapProblems(page, [{ ...several, optionIndexes: [0, 1] }])).toEqual(problem);
+    expect(mapProblems(page, [{ ...several, optionIndexes: [2, 0] }])).toEqual(problem);
+    expect(mapProblems(page, [{ ...several, optionIndex: 0 }])).toEqual(problem);
+    expect(mapProblems(page, [{ ...several, value: "German\nEnglish" }])).toEqual(problem);
+    expect(
+      mapProblems(page, [{ ...several, key: { source: "answer", code: "why-this-company" } }]),
+    ).toEqual(problem);
+  });
+
+  it("offers a group of several only when every label is clear and distinct", () => {
+    const group = (options: string[]) => takesSeveralChoices({ kind: "checkbox_group", options });
+    expect([
+      group(["English", "French"]),
+      group(["English"]),
+      group(["English", "english"]),
+      // A Cyrillic о.
+      group(["English", "Nоne"]),
+      group(["English", "French\nGerman"]),
+      group(Array.from({ length: 51 }, (_, i) => `Language ${i}`)),
+      takesSeveralChoices({ kind: "radio_group", options: ["Yes", "No"] }),
+    ]).toEqual([true, false, false, false, false, false, false]);
+  });
 
   it("takes a group of one box like a pick-one field, and no larger group", () => {
     expect([

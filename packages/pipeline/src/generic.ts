@@ -14,6 +14,7 @@ import {
   type GenericFormPage,
   genericChoiceAnswerId,
   genericPackageSha256,
+  genericSelectionId,
   type InvalidGenericPackage,
   isApplicationShaped,
   isCoverLetterLabel,
@@ -37,7 +38,9 @@ import {
   postalAddressOption,
   type Result,
   schoolOption,
+  selectionIndexes,
   takesOwnChoice,
+  takesSeveralChoices,
   type ValueKey,
   yesNoOption,
 } from "@northstar/domain";
@@ -299,12 +302,21 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
     }
     case "this_application": {
       // Paul's approved answer to this field's own question (NS-374 item 10), only while the form
-      // still asks exactly what he approved it for: a text box, a pick-one field, or a single box.
+      // still asks exactly what he approved it for: a text box, a pick-one field, or boxes.
       const singleChoice = takesOwnChoice(field);
-      if (!isFreeText(field) && !singleChoice) return { ok: false, reason: "kind_mismatch" };
+      const several = takesSeveralChoices(field);
+      if (!isFreeText(field) && !singleChoice && !several)
+        return { ok: false, reason: "kind_mismatch" };
       const found = ctx.fieldAnswers?.get(field.locator);
       if (found === undefined) return { ok: false, reason: "no_value" };
       if (found.question !== askedAs(label)) return { ok: false, reason: "not_matched" };
+      if (several) {
+        return found.canonicalId ===
+          genericSelectionId(field.locator, found.question, field.options) &&
+          selectionIndexes(field, found.text) !== null
+          ? { ok: true, value: found.text }
+          : { ok: false, reason: "no_option" };
+      }
       if (singleChoice) {
         return found.canonicalId ===
           genericChoiceAnswerId(field.locator, found.question, field.options) &&
@@ -372,6 +384,7 @@ export function checkFieldMap(
         ? ashbyCityPickerValue(page.actionHost, field, resolved.value)
         : resolved.value;
     let optionIndex: number | null = null;
+    let optionIndexes: number[] | null = null;
     if (isLookupBox(field)) {
       // A lookup box (NS-401) has no options to pick: it takes only Paul's stored location, as
       // text, which the driver types and matches against the site's own suggestions.
@@ -393,6 +406,12 @@ export function checkFieldMap(
         continue;
       }
       value = field.options[optionIndex] ?? value;
+    } else if (key.source === "this_application" && takesSeveralChoices(field)) {
+      optionIndexes = selectionIndexes(field, value);
+      if (optionIndexes === null) {
+        miss("no_option");
+        continue;
+      }
     } else if (isChoice(field) && key.source === "this_application") {
       optionIndex = ownOptions(field).get(value) ?? null;
       if (optionIndex === null) {
@@ -417,7 +436,13 @@ export function checkFieldMap(
       miss("too_long");
       continue;
     }
-    fields.push({ locator: field.locator, key, optionIndex, value });
+    fields.push({
+      locator: field.locator,
+      key,
+      optionIndex,
+      ...(optionIndexes === null ? {} : { optionIndexes }),
+      value,
+    });
   }
   return { fields, unmapped };
 }
@@ -445,7 +470,7 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   // that matches a question but adds its own ask), so that reading must not shadow it.
   const own = ctx.fieldAnswers?.get(field.locator);
   if (
-    (isFreeText(field) || takesOwnChoice(field)) &&
+    (isFreeText(field) || takesOwnChoice(field) || takesSeveralChoices(field)) &&
     own !== undefined &&
     own.question === askedAs(label)
   ) {
@@ -540,9 +565,14 @@ export function genericDraftable(
     if (isDisguisedLabel(label)) continue;
     const negated = isNegatedQuestion(label);
     if (negated && !manual) continue;
-    const singleChoice = manual && takesOwnChoice(field);
-    if (!singleChoice && !isFreeText(field)) continue;
-    const options = singleChoice ? offeredOptions(field, negated) : undefined;
+    const several = manual && takesSeveralChoices(field);
+    const choice = several || (manual && takesOwnChoice(field));
+    if (!choice && !isFreeText(field)) continue;
+    const options = several
+      ? [...field.options]
+      : choice
+        ? offeredOptions(field, negated)
+        : undefined;
     if (options?.length === 0) continue;
     const key = picks.get(miss.locator) ?? null;
     if (!negated && key?.source === "answer" && miss.reason === "no_value") {
@@ -562,7 +592,7 @@ export function genericDraftable(
     // Code found nothing for it, or a banked answer it can't take (its other words): the
     // employer's own question. A value that is there but doesn't fit is Paul's to shorten.
     if (
-      !singleChoice &&
+      !choice &&
       !negated &&
       miss.reason !== "no_pick" &&
       miss.reason !== "not_matched" &&
@@ -576,12 +606,15 @@ export function genericDraftable(
       canonicalId:
         options === undefined
           ? fieldAnswerId(field.locator, question)
-          : genericChoiceAnswerId(field.locator, question, field.options),
+          : several
+            ? genericSelectionId(field.locator, question, field.options)
+            : genericChoiceAnswerId(field.locator, question, field.options),
       confidence: 0,
       question,
       maxLength: field.maxLength,
       thisApplication: true,
       ...(options === undefined ? {} : { options }),
+      ...(several ? { multiple: true as const } : {}),
     });
   }
   const answers = [...banked, ...own];

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  foreignKey,
   integer,
   pgTable,
   primaryKey,
@@ -65,10 +66,16 @@ export const growthAiProject = pgTable(
 export const growthAiProjectRemoval = pgTable(
   "growth_ai_project_removal",
   {
-    candidateId: uuid("candidate_id")
-      .notNull()
-      .references(() => candidate.id),
+    candidateId: uuid("candidate_id").notNull(),
     projectUrl: text("project_url").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.candidateId, t.projectUrl] })],
+  // Migration 0167 named no constraint, so these carry the names Postgres gave them (NS-503).
+  (t) => [
+    primaryKey({ name: "growth_ai_project_removal_pkey", columns: [t.candidateId, t.projectUrl] }),
+    foreignKey({
+      name: "growth_ai_project_removal_candidate_id_fkey",
+      columns: [t.candidateId],
+      foreignColumns: [candidate.id],
+    }),
+  ],
 );

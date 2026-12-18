@@ -551,11 +551,11 @@ is sent. They need your Claude key in `.env.app`.
    `funnel inbox` and `funnel interviews` yourself. Follow step 5 of "Turning things on": the read
    sign-in in `.env.app`, then **Account** → **Connections** → **Gmail and Calendar** →
    **Connect Gmail and Calendar**. Check the connection with `pnpm beta:check`. Allow 20 minutes.
-4. **Re-record the last two AI helpers, so their cost is watched (#724).** 13 of the 15 helpers
+4. **Re-record the last three AI helpers, so their cost is watched (#724).** 13 of the 16 helpers
    now have a recorded cost in their saved baseline, so CI catches one that suddenly costs much
-   more. Two don't yet: `reply-draft` and `story-draft`. For each, run one command, then hand the
-   changed files (`evals/<name>/`) to an agent for a pull request (`main` takes changes only
-   through one):
+   more. Three don't yet: `reply-draft`, `story-draft` and `udemy-section-skills` (still on
+   hand-written examples, NS-501). For each, run one command, then hand the changed files
+   (`evals/<name>/`) to an agent for a pull request (`main` takes changes only through one):
    `pnpm --filter evals eval <name> --record --update-baseline`
    Use one run, not a recording and then a separate live run: a second run can cost a little
    differently, and CI compares against this one. If a helper passes fewer cases than its old

@@ -52,15 +52,15 @@ function page(
   return [doc, () => opts.sets ?? []];
 }
 
-const fill = (entries: { label: string; value: string }[], els: Fake[], o = {}) => {
+const fill = async (entries: { label: string; value: string }[], els: Fake[], o = {}) => {
   const [doc, sets] = page(els, o);
   return fillByLabel(entries, AT, doc, sets);
 };
 
 describe("fillByLabel", () => {
-  it("fills a text box whose label equals a sent label, ignoring case, spaces and a required mark", () => {
+  it("fills a text box whose label equals a sent label, ignoring case, spaces and a required mark", async () => {
     const email = field("  Email   Address * ");
-    const result = fill([{ label: "Email address", value: "jo@example.com" }], [email]);
+    const result = await fill([{ label: "Email address", value: "jo@example.com" }], [email]);
     expect([result, email.value, email.events]).toEqual([
       { filled: 1, skipped: 0 },
       "jo@example.com",
@@ -68,13 +68,13 @@ describe("fillByLabel", () => {
     ]);
   });
 
-  it("leaves a field whose label is only near a sent label", () => {
+  it("leaves a field whose label is only near a sent label", async () => {
     const el = field("Work email address");
-    fill([{ label: "Email address", value: "jo@example.com" }], [el]);
+    await fill([{ label: "Email address", value: "jo@example.com" }], [el]);
     expect(el.value).toBe("");
   });
 
-  it("reads aria-labelledby, then aria-label, never a placeholder", () => {
+  it("reads aria-labelledby, then aria-label, never a placeholder", async () => {
     const by = field("", {}, { "aria-labelledby": "q1" });
     const aria = field("", {}, { "aria-label": "Phone" });
     const placeholder = field("", {}, { placeholder: "Email" });
@@ -98,21 +98,21 @@ describe("fillByLabel", () => {
     ["a submit button", { type: "submit" }],
     ["a disabled box", { disabled: true }],
     ["a box laid out nowhere", { offsetParent: null }],
-  ] as const)("never fills %s", (_name, over) => {
+  ] as const)("never fills %s", async (_name, over) => {
     const el = field("Email", over);
-    fill([{ label: "Email", value: "jo@example.com" }], [el]);
+    await fill([{ label: "Email", value: "jo@example.com" }], [el]);
     expect(el.value).toBe("");
   });
 
-  it("keeps what is already typed in a box", () => {
+  it("keeps what is already typed in a box", async () => {
     const el = field("Email", { value: "own@example.com" });
-    const result = fill([{ label: "Email", value: "jo@example.com" }], [el]);
+    const result = await fill([{ label: "Email", value: "jo@example.com" }], [el]);
     expect([el.value, result]).toEqual(["own@example.com", { filled: 0, skipped: 1 }]);
   });
 
-  it("fills nothing for a label sent with two different values", () => {
+  it("fills nothing for a label sent with two different values", async () => {
     const el = field("Name");
-    const result = fill(
+    const result = await fill(
       [
         { label: "Name", value: "Jo Example" },
         { label: "name", value: "Someone Else" },
@@ -122,7 +122,7 @@ describe("fillByLabel", () => {
     expect([el.value, result]).toEqual(["", { filled: 0, skipped: 1 }]);
   });
 
-  it("picks the one list option equal to the value", () => {
+  it("picks the one list option equal to the value", async () => {
     const options = [
       { value: "", text: "Select…", selected: true },
       { value: "y", text: "Yes", selected: false },
@@ -131,11 +131,11 @@ describe("fillByLabel", () => {
     const el = field("Do you need sponsorship?", { tagName: "SELECT", type: "", options });
     // A list still on its empty option.
     el.value = "";
-    fill([{ label: "Do you need sponsorship?", value: "No" }], [el]);
+    await fill([{ label: "Do you need sponsorship?", value: "No" }], [el]);
     expect(options.map((o) => o.selected)).toEqual([false, false, true]);
   });
 
-  it("keeps a list whose choice was already made", () => {
+  it("keeps a list whose choice was already made", async () => {
     const options = [
       { value: "", text: "Select…", selected: false },
       { value: "y", text: "Yes", selected: true },
@@ -143,40 +143,40 @@ describe("fillByLabel", () => {
     ];
     const el = field("Do you need sponsorship?", { tagName: "SELECT", type: "", options });
     el.value = "y";
-    fill([{ label: "Do you need sponsorship?", value: "No" }], [el]);
+    await fill([{ label: "Do you need sponsorship?", value: "No" }], [el]);
     expect(options.map((o) => o.selected)).toEqual([false, true, false]);
   });
 
-  it("never fills a box only a pixel wide", () => {
+  it("never fills a box only a pixel wide", async () => {
     const el = field("Email", { getBoundingClientRect: () => ({ width: 1, height: 1 }) });
-    fill([{ label: "Email", value: "jo@example.com" }], [el]);
+    await fill([{ label: "Email", value: "jo@example.com" }], [el]);
     expect(el.value).toBe("");
   });
 
-  it("checks the one radio whose label equals the value under its fieldset's legend", () => {
+  it("checks the one radio whose label equals the value under its fieldset's legend", async () => {
     const yes = field("Yes", { type: "radio", checked: false });
     const no = field("No", { type: "radio", checked: false });
     const set: LabelFieldset = {
       querySelector: () => ({ textContent: "Do you need sponsorship?" }),
       querySelectorAll: () => [yes, no],
     };
-    const result = fill([{ label: "Do you need sponsorship?", value: "No" }], [], {
+    const result = await fill([{ label: "Do you need sponsorship?", value: "No" }], [], {
       sets: [set],
     });
     expect([yes.checked, no.checked, result.filled]).toEqual([false, true, 1]);
   });
 
-  it("touches nothing when the page moved off the careers path", () => {
+  it("touches nothing when the page moved off the careers path", async () => {
     const el = field("Email");
-    const result = fill([{ label: "Email", value: "jo@example.com" }], [el], {
+    const result = await fill([{ label: "Email", value: "jo@example.com" }], [el], {
       href: "https://www.google.com/search?q=x",
     });
     expect([el.value, result]).toEqual(["", { filled: 0, skipped: 0, moved: true }]);
   });
 
-  it("touches nothing on another host", () => {
+  it("touches nothing on another host", async () => {
     const el = field("Email");
-    fill([{ label: "Email", value: "jo@example.com" }], [el], {
+    await fill([{ label: "Email", value: "jo@example.com" }], [el], {
       href: "https://evil.example.com/about/careers/applications/x",
     });
     expect(el.value).toBe("");
@@ -236,5 +236,20 @@ describe("looksLikeValues", () => {
     expect(looksLikeValues({ applicationId: "x", site: "lever", contact: null, answers: [] })).toBe(
       false,
     );
+  });
+
+  it("takes employment positions only with an employer and YYYY-MM or YYYY-MM-DD dates", () => {
+    const base = { applicationId: "x", site: "google", contact: null, answers: [] };
+    expect([
+      looksLikeValues({ ...base, positions: [{ employer: "A", start: "2021-03", end: null }] }),
+      looksLikeValues({
+        ...base,
+        positions: [{ employer: "A", start: "2021-03-01", end: "2022-01" }],
+      }),
+      looksLikeValues({ ...base, positions: [{ employer: "A", start: "March 2021", end: null }] }),
+      looksLikeValues({ ...base, positions: [{ employer: 7, start: "2021-03", end: null }] }),
+      looksLikeValues({ ...base, positions: [{ employer: "A", start: "2021-03" }] }),
+      looksLikeValues({ ...base, positions: "2021-03" }),
+    ]).toEqual([true, true, false, false, false, false]);
   });
 });

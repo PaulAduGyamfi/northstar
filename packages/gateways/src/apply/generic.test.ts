@@ -116,6 +116,50 @@ describe("submitApplication with a general filler package", () => {
     expect(world.driverCalls.submit).toBe(1);
   });
 
+  it("hands the driver every box Paul ticked in a group of several (NS-498)", async () => {
+    const langs = {
+      locator: "langs",
+      kind: "checkbox_group" as const,
+      required: true,
+      label: "Languages (check all that apply)",
+      options: ["English", "French", "German"],
+      maxLength: null,
+    };
+    const page = { ...PAGE, fields: [...PAGE.fields, langs] };
+    const world = fakeWorld({
+      genericOpen: async () => ({ ...(await form()), page }),
+      genericSubmit: thanks,
+    });
+    const base = pkg();
+    const p = pkg({
+      firstPage: {
+        page,
+        fields: [
+          ...base.firstPage.fields,
+          {
+            locator: "langs",
+            key: { source: "this_application" },
+            optionIndex: null,
+            optionIndexes: [0, 2],
+            value: "English\nGerman",
+          },
+        ],
+      },
+    });
+    await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect(world.generic.fills.at(-1)).toEqual({
+      locator: "langs",
+      kind: "checkbox_group",
+      value: "English\nGerman",
+      optionIndex: null,
+      optionIndexes: [0, 2],
+    });
+  });
+
   it("checks the form, fills exactly the approved map and hands off on a page it can't confirm", async () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = pkg();

@@ -162,8 +162,9 @@ Where the two disagree, AGENTS.md and the code win.
   and, only while Northstar itself is moving it (`isWorking`: tailoring, filling, sending), a small
   spinner, "Working…", a sheen on the bar and the journey's current step pulsing. The bar
   appears on working Applications board cards and the application's detail page. While working,
-  the detail page refreshes every five seconds (`RefreshWhileWorking`, `refreshTick`), skipping
-  hidden tabs and pending requests and stopping after 360 refreshes. Keep this animation in
+  the detail page refreshes every five seconds (`RefreshWhileWorking`), skipping pending requests.
+  Active views and the drawer keep checking past 30 minutes. They pause when hidden and
+  check once on return. Keep this animation in
   NS-340's `prefers-reduced-motion: no-preference` block so the words remain still with reduced
   motion. Since slice 2 it also says how much longer: `usualStepMinutes` (`packages/domain`,
   `step-timing.ts`) takes the median of the newest 20 "prepare" runs (into `queued` to into
