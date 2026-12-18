@@ -39,6 +39,117 @@ export function isApprovedPlace(approved: string, words: string): boolean {
   return coded !== null && coded[1] === want;
 }
 
+// Region names and their two-letter codes, as Lever writes them after a city (NS-495): the US
+// states, DC and Puerto Rico (country USA), and Canada's provinces and territories (country CAN).
+const REGIONS: Record<string, { code: string; country: "usa" | "can" }> = Object.fromEntries([
+  ...(
+    [
+      ["alabama", "al"],
+      ["alaska", "ak"],
+      ["arizona", "az"],
+      ["arkansas", "ar"],
+      ["california", "ca"],
+      ["colorado", "co"],
+      ["connecticut", "ct"],
+      ["delaware", "de"],
+      ["district of columbia", "dc"],
+      ["florida", "fl"],
+      ["georgia", "ga"],
+      ["hawaii", "hi"],
+      ["idaho", "id"],
+      ["illinois", "il"],
+      ["indiana", "in"],
+      ["iowa", "ia"],
+      ["kansas", "ks"],
+      ["kentucky", "ky"],
+      ["louisiana", "la"],
+      ["maine", "me"],
+      ["maryland", "md"],
+      ["massachusetts", "ma"],
+      ["michigan", "mi"],
+      ["minnesota", "mn"],
+      ["mississippi", "ms"],
+      ["missouri", "mo"],
+      ["montana", "mt"],
+      ["nebraska", "ne"],
+      ["nevada", "nv"],
+      ["new hampshire", "nh"],
+      ["new jersey", "nj"],
+      ["new mexico", "nm"],
+      ["new york", "ny"],
+      ["north carolina", "nc"],
+      ["north dakota", "nd"],
+      ["ohio", "oh"],
+      ["oklahoma", "ok"],
+      ["oregon", "or"],
+      ["pennsylvania", "pa"],
+      ["puerto rico", "pr"],
+      ["rhode island", "ri"],
+      ["south carolina", "sc"],
+      ["south dakota", "sd"],
+      ["tennessee", "tn"],
+      ["texas", "tx"],
+      ["utah", "ut"],
+      ["vermont", "vt"],
+      ["virginia", "va"],
+      ["washington", "wa"],
+      ["west virginia", "wv"],
+      ["wisconsin", "wi"],
+      ["wyoming", "wy"],
+    ] as const
+  ).map(([name, code]) => [name, { code, country: "usa" as const }]),
+  ...(
+    [
+      ["alberta", "ab"],
+      ["british columbia", "bc"],
+      ["manitoba", "mb"],
+      ["new brunswick", "nb"],
+      ["newfoundland and labrador", "nl"],
+      ["northwest territories", "nt"],
+      ["nova scotia", "ns"],
+      ["nunavut", "nu"],
+      ["ontario", "on"],
+      ["prince edward island", "pe"],
+      ["quebec", "qc"],
+      ["saskatchewan", "sk"],
+      ["yukon", "yt"],
+    ] as const
+  ).map(([name, code]) => [name, { code, country: "can" as const }]),
+]);
+// The ways a person writes those two countries, and Lever's three-letter code for each. Anything
+// else ("U.S" with no last dot) gives no spelling, so the pick stops rather than guesses.
+const COUNTRIES: Record<string, "usa" | "can"> = {
+  "united states": "usa",
+  "united states of america": "usa",
+  usa: "usa",
+  us: "usa",
+  "u.s.": "usa",
+  "u.s.a.": "usa",
+  canada: "can",
+  can: "can",
+};
+
+// Lever's own spellings of an approved "City, Region[, Country]" (NS-495): "Springfield, Ohio"
+// is "springfield, oh, usa" or "springfield, ohio, oh, usa", as Lever's suggestions write it. A
+// place whose second part isn't a known region (by name or code), or whose country isn't that
+// region's, has none: it is matched only by its own words (isApprovedPlace). Closest first.
+export function leverPlaceForms(approved: string): string[] {
+  const norm = (t: string) => t.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  const parts = norm(approved)
+    .split(",")
+    .map((p) => p.trim());
+  if (parts.length < 2 || parts.length > 3 || parts.some((p) => p === "")) return [];
+  const [city, region, country] = parts as [string, string, string | undefined];
+  const named = REGIONS[region];
+  let place: readonly [string, { code: string; country: "usa" | "can" }] | undefined;
+  if (named) place = [region, named];
+  else place = Object.entries(REGIONS).find(([, r]) => r.code === region);
+  if (place === undefined) return [];
+  const [name, { code, country: home }] = place;
+  if (country !== undefined && COUNTRIES[country] !== home) return [];
+  return [`${city}, ${code}, ${home}`, `${city}, ${name}, ${code}, ${home}`];
+}
+
 // Whether form `index` holds Lever's place box: exactly one text input named `location` with the
 // `location-input` class, and exactly one hidden `selectedLocation` field beside it.
 export function leverPlaceBox(arg: { index: number }, d?: PlaceDoc): boolean {
@@ -62,12 +173,13 @@ export function leverPlaceBox(arg: { index: number }, d?: PlaceDoc): boolean {
   return boxes.length === 1 && hidden.length === 1;
 }
 
-// The one suggestion to press for `value`: `wait` while the form shows no suggestion yet; `match`
+// The one suggestion to press for `value` (or, when no row has its words, for Lever's spellings
+// of it in `forms`, closest first, NS-495): `wait` while the form shows no suggestion yet; `match`
 // with the row's place among the shown rows when exactly one row is the approved place; else why
 // not: `none`, `several`, or `bad` (the row is or sits in something else that could be pressed).
 // It clicks nothing, never picks the first row on its own, and never presses a key.
 export function leverPickPlace(
-  arg: { index: number; value: string },
+  arg: { index: number; value: string; forms?: string[] },
   d?: PlaceDoc,
 ):
   | { state: "wait" | "none" | "several" | "bad" }
@@ -91,7 +203,17 @@ export function leverPickPlace(
   if (rows.length === 0) return { state: "wait" };
   // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees are what must equal the place; textContent keeps hidden text.
   const words = (r: PlaceNode) => r.innerText ?? r.textContent ?? "";
-  const same = rows.filter((r) => approved(arg.value, words(r)));
+  let same = rows.filter((r) => approved(arg.value, words(r)));
+  // None by the approved words: Lever's own spellings of the place (NS-495), the closest one that
+  // any row has. Those rows are all the same city, region and country, but two rows with that one
+  // spelling are still two choices.
+  const forms = arg.forms ?? [];
+  if (same.length === 0) {
+    for (const spelling of forms) {
+      same = rows.filter((r) => norm(words(r)) === spelling);
+      if (same.length > 0) break;
+    }
+  }
   if (same.length === 0) return { state: "none" };
   if (same.length > 1) return { state: "several" };
   const pick = same[0] as PlaceNode;
@@ -109,11 +231,12 @@ export function leverPickPlace(
   return { state: "match", index: all.indexOf(pick), count: all.length };
 }
 
-// Whether the pick took: the box shows a place that is the approved one, the hidden field names
+// Whether the pick took: the box shows a place that is the approved one (its words, or one of
+// Lever's spellings of it in `forms`, NS-495), the hidden field names
 // that same place, and no suggestion is shown any more. Typed words alone never pass: they leave
 // the hidden field empty. Returns the place as written, else null.
 export function leverPlaceSettled(
-  arg: { index: number; value: string },
+  arg: { index: number; value: string; forms?: string[] },
   d?: PlaceDoc,
 ): string | null {
   const doc = d ?? (globalThis as unknown as { document: PlaceDoc }).document;
@@ -136,7 +259,7 @@ export function leverPlaceSettled(
     (e) => e.tagName.toLowerCase() === "input" && e.getAttribute("name") === "selectedLocation",
   );
   const shown = box?.value ?? "";
-  if (!approved(arg.value, shown)) return null;
+  if (!approved(arg.value, shown) && !(arg.forms ?? []).includes(norm(shown))) return null;
   let named: unknown = null;
   try {
     named = (JSON.parse(hidden?.value ?? "") as { name?: unknown }).name;

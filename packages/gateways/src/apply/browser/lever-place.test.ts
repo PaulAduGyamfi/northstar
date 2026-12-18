@@ -3,6 +3,7 @@ import {
   isApprovedPlace,
   leverPickPlace,
   leverPlaceBox,
+  leverPlaceForms,
   leverPlaceSettled,
 } from "./lever-place.js";
 
@@ -202,5 +203,97 @@ describe("leverPlaceSettled", () => {
     ]) {
       expect(leverPlaceSettled({ index: 0, value }, doc)).toBeNull();
     }
+  });
+});
+
+// NS-495: a place saved as "City, Region[, Country]" (the way Northstar's own hint asks) against
+// Lever's spellings by codes. Synthetic places only.
+describe("leverPlaceForms", () => {
+  it("spells a region by name or code, with or without its country, the way Lever does", () => {
+    const both = ["springfield, oh, usa", "springfield, ohio, oh, usa"];
+    expect(leverPlaceForms("Springfield, Ohio")).toEqual(both);
+    expect(leverPlaceForms("Springfield,  OHIO, United States")).toEqual(both);
+    expect(leverPlaceForms("Springfield, OH, USA")).toEqual(both);
+    expect(leverPlaceForms("Lakeview, Ontario, Canada")).toEqual([
+      "lakeview, on, can",
+      "lakeview, ontario, on, can",
+    ]);
+  });
+
+  it("gives no spelling for a city alone, an unknown region, a mismatched country, or extra parts", () => {
+    for (const place of [
+      "Springfield",
+      "Springfield, Ohioland",
+      "Springfield, Ohio, Canada",
+      "Lakeview, Ontario, USA",
+      "Springfield, Ohio, United States, North",
+      ", Ohio",
+      "Springfield, , USA",
+    ]) {
+      expect([place, leverPlaceForms(place)]).toEqual([place, []]);
+    }
+  });
+});
+
+describe("leverPickPlace with Lever's spellings (NS-495)", () => {
+  const value = "Springfield, Ohio, United States";
+  const forms = leverPlaceForms(value);
+
+  it("picks the row Lever spells by codes when no row has the saved words", () => {
+    const rows = [
+      row("Springfield, IL, USA"),
+      row("Springfield, Ohio, OH, USA"),
+      row("Springfield, OH, USA"),
+    ];
+    expect(leverPickPlace({ index: 0, value, forms }, page(rows).doc)).toEqual({
+      state: "match",
+      index: 2,
+      count: 3,
+    });
+    expect(
+      leverPickPlace({ index: 0, value, forms }, page([rows[0] as Node, rows[1] as Node]).doc),
+    ).toEqual({ state: "match", index: 1, count: 2 });
+  });
+
+  it("never takes another state's or another city's row, nor one that only starts the same", () => {
+    for (const words of [
+      "Springfield, IL, USA",
+      "Springfield, OH, CAN",
+      "East Springfield, OH, USA",
+      "Springfield, OH, USA, North",
+      "Springfield, Ohio, IL, USA",
+    ]) {
+      expect([words, leverPickPlace({ index: 0, value, forms }, page([row(words)]).doc)]).toEqual([
+        words,
+        { state: "none" },
+      ]);
+    }
+  });
+
+  it("stops when two rows share the closest spelling", () => {
+    const rows = [row("Springfield, OH, USA"), row("Springfield, OH, USA")];
+    expect(leverPickPlace({ index: 0, value, forms }, page(rows).doc)).toEqual({
+      state: "several",
+    });
+  });
+
+  it("keeps the saved words first: a row with those words wins over Lever's spellings", () => {
+    const rows = [row("Springfield, OH, USA"), row("Springfield, Ohio, United States")];
+    expect(leverPickPlace({ index: 0, value, forms }, page(rows).doc)).toEqual({
+      state: "match",
+      index: 1,
+      count: 2,
+    });
+  });
+
+  it("counts the pick as taken once box and hidden field hold one of Lever's spellings", () => {
+    const settled = page([], {
+      box: "Springfield, OH, USA",
+      hidden: picked("Springfield, OH, USA"),
+    }).doc;
+    expect(leverPlaceSettled({ index: 0, value, forms }, settled)).toBe("Springfield, OH, USA");
+    expect(leverPlaceSettled({ index: 0, value }, settled)).toBeNull();
+    const other = page([], { box: "Springfield, IL, USA", hidden: picked("Springfield, IL, USA") });
+    expect(leverPlaceSettled({ index: 0, value, forms }, other.doc)).toBeNull();
   });
 });

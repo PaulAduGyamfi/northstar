@@ -304,3 +304,11 @@ hidden `selectedLocation`. The general driver, on `jobs.lever.co`, types the app
 at a time and clicks the one suggestion that is it (`lever-place.ts`, like Ashby's NS-401 picker),
 then reads back that the pick took. Only the approved words or those words and a three-letter
 country code count; no match or two matches stops before the press.
+
+NS-495: Northstar's own hint asks for the current location as "City, State, Country", but Lever
+names places by codes ("Springfield, OH, USA", or "Springfield, Ohio, OH, USA"), so NS-494's rule
+stopped every such saved place at "no single match (none)". When no row has the saved words,
+`leverPlaceForms` spells a "City, Region[, Country]" place (US states, DC, Puerto Rico, Canada's
+provinces, by name or code) as Lever does, and the closest spelling a row has is picked; two rows
+with that spelling still stop. The city must be equal and the country, if given, must be the
+region's.
