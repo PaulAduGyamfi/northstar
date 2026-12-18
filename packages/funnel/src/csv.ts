@@ -55,6 +55,30 @@ const OPTIONAL = ["outcome_on", "channel", "notes"] as const;
 
 export type TrackerError = { line: number; problem: string };
 
+// The same problem as codes (NS-510), for the app: a column is only ever one of the tracker's own
+// column names (from REQUIRED and OPTIONAL), and an unknown column is named by its place, never by
+// the header text the file holds. The CLI prints `problem` to Paul's own terminal.
+export const TRACKER_CODES = [
+  "missing_column",
+  "unknown_column",
+  "empty_name",
+  "bad_date",
+  "not_listed",
+  "outcome_before_applied",
+  "offer_needs_offer_stage",
+  "no_rows",
+] as const;
+export type TrackerCode = (typeof TRACKER_CODES)[number];
+export type TrackerColumn = (typeof REQUIRED)[number] | (typeof OPTIONAL)[number];
+export type TrackerProblem = {
+  line: number;
+  code: TrackerCode;
+  column: TrackerColumn | null;
+  // The column's place in the header row (1 is the first), for an unknown column only.
+  position: number | null;
+  problem: string;
+};
+
 // A real calendar day: 2026-02-30 is refused.
 function isDay(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -63,20 +87,41 @@ function isDay(s: string): boolean {
 }
 
 export function parseTracker(text: string): Result<ManualRowInput[], TrackerError[]> {
+  const parsed = parseTrackerProblems(text);
+  if (parsed.ok) return parsed;
+  return err(parsed.error.map(({ line, problem }) => ({ line, problem })));
+}
+
+export function parseTrackerProblems(text: string): Result<ManualRowInput[], TrackerProblem[]> {
   // Excel's "CSV UTF-8" starts with a byte-order mark, which would hide the first column's name.
   const [header, ...rows] = parseCsvLines(text.replace(/^\uFEFF/, ""));
   const columns = (header?.cells ?? []).map((h) => h.trim().toLowerCase());
-  const errors: TrackerError[] = [];
-  for (const c of REQUIRED)
-    if (!columns.includes(c)) errors.push({ line: 1, problem: `missing column ${c}` });
-  for (const c of columns) {
+  const errors: TrackerProblem[] = [];
+  for (const c of REQUIRED) {
+    if (!columns.includes(c)) {
+      errors.push({
+        line: 1,
+        code: "missing_column",
+        column: c,
+        position: null,
+        problem: `missing column ${c}`,
+      });
+    }
+  }
+  columns.forEach((c, i) => {
     if (
       !(REQUIRED as readonly string[]).includes(c) &&
       !(OPTIONAL as readonly string[]).includes(c)
     ) {
-      errors.push({ line: 1, problem: `unknown column ${c}` });
+      errors.push({
+        line: 1,
+        code: "unknown_column",
+        column: null,
+        position: i + 1,
+        problem: `unknown column ${c}`,
+      });
     }
-  }
+  });
   if (errors.length > 0) return err(errors);
 
   const out: ManualRowInput[] = [];
@@ -84,7 +129,7 @@ export function parseTracker(text: string): Result<ManualRowInput[], TrackerErro
     const get = (name: string) => (cells[columns.indexOf(name)] ?? "").trim();
     const problem = validateRow(get);
     if (problem) {
-      errors.push({ line, problem });
+      errors.push({ line, ...problem, position: null });
       continue;
     }
     const outcomeOn = get("outcome_on");
@@ -101,16 +146,32 @@ export function parseTracker(text: string): Result<ManualRowInput[], TrackerErro
     });
   }
   if (errors.length > 0) return err(errors);
-  if (out.length === 0) return err([{ line: 0, problem: "no rows in the file" }]);
+  if (out.length === 0) {
+    return err([
+      { line: 0, code: "no_rows", column: null, position: null, problem: "no rows in the file" },
+    ]);
+  }
   return ok(out);
 }
 
+type RowProblem = { code: TrackerCode; column: TrackerColumn | null; problem: string };
+
 // The first problem with one row, or null. Messages name the column, never the row's values.
-function validateRow(get: (name: string) => string): string | null {
-  const oneOf = (name: string, values: readonly string[]) =>
-    `${name} must be one of ${values.join(", ")}`;
-  if (get("company") === "" || get("role") === "") return "company and role can't be empty";
-  if (!isDay(get("applied_on"))) return "applied_on must be a real date YYYY-MM-DD";
+function validateRow(get: (name: string) => string): RowProblem | null {
+  const oneOf = (column: TrackerColumn, values: readonly string[]): RowProblem => ({
+    code: "not_listed",
+    column,
+    problem: `${column} must be one of ${values.join(", ")}`,
+  });
+  const badDate = (column: TrackerColumn): RowProblem => ({
+    code: "bad_date",
+    column,
+    problem: `${column} must be a real date YYYY-MM-DD`,
+  });
+  if (get("company") === "" || get("role") === "") {
+    return { code: "empty_name", column: null, problem: "company and role can't be empty" };
+  }
+  if (!isDay(get("applied_on"))) return badDate("applied_on");
   const stage = get("stage_reached");
   if (!(funnelSchema.FUNNEL_STAGES as readonly string[]).includes(stage)) {
     return oneOf("stage_reached", funnelSchema.FUNNEL_STAGES);
@@ -120,10 +181,22 @@ function validateRow(get: (name: string) => string): string | null {
     return oneOf("outcome", funnelSchema.FUNNEL_OUTCOMES);
   }
   const outcomeOn = get("outcome_on");
-  if (outcomeOn !== "" && !isDay(outcomeOn)) return "outcome_on must be a real date YYYY-MM-DD";
+  if (outcomeOn !== "" && !isDay(outcomeOn)) return badDate("outcome_on");
   // Same-format ISO days compare correctly as strings.
-  if (outcomeOn !== "" && outcomeOn < get("applied_on")) return "outcome_on is before applied_on";
-  if (outcome === "offer" && stage !== "offer") return "an offer outcome needs stage_reached offer";
+  if (outcomeOn !== "" && outcomeOn < get("applied_on")) {
+    return {
+      code: "outcome_before_applied",
+      column: "outcome_on",
+      problem: "outcome_on is before applied_on",
+    };
+  }
+  if (outcome === "offer" && stage !== "offer") {
+    return {
+      code: "offer_needs_offer_stage",
+      column: "stage_reached",
+      problem: "an offer outcome needs stage_reached offer",
+    };
+  }
   const channel = get("channel");
   if (channel !== "" && !(funnelSchema.CHANNELS as readonly string[]).includes(channel)) {
     return oneOf("channel", funnelSchema.CHANNELS);

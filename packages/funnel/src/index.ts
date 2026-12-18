@@ -20,7 +20,16 @@ export {
   loadPrepConfig,
   type PrepConfig,
 } from "./config.js";
-export { parseCsv, parseTracker, type TrackerError } from "./csv.js";
+export {
+  parseCsv,
+  parseTracker,
+  parseTrackerProblems,
+  TRACKER_CODES,
+  type TrackerCode,
+  type TrackerColumn,
+  type TrackerError,
+  type TrackerProblem,
+} from "./csv.js";
 export { type DraftsRunDeps, type DraftsRunReport, runDrafts } from "./drafts.js";
 export {
   COLD_SHARE,
