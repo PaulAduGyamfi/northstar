@@ -12,7 +12,8 @@ export const TRACKER_INTRO =
 export const TRACKER_COLUMNS =
   "Its first row names the columns: company, role, applied_on, stage_reached and outcome.";
 export const TRACKER_OPTIONAL = "It may also have outcome_on, channel and notes.";
-export const TRACKER_DATES = "Write each date as the year, month and day, with dashes between. Notes are never read.";
+export const TRACKER_DATES =
+  "Write each date as the year, month and day, with dashes between. Notes are never read.";
 export const TRACKER_REPLACES = "A new file takes the place of the one you added before.";
 export const TRACKER_ACCEPT = ".csv,text/csv";
 // The API's own limit is a million characters; this stops a far larger file before it is read.
@@ -52,6 +53,7 @@ export const TrackerProblem = z.object({
     "outcome_before_applied",
     "offer_needs_offer_stage",
     "no_rows",
+    "too_many_rows",
   ]),
   column: COLUMN.nullable(),
   position: z.number().int().positive().nullable(),
@@ -92,6 +94,8 @@ export function problemWords(p: TrackerProblem): string {
       return `Line ${p.line}: an offer needs stage_reached set to offer.`;
     case "no_rows":
       return "The file has no jobs under its first row.";
+    case "too_many_rows":
+      return "The file has more than 5,000 jobs. Split it, or keep the newest ones.";
   }
 }
 

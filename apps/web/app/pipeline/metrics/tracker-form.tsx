@@ -55,11 +55,16 @@ export function TrackerForm({ initialRows }: { initialRows: number }) {
     }
   }
 
-  // The count as the API now has it, never a guess made here.
+  // The count as the API now has it, never a guess made here. A failed read keeps the old count
+  // and says nothing: the save's own answer stands, so Paul isn't told a stored file failed.
   async function reread() {
-    const res = await apiFetch("/api/pipeline/tracker", { method: "GET" });
-    const view = TrackerView.safeParse(await res.json().catch(() => null));
-    if (res.ok && view.success) setRows(view.data.rows);
+    try {
+      const res = await apiFetch("/api/pipeline/tracker", { method: "GET" });
+      const view = TrackerView.safeParse(await res.json().catch(() => null));
+      if (res.ok && view.success) setRows(view.data.rows);
+    } catch {
+      // Left as it was.
+    }
   }
 
   return (

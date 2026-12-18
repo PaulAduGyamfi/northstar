@@ -67,7 +67,12 @@ export const TRACKER_CODES = [
   "outcome_before_applied",
   "offer_needs_offer_stage",
   "no_rows",
+  "too_many_rows",
 ] as const;
+
+// More rows than one import stores: the write is a single insert, and Postgres takes at most
+// 65,535 values in one statement (about ten a row). A tracker this long isn't one person's.
+export const MAX_TRACKER_ROWS = 5_000;
 export type TrackerCode = (typeof TRACKER_CODES)[number];
 export type TrackerColumn = (typeof REQUIRED)[number] | (typeof OPTIONAL)[number];
 export type TrackerProblem = {
@@ -123,6 +128,17 @@ export function parseTrackerProblems(text: string): Result<ManualRowInput[], Tra
     }
   });
   if (errors.length > 0) return err(errors);
+  if (rows.length > MAX_TRACKER_ROWS) {
+    return err([
+      {
+        line: 0,
+        code: "too_many_rows",
+        column: null,
+        position: null,
+        problem: `more than ${MAX_TRACKER_ROWS} rows in the file`,
+      },
+    ]);
+  }
 
   const out: ManualRowInput[] = [];
   for (const { cells, line } of rows) {

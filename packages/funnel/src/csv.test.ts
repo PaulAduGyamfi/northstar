@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCsv, parseTracker, parseTrackerProblems } from "./csv.js";
+import { MAX_TRACKER_ROWS, parseCsv, parseTracker, parseTrackerProblems } from "./csv.js";
 
 // Synthetic companies only (the repo is public).
 const HEADER = "company,role,applied_on,stage_reached,outcome,outcome_on,channel,notes";
@@ -140,6 +140,23 @@ describe("parseTrackerProblems", () => {
       [6, "offer_needs_offer_stage", "stage_reached"],
       [7, "not_listed", "channel"],
     ]);
+  });
+
+  it("refuses a file with more rows than one import stores, naming no row", () => {
+    const row = "Acme,Engineer,2026-01-02,applied,open,,,";
+    const text = [HEADER, ...Array.from({ length: MAX_TRACKER_ROWS + 1 }, () => row)].join("\n");
+    expect(parseTrackerProblems(text)).toEqual({
+      ok: false,
+      error: [
+        {
+          line: 0,
+          code: "too_many_rows",
+          column: null,
+          position: null,
+          problem: "more than 5000 rows in the file",
+        },
+      ],
+    });
   });
 
   it("says a file with no rows has none", () => {

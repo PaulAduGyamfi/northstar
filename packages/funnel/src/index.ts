@@ -21,6 +21,7 @@ export {
   type PrepConfig,
 } from "./config.js";
 export {
+  MAX_TRACKER_ROWS,
   parseCsv,
   parseTracker,
   parseTrackerProblems,
