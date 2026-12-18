@@ -575,6 +575,17 @@ are CSS variables in `apps/web/app/globals.css`.
   when one or two dimensions prevent drawing a shape. The solid current report can
   be compared with the optional dashed previous report. The toggle hides only the overlay.
   No share, download or "Coming soon" on the page (Paul, 2026-12-02).
+  The share card (NS-525, ADR-0081) lives apart, on Account → "Career DNA card"
+  (`/settings/card`, `app/settings/card/share-panel.tsx`, words in `src/career-dna-share.ts`):
+  ticks for what the card may show (all off); "Ask to share" files a request for Paul's OK in To
+  approve through `POST /career-dna/share/request` and shares nothing; Publish (`/share/publish`)
+  shows the link once and never again; "Take the card down" (`/share/revoke`) asks once more and
+  is never refused. No page offers the `share_card` switch until a hosting ADR (ADR-0081 item 12).
+  To approve shows the stored card ("Show the card", `app/approvals/card-preview.tsx`) and its
+  Approve waits for that (`mayApprove`); "Decide several at once" never lists it (`batchItems`).
+  The link is the API's own `/p/<token>` (`webConfig().apiOrigin`): Next never proxies `/p/`,
+  since its proxy error logs the full target (ADR-0081 item 6). The page's own Unreadable state
+  keeps a "Take any live card down" button.
   "Job requirements" uses `GET /jobs` in fit order. `jobBars` (`src/dna-requirements.ts`)
   skips missing or invalid `why.mustHave` counts and zero totals. Use one scale for matched
   above and missing below, one pair per posting. Show the selected employer, title and counts

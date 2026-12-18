@@ -64,6 +64,7 @@ import {
   whoFor,
 } from "../../src/approvals";
 import { watchUndoClock } from "../../src/auto-approved";
+import { SHOW_CARD_FIRST } from "../../src/career-dna-share";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { DRAFTED_LETTER, LETTER_CHANGED, SENDS_LETTER } from "../../src/cover-letter-preview";
 import { GenericPackageBody, genericPreview, siteLines } from "../../src/generic-package";
@@ -73,6 +74,7 @@ import { hasPlanPreview } from "../../src/prep-plan";
 import { Monogram } from "../../src/ui";
 import { AnswerPreview } from "./answer-preview";
 import { BatchLock } from "./batch-lock";
+import { CardPreview } from "./card-preview";
 import { CoverLetterPreview } from "./cover-letter-preview";
 import { DigestCard } from "./digest-card";
 import { LaterTicks } from "./later-ticks";
@@ -561,6 +563,9 @@ export function ApprovalQueue({
           {current.kind === "answer" && !answersShown.has(current.requestId) ? (
             <p className="who-for">{READ_ANSWER_FIRST}</p>
           ) : null}
+          {current.kind === "career_dna_publish" && !answersShown.has(current.requestId) ? (
+            <p className="who-for">{SHOW_CARD_FIRST}</p>
+          ) : null}
           {current.coverLetter === "current" ? (
             <p className="who-for">{current.coverLetterDrafted ? DRAFTED_LETTER : SENDS_LETTER}</p>
           ) : null}
@@ -874,6 +879,14 @@ function RequestDetails({
   }
   if (hasPlanPreview(item.kind))
     return <PrepPlanPreview key={item.requestId} requestId={item.requestId} />;
+  if (item.kind === "career_dna_publish")
+    return (
+      <CardPreview
+        key={item.requestId}
+        requestId={item.requestId}
+        onShown={() => onAnswersShown(item.requestId)}
+      />
+    );
   if (hasAnswerPreview(item.kind))
     return (
       <AnswerPreview

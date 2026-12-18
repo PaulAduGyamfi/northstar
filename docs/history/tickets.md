@@ -357,3 +357,19 @@ its role (resume or CV; cover letter; or a field name the ATS adapter lists), wh
 it, through a DataTransfer, and is read back by name and size. Whatever wasn't attached the popup
 offers as "Download your resume for this job" (or cover letter), from its own memory, with no new
 permission. Real-Chromium tests: `attach-files.test.ts`.
+
+## NS-525 the Career DNA share card through the Publish Gateway (ADR-0081)
+
+Six PRs. Part 1 (#1318): the allow-listed `CardView` in `packages/domain` (archetype, bands, the
+report's day, the footer; employers, role years and figures only when turned on), its strict
+parse, hash, HTML page and SVG image. Part 4a (#1322): `auth: "public"` on `public-card.ts` alone,
+`/p/:token` and `/p/:token/card.svg`, the same 404 for every refusal, strict headers and read
+limits. Part 2a (#1339): migration 0189, the request, link and view-count tables with their
+guards (an insert check needs Paul's own live approval of exactly that view; a link only revokes).
+Part 2b (#1347): `career-dna-publish-write.ts` (file as `user` per click key, publish with
+`verifyApproval` and a token returned once and stored only as its SHA-256, at most ten a day,
+revoke never refused; `share_card` off revokes). Part 4b (#1349): the session endpoints and the
+public route's storage wiring. Part 5 (#1358): To approve's "Show the card", which Approve waits
+for, never in a batch, and Account → Career DNA card (choices, ask, publish once, take down). The
+Career DNA page itself keeps no share (Paul, 2026-12-02). `share_card` stays off with no switch
+on any page until a hosting ADR (ADR-0081 item 12), and Next never proxies `/p/`.

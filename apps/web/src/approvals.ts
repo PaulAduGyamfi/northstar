@@ -152,9 +152,11 @@ export function batchItems<T extends QueueItem>(items: readonly T[]): T[] {
   // Nor one Paul may have applied to himself, warned of only on its own card (#794).
   // Nor an answer, whose text the list doesn't show: it is approved on its own card or the Quick
   // items card, once shown (#794 audit M1).
+  // Nor a Career DNA card, approved only on its own card after its preview (NS-525, ADR-0081).
   return items.filter(
     (i) =>
       i.kind !== "answer" &&
+      i.kind !== "career_dna_publish" &&
       (i.readAnswersFirst !== true ||
         (i.kind === "application_package" && i.verifiedForBatch && !i.site)) &&
       !i.coverLetter &&
@@ -174,6 +176,8 @@ export function mayApprove(
   if (item.coverLetter === "changed") return false;
   // An answer waits for "Show the answer" (#794 audit M1), as the API does.
   if (item.kind === "answer" && !shownIds.has(item.requestId)) return false;
+  // A Career DNA card waits for "Show the card" (NS-525, ADR-0081 item 2).
+  if (item.kind === "career_dna_publish" && !shownIds.has(item.requestId)) return false;
   if (item.coverLetterDrafted === true && !lettersShown.has(item.requestId)) return false;
   return item.readAnswersFirst !== true || shownIds.has(item.requestId);
 }
@@ -593,7 +597,7 @@ export const APPROVE_MEANS: Record<ApprovalKind, string> = {
   growth_plan: NOT_YET,
   vault_reveal: NOT_YET,
   career_dna_publish:
-    "If you approve, you can publish this card at a link you share. You can take the link down at any time.",
+    "If you approve, you can publish this card at a link you share. You can take it down at any time, but previews chat apps made of the link stay with them.",
 };
 
 // The daily digest (NS-353): routine items (an answer, a follow-up email, prep times) go on one card
