@@ -60,7 +60,9 @@ Changing any table, adding a migration, other workstreams of #1257.
 - `snapshot-coverage.test.ts` fails when a migrated database has a table the newest snapshot
   doesn't describe, or the other way round.
 - `.gitignore` refuses root shell histories and rc files, `.gitconfig`, `.git-credentials`,
-  `.mcp.json`, and the `.idea`, `.vscode`, `.fleet`, `.cursor` and `.history` folders, anchored at
+  `.mcp.json`, other credential files a tool can drop there (`.config/`, `.claude.json`, `.netrc`,
+  `.pgpass`, the psql and sqlite histories, `.docker/`, `.npm/`, `.pypirc`, `.yarnrc` and the like),
+  and the `.idea`, `.vscode`, `.fleet`, `.cursor` and `.history` folders, anchored at
   the root so tracked dotfiles (`.npmrc`, `.nvmrc`) stay.
 
 ## Decisions made without Paul
