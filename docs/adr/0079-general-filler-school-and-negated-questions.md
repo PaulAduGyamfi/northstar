@@ -22,7 +22,7 @@ first from his profile and ask him the second.
    application fills it, while the wording and the whole option list are unchanged. He may pick an
    option with a "not". Settings and banked answers still never reach one, and the
    drafter is never offered one.
-4. A list of up to 100 choices is offered whole or not at all, so a consent question can't reach
+4. Such a question's list of up to 100 choices is offered whole or not at all, so a consent question can't reach
    him with its "no" missing.
 5. The Gate checks both again from storage. Neither counts as "Your profile only" (ADR-0050), and
    neither is ever a later page's value. Disguised labels and options stay refused.
