@@ -6,7 +6,7 @@ Requirements: OBS-001, RES-013
 
 ## Why
 
-After NS-460, both Ashby postings in the fill-only run (Vanta, Plaid) open in time but stop at
+After NS-460, both Ashby postings in the fill-only run open in time but stop at
 `prepare` with `not_a_form`. Ashby's public API lists both postings as open. The read gave no
 reason why it refused the page.
 
