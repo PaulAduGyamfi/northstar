@@ -1,6 +1,6 @@
 # NS-525: Share a Career DNA card through the Publish Gateway
 
-Status: in progress (part 1)
+Status: part 1 in review
 Issue: #1315 · Parent: #1257 · Requirement: DNA-007 · ADR: ADR-0081 (amends ADR-0002 items 3, 4)
 
 ## Why
@@ -45,13 +45,13 @@ only with an approval, revocable, with a view count as the only analytics. ADR-0
   has no script, no external resource, no link, and inline CSS only under a CSP with a hash.
 
 ## Acceptance criteria (part 1)
-- [ ] With every choice off, the view holds no employer, year, points or evidence count.
-- [ ] Each choice adds exactly its own fields.
-- [ ] An unknown archetype label or dimension key refuses the view, never echoes it.
-- [ ] A view with any extra field fails `parseCardView`.
-- [ ] The hash is stable across key order and changes with any choice.
-- [ ] An employer name with `<`, `&`, quotes or a script tag is escaped on the page and in the image.
-- [ ] The headers are exactly ADR-0081 item 8's, with a CSP that allows no script.
+- [x] With every choice off, the view holds no employer, year, points or evidence count.
+- [x] Each choice adds exactly its own fields.
+- [x] An unknown archetype label or dimension key refuses the view, never echoes it.
+- [x] A view with any extra field fails `parseCardView`.
+- [x] The hash is stable across key order and changes with any choice.
+- [x] An employer name with `<`, `&`, quotes or a script tag is escaped on the page and in the image.
+- [x] The headers are exactly ADR-0081 item 8's, with a CSP that allows no script.
 
 ## Out of scope
 Hosting (Q-10), a PNG image (needs a dependency), introductions (DNA-009).
