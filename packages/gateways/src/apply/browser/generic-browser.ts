@@ -1283,6 +1283,26 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
           }
         }
+        // An Ashby question found by its path that this fill doesn't answer must be blank (NS-532):
+        // a choice the page made by itself would go out under a person's name unseen.
+        if (opened.index === NO_FORM) {
+          const answered = new Set(fills.map((fill) => fill.locator));
+          for (const field of opened.page.fields) {
+            const choice = field.kind === "radio_group" || field.kind === "checkbox_group";
+            if (!choice || !field.locator.startsWith("path:") || answered.has(field.locator)) {
+              continue;
+            }
+            detail = field.kind;
+            const now = await currentValue(opened.index, field.locator);
+            // Options that can't all be found again are not known to be blank.
+            if (now.count !== field.options?.length) {
+              throw new DriverError(`${shown(field.locator)} can't be read back`);
+            }
+            if (now.chosen.length > 0) {
+              throw new DriverError(`${shown(field.locator)} holds a choice nobody approved`);
+            }
+          }
+        }
         if (opened.index === WORKDAY_STEP) {
           for (const file of uploads) {
             if ((await currentValue(opened.index, file.locator)).text !== file.fileName)
