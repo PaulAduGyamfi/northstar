@@ -6,6 +6,7 @@ import {
   projectRecoveryLink,
   saveProjectSnapshot,
 } from "./ai-project.js";
+import { type AttachResult, attachFiles, downloadLabel, type FillFile } from "./attach.js";
 import { fillByLabel, type LabelFillResult } from "./by-hand.js";
 import { captureRequest, captureTab, type Page, resultMessage } from "./capture.js";
 import {
@@ -22,7 +23,7 @@ import {
 } from "./cards.js";
 import { currentPage } from "./current-page.js";
 import { githubProjectRequest, githubProjectResult } from "./github-project.js";
-import { runOneClick } from "./one-click.js";
+import { type OneClickPorts, runOneClick } from "./one-click.js";
 import { type FillResult, fillForm } from "./prefill.js";
 import { type PrefillPorts, runPrefill } from "./prefill-run.js";
 import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
@@ -136,12 +137,52 @@ fillButton.addEventListener("click", () => {
 const oneClickButton = document.getElementById("fill-one-click") as HTMLButtonElement;
 const oneClickStatus = document.getElementById("one-click-status") as HTMLParagraphElement;
 
+const oneClickDownloads = document.getElementById("one-click-downloads") as HTMLDivElement;
+
+// The one-click ports: the fill's, plus the files' attach (NS-523, ADR-0083), main frame only.
+const oneClickPorts: OneClickPorts = {
+  ...fillPorts,
+  injectFiles: async (tabId, files, at, names) => {
+    const [injected] = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] },
+      func: attachFiles,
+      args: [files, at, names],
+    });
+    return (injected?.result as AttachResult | undefined) ?? null;
+  },
+};
+
+// A button per file the page didn't take: saves it under its own name through a link to the bytes
+// in this popup's memory. Nothing is stored; the buttons go when the popup closes. No `downloads`
+// permission is needed.
+function offerDownloads(files: FillFile[]): void {
+  oneClickDownloads.replaceChildren();
+  for (const file of files) {
+    const button = document.createElement("button");
+    button.textContent = downloadLabel(file);
+    button.addEventListener("click", () => {
+      const binary = atob(file.base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([bytes], { type: file.contentType }));
+      link.download = file.fileName;
+      link.click();
+      // The link has done its work once clicked; its address is let go at once.
+      setTimeout(() => URL.revokeObjectURL(link.href), 0);
+    });
+    oneClickDownloads.append(button);
+  }
+}
+
 oneClickButton.addEventListener("click", () => {
   oneClickButton.disabled = true;
   oneClickStatus.textContent = "Filling…";
-  void runOneClick(fillPorts)
-    .then((message) => {
+  oneClickDownloads.replaceChildren();
+  void runOneClick(oneClickPorts)
+    .then(({ message, downloads }) => {
       oneClickStatus.textContent = message;
+      offerDownloads(downloads);
     })
     .catch(() => {
       oneClickStatus.textContent = "Northstar couldn't fill this form.";

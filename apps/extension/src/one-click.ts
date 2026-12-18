@@ -1,4 +1,21 @@
-import { looksLikeLabelFill, looksLikeValues } from "./by-hand.js";
+import {
+  type AttachAt,
+  type AttachResult,
+  attachMessage,
+  downloadsOf,
+  type FillFile,
+  filesOf,
+} from "./attach.js";
+import {
+  type ByHandValues,
+  byHandSite,
+  byHandTarget,
+  type LabelFill,
+  labelFillTarget,
+  looksLikeLabelFill,
+  looksLikeValues,
+} from "./by-hand.js";
+import { ADAPTERS, fillTarget, type PrefillPackage, prefillPlan } from "./prefill.js";
 import {
   fillByLabels,
   fillPackage,
@@ -63,23 +80,89 @@ export function aboutPrefix(body: unknown): string {
   return "";
 }
 
-export async function runOneClick(ports: PrefillPorts): Promise<string> {
+// The one-click ports: the pasted code's, plus the attach (NS-523, ADR-0083).
+export type OneClickPorts = PrefillPorts & {
+  // attachFiles injected into that tab's main frame only, re-checking `at` in the page; null when
+  // Chrome refused.
+  injectFiles: (
+    tabId: number,
+    files: FillFile[],
+    at: AttachAt,
+    names: string[],
+  ) => Promise<AttachResult | null>;
+};
+
+// What the popup shows: the words, and the files to offer as downloads (those not attached).
+export type OneClickResult = { message: string; downloads: FillFile[] };
+
+type Matched =
+  | { kind: "package"; body: PrefillPackage }
+  | { kind: "by_label"; body: LabelFill }
+  | { kind: "by_hand"; body: ByHandValues };
+
+// Where an attach may act on this tab for the matched fill, by the same rule its fill used, with
+// the ATS adapter's file field names for a package; null when the tab doesn't pass.
+export function attachTarget(
+  matched: Matched,
+  tabUrl: string,
+): { at: AttachAt; names: string[] } | null {
+  if (matched.kind === "package") {
+    if (!prefillPlan(matched.body, tabUrl).ok) return null;
+    const at = fillTarget(tabUrl);
+    if (at === null) return null;
+    return {
+      at: { host: at.hostname, path: at.path, pathPrefix: "" },
+      names: [...ADAPTERS[matched.body.ats].files],
+    };
+  }
+  const target =
+    matched.kind === "by_label"
+      ? labelFillTarget(tabUrl, matched.body.fillAt)
+      : matched.body.site === "employer"
+        ? matched.body.fillAt
+          ? labelFillTarget(tabUrl, matched.body.fillAt)
+          : null
+        : byHandSite(tabUrl) === matched.body.site
+          ? byHandTarget(tabUrl)
+          : null;
+  if (target === null) return null;
+  return { at: { host: target.host, path: null, pathPrefix: target.pathPrefix }, names: [] };
+}
+
+// After the fill, on the same press: the armed application's files into the page, where it has a
+// fitting input; every other file goes back to the popup as a download.
+async function attach(matched: Matched, files: FillFile[], ports: OneClickPorts) {
+  if (files.length === 0) return { words: "", downloads: [] };
+  // Read again: the tab Paul is on now is the one checked and attached to.
+  const tab = await ports.activeTab().catch(() => undefined);
+  const target =
+    tab?.id === undefined || tab.url === undefined ? null : attachTarget(matched, tab.url);
+  const result =
+    target === null || tab?.id === undefined
+      ? null
+      : await ports.injectFiles(tab.id, files, target.at, target.names).catch(() => null);
+  return { words: attachMessage(result, files), downloads: downloadsOf(result, files) };
+}
+
+const only = (message: string): OneClickResult => ({ message, downloads: [] });
+
+export async function runOneClick(ports: OneClickPorts): Promise<OneClickResult> {
   const checked = await ports.settings().catch(() => null);
-  if (checked === null) return UNREACHABLE_MESSAGE;
-  if (!checked.ok) return `${checked.message} Open the extension's options.`;
+  if (checked === null) return only(UNREACHABLE_MESSAGE);
+  if (!checked.ok) return only(`${checked.message} Open the extension's options.`);
   // The address of the tab Paul is on, read after his click (activeTab).
   const tab = await ports.activeTab().catch(() => undefined);
-  if (tab?.id === undefined || tab.url === undefined) return NO_TAB_MESSAGE;
+  if (tab?.id === undefined || tab.url === undefined) return only(NO_TAB_MESSAGE);
   const { url, init } = matchRequest(checked.settings, tab.url);
   let res: Response;
   try {
     res = await ports.fetch(url, init);
   } catch {
-    return UNREACHABLE_MESSAGE;
+    return only(UNREACHABLE_MESSAGE);
   }
   if (res.status === 401)
-    return "Northstar doesn't know this extension key. Open the extension's options.";
-  if (!res.ok) return NOT_READY_MESSAGE;
+    return only("Northstar doesn't know this extension key. Open the extension's options.");
+  if (!res.ok) return only(NOT_READY_MESSAGE);
   const body: unknown = await res.json().catch(() => null);
   const prefix = aboutPrefix(body);
   const kind =
@@ -87,11 +170,20 @@ export async function runOneClick(ports: PrefillPorts): Promise<string> {
       ? String((body as { fill: unknown }).fill)
       : "";
   // Each kind goes to the pasted code's own fill, which checks the page again before it fills.
-  if (kind === "package" && looksLikePackage(body))
-    return prefix + (await fillPackage(body, ports));
-  if (kind === "by_label" && looksLikeLabelFill(body)) {
-    return prefix + (await fillByLabels(body, ports));
+  let matched: Matched;
+  let filled: string;
+  if (kind === "package" && looksLikePackage(body)) {
+    matched = { kind: "package", body };
+    filled = await fillPackage(body, ports);
+  } else if (kind === "by_label" && looksLikeLabelFill(body)) {
+    matched = { kind: "by_label", body };
+    filled = await fillByLabels(body, ports);
+  } else if (kind === "by_hand" && looksLikeValues(body)) {
+    matched = { kind: "by_hand", body };
+    filled = await fillValues(body, ports);
+  } else {
+    return only(NOT_READY_MESSAGE);
   }
-  if (kind === "by_hand" && looksLikeValues(body)) return prefix + (await fillValues(body, ports));
-  return NOT_READY_MESSAGE;
+  const files = await attach(matched, filesOf(body), ports);
+  return { message: prefix + filled + files.words, downloads: files.downloads };
 }

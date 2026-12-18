@@ -45,7 +45,17 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   (`one-click.ts`, NS-522 slice 2) sends the tab's address only from its own click handler, never
   from the service worker or a content script's message, with a time limit, and fills through the
   pasted code's own steps (`fillPackage`, `fillByLabels`, `fillValues`), which read the tab again
-  and check the page before injecting. The pasted code stays under More actions. NS-192's read
+  and check the page before injecting. The pasted code stays under More actions. Since NS-523
+  (ADR-0083) the same press then attaches the match's files (`attach.ts`): the tab read again and
+  held to the fill's own page rule (`attachTarget`), `attachFiles` injected into the main frame
+  only, re-checking the page. It puts a file only into the one visible, enabled, empty
+  `type="file"` input whose label (its `<label>`s, aria-label or aria-labelledby, or a name in the
+  package's `ADAPTERS` `files`) says resume or CV, or cover letter, never both, with an `accept`
+  that allows the type, through a DataTransfer, firing `input` and `change` on it alone, then
+  reads it back by name and size, once, never retrying. None or two fitting inputs attach
+  nothing. Every file not attached is offered in the popup as "Download your … for this job",
+  saved through a blob link in the popup's memory (no `downloads` permission). Never write the
+  bytes to storage or a log, click an upload button, open a file dialog, or drop a file on the page. NS-192's read
   is `POST /handoffs/package`
   with a grant from `POST /handoffs/prefill-grant` (`apps/api/src/prefill.ts`): send the grant,
   never store it, and never widen the read beyond that one handoff. Never add an `auth: "extension"`
