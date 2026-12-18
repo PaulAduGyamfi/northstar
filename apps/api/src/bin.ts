@@ -69,6 +69,7 @@ import {
   readApplicationHistories,
   readApplicationPickups,
   readApplicationProgress,
+  readApplicationResume,
   readApplicationResumePdf,
   readApplicationSkipReasons,
   readApplicationStops,
@@ -730,14 +731,14 @@ try {
       read: async (sha256) => readStoredFile(db, await candidateId(), sha256),
       byHandResume: async (applicationId) => {
         const owner = await candidateId();
-        const [bytes, contact] = await Promise.all([
-          readApplicationResumePdf(db, owner, applicationId),
+        const [resume, contact] = await Promise.all([
+          readApplicationResume(db, owner, applicationId),
           readContact(db, owner),
         ]);
-        if (bytes === null || contact === null) return null;
-        // Named as the by-hand download names it: a DOCX (a zip, "PK") keeps its own extension.
-        const docx = bytes[0] === 0x50 && bytes[1] === 0x4b;
-        return { bytes, fileName: resumeFileName(contact, docx ? "docx" : "pdf") };
+        if (resume === null || contact === null) return null;
+        // Named as the by-hand download names it (`resumeFileName`), with the hash its tailored
+        // version names, so the bytes are checked against it.
+        return { bytes: resume.bytes, sha256: resume.pdfSha256, fileName: resumeFileName(contact) };
       },
     },
     recordArmed: async (applicationId, armKey) =>

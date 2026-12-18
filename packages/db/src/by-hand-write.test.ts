@@ -1,8 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ApplicationId, CandidateId } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { markAppliedByHand, readApplicationResumePdf } from "./by-hand-write.js";
+import {
+  markAppliedByHand,
+  readApplicationResume,
+  readApplicationResumePdf,
+} from "./by-hand-write.js";
 import type { Db } from "./db.js";
 import { recordPackageNeedsHuman } from "./package-write.js";
 import { profileSource } from "./profile-schema.js";
@@ -258,6 +262,14 @@ describe("readApplicationResumePdf (NS-393 slice 2)", () => {
   it("gives the job's newest tailored PDF", async () => {
     await tailor();
     expect(await readApplicationResumePdf(db, candidateId, applicationId)).toEqual(PDF);
+  });
+
+  it("gives the PDF with the hash its tailored version names (NS-523)", async () => {
+    await tailor();
+    expect(await readApplicationResume(db, candidateId, applicationId)).toEqual({
+      bytes: PDF,
+      pdfSha256: createHash("sha256").update(PDF).digest("hex"),
+    });
   });
 
   it("gives nothing before the resume is tailored", async () => {

@@ -178,11 +178,12 @@ export type FillMatchPorts = {
   files?: {
     // packages/db's readStoredFile: the bytes stored under this hash, or null.
     read: (sha256: string) => Promise<Uint8Array | null>;
-    // A by-hand or Copilot application's usable tailored resume (readApplicationResumePdf) and the
-    // name the employer sees it under, or null when it has none.
+    // A by-hand or Copilot application's usable tailored resume (readApplicationResume): its bytes,
+    // the hash its tailored version names, and the name the employer sees it under; null when it
+    // has none.
     byHandResume: (
       applicationId: string,
-    ) => Promise<{ bytes: Uint8Array; fileName: string } | null>;
+    ) => Promise<{ bytes: Uint8Array; sha256: string; fileName: string } | null>;
   };
   // The armed application's job title and company (readFeedNames), so the popup can say what it
   // filled (NS-522 slice 2). Read after the fill is served; a failed read leaves it out.
@@ -281,8 +282,8 @@ async function armFiles(
     }
     const resume = await files.byHandResume(applicationId);
     if (resume === null) return [];
-    // Its hash is the stored bytes' own (stored_file's CHECK); recorded as read.
-    const one = checkedFile("resume", resume.fileName, sha256(resume.bytes), resume.bytes);
+    // Hashed again against the hash its tailored version names, as a handoff's files are.
+    const one = checkedFile("resume", resume.fileName, resume.sha256, resume.bytes);
     return one === null ? [] : [one];
   } catch {
     return [];
@@ -475,7 +476,6 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
       try {
         // The files are read before the event, so the feed records exactly what leaves.
         const files = await armFiles(ports, found, current.applicationId);
-        span.setAttribute(FILES_SERVED, String(files.length));
         const withFiles = files.length === 0 ? {} : { files };
         if (found.serve === "handoff") {
           // armPage gives a handoff's page only for a read that worked; kept for the type.
@@ -492,6 +492,8 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
             metaOf(files),
           );
           if (!served.ok) return NO_MATCH;
+          // Counted once they are on their way, never before the feed recorded them.
+          span.setAttribute(FILES_SERVED, String(files.length));
           const body =
             "fill" in served.body ? served.body : { fill: "package" as const, ...served.body };
           return {
@@ -509,6 +511,7 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
           metaOf(files),
         );
         if (!served.ok) return NO_MATCH;
+        span.setAttribute(FILES_SERVED, String(files.length));
         return {
           ok: true,
           body: {

@@ -65,6 +65,12 @@ let stored: Map<string, Uint8Array>;
 let events: string[];
 // The application a handoff's package names now (normally the one that was armed).
 let packageApp: string;
+// The files the handoff's package names now.
+let packageFiles: { resume: typeof RESUME; coverLetter: typeof LETTER | null };
+// The bytes the by-hand reader returns now; a test may swap them for others.
+let byHandBytes: Uint8Array;
+// Whether reading a stored file throws.
+let readThrows: boolean;
 
 beforeEach(async () => {
   clock = 1_000_000;
@@ -74,6 +80,9 @@ beforeEach(async () => {
   prefills = [];
   events = [];
   packageApp = HANDOFF_APP;
+  packageFiles = { resume: RESUME, coverLetter: LETTER };
+  byHandBytes = BY_HAND_BYTES;
+  readThrows = false;
   stored = new Map([
     [RESUME.sha256, RESUME_BYTES],
     [LETTER.sha256, LETTER_BYTES],
@@ -111,6 +120,7 @@ beforeEach(async () => {
               package: {
                 ...(PACKAGE.kind === "package" ? PACKAGE.package : ({} as never)),
                 applicationId: packageApp,
+                files: packageFiles,
               },
             } as HandoffFill,
           } as const)
@@ -140,9 +150,18 @@ beforeEach(async () => {
       byHand: byHandPorts,
       switchOn: async () => switchOn,
       files: {
-        read: async (sha) => stored.get(sha) ?? null,
+        read: async (sha) => {
+          if (readThrows) throw new Error("store down");
+          return stored.get(sha) ?? null;
+        },
         byHandResume: async (id) =>
-          id === APP ? { bytes: BY_HAND_BYTES, fileName: "Jo-Example-resume.pdf" } : null,
+          id === APP
+            ? {
+                bytes: byHandBytes,
+                sha256: hashOf(BY_HAND_BYTES),
+                fileName: "Jo-Example-resume.pdf",
+              }
+            : null,
       },
       recordArmed: async () => {
         if (!recordWorks) return false;
@@ -483,6 +502,9 @@ describe("the approved files on an armed fill (NS-523, ADR-0083)", () => {
   it("serves a by-hand application's usable tailored resume, and no cover letter", async () => {
     await arm({ applicationId: APP });
     const body = JSON.parse((await match(GOOGLE_PAGE)).body);
+    expect(prefills.map((p) => p.files)).toEqual([
+      [{ role: "resume", sha256: hashOf(BY_HAND_BYTES), byteSize: BY_HAND_BYTES.length }],
+    ]);
     expect(body.files).toEqual([
       {
         role: "resume",
@@ -515,5 +537,36 @@ describe("the approved files on an armed fill (NS-523, ADR-0083)", () => {
       false,
       [undefined],
     ]);
+  });
+
+  it("serves no by-hand file whose bytes don't hash to its tailored version's", async () => {
+    byHandBytes = new TextEncoder().encode("%PDF-1.7 another resume");
+    await arm({ applicationId: APP });
+    const body = JSON.parse((await match(GOOGLE_PAGE)).body);
+    expect([body.fill, body.files, prefills.map((p) => p.files)]).toEqual([
+      "by_hand",
+      undefined,
+      [undefined],
+    ]);
+  });
+
+  it("serves no file that isn't a PDF or DOCX, even when its hash matches", async () => {
+    const text = new TextEncoder().encode("plain text, not a document");
+    stored.set(hashOf(text), text);
+    // The package names the text file's own hash, so only its type is wrong.
+    packageFiles = {
+      resume: { fileName: RESUME.fileName, sha256: hashOf(text) },
+      coverLetter: null,
+    };
+    await arm({ handoffId: HANDOFF });
+    expect(JSON.parse((await match(GH_PAGE)).body).files).toBeUndefined();
+  });
+
+  it("serves no file when the store can't be read, and still fills the fields", async () => {
+    readThrows = true;
+    await arm({ handoffId: HANDOFF });
+    const res = await match(GH_PAGE);
+    const body = JSON.parse(res.body);
+    expect([res.status, body.fields, body.files]).toEqual([200, { question_1: "Yes" }, undefined]);
   });
 });

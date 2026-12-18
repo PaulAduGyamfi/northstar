@@ -31,7 +31,8 @@ const PACKAGE: HandoffPackage = {
   ats: "greenhouse",
   applyUrl: "https://boards.greenhouse.io/example/jobs/123",
   contact: { firstName: "Jo", lastName: "Example", email: "jo@example.com", phone: null },
-  fields: { question_1: "Yes", question_2: ["Remote"] }, // The package's files by hash (NS-523): never served by the pasted code's read.
+  fields: { question_1: "Yes", question_2: ["Remote"] },
+  // The package's files by hash (NS-523): never served by the pasted code's read.
   files: {
     resume: { fileName: "Jo-Example-resume.pdf", sha256: "a".repeat(64) },
     coverLetter: null,
@@ -47,7 +48,8 @@ const LABEL_FILL: HandoffLabelFill = {
   entries: [
     { label: "First name", value: "Jo" },
     { label: "Why this role?", value: "I build tools." },
-  ], // The package's files by hash (NS-523): never served by the pasted code's read.
+  ],
+  // The package's files by hash (NS-523): never served by the pasted code's read.
   files: {
     resume: { fileName: "Jo-Example-resume.pdf", sha256: "a".repeat(64) },
     coverLetter: null,
