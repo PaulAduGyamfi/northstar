@@ -511,6 +511,11 @@ NS-466: an Ashby checkbox question whose boxes are named by their options' words
 holder of that path, nothing else to answer in it, the title's `for` naming it, one own label per
 box equal to its name, no repeated option. The filler finds its boxes by place in that holder's one
 checkbox fieldset. Never locate such a box by its id, which changes on every load.
+NS-532: a radio question whose radios are named `<random id>_<field path>` is found by that path too
+(`pathOf`), Ashby's system questions included but never the location box: the name is new on every
+load, so an answer saved under it is lost. Any other radio group keeps its own name. Before the
+press, every choice question found by its path that the fill doesn't answer must be blank: a choice
+the page ticked by itself presses nothing.
 
 NS-467: Lever's invisible hCaptcha is no challenge while its frames stay hidden; a shown frame is.
 Only on `jobs.lever.co`, and only for the recorded shape (one hidden CAPTCHA submit, exactly one

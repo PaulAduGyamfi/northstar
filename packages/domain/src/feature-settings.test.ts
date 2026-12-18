@@ -22,10 +22,23 @@ describe("feature settings (NS-319)", () => {
   // Replaced for NS-398 by Paul's decision on #842 (2026-12-10): "Turn them all on by default"
   // (and on #803: "Must be on we want the system working fully"). The Approval Gate, the kill
   // switches and the spend caps still hold: a setting on never sends anything Paul didn't approve.
+  // NS-525: every switch but `share_card`, which Paul's accepted ADR-0081 (item 12, 2026-12-18)
+  // keeps off "unlike the AI steps (NS-398)": publishing is public, and no public origin exists.
   it("defaults every switch to on", () => {
-    const switches = FEATURE_KEYS.filter((key) => FEATURE_SPECS[key].kind === "switch");
+    const switches = FEATURE_KEYS.filter(
+      (key) => FEATURE_SPECS[key].kind === "switch" && key !== "share_card",
+    );
     expect(switches.filter((key) => FEATURE_SPECS[key].default !== true)).toEqual([]);
     expect(switches.length).toBe(10);
+  });
+
+  it("defaults the Career DNA share card to off, as ADR-0081 decides (NS-525)", () => {
+    expect(FEATURE_SPECS.share_card).toEqual({
+      key: "share_card",
+      env: "SHARE_CARD",
+      kind: "switch",
+      default: false,
+    });
   });
 
   it("defaults discovery_seed to on, as Paul chose on #794 and #803", () => {

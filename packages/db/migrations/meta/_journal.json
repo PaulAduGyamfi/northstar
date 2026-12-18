@@ -1324,6 +1324,13 @@
       "when": 1797622313231,
       "tag": "0188_source_url_per_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1797624738817,
+      "tag": "0189_career_dna_publish",
+      "breakpoints": true
     }
   ]
 }

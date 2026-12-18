@@ -19,6 +19,9 @@ export const APPROVAL_KINDS = [
   // used in one transaction by packages/db's reveal path (vault-write.ts), effective at once (migration
   // 0057), never through the queue.
   "vault_reveal",
+  // Publishing the Career DNA share card (NS-525, ADR-0081 item 2): filed by Paul's own click,
+  // approved only by him, alone and in the app. No rule, batch, push or notification page.
+  "career_dna_publish",
 ] as const;
 export const ApprovalKind = z.enum(APPROVAL_KINDS);
 export type ApprovalKind = z.infer<typeof ApprovalKind>;

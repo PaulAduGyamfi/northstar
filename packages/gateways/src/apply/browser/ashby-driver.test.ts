@@ -12,7 +12,7 @@ import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
 import type { DriverPage, DriverRoute } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
 import { ashbyVerification, observeAshbyPosts, waitForAshbyAttachment } from "./launch.js";
-import { education, pageHtml } from "./test/ashby-page.js";
+import { education, pageHtml, pathCheckboxes, pathRadios, QUESTIONS } from "./test/ashby-page.js";
 
 // The general driver on Ashby's form-less page (NS-373 slice 2b), in real Chromium. The page is a
 // synthetic one built like the recordings, answered by a route for jobs.ashbyhq.com; every other
@@ -189,6 +189,7 @@ async function driverOn(
   verificationMs?: number,
   // The driver's step limit; null gives the driver's own default (NS-462's real wait).
   stepTimeoutMs: number | null = 15_000,
+  questions: string[] = QUESTIONS,
 ) {
   context = await browser.newContext();
   // Registered first, so the driver's guard falls back to it after its own checks.
@@ -240,7 +241,7 @@ async function driverOn(
       ? route.fulfill({
           status: 200,
           contentType: "text/html",
-          body: pageHtml(undefined, { script }),
+          body: pageHtml(questions, { script }),
         })
       : route.abort();
   });
@@ -776,6 +777,80 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
       await driver.open(URL_);
       await driver.fillAndSubmit([yes], RESUME);
       expect(await sent()).toEqual({ authorized: true });
+    },
+    TIMEOUT_MS,
+  );
+
+  // NS-532: questions found by their field path, filled and checked through the whole driver.
+  const OPTIONS = ["Low", "High"];
+  const withQuestion = (question: string, script = SCRIPT) =>
+    driverOn(script, undefined, undefined, undefined, 15_000, [...QUESTIONS, question]);
+  const TICKED = `${SCRIPT}
+document.querySelector('[data-field-path="q-rate"] input').checked = true;`;
+  const optional = pathRadios("q-rate", "Rate us", OPTIONS, { required: false });
+
+  it(
+    "chooses the approved option of a radio question found by its path, then presses",
+    async () => {
+      const driver = await withQuestion(
+        pathRadios("q-rate", "Rate us", OPTIONS),
+        `${SCRIPT}
+document.querySelector(".ashby-application-form-submit-button").addEventListener("click", () => {
+  window.sent.rate = [...document.querySelectorAll('[data-field-path="q-rate"] input')]
+    .map((r) => r.checked);
+});`,
+      );
+      await driver.open(URL_);
+      const rate: GenericFill = {
+        locator: "path:q-rate",
+        kind: "radio_group",
+        value: "High",
+        optionIndex: 1,
+      };
+      await driver.fillAndSubmit([...FILLS, rate], RESUME);
+      expect(await sent()).toMatchObject({ rate: [false, true] });
+    },
+    TIMEOUT_MS,
+  );
+
+  it.each([
+    ["radio", optional],
+    ["checkbox", pathCheckboxes("q-rate", "Rate us", OPTIONS)],
+  ])(
+    "presses nothing when the page itself ticked a %s question the fill doesn't answer",
+    async (_kind, question) => {
+      const driver = await withQuestion(question, TICKED);
+      await driver.open(URL_);
+      const error = await driver.fillAndSubmit(FILLS, RESUME).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual(["path:q-rate holds a choice nobody approved", null]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses nothing when a question found by its path can't be read back as blank",
+    async () => {
+      // A second, empty group inside the question's own: the reader skips it, the read-back can't
+      // tell which of the two holds the options.
+      const nested = optional.replace(
+        "</fieldset>",
+        '<fieldset class="ashby-application-form-input-radio-group"></fieldset></fieldset>',
+      );
+      const driver = await withQuestion(nested, TICKED);
+      await driver.open(URL_);
+      const error = await driver.fillAndSubmit(FILLS, RESUME).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual(["path:q-rate can't be read back", null]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses when an optional question found by its path is left blank",
+    async () => {
+      const driver = await withQuestion(optional);
+      await driver.open(URL_);
+      await driver.fillAndSubmit(FILLS, RESUME);
+      expect(await sent()).toMatchObject({ name: "Ada Example" });
     },
     TIMEOUT_MS,
   );

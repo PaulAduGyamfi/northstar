@@ -1,4 +1,5 @@
-// The extension's two settings, kept in chrome.storage.local (NS-128). The token is the
+// The extension's two settings (NS-128): the API's address, kept in chrome.storage.local, and
+// the key, kept in the extension's own store (key-store.ts, NS-532). The token is the
 // extension's own, scoped to its endpoints (ADR-0019); it is never a site password.
 
 export type Settings = { apiOrigin: string; token: string };
