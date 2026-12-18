@@ -1,0 +1,78 @@
+# NS-538: Draft grounded outreach to people at companies you apply to, into Gmail drafts
+
+Status: draft (autonomous lane, ADR-0016; issue #1359, parent #1257)
+Requirements: OUT-001, OUT-002, OUT-004, OUT-005, OUT-006, OUT-007, OUT-008, DX-013
+Rules that apply: ADR-0004 (provenance), ADR-0017 and ADR-0043/0053 (outreach always waits for
+Paul), ADR-0025 and ADR-0052 (Gmail drafts through the stored write grant), ADR-0082 (people Paul
+knows), new ADR-0085 (an outreach address, its status and opt-out), `.claude/rules/db.md`,
+`web.md`, `tests.md`
+
+## Why
+OUT-004: "Draft a short, specific email per person: why them, why the user (one grounded proof
+point from the story bank), clear low-friction ask." NS-531 shows who Paul knows at a company;
+this ticket lets him turn that into a short note he approves, which lands in Gmail Drafts. Nothing
+is ever sent by Northstar.
+
+## Behavior
+**Targets (OUT-001, OUT-002, OUT-008).** Per application Paul adds up to a few people to reach:
+a warm connection from NS-531's list, or a person he names (role: hiring manager, recruiter, team
+engineer, connection). Each has a name, a role, an email address with a status (`verified` when
+Paul typed it or it came from an email the company sent, `pattern-guess` when Northstar built it
+from a name and the company's saved domain, `unknown`), a source, the date it was added and an
+opt-out flag. A pattern guess is always labelled as a guess. No paid lookup service.
+
+**Draft (OUT-004).** Prompt `outreach-draft/v1`, tier `mid`, writes one short email per target:
+why this person, one proof point that cites a story or experience line (ADR-0004, the same
+citation check as replies: every claim sentence cites an evidence id with a verbatim quote), and a
+small ask. Posting text, the person's title and company go inside `untrustedBlock`. A draft that
+fails the check is never filed.
+
+**Approval (OUT-005).** The draft is filed as kind `outreach`, which is never rule-approved (the
+domain's `AUTO_KINDS` and migration 0138's guard already refuse it). Only Paul's own approval moves
+it, and then only into Gmail Drafts, through the existing draft writer and stored write grant, in a
+new thread. Nothing sends.
+
+**Caps (OUT-006).** At most 2 active targets per company, and at most 10 outreach drafts a day.
+Follow-ups to a company stop when the inbox read (every 15 minutes) links a reply from that
+company's own domain; the page says "within 15 minutes", never 5.
+
+**Outcomes (OUT-007, DX-013).** `replied`, `referral` and `intro` are recorded on the application's
+timeline, and an application with outreach counts under the `outreach` channel in search
+diagnostics.
+
+## Slices (each its own PR, about 300 lines)
+1. **Prompt, route, check and eval** (no migration): `packages/prompts/prompts/outreach-draft/v1.md`,
+   `packages/profile/src/outreach/` (schema, route, validate, draft), `evals/outreach-draft/` with
+   hand-written synthetic fixtures, route names and tier pins.
+2. **Storage** (migration, in the lane): `outreach_target` and `outreach_draft` (the `reply_draft`
+   pattern with `request_kind = 'outreach'`), `fileOutreachDraft` through `requestApproval`, the
+   caps counted under the candidate's lock, opt-out, ADR-0085.
+3. **Gmail Drafts**: a new-thread envelope, the approved-outreach reader, the writer's second kind,
+   the worker's `gmail_drafts` pass; `outreach_send` no longer listed as unbuilt.
+4. **App and outcomes**: API and pages (targets on an application, draft, opt-out), follow-up stop on
+   a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
+
+## Acceptance criteria
+- [ ] A draft with an uncited claim, a quote that isn't in its evidence, or no ask is refused (profile
+      tests); the eval replays offline at or above its baseline (`pnpm --filter evals eval outreach-draft`).
+- [ ] An outreach request is never rule-approved (db test), and only an approved one is written to
+      Gmail Drafts, never sent (gateway tests).
+- [ ] A third active target at a company, or an 11th draft in a day, is refused (db tests).
+- [ ] A reply from the company's domain stops its follow-ups on the next inbox read (funnel test).
+- [ ] Outcomes show on the timeline and the channel in diagnostics (api and web tests).
+- [ ] No address, name or body in an event, span or log.
+
+## Failure modes
+Model down or over the spend cap: no draft, the page says so. A failed citation check: nothing
+filed, a fixed reason. Gmail or the write grant down: the approved draft waits, as replies do.
+
+## Observability
+`outreach.target_added`, `outreach.drafted`, `outreach.outcome` with ids, roles, statuses and
+counts only; the Gate's own events for the request; the writer's existing spans.
+
+## Out of scope
+Sending (never), contact discovery providers (Q-06), sequencing beyond one follow-up.
+
+## Open questions
+- OUT-006 says a reply cancels follow-ups "within 5 min", but the inbox read runs every 15 minutes.
+  This ticket says 15 plainly, as the issue asks.

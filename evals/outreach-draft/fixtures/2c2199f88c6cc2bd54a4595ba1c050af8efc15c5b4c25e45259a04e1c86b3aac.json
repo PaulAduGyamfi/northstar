@@ -1,0 +1,27 @@
+{
+  "requestSha256": "2c2199f88c6cc2bd54a4595ba1c050af8efc15c5b4c25e45259a04e1c86b3aac",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval outreach-draft --record.",
+  "response": {
+    "id": "msg_handwritten_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"Hi Sam,\",\"cites\":[]},{\"text\":\"I'm applying for the Platform Engineer role at Hooli.\",\"cites\":[]},{\"text\":\"I wrote the on-call runbook for the payments team.\",\"cites\":[{\"id\":\"a-runbook\",\"quote\":\"Wrote the on-call runbook for the payments team.\"}]},{\"text\":\"Would you be open to a short call about the team?\",\"cites\":[]},{\"text\":\"Thanks for your time.\",\"cites\":[]}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

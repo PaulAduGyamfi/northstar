@@ -11,6 +11,7 @@ export const TIER_PINS: Readonly<Record<string, string>> = {
   "job-extract": "claude-haiku-5-5",
   "job-match": "claude-haiku-5-5",
   "mail-classify": "claude-opus-5-5",
+  "outreach-draft": "claude-opus-5-5",
   "positioning-thesis": "claude-sonnet-5-5",
   "profile-extract": "claude-sonnet-5-5",
   "question-confirm": "claude-haiku-5-5",

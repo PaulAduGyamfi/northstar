@@ -90,6 +90,14 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   Paul's name: they belong to the frame alone. It is off by default (`enabled: true` turns it on)
   and has no caller. Since NS-483 its prompt is v2 (follow-ups only when the evidence doesn't say
   what the person did), and its fixtures are real Opus recordings (6/6).
+- The `outreach-draft` route (NS-538, OUT-004) lives in `packages/profile/src/outreach/`. Call
+  it only through `draftOutreach`, and use only a draft `validateOutreachDraft` passed: one or two
+  claims that cite stories or atoms verbatim (the answer-draft rules plus `claimWordFailures`),
+  framing that is exactly one of the sentences `outreachFraming` built in plain code from the
+  person and the job (a posting's title or company only when `plainPart` finds it plain), and
+  exactly one of the fixed `ASKS`. It is off by default (`enabled: true` turns it on) and has no
+  caller yet. It runs on `top` with hand-written fixtures (ADR-0016 item 8); a move to `mid`, which
+  the issue asks for, follows ADR-0076 item 6 once Paul records it. Nothing it drafts is ever sent.
 - The `form-map` route (NS-162 item 3, ADR-0034 item 3) lives in `packages/pipeline/src/form-map.ts`.
   Call it only through `modelPicks`. It answers menu indexes only (`formMenu`: descriptions,
   never a value), and its picks go through `mapPicks` (code's pick first) and then `checkFieldMap`,

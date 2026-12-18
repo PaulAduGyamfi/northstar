@@ -1,0 +1,27 @@
+{
+  "requestSha256": "e12fa849785126b113444ecd89a000ea1779a9de67e22db24e6f214e34fc89e3",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval outreach-draft --record.",
+  "response": {
+    "id": "msg_handwritten_3",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"Hi Lee,\",\"cites\":[]},{\"text\":\"I'm applying for the Billing Engineer role at Umbrella.\",\"cites\":[]},{\"text\":\"I moved our billing jobs to a queue one at a time, and failed billing runs stopped.\",\"cites\":[{\"id\":\"s-migration\",\"quote\":\"I moved the jobs to a queue one at a time, and failed billing runs stopped.\"}]},{\"text\":\"Would you be willing to refer me for the role?\",\"cites\":[]},{\"text\":\"Thanks for your time.\",\"cites\":[]}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}
