@@ -57,9 +57,16 @@ export const HandoffPush = z
 export type HandoffPush = z.infer<typeof HandoffPush>;
 
 // The request kinds a push may name (NS-204): the Queue's own, never `vault_reveal`, which is
-// filed, approved and used in one transaction and never waits in the Queue.
+// filed, approved and used in one transaction and never waits in the Queue, and never
+// `career_dna_publish` (NS-525, ADR-0081 item 2): publishing is approved only on its own card in
+// the app, never from a notification. Each is named, since a new kind is included by default.
+const NEVER_PUSHED = [
+  "vault_reveal",
+  "career_dna_publish",
+] as const satisfies readonly ApprovalKind[];
+type NeverPushed = (typeof NEVER_PUSHED)[number];
 export const PUSH_REQUEST_KINDS = APPROVAL_KINDS.filter(
-  (k): k is Exclude<ApprovalKind, "vault_reveal"> => k !== "vault_reveal",
+  (k): k is Exclude<ApprovalKind, NeverPushed> => !(NEVER_PUSHED as readonly string[]).includes(k),
 );
 export type PushRequestKind = (typeof PUSH_REQUEST_KINDS)[number];
 
