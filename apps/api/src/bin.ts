@@ -1359,6 +1359,7 @@ try {
 
   // One public GitHub client, so project syncs and profile scans share its hourly budget.
   const publicGitHub = createPublicGitHub({ resolve: resolveGitHubHost, fetch });
+  // The deps and clock below are used only when no shared client is given; this one is.
   const githubReader = createGitHubReader(
     { resolve: resolveGitHubHost, fetch },
     Date.now,

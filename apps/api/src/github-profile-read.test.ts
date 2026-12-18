@@ -90,7 +90,7 @@ describe("createGitHubProfileReader (NS-530 slice 6a)", () => {
     });
     expect(calls).toEqual([
       "/users/coder-example",
-      "/users/Coder-Example/repos?type=owner&sort=pushed&per_page=100",
+      "/users/Coder-Example/repos?type=owner&sort=pushed&per_page=50",
       "/repos/Coder-Example/coder-example/readme",
     ]);
   });
@@ -100,8 +100,16 @@ describe("createGitHubProfileReader (NS-530 slice 6a)", () => {
       "/users/coder-example": { body: USER },
       "/users/Coder-Example/repos": { body: [README_REPO] },
     });
-    const result = await read("coder-example");
-    expect(result.ok && result.profile.hasProfileReadme).toBe(false);
+    expect(await read("coder-example")).toEqual({
+      ok: true,
+      profile: {
+        login: "Coder-Example",
+        bio: "Builds payment systems.",
+        blog: null,
+        hasProfileReadme: false,
+      },
+      repos: [expect.objectContaining({ name: "coder-example" })],
+    });
   });
 
   it("asks for no README when the account has no profile repo", async () => {
@@ -109,8 +117,16 @@ describe("createGitHubProfileReader (NS-530 slice 6a)", () => {
       "/users/coder-example": { body: USER },
       "/users/Coder-Example/repos": { body: [REPO] },
     });
-    const result = await read("coder-example");
-    expect(result.ok && result.profile.hasProfileReadme).toBe(false);
+    expect(await read("coder-example")).toEqual({
+      ok: true,
+      profile: {
+        login: "Coder-Example",
+        bio: "Builds payment systems.",
+        blog: null,
+        hasProfileReadme: false,
+      },
+      repos: [expect.objectContaining({ name: "ledger-tools" })],
+    });
     expect(calls).toHaveLength(2);
   });
 
@@ -137,6 +153,19 @@ describe("createGitHubProfileReader (NS-530 slice 6a)", () => {
     expect(await read("coder-example")).toEqual({ ok: false, reason: "github_response" });
   });
 
+  it("refuses an answered login that isn't a username, asking nothing more", async () => {
+    const { read, calls } = fixture({ "/users/coder-example": { body: { ...USER, login: ".." } } });
+    expect(await read("coder-example")).toEqual({ ok: false, reason: "github_response" });
+    expect(calls).toEqual(["/users/coder-example"]);
+  });
+
+  it("answers github_response when GitHub's answer is over the size cap", async () => {
+    const { read } = fixture({
+      "/users/coder-example": { body: { ...USER, bio: "x".repeat(600 * 1024) } },
+    });
+    expect(await read("coder-example")).toEqual({ ok: false, reason: "github_response" });
+  });
+
   it("fails the read when the README request fails for another reason than a 404", async () => {
     const { read } = fixture({
       "/users/coder-example": { body: USER },
@@ -149,7 +178,7 @@ describe("createGitHubProfileReader (NS-530 slice 6a)", () => {
   it("shares the hourly budget with the project reader", async () => {
     const { api, read } = fixture({ "/users/coder-example": { body: USER } });
     const projects = createGitHubReader({ resolve: async () => [], fetch }, () => 0, api);
-    // Spend the budget through the project reader's client (its requests 404 here).
+    // Spend the shared client's budget (these requests 404 here).
     for (let i = 0; i < GITHUB_HOURLY_BUDGET; i++) {
       await api.request("/repos/example/project").catch(() => undefined);
     }

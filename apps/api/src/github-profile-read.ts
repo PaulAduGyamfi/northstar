@@ -1,5 +1,5 @@
 import { GitHubUsername } from "@northstar/domain";
-import type { GitHubProfileFacts, GitHubRepoFacts } from "@northstar/sources";
+import { FetchRefused, type GitHubProfileFacts, type GitHubRepoFacts } from "@northstar/sources";
 import { z } from "zod";
 import { type GitHubReadError, GitHubReadFailure, type PublicGitHub } from "./github-public.js";
 
@@ -13,10 +13,13 @@ export type GitHubProfileRead =
   | { ok: false; reason: "invalid" | GitHubReadError };
 
 // The repos listed: one page, the most recently pushed first (the audit looks at 20 of them).
-const REPOS_PER_PAGE = 100;
+// 50, not 100: GitHub's full repo objects run to several KB each, and the client caps an answer
+// at 512 KiB.
+const REPOS_PER_PAGE = 50;
 
 const User = z.object({
-  login: z.string(),
+  // Checked as a username: the answered login goes into the next requests' paths.
+  login: GitHubUsername,
   // Organizations have no profile to scan.
   type: z.literal("User"),
   bio: z.string().max(10_000).nullable(),
@@ -89,7 +92,10 @@ export function createGitHubProfileReader(api: PublicGitHub) {
         reason:
           error instanceof GitHubReadFailure
             ? error.reason
-            : error instanceof SyntaxError || error instanceof z.ZodError
+            : error instanceof SyntaxError ||
+                error instanceof z.ZodError ||
+                // An answer over the size cap is GitHub answering, not GitHub being unreachable.
+                (error instanceof FetchRefused && error.code === "too_large")
               ? "github_response"
               : // safeFetch's refusals and network errors: GitHub couldn't be reached safely.
                 "github_network",

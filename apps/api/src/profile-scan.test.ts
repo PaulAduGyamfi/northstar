@@ -124,6 +124,13 @@ describe("POST /profile/scan/github", () => {
     expect(saved).toEqual([{ source: "github", outcome: "rate_limit", findings: [] }]);
   });
 
+  it("stores and answers an invalid username's outcome", async () => {
+    answer = { ok: false, reason: "invalid" };
+    const res = await scan({ username: "not a name" });
+    expect([res.status, JSON.parse(res.body)]).toEqual([200, { outcome: "invalid", findings: [] }]);
+    expect(saved).toEqual([{ source: "github", outcome: "invalid", findings: [] }]);
+  });
+
   it("answers 503 without the store's error when the scan can't be stored", async () => {
     failSave = true;
     const res = await scan({ username: "coder-example" });
