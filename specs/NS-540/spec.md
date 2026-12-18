@@ -1,4 +1,4 @@
-# NS-539: Public Career DNA preview from an uploaded resume, off by default
+# NS-540: Public Career DNA preview from an uploaded resume, off by default
 
 Status: part 0 (the decision record) in review; the build waits for Paul's acceptance of ADR-0084
 Requirements: DNA-010, NFR-SEC-004, NFR-SEC-005

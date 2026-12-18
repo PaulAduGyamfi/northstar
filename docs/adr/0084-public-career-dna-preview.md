@@ -7,7 +7,7 @@ endpoint)
 DNA-010 (deferred, P4) asks for a free public Career DNA. Anyone uploads a resume and gets their
 own report, which leads them into Northstar. The requirement says it "needs an ADR covering data
 retention and deletion, abuse, cost per report and consent before it is built". It also depends on
-Q-02 (multi-tenant), which is still open (`docs/open-questions.md`). NS-539 (#1362) is the first
+Q-02 (multi-tenant), which is still open (`docs/open-questions.md`). NS-540 (#1362) is the first
 build. Its parent is #1257, workstream 5. The backlog's spike NS-131 (DNA-009 and DNA-010) is
 answered for DNA-010 by this record.
 
