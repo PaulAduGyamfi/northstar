@@ -17,6 +17,7 @@ import type { NotifyInput } from "./workflows/notify.js";
 import { type PipelineInput, pipelineInputProblem } from "./workflows/pipeline-plan.js";
 import type { PostingCheckInput } from "./workflows/posting-check.js";
 import type { PrepPlanInput } from "./workflows/prep-plan.js";
+import type { ProviderPollInput } from "./workflows/provider-poll.js";
 import type { RelayInput } from "./workflows/relay.js";
 import type { StarterInput } from "./workflows/starter.js";
 import type { SubmissionInput } from "./workflows/submission.js";
@@ -77,6 +78,8 @@ export const DISCOVERY_SEED_WORKFLOW_ID = "discovery-seed";
 export const POSTING_CHECK_WORKFLOW_ID = "posting-check";
 // The one interview prep planning loop (NS-355 slice 2).
 export const PREP_PLAN_WORKFLOW_ID = "prep-plan";
+// The one job-data provider poll (NS-527).
+export const PROVIDER_POLL_WORKFLOW_ID = "provider-poll";
 // The Gmail and Calendar reads with the stored grant (NS-320 slice 3): one workflow per kind.
 export const googleReadsWorkflowId = (what: GoogleReadsInput["what"]): string =>
   `google-reads-${what}`;
@@ -340,6 +343,31 @@ export async function ensurePostingCheck(
   });
 }
 
+// Starts the one job-data provider poll (NS-527), or keeps the one already running.
+export async function ensureProviderPoll(
+  port: TemporalPort,
+  input: ProviderPollInput,
+): Promise<void> {
+  for (const id of input.candidateIds) {
+    if (!UUID.test(id)) throw new Error("candidateIds: every id must be a uuid");
+  }
+  await port.start("providerPollWorkflow", {
+    workflowId: PROVIDER_POLL_WORKFLOW_ID,
+    args: [input],
+    reuse: "existing",
+  });
+}
+
+// Minutes between provider passes: one request a pass spread over the day's cap, never more
+// often than hourly (the provider's own advice) or less than daily. 4 a day is every 6 hours.
+export function providerPollMinutes(dailyRequests: number): number {
+  return Math.min(24 * 60, Math.max(60, Math.ceil((24 * 60) / Math.max(1, dailyRequests))));
+}
+
+// Whether the provider's poll may start: `JOB_DATA=on` and a real key (NS-527).
+const providerPollReady = (config: Partial<Pick<WorkerConfig, "jobData">>): boolean =>
+  config.jobData?.on === true && config.jobData.apiKey !== null;
+
 // Starts the one interview prep planning loop (NS-355 slice 2), or keeps the one already running.
 export async function ensurePrepPlan(port: TemporalPort, input: PrepPlanInput): Promise<void> {
   for (const id of input.candidateIds) {
@@ -389,7 +417,9 @@ export async function ensureGoogleWrites(
 export async function ensureLoops(
   port: TemporalPort,
   config: Pick<WorkerConfig, "push"> &
-    Partial<Pick<WorkerConfig, "googleReads" | "googleWrites" | "draftingLlm" | "prep">>,
+    Partial<
+      Pick<WorkerConfig, "googleReads" | "googleWrites" | "draftingLlm" | "prep" | "jobData">
+    >,
   candidateIds: string[],
 ): Promise<void> {
   await ensureStaleSweep(port, { candidateIds });
@@ -406,6 +436,14 @@ export async function ensureLoops(
   // Always (#794 item 31): hourly, it re-checks saved jobs' postings so a closed one leaves the
   // queue. Each job site's `source:<ats>` switch and breaker hold its postings back.
   await ensurePostingCheck(port, { candidateIds });
+  // The job-data provider (NS-527): only while JOB_DATA=on with a real key. Each pass's request
+  // still passes the client's switch, breaker and daily and monthly caps.
+  if (config.jobData && providerPollReady(config)) {
+    await ensureProviderPoll(port, {
+      candidateIds,
+      intervalMinutes: providerPollMinutes(config.jobData.dailyRequests),
+    });
+  }
   // Gmail and Calendar reads with the stored grant (NS-320 slice 3): only while their client and
   // the vault key are set. Since NS-374 item 38 the inbox runs without a Claude key too: linking,
   // rule-sorted mail, status moves and nudges go ahead, and model sorting and grading wait for a
@@ -432,9 +470,10 @@ export async function ensureLoops(
 // conditions above.
 export function loopsNotStarted(
   config: Pick<WorkerConfig, "push"> &
-    Partial<Pick<WorkerConfig, "googleReads" | "googleWrites" | "prep">>,
+    Partial<Pick<WorkerConfig, "googleReads" | "googleWrites" | "prep" | "jobData">>,
 ): WorkerLoop[] {
   return [
+    ...(providerPollReady(config) ? [] : (["provider_poll"] as const)),
     ...(config.push === null ? (["notify"] as const) : []),
     ...(config.googleReads ? [] : (["google_inbox", "google_interviews"] as const)),
     ...(config.prep?.config ? [] : (["prep_plan"] as const)),

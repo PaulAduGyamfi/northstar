@@ -14,6 +14,7 @@ import {
   isNotFound,
   loopsNotStarted,
   NOTIFY_WORKFLOW_ID,
+  providerPollMinutes,
   RELAY_WORKFLOW_ID,
   roundWaiting,
   SWEEP_WORKFLOW_ID,
@@ -200,11 +201,61 @@ describe("loopsNotStarted (the 2026-12-10 click-through)", () => {
         googleReads: reads as never,
         googleWrites: reads as never,
         prep: { config: {} as never, problem: null },
+        jobData: { on: true, apiKey: "test-key", dailyRequests: 4, monthlyRequests: 90 },
       }),
     ]).toEqual([
-      ["notify", "google_inbox", "google_interviews", "prep_plan", "gmail_drafts", "prep_writes"],
+      [
+        "provider_poll",
+        "notify",
+        "google_inbox",
+        "google_interviews",
+        "prep_plan",
+        "gmail_drafts",
+        "prep_writes",
+      ],
       [],
     ]);
+  });
+
+  it("leaves the provider's poll off while JOB_DATA is off or no real key is set (NS-527)", () => {
+    const jobData = { on: true, apiKey: "test-key", dailyRequests: 4, monthlyRequests: 90 };
+    expect([
+      loopsNotStarted({ push: {} as never, jobData: { ...jobData, on: false } }).includes(
+        "provider_poll",
+      ),
+      loopsNotStarted({ push: {} as never, jobData: { ...jobData, apiKey: null } }).includes(
+        "provider_poll",
+      ),
+      loopsNotStarted({ push: {} as never, jobData }).includes("provider_poll"),
+    ]).toEqual([true, true, false]);
+  });
+});
+
+describe("ensureLoops' job-data provider poll (NS-527)", () => {
+  const jobData = { on: true, apiKey: "test-key", dailyRequests: 4, monthlyRequests: 90 };
+  const provider = (t: ReturnType<typeof fakeTemporal>) =>
+    t.starts.filter(
+      (s) => (s as { workflowType: string }).workflowType === "providerPollWorkflow",
+    ) as { args: unknown[] }[];
+
+  it("starts it with the interval its daily cap allows only while on with a real key", async () => {
+    const on = fakeTemporal();
+    const off = fakeTemporal();
+    const noKey = fakeTemporal();
+    await ensureLoops(on.port, { push: null, jobData }, [CANDIDATE]);
+    await ensureLoops(off.port, { push: null, jobData: { ...jobData, on: false } }, [CANDIDATE]);
+    await ensureLoops(noKey.port, { push: null, jobData: { ...jobData, apiKey: null } }, [
+      CANDIDATE,
+    ]);
+    expect([
+      provider(on).map((s) => s.args[0]),
+      provider(off).length,
+      provider(noKey).length,
+    ]).toEqual([[{ candidateIds: [CANDIDATE], intervalMinutes: 360 }], 0, 0]);
+  });
+
+  it("spreads the day's requests over the day, never more often than hourly", () => {
+    expect([1, 4, 24, 100].map(providerPollMinutes)).toEqual([1440, 360, 60, 60]);
   });
 });
 

@@ -167,7 +167,15 @@ export {
   type JobDataEndpoint,
   jobDataUrl,
 } from "./jobdata/endpoints.js";
+// The provider's poll pass (NS-527): a request from Paul's preferences, saved without discovery.
+export {
+  type ProviderPassDeps,
+  type ProviderPassResult,
+  providerFields,
+  providerPass,
+} from "./jobdata/pass.js";
 export { type JobDataPosting, parseExpiredIds, parseJobs } from "./jobdata/postings.js";
+export { phrase, providerQuery } from "./jobdata/query.js";
 export { findJobPosting, fromJsonLd } from "./jsonld.js";
 // Posting liveness (NS-173), for the worker's own loop (#794 item 31) as well as `jobs check`.
 export {

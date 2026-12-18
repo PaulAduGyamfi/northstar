@@ -294,6 +294,11 @@ pnpm --filter @northstar/sources jobs poll
 ```
 
 Tier 3 polls hourly. Each read processes one response, up to 2,000 entries.
+
+With a job-data key in the apps' settings file and `JOB_DATA=on`, the worker also asks a licensed
+job-data service for the day's new career-site postings matching your saved job titles (and
+places, unless you want remote work), within the daily and monthly request caps. Saved postings
+are deduplicated against your other jobs and scored like any other (NS-527).
 Alongside RSS, Atom and JSON Feed, Northstar accepts Arbeitnow job-board JSON
 (`data`) and schema.org JSON-LD (`@graph` containing `JobPosting` objects with
 `url`, `title` and `hiringOrganization`). Structured entries with explicit payment
