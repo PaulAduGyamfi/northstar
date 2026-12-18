@@ -67,6 +67,7 @@ import {
 } from "./driver.js";
 import { checkGenericCollected, collectGenericPage } from "./generic-collect.js";
 import { collectApplyEntries, nextApplyEntry, sameApplyEntry } from "./generic-entry.js";
+import { leverPickPlace, leverPlaceBox, leverPlaceSettled } from "./lever-place.js";
 import { openPosting, settle } from "./navigation.js";
 import {
   checkedStep,
@@ -396,6 +397,9 @@ export function genericChoose(
 
 // How often the location box's suggestions are read again while the site looks the place up.
 const PLACE_POLL_MS = 250;
+// Lever's place lookup asks for suggestions from key presses, not from a pasted value (NS-494):
+// the place is typed a key at a time, about as fast as a person types.
+const LEVER_TYPE_DELAY_MS = 60;
 
 // hCaptcha's own service (NS-480): https on the default port, hcaptcha.com or a subdomain, by the
 // parsed host, so a lookalike such as hcaptcha.com.example.net is not it.
@@ -748,6 +752,69 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     }
   }
 
+  // The Lever place boxes this fill picked a suggestion in (NS-494): read back as a pick that took,
+  // since the box then holds the place as Lever names it, not the typed words.
+  let leverPlaced = new Set<string>();
+
+  // Lever's location box (NS-494): type the approved place a key at a time, wait for the site's
+  // own suggestions, and click the one row that is that place (its words, or its words and
+  // Lever's country code). Nothing else is clicked or pressed: never Enter, never the first row.
+  async function chooseLeverPlace(index: number, locator: string, value: string): Promise<void> {
+    const where = shown(locator);
+    // Typed as keys, a line break would press Enter and a tab would move to the next field: a
+    // place never holds one, so such a value is refused before any key (security review).
+    if (/\p{Cc}/u.test(value)) throw new DriverError(`${where} has a value it can't type`);
+    const box = await targetOf(index, locator);
+    if (!box.pressSequentially) throw new DriverError(`${where} can't be typed a key at a time`);
+    guard();
+    await box.fill("");
+    guard();
+    await box.pressSequentially(value, { delay: LEVER_TYPE_DELAY_MS });
+    const until = Date.now() + timeout;
+    let match: { index: number; count: number };
+    for (;;) {
+      guard();
+      const answer = await page.evaluate(leverPickPlace, { index, value });
+      if (answer.state === "match") {
+        match = answer;
+        break;
+      }
+      if (answer.state !== "wait") {
+        throw new DriverError(`${where} offered no single match (${answer.state})`);
+      }
+      if (Date.now() >= until) throw new DriverError(`${where} offered no places`);
+      // The suggestions come from the site's own lookup: ask again shortly.
+      await page.waitForTimeout(PLACE_POLL_MS);
+    }
+    // The page's answer is checked here before it names anything: whole numbers, the row inside
+    // the list (it builds the click's selector).
+    const { index: at, count } = match;
+    if (!Number.isInteger(count) || !Number.isInteger(at) || at < 0 || at >= count) {
+      throw new DriverError(`${where}'s list changed`);
+    }
+    // A real pointer press on that one row, found by its place among all the form's rows in
+    // document order (the same list the helper counted), once the browser's own count agrees
+    // and the page still gives the same row.
+    const rows = page.locator(FORMS).nth(index).locator(".dropdown-location");
+    guard();
+    if ((await rows.count()) !== count) throw new DriverError(`${where}'s list changed`);
+    guard();
+    const again = await page.evaluate(leverPickPlace, { index, value });
+    if (again.state !== "match" || again.index !== at || again.count !== count) {
+      throw new DriverError(`${where}'s list changed`);
+    }
+    guard();
+    await rows.nth(at).click();
+    // The pick must take: the box and Lever's hidden field name the place, and the list closed.
+    for (;;) {
+      guard();
+      if ((await page.evaluate(leverPlaceSettled, { index, value })) !== null) break;
+      if (Date.now() >= until) throw new DriverError(`${where} didn't take the picked place`);
+      await page.waitForTimeout(PLACE_POLL_MS);
+    }
+    leverPlaced.add(locator);
+  }
+
   async function fillOne(index: number, approved: GenericFormPage, fill: GenericFill) {
     const field = approved.fields.find((f) => f.locator === fill.locator);
     if (!field || field.kind !== fill.kind)
@@ -757,6 +824,16 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       // application container before anything is typed into it.
       if (index === NO_FORM && (await currentValue(index, fill.locator)).count !== 1) {
         throw new DriverError(`${shown(fill.locator)} isn't on the approved page`);
+      }
+      if (
+        fill.kind === "text" &&
+        index >= 0 &&
+        host === LEVER_HOST &&
+        fill.locator === "location" &&
+        (await page.evaluate(leverPlaceBox, { index }))
+      ) {
+        await chooseLeverPlace(index, fill.locator, fill.value);
+        return;
       }
       const target = await targetOf(index, fill.locator);
       guard();
@@ -1073,6 +1150,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         // click or input handler) would put the answers in the URL: such a navigation is aborted.
         blockQueryNavigation = opened.getMethod;
         stage = "fill_fields";
+        leverPlaced = new Set();
         for (const fill of fills) {
           detail = fill.kind;
           await fillOne(opened.index, opened.page, fill);
@@ -1124,7 +1202,14 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         stage = "readback_values";
         for (const fill of fills) {
           detail = fill.kind;
-          if (!holds(fill, await currentValue(opened.index, fill.locator))) {
+          // A Lever place holds the place Lever wrote for the approved one, not the typed words.
+          const held = leverPlaced.has(fill.locator)
+            ? (await page.evaluate(leverPlaceSettled, {
+                index: opened.index,
+                value: fill.value,
+              })) !== null
+            : holds(fill, await currentValue(opened.index, fill.locator));
+          if (!held) {
             throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
           }
         }

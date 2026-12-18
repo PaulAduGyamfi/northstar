@@ -4,7 +4,7 @@ Parent: #794
 
 ## Why
 
-Fill-only runs on two Lever postings (Palantir, Veeva) stopped at `page_challenge` before
+Fill-only runs on two Lever postings stopped at `page_challenge` before
 anything was typed. A visible Chrome showed the form with no puzzle: Lever mounts an invisible
 hCaptcha whose widget and frames stay hidden until the site decides to challenge. The reader
 counted the `.h-captcha` widget itself as a shown CAPTCHA, and the form's only submit button is

@@ -1048,6 +1048,127 @@ describe("Lever's application form", () => {
     ]);
   });
 
+  // Lever's location lookup (NS-494): typed keys open its suggestions; a click on one writes the
+  // place as Lever names it into the box and into the hidden `selectedLocation` field.
+  function placePage(suggestions: string[]) {
+    let shown = false;
+    let box: FakeElement | null = null;
+    let hidden: FakeElement | null = null;
+    const rows = () =>
+      suggestions.map((words) => ({
+        ...el("div", { class: "dropdown-location" }),
+        textContent: words,
+        offsetParent: shown ? {} : null,
+        closest: () => null,
+        querySelectorAll: () => [],
+      }));
+    const p = fakePage({
+      pages: {
+        [LEVER_APPLY]: () => {
+          box = el(
+            "input",
+            { name: "location", type: "text", class: "location-input" },
+            { label: "Current location" },
+          );
+          hidden = el("input", { name: "selectedLocation", type: "hidden" });
+          const page = doc([[...leverForm().slice(0, 1), box, hidden, ...leverForm().slice(1)]], {
+            formAttrs: { method: "post" },
+            others: [hiddenFrame()],
+          });
+          const form = page.forms[0];
+          if (form) Object.assign(form, { querySelectorAll: () => (shown ? rows() : []) });
+          return page;
+        },
+      },
+      afterSubmit: { url: `https://${LEVER_HOST}/thanks`, page: () => doc([], { text: "Thanks" }) },
+      // A click on a suggestion row picks it: the n-th shown row, by the driver's own selector.
+      onClick: (selector) => {
+        const at = /\.dropdown-location >> nth=(\d+)$/.exec(selector);
+        if (!at || !box || !hidden) return false;
+        const words = suggestions[Number(at[1])] ?? "";
+        Object.assign(box, { value: words });
+        Object.assign(hidden, { value: JSON.stringify({ name: words, id: "0123abcd" }) });
+        shown = false;
+        return true;
+      },
+    });
+    p.before.set("pressSequentially", () => {
+      shown = true;
+    });
+    return p;
+  }
+  const PLACE = [
+    ...NAME,
+    { locator: "location", kind: "text" as const, value: "Austin, TX", optionIndex: null },
+  ];
+
+  it("types the place a key at a time, clicks the one suggestion that is it, and presses submit once (NS-494)", async () => {
+    const p = placePage(["Austin, MN, USA", "Austin, TX, USA"]);
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    expect((await driver.open(LEVER_APPLY)).kind).toBe("form");
+    await driver.fillAndSubmit(PLACE, []);
+    expect(
+      p.actions.filter((a) => a.action === "pressSequentially" || a.action === "click"),
+    ).toEqual([
+      {
+        action: "pressSequentially",
+        selector: 'xpath=//form >> nth=0 >> [name="location"]',
+        value: "Austin, TX",
+      },
+      { action: "click", selector: "xpath=//form >> nth=0 >> .dropdown-location >> nth=1" },
+      { action: "click", selector: 'xpath=//form >> nth=0 >> button[type="button"]#btn-submit' },
+    ]);
+  });
+
+  it("types no key of a place holding a line break or tab, which would press Enter or move on (NS-494)", async () => {
+    for (const value of ["Austin,\nTX", "Austin,\tTX"]) {
+      const p = placePage(["Austin, TX, USA"]);
+      const driver = createGenericDriver({
+        context: fakeContext(),
+        page: p,
+        host: LEVER_HOST,
+        checks: checks(),
+      });
+      await driver.open(LEVER_APPLY);
+      const fills = [...NAME, { ...PLACE[1], value } as (typeof PLACE)[number]];
+      await expect(driver.fillAndSubmit(fills, [])).rejects.toThrow(/value it can't type/);
+      expect(p.actions.some((a) => a.action === "pressSequentially" || a.action === "click")).toBe(
+        false,
+      );
+    }
+  });
+
+  it("presses nothing when two suggestions are the approved place (NS-494)", async () => {
+    const p = placePage(["Austin, TX, USA", "Austin, TX"]);
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    await driver.open(LEVER_APPLY);
+    await expect(driver.fillAndSubmit(PLACE, [])).rejects.toThrow(/no single match \(several\)/);
+    expect(p.actions.some((a) => a.action === "click")).toBe(false);
+  });
+
+  it("presses nothing when no suggestion is the approved place (NS-494)", async () => {
+    const p = placePage(["Austin, MN, USA", "East Austin, TX, USA"]);
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    await driver.open(LEVER_APPLY);
+    await expect(driver.fillAndSubmit(PLACE, [])).rejects.toThrow(/no single match \(none\)/);
+    expect(p.actions.some((a) => a.action === "click")).toBe(false);
+  });
+
   it("refuses the same shape on any other host", async () => {
     const apply = `https://${HOST}/example/apply`;
     const driver = createGenericDriver({
