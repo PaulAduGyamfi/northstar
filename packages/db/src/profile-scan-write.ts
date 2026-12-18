@@ -1,0 +1,169 @@
+import {
+  type CandidateId,
+  PROFILE_SCAN_SOURCES,
+  ProfileFinding,
+  type ProfileScanSource,
+} from "@northstar/domain";
+import { asc, desc, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+import type { Db } from "./db.js";
+import { profileFinding, profileScan } from "./profile-scan-schema.js";
+import { appendEvent, inSpan } from "./resilience-event.js";
+
+// Profile scans (NS-530 slice 5, PRF-001…005). A run of one scanner is stored as one scan row and
+// its findings, all or nothing, with a `profile.scanned` event. Fixed codes and cleaned subjects
+// only: the event and span carry the source, the outcome code and counts, never a subject.
+
+// At most this many findings a scan (the table's CHECK): a scanner that says more is a bug.
+export const MAX_SCAN_FINDINGS = 500;
+
+// `ok`, or a reader's refusal code: lowercase words joined by underscores, never a message.
+const Outcome = z.string().regex(/^[a-z][a-z_]{0,39}$/);
+
+export type ProfileScanInput = {
+  candidateId: CandidateId;
+  source: ProfileScanSource;
+  outcome: string;
+  findings: readonly unknown[];
+};
+
+export type SaveProfileScanError =
+  | { kind: "InvalidOutcome" }
+  // A refused scan read nothing, so it has nothing to say.
+  | { kind: "FindingsOnRefusal" }
+  | { kind: "TooManyFindings" }
+  // The finding at this place isn't a valid finding of the scan's own source.
+  | { kind: "InvalidFinding"; index: number };
+
+export type StoredProfileScan = {
+  scanId: string;
+  source: ProfileScanSource;
+  outcome: string;
+  createdAt: Date;
+  findings: ProfileFinding[];
+};
+
+// Stores one scanner's run. Findings are checked by the domain's ProfileFinding (fixed codes, a
+// cleaned subject) and must all be the scan's own source.
+export async function saveProfileScan(
+  db: Db,
+  input: ProfileScanInput,
+): Promise<{ ok: true; value: { scanId: string } } | { ok: false; error: SaveProfileScanError }> {
+  if (!Outcome.safeParse(input.outcome).success) {
+    return { ok: false, error: { kind: "InvalidOutcome" } };
+  }
+  if (input.outcome !== "ok" && input.findings.length > 0) {
+    return { ok: false, error: { kind: "FindingsOnRefusal" } };
+  }
+  if (input.findings.length > MAX_SCAN_FINDINGS) {
+    return { ok: false, error: { kind: "TooManyFindings" } };
+  }
+  const findings: ProfileFinding[] = [];
+  for (const [index, raw] of input.findings.entries()) {
+    const parsed = ProfileFinding.safeParse(raw);
+    if (!parsed.success || parsed.data.source !== input.source) {
+      return { ok: false, error: { kind: "InvalidFinding", index } };
+    }
+    findings.push(parsed.data as ProfileFinding);
+  }
+  const attributes = {
+    "northstar.profile_scan.source": input.source,
+    "northstar.profile_scan.outcome": input.outcome,
+    "northstar.profile_scan.findings": findings.length,
+  };
+  return inSpan("profile.scan", attributes, (span) =>
+    db.transaction(async (tx) => {
+      const [scan] = await tx
+        .insert(profileScan)
+        .values({
+          candidateId: input.candidateId,
+          source: input.source,
+          outcome: input.outcome,
+          findingCount: findings.length,
+        })
+        .returning({ id: profileScan.id, createdAt: profileScan.createdAt });
+      if (!scan) throw new Error("profile_scan insert returned no row");
+      if (findings.length > 0) {
+        await tx.insert(profileFinding).values(
+          findings.map((f, position) => ({
+            scanId: scan.id,
+            code: f.code,
+            subject: f.subject,
+            profile: f.profile,
+            position,
+          })),
+        );
+      }
+      await appendEvent(tx, span, {
+        candidateId: input.candidateId,
+        aggregate: `profile_scan:${scan.id}`,
+        type: "profile.scanned",
+        actor: "system",
+        // Fixed words only: the feed shows this sentence.
+        reason: "Checked one of your profiles",
+        // The source, the outcome code and a count: never a subject.
+        payload: {
+          scanId: scan.id,
+          source: input.source,
+          outcome: input.outcome,
+          findings: findings.length,
+        },
+        idempotencyKey: `profile_scan:${scan.id}`,
+        at: scan.createdAt,
+      });
+      return { ok: true as const, value: { scanId: scan.id } };
+    }),
+  );
+}
+
+// The newest scan of each source with its findings in the scanner's order; a source never
+// scanned is left out.
+export async function readLatestProfileScans(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<StoredProfileScan[]> {
+  const scans = await db
+    .selectDistinctOn([profileScan.source], {
+      id: profileScan.id,
+      source: profileScan.source,
+      outcome: profileScan.outcome,
+      createdAt: profileScan.createdAt,
+    })
+    .from(profileScan)
+    .where(eq(profileScan.candidateId, candidateId))
+    .orderBy(profileScan.source, desc(profileScan.createdAt), desc(profileScan.id));
+  if (scans.length === 0) return [];
+  const rows = await db
+    .select()
+    .from(profileFinding)
+    .where(
+      inArray(
+        profileFinding.scanId,
+        scans.map((s) => s.id),
+      ),
+    )
+    .orderBy(asc(profileFinding.position));
+  const order = new Map<string, number>(PROFILE_SCAN_SOURCES.map((s, i) => [s, i]));
+  return scans
+    .map((s) => {
+      const source = s.source as ProfileScanSource;
+      return {
+        scanId: s.id,
+        source,
+        outcome: s.outcome,
+        createdAt: s.createdAt,
+        findings: rows
+          .filter((r) => r.scanId === s.id)
+          .map(
+            (r) =>
+              ({
+                source,
+                code: r.code,
+                subject: r.subject,
+                profile: r.profile,
+              }) as ProfileFinding,
+          ),
+      };
+    })
+    .sort((a, b) => (order.get(a.source) ?? 0) - (order.get(b.source) ?? 0));
+}
