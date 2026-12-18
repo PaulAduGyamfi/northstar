@@ -75,6 +75,8 @@ export * from "./pipeline-metrics.js";
 export * from "./postal-address.js";
 export * from "./prep-plan.js";
 export * from "./preparable.js";
+// Profile scanners' findings as fixed codes (NS-530, PRF-001…005).
+export * from "./profile-findings.js";
 export * from "./push-endpoint.js";
 export * from "./push-payload.js";
 // The question canon and its matcher (NS-249, moved from packages/profile): plain code the Gate
