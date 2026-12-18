@@ -1156,6 +1156,41 @@ describe("Lever's application form", () => {
     expect(p.actions.some((a) => a.action === "click")).toBe(false);
   });
 
+  it("picks Lever's coded row for a place saved with its state's full name, then presses submit once (NS-495)", async () => {
+    const p = placePage([
+      "Springfield, Ohio, OH, USA",
+      "Springfield, OH, USA",
+      "Springfield, IL, USA",
+    ]);
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    await driver.open(LEVER_APPLY);
+    const fills = [...NAME, { ...PLACE[1], value: "Springfield, Ohio" } as (typeof PLACE)[number]];
+    await driver.fillAndSubmit(fills, []);
+    expect(p.actions.filter((a) => a.action === "click")).toEqual([
+      { action: "click", selector: "xpath=//form >> nth=0 >> .dropdown-location >> nth=1" },
+      { action: "click", selector: 'xpath=//form >> nth=0 >> button[type="button"]#btn-submit' },
+    ]);
+  });
+
+  it("presses nothing for a place saved with its state's full name when only another state is offered (NS-495)", async () => {
+    const p = placePage(["Springfield, IL, USA", "East Springfield, OH, USA"]);
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    await driver.open(LEVER_APPLY);
+    const fills = [...NAME, { ...PLACE[1], value: "Springfield, Ohio" } as (typeof PLACE)[number]];
+    await expect(driver.fillAndSubmit(fills, [])).rejects.toThrow(/no single match \(none\)/);
+    expect(p.actions.some((a) => a.action === "click")).toBe(false);
+  });
+
   it("presses nothing when no suggestion is the approved place (NS-494)", async () => {
     const p = placePage(["Austin, MN, USA", "East Austin, TX, USA"]);
     const driver = createGenericDriver({

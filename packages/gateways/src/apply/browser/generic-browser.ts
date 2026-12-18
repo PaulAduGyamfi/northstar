@@ -67,7 +67,12 @@ import {
 } from "./driver.js";
 import { checkGenericCollected, collectGenericPage } from "./generic-collect.js";
 import { collectApplyEntries, nextApplyEntry, sameApplyEntry } from "./generic-entry.js";
-import { leverPickPlace, leverPlaceBox, leverPlaceSettled } from "./lever-place.js";
+import {
+  leverPickPlace,
+  leverPlaceBox,
+  leverPlaceForms,
+  leverPlaceSettled,
+} from "./lever-place.js";
 import { openPosting, settle } from "./navigation.js";
 import {
   checkedStep,
@@ -770,11 +775,13 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     await box.fill("");
     guard();
     await box.pressSequentially(value, { delay: LEVER_TYPE_DELAY_MS });
+    // Lever names places by codes ("Bronx, NY, USA"): its spellings of a "City, Region" place.
+    const forms = leverPlaceForms(value);
     const until = Date.now() + timeout;
     let match: { index: number; count: number };
     for (;;) {
       guard();
-      const answer = await page.evaluate(leverPickPlace, { index, value });
+      const answer = await page.evaluate(leverPickPlace, { index, value, forms });
       if (answer.state === "match") {
         match = answer;
         break;
@@ -799,7 +806,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     guard();
     if ((await rows.count()) !== count) throw new DriverError(`${where}'s list changed`);
     guard();
-    const again = await page.evaluate(leverPickPlace, { index, value });
+    const again = await page.evaluate(leverPickPlace, { index, value, forms });
     if (again.state !== "match" || again.index !== at || again.count !== count) {
       throw new DriverError(`${where}'s list changed`);
     }
@@ -808,7 +815,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     // The pick must take: the box and Lever's hidden field name the place, and the list closed.
     for (;;) {
       guard();
-      if ((await page.evaluate(leverPlaceSettled, { index, value })) !== null) break;
+      if ((await page.evaluate(leverPlaceSettled, { index, value, forms })) !== null) break;
       if (Date.now() >= until) throw new DriverError(`${where} didn't take the picked place`);
       await page.waitForTimeout(PLACE_POLL_MS);
     }
@@ -1207,6 +1214,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             ? (await page.evaluate(leverPlaceSettled, {
                 index: opened.index,
                 value: fill.value,
+                forms: leverPlaceForms(fill.value),
               })) !== null
             : holds(fill, await currentValue(opened.index, fill.locator));
           if (!held) {
