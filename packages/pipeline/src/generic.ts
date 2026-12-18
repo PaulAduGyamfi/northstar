@@ -1,6 +1,7 @@
 import {
   ashbyCityPickerValue,
   askedAs,
+  asksLatestSchool,
   CANONICAL_QUESTIONS,
   type ContactDetails,
   contactFieldOf,
@@ -20,8 +21,10 @@ import {
   isLookupBox,
   isNegatedQuestion,
   isResumeLabel,
+  isSingleChoiceKind,
   knownWording,
   LOOKUP_KEY,
+  MAX_GENERIC_OPTIONS,
   type MappedField,
   namesCoverLetter,
   officeAttendance,
@@ -33,6 +36,7 @@ import {
   postalAddressFieldOf,
   postalAddressOption,
   type Result,
+  schoolOption,
   takesOwnChoice,
   type ValueKey,
   yesNoOption,
@@ -74,6 +78,8 @@ export type MapContext = {
   // Paul's current cover letter, else the one drafted for this application (NS-390): the PDF a
   // required cover letter upload takes. Absent or null when there is none.
   coverLetter?: PackageFile | null;
+  // The newest school in Paul's profile (NS-497); absent or null when it doesn't name one.
+  school?: string | null;
   settings: readonly Setting[];
   // The newest banked answer per canonical question.
   bank: ReadonlyMap<string, BankEntry>;
@@ -158,6 +164,39 @@ function optionFor(field: GenericField, value: string): number | null {
   return hits.length === 1 ? (hits[0] ?? null) : null;
 }
 
+// The options Paul himself may pick, by text, with their places: each once in the list and hiding
+// nothing. One that reads "I do not consent" is his to pick (NS-497): the "not" above only stops
+// code reading an answer into it. One pass, since a dropdown may hold 5,000 choices.
+function ownOptions(field: GenericField): Map<string, number> {
+  const texts = field.options.map(optionText);
+  const count = new Map<string, number>();
+  for (const text of texts) count.set(text, (count.get(text) ?? 0) + 1);
+  return new Map(
+    field.options.flatMap((option, i) =>
+      count.get(texts[i] ?? "") === 1 && !isDisguisedLabel(option) ? [[option, i] as const] : [],
+    ),
+  );
+}
+
+// What the application page offers him. For a question with a "not", a short list goes whole or not
+// at all: a consent question must never reach him with its "no" missing. Any other question, or a
+// longer dropdown he looks his entry up in, goes without the choices that can't be offered.
+function offeredOptions(field: GenericField, negated: boolean): string[] {
+  const usable = ownOptions(field);
+  const offered = field.options.filter(
+    (option) =>
+      usable.has(option) &&
+      option.trim() === option &&
+      option.length <= (field.maxLength ?? 5000) &&
+      !/\p{Cc}/u.test(option),
+  );
+  return negated &&
+    offered.length < field.options.length &&
+    field.options.length <= MAX_GENERIC_OPTIONS
+    ? []
+    : offered;
+}
+
 // `knownWording` moved to packages/domain (NS-407), so the Gate holds a label to the same words.
 export { knownWording };
 
@@ -197,6 +236,14 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       if (postalAddressFieldOf(label) !== key.field) return { ok: false, reason: "not_matched" };
       const value = ctx.address?.[key.field] ?? null;
       return value === null ? { ok: false, reason: "no_value" } : { ok: true, value };
+    }
+    case "education": {
+      // Paul's newest school, only for the school question itself (NS-497).
+      if (field.kind !== "text" && !isSingleChoiceKind(field.kind))
+        return { ok: false, reason: "kind_mismatch" };
+      if (!asksLatestSchool(label)) return { ok: false, reason: "not_matched" };
+      const school = ctx.school ?? null;
+      return school === null ? { ok: false, reason: "no_value" } : { ok: true, value: school };
     }
     case "setting": {
       if (!isFreeText(field) && !isChoice(field)) return { ok: false, reason: "kind_mismatch" };
@@ -307,8 +354,11 @@ export function checkFieldMap(
       miss("no_label");
       continue;
     }
-    // "Do you NOT need sponsorship?", or a label hiding a "not" (ADR-0034 item 4): never filled.
-    if (isNegatedQuestion(field.label) || isDisguisedLabel(field.label)) {
+    // "Do you NOT need sponsorship?", or a label hiding a "not" (ADR-0034 item 4): never filled
+    // from a stored answer. Two keys read the whole question instead (NS-497): Paul's own answer
+    // to these very words, and his school, whose question is matched word for word.
+    const readsWhole = key.source === "this_application" || key.source === "education";
+    if ((!readsWhole && isNegatedQuestion(field.label)) || isDisguisedLabel(field.label)) {
       miss("label_refused");
       continue;
     }
@@ -336,6 +386,19 @@ export function checkFieldMap(
         continue;
       }
       value = field.options[optionIndex] ?? value;
+    } else if (isChoice(field) && key.source === "education") {
+      optionIndex = schoolOption(value, field.kind, field.options);
+      if (optionIndex === null) {
+        miss("no_option");
+        continue;
+      }
+      value = field.options[optionIndex] ?? value;
+    } else if (isChoice(field) && key.source === "this_application") {
+      optionIndex = ownOptions(field).get(value) ?? null;
+      if (optionIndex === null) {
+        miss("no_option");
+        continue;
+      }
     } else if (isChoice(field)) {
       // An equal option first; else, for a factual Yes or No only, the one option starting with
       // that word (ADR-0047), by the rule the Gate checks it with.
@@ -396,6 +459,13 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
     (field.kind === "text" || (isChoice(field) && (address === "country" || address === "region")))
   )
     return { source: "address", field: address };
+  // With no school stored, the question stays Paul's as before.
+  if (
+    (ctx.school ?? null) !== null &&
+    (field.kind === "text" || isSingleChoiceKind(field.kind)) &&
+    asksLatestSchool(label)
+  )
+    return { source: "education", field: "school" };
   if (officeAttendance(label, field.kind, field.options, ctx.settings))
     return { source: "setting", field: "work_arrangement", qualifier: null };
   const factual = answerFactual(label, ctx.settings);
@@ -446,7 +516,8 @@ export function genericMissingSettings(
 // answer is asked in the canonical wording, its answer banked for reuse; any other question code
 // can't answer is asked in the employer's own words, for this application only, after them. A
 // Only the manual view offers unresolved single-choice fields and identifies other required fields
-// it cannot edit. No choice question reaches the drafter.
+// it cannot edit. No choice question reaches the drafter, and no question with a "not" in it
+// (NS-497): Paul reads the employer's own words and answers those himself, for this job only.
 export function genericDraftable(
   page: Pick<GenericFormPage, "fields">,
   ctx: MapContext,
@@ -466,21 +537,15 @@ export function genericDraftable(
     const label = field?.label ?? null;
     if (!miss.required || field === undefined || label === null || field.locator.length > 200)
       continue;
-    if (isNegatedQuestion(label) || isDisguisedLabel(label)) continue;
+    if (isDisguisedLabel(label)) continue;
+    const negated = isNegatedQuestion(label);
+    if (negated && !manual) continue;
     const singleChoice = manual && takesOwnChoice(field);
     if (!singleChoice && !isFreeText(field)) continue;
-    const options = singleChoice
-      ? field.options.filter(
-          (option) =>
-            optionFor(field, option) !== null &&
-            option.trim() === option &&
-            option.length <= (field.maxLength ?? 5000) &&
-            !/\p{Cc}/u.test(option),
-        )
-      : undefined;
+    const options = singleChoice ? offeredOptions(field, negated) : undefined;
     if (options?.length === 0) continue;
     const key = picks.get(miss.locator) ?? null;
-    if (key?.source === "answer" && miss.reason === "no_value") {
+    if (!negated && key?.source === "answer" && miss.reason === "no_value") {
       const match = matchQuestion(label);
       const canonical = CANONICAL_QUESTIONS.find((q) => q.id === key.code);
       if (match.status !== "matched" || canonical === undefined) continue;
@@ -498,6 +563,7 @@ export function genericDraftable(
     // employer's own question. A value that is there but doesn't fit is Paul's to shorten.
     if (
       !singleChoice &&
+      !negated &&
       miss.reason !== "no_pick" &&
       miss.reason !== "not_matched" &&
       !(manual && key?.source === "setting" && miss.reason === "no_value")

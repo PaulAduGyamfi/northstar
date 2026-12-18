@@ -12,9 +12,9 @@ Both Ashby jobs in the fill-only run stop before approval as `not_a_form` with r
 plain browser (structure only, nothing typed or pressed), show three causes. Each affects every
 Ashby job:
 
-1. **Render time.** The application form appeared after 6.8 s, then 61.1 s (Vanta), and after
-   51.7 s, then 5.1 s (Plaid). The driver waits at most 20 s (`ASHBY_INITIAL_FORM_WAIT_MS`),
-   inside a 60 s open (`OPEN_TIMEOUT_MS`).
+1. **Render time.** The first Ashby form appeared after 6.8 s, then 61.1 s. The second
+   appeared after 51.7 s, then 5.1 s. The driver waits at most 20 s
+   (`ASHBY_INITIAL_FORM_WAIT_MS`) inside a 60 s open (`OPEN_TIMEOUT_MS`).
 2. **Phone with texting consent.** The required phone entry now also holds Ashby's
    `.ashby-application-form-texting-consent-description`, with two radios under one name that only
    they carry. Neither is marked required, and they are labelled "Yes - I consent to receiving text
@@ -71,7 +71,7 @@ Ashby job:
 
 - Filling education history from the resume. A required block gets its own issue when one
   shows up.
-- Plaid's required "pick all that apply" questions, whose options each carry their own name
+- The second form’s required "pick all that apply" questions, whose options each carry their own name
   (recorded 2026-12-16, diagnostic 5). They still refuse the page; reading them as questions only
   Paul can answer is a follow-up issue.
-- Naming which questions a general filler stop at `unmapped_required` is missing (Vanta's case).
+- Naming the missing questions at `unmapped_required` on the first form.

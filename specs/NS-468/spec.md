@@ -49,5 +49,5 @@ After NS-467, fill-only on two Lever postings reached the form and stopped in th
 
 ## Out of scope
 
-Filling a list of thousands of choices (Palantir's university question): it needs its own design
-(typing to the exact option), a follow-up issue.
+A Lever form's university question offers thousands of choices. Typing to find the exact
+option needs a separate design and follow-up issue.
