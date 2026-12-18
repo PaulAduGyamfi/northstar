@@ -67,6 +67,10 @@ export async function providerPass(deps: ProviderPassDeps): Promise<ProviderPass
   const query = providerQuery(await deps.preferences());
   // No title to ask for: no request, so no quota spent on the provider's whole feed.
   if (query === null) return { status: "no_titles" };
+  // Read before the request: once a request is sent (and counted against the quota), nothing
+  // that could throw is left before the saves, so a retry never sends a second paid request for
+  // a database read that failed.
+  const existing = await deps.existing();
   const answer = await requestJobData(deps.client, "active-ats", query);
   if (answer.kind === "expired") return { status: "failed", code: "invalid_answer" };
   if (answer.kind !== "jobs") {
@@ -74,7 +78,6 @@ export async function providerPass(deps: ProviderPassDeps): Promise<ProviderPass
       ? { status: "failed", code: answer.code }
       : { status: answer.kind };
   }
-  const existing = await deps.existing();
   const counts = { created: 0, merged: 0, unchanged: 0, refused: 0, failed: 0 };
   for (const posting of answer.postings) {
     const fields = providerFields(posting);

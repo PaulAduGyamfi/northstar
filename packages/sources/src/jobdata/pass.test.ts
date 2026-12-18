@@ -166,4 +166,13 @@ describe("providerPass", () => {
     await providerPass(h.deps);
     expect(discovered).toBe(0);
   });
+
+  it("reads the stored jobs before asking, so a failed read never costs a request", async () => {
+    const h = harness(() => json([atsJob]));
+    h.deps.existing = async () => {
+      throw new Error("database down");
+    };
+    await expect(providerPass(h.deps)).rejects.toThrow("database down");
+    expect(h.sent.length).toBe(0);
+  });
 });

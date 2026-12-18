@@ -92,4 +92,12 @@ describe("providerQuery", () => {
       }),
     ).toEqual(bad.map(() => "query_value"));
   });
+
+  it("cuts a long phrase by whole letters, so one outside the basic plane is never split", () => {
+    const cut = phrase(`${"a".repeat(79)}\u{20000}b`);
+    expect([
+      Array.from(cut).length,
+      jobDataUrl("active-ats", { title: `"${cut}"` }).pathname,
+    ]).toEqual([80, "/v1/active-ats"]);
+  });
 });

@@ -16,15 +16,16 @@ export const PASS_LIMIT = "100";
 const NO_PLACE = /^(remote|anywhere|worldwide|any|everywhere)$/i;
 
 // One phrase as the allowlist takes it: anything outside letters, digits, spaces and `.,'&+#/()-`
-// becomes a space, then spaces are collapsed and it is cut to 80 characters.
+// becomes a space, then spaces are collapsed and it is cut to 80 characters, counted as the
+// allowlist counts them (code points: a cut by UTF-16 units could split a letter in two and leave
+// a half the allowlist refuses).
 export function phrase(raw: string): string {
-  return raw
+  const clean = raw
     .normalize("NFKC")
     .replace(/[^\p{L}\p{N} .,'&+#/()-]/gu, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_PHRASE)
     .trim();
+  return Array.from(clean).slice(0, MAX_PHRASE).join("").trim();
 }
 
 // Up to 10 different phrases (case aside), each quoted, joined by " OR "; null when none is left.
