@@ -39,6 +39,8 @@ let server: Server;
 let cookie: string;
 let stored: Map<string, HandoffOutcome>;
 let moves: string[];
+// Applications whose one-click arm the handoff's closing ended (NS-522).
+let disarmed: string[];
 let movedKeys: Set<string>;
 let moveFails: boolean;
 let open: HandoffView[];
@@ -56,6 +58,7 @@ let retryRefusal: RetryHandoffRefusal | null;
 beforeEach(async () => {
   stored = new Map();
   moves = [];
+  disarmed = [];
   movedKeys = new Set();
   moveFails = false;
   open = [OPEN];
@@ -98,6 +101,7 @@ beforeEach(async () => {
       stored.set(handoffId, outcome);
       return { ok: true, value: { applicationId: APPLICATION, outcome, replayed: false } };
     },
+    onResolved: (applicationId) => disarmed.push(applicationId),
     markSubmitted: async (applicationId, key) => {
       if (moveFails) return { ok: false };
       // A used key replays: the application moves once however often it is called.
@@ -213,6 +217,16 @@ describe("POST /handoffs/resolve", () => {
     ]);
     expect([...movedKeys]).toEqual([handoffSubmittedKey(APPLICATION, HANDOFF)]);
     expect(moves).toEqual([APPLICATION]);
+  });
+
+  it("ends a one-click arm when Paul says he submitted it (NS-522)", async () => {
+    await resolve({ handoffId: HANDOFF, outcome: "submitted" });
+    expect(disarmed).toEqual([APPLICATION]);
+  });
+
+  it("ends a one-click arm when Paul gives up on the handoff (NS-522)", async () => {
+    await resolve({ handoffId: HANDOFF, outcome: "gave_up" });
+    expect(disarmed).toEqual([APPLICATION]);
   });
 
   it("sending 'I submitted it' twice moves the application once", async () => {

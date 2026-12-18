@@ -175,7 +175,9 @@ import {
   recordByHandPrefill,
   recordCallOutcome,
   recordCheckIn,
+  recordDeadLetter,
   recordDraftOutcome,
+  recordExtensionFillEvent,
   recordFunnelEvent,
   recordHandoffPrefill,
   recordJobAddedByUser,
@@ -247,6 +249,7 @@ import {
 import {
   effectiveFeature,
   featureEnvText,
+  ONE_CLICK_SWITCH,
   pipelineMetrics,
   results,
   resumeFileName,
@@ -334,7 +337,11 @@ import { dbApprovalPorts } from "./approval-ports.js";
 import { ANSWERS_READ_MS, approvalEndpoints } from "./approvals.js";
 import { backfillEndpoints, createBackfillRunner } from "./backfill.js";
 import { byHandEndpoints } from "./by-hand.js";
-import { byHandFillEndpoints, createByHandGrants } from "./by-hand-fill.js";
+import {
+  type ByHandPorts as ByHandFillPorts,
+  byHandFillEndpoints,
+  createByHandGrants,
+} from "./by-hand-fill.js";
 import { cachedFor } from "./cached.js";
 import { captureEndpoint } from "./capture.js";
 import { captureListEndpoint } from "./capture-list.js";
@@ -365,6 +372,7 @@ import { duplicateEndpoints } from "./duplicates.js";
 import { eligibilityEndpoint } from "./eligibility.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
+import { createFillArms, createMatchLimiter, fillMatchEndpoints } from "./fill-match.js";
 import { createGitHubReader, resolveGitHubHost } from "./github-project-fetch.js";
 import { githubProjectEndpoints } from "./github-projects.js";
 import {
@@ -395,7 +403,7 @@ import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
 import { pipelineEndpoints } from "./pipeline.js";
 import { plainEmailEndpoints } from "./plain-email.js";
-import { createPrefillGrants, prefillEndpoints } from "./prefill.js";
+import { createPrefillGrants, type PrefillPorts, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
 import { pushEndpoints } from "./push.js";
@@ -621,6 +629,8 @@ try {
       });
     });
   };
+  // NS-522 (ADR-0080): the one application armed for the extension's one-click fill, in memory.
+  const fillArms = createFillArms(Date.now);
   // "Needs your hands" (NS-121) on packages/db's handoff paths. Paul's "I submitted it" moves
   // the application through transitionApplication, the one write path for status changes.
   const handoffs = handoffEndpoints({
@@ -630,6 +640,8 @@ try {
       resolveHandoff(db, { candidateId: await candidateId(), handoffId, outcome }),
     markSubmitted: async (applicationId, idempotencyKey) =>
       markHandoffSubmitted(db, await candidateId(), applicationId, idempotencyKey),
+    // Paul closed the handoff, so a one-click arm for it ends (NS-522).
+    onResolved: (applicationId) => fillArms.disarm(applicationId),
     // "My account is ready" (NS-322 slice 3d-2d): only an account step's handoff, through the one
     // write path that marks the account ready and sends the application back to be prepared.
     finishAccount: async (handoffId) =>
@@ -666,19 +678,23 @@ try {
   });
   // The handoff pre-fill's read (NS-192, ADR-0029 option 2): a one-time grant from Paul's session,
   // then the extension's read of that one handoff's package, re-checked by readHandoffFill.
-  const prefill = prefillEndpoints({
+  const prefillPorts = {
     // A general filler handoff too (NS-411, ADR-0051): its labelled first-page values.
     readPackage: async (handoffId) => readHandoffFill(db, await candidateId(), handoffId),
     // handoff.prefilled before the package is served (NS-192 slice 3).
     recordPrefill: async (input) =>
       (await recordHandoffPrefill(db, { candidateId: await candidateId(), ...input })).ok,
     grants: createPrefillGrants(Date.now),
-  });
+    // A pasted code ends any one-click arm for the same application (NS-522).
+    onGrant: (applicationId: string) => fillArms.disarm(applicationId),
+  } satisfies PrefillPorts;
+  const prefill = prefillEndpoints(prefillPorts);
   // The by-hand fill (NS-402, ADR-0048): a one-time grant for one application stopped with
   // `apply_by_hand`, then the extension's read of Paul's stored contact, settings and banked
   // answers. Its own grant store: a handoff code never opens it, nor it the package read.
-  const byHandFill = byHandFillEndpoints({
-    target: async (applicationId) => readByHandTarget(db, await candidateId(), applicationId),
+  const byHandFillPorts = {
+    target: async (applicationId: string) =>
+      readByHandTarget(db, await candidateId(), applicationId),
     values: async () => {
       const id = await candidateId();
       return {
@@ -695,7 +711,52 @@ try {
       (await recordByHandPrefill(db, { candidateId: await candidateId(), ...input })).ok,
     grants: createByHandGrants(Date.now),
     // A Copilot page's host (NS-477): never one whose terms forbid automated use.
-    allowsVisit: (host) => termsFor(`https://${host}/`).terms !== "prohibited",
+    allowsVisit: (host: string) => termsFor(`https://${host}/`).terms !== "prohibited",
+    // A pasted code ends any one-click arm for the same application (NS-522).
+    onGrant: (applicationId: string) => fillArms.disarm(applicationId),
+  } satisfies ByHandFillPorts;
+  const byHandFill = byHandFillEndpoints(byHandFillPorts);
+  // The one-click fill (NS-522, ADR-0080 option 1): Paul's session arms one application, and the
+  // extension's match serves it once, through the same reads as the pasted code.
+  const fillMatch = fillMatchEndpoints({
+    arms: fillArms,
+    limiter: createMatchLimiter(Date.now),
+    handoff: prefillPorts,
+    byHand: byHandFillPorts,
+    // Off until Paul turns it on (`OFF_UNTIL_TURNED_ON`); a failed read counts as off there.
+    switchOn: async () => isSubsystemOn(db, await candidateId(), ONE_CLICK_SWITCH),
+    recordArmed: async (applicationId, armKey) =>
+      (
+        await recordExtensionFillEvent(db, await candidateId(), {
+          type: "extension.fill_armed",
+          applicationId,
+          armKey,
+        })
+      ).ok,
+    recordReused: async (applicationId, armKey) => {
+      const id = await candidateId();
+      await recordExtensionFillEvent(db, id, {
+        type: "extension.arm_reused",
+        applicationId,
+        armKey,
+      });
+      // A warning under "Needs your attention" until Paul looks (one per arm).
+      await recordDeadLetter(db, {
+        candidateId: id,
+        kind: "extension.fill",
+        subject: `application:${applicationId}`,
+        reasonCode: "arm_reused",
+        attempts: 1,
+        idempotencyKey: `extension.fill:${applicationId}:arm_reused:${armKey}`,
+      });
+    },
+    recordThrottled: async (lockoutKey, misses) => {
+      await recordExtensionFillEvent(db, await candidateId(), {
+        type: "extension.match_throttled",
+        lockoutKey,
+        misses,
+      });
+    },
   });
   // Employer accounts (NS-124), read from the tenant registry; since NS-322 slice 5 also Paul's
   // "I already have an account here", stored under his own contact address as `user`.
@@ -1057,6 +1118,8 @@ try {
       const contact = await readContact(db, await candidateId());
       return contact ? resumeFileName(contact) : null;
     },
+    // Paul applied, so a one-click arm for it ends (NS-522).
+    onApplied: (applicationId) => fillArms.disarm(applicationId),
   });
   // Files a job asks for besides the resume and cover letter (#794 item 11): Paul adds them on the
   // application's page, through packages/db's own checks.
@@ -1791,6 +1854,7 @@ try {
       ...commonAnswerEndpoints(commonAnswers),
       ...prefill,
       ...byHandFill,
+      ...fillMatch,
       ...accounts,
       ...consent,
       ...alertSettings,

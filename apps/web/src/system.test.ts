@@ -98,6 +98,27 @@ describe("switchList", () => {
       { subsystem: "google_writes", on: true },
       { subsystem: "gmail_drafts", on: true },
       { subsystem: "calendar_writes", on: true },
+      { subsystem: "agent:one-click-fill", on: false },
+    ]);
+  });
+
+  it("shows the one-click switch on only when its stored state says so (NS-522)", () => {
+    const one = (on: boolean) =>
+      switchList(
+        health([
+          {
+            subsystem: "agent:one-click-fill",
+            kind: "switch",
+            health: "healthy",
+            reason: on ? "Switched on" : "Off until you turn it on",
+            retryAt: null,
+            on,
+          },
+        ]),
+      ).find((s) => s.subsystem === "agent:one-click-fill");
+    expect([one(true), one(false)]).toEqual([
+      { subsystem: "agent:one-click-fill", on: true },
+      { subsystem: "agent:one-click-fill", on: false },
     ]);
   });
 
@@ -141,6 +162,7 @@ describe("switchList", () => {
       "google_writes",
       "gmail_drafts",
       "calendar_writes",
+      "agent:one-click-fill",
       "source:greenhouse",
       "source:lever",
     ]);
@@ -179,6 +201,7 @@ describe("switchList", () => {
       { subsystem: "google_writes", on: true },
       { subsystem: "gmail_drafts", on: true },
       { subsystem: "calendar_writes", on: true },
+      { subsystem: "agent:one-click-fill", on: false },
       { subsystem: "agent:mail-classify", on: true },
     ]);
   });
@@ -211,6 +234,7 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "google_writes", on: true },
       { subsystem: "gmail_drafts", on: true },
       { subsystem: "calendar_writes", on: true },
+      { subsystem: "agent:one-click-fill", on: false },
     ]);
   });
 
@@ -240,6 +264,7 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "google_writes", on: true },
       { subsystem: "gmail_drafts", on: true },
       { subsystem: "calendar_writes", on: true },
+      { subsystem: "agent:one-click-fill", on: false },
       { subsystem: "outreach_send", on: false },
     ]);
   });

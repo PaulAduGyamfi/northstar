@@ -86,6 +86,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   (`verifyApproval` for the stored package's subject and hash) and the package's own hash on every
   read. ADR-0029 (Accepted, option 2) allows serving it only with a one-time, 2-minute grant from
   Paul's own session plus the extension token; never on the token alone, and never widen that.
+  Since NS-522 (ADR-0080, accepted option 1) Paul's session may instead arm one application for
+  10 minutes, which the extension's one-click match serves once (`fill-match.ts`), through the
+  same `servePrefill` read; an arm is the grant, so the token alone still reads nothing.
   Since slice 2 the API's `prefill.ts` is that one place: it consumes the grant before any read. Never hand a package to the browser
   from anywhere else, never trust a package the caller sends, and never put a field value in a
   span, log, event or error. The extension fills; it never submits or touches the challenge
@@ -518,6 +521,12 @@ but Paul's. Lever's receipt page says only "Application submitted!" (NS-521): th
 Lever's host alone, and only after the form's POST went out, since anyone can open that page. Its
 cookie notice's untyped Dismiss, Accept and Deny buttons alone are left out of the "form is gone"
 check there.
+
+NS-529: on a hosted form site the form may be sent by the site's own script, seconds after the press
+(Lever's, once its invisible check answers). After the press the driver watches until the page moves
+on (a refused send moves it too), a check shows or the step's time is spent. It only watches:
+never press again there, and never go back to "networkidle" alone, which returns at once on a quiet
+page. `northstar.apply.form_posted` false is never a reason to apply again by itself.
 
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one

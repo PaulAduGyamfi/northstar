@@ -567,3 +567,33 @@ it("retries a score for a complete legacy save with only a unique employer sourc
     await close();
   }
 });
+
+it("lists an alert's posting once when a provider's source shares its job's employer URL (NS-528)", async () => {
+  const { db, owner, close } = await setup();
+  try {
+    const url = "https://jobs.example.com/61";
+    await saveAlert(db, owner, "d".repeat(64), earlier, [card("61")]);
+    await setAlertEmployerUrl(db, owner, "61", url, earlier);
+    const [row] = await db
+      .insert(job)
+      .values({ candidateId: owner, status: "draft", url, firstSeenAt: earlier })
+      .returning();
+    if (!row) throw Error("missing job");
+    await db.insert(jobSource).values([
+      { candidateId: owner, jobId: row.id, url, method: "text" },
+      {
+        candidateId: owner,
+        jobId: row.id,
+        url,
+        method: "provider",
+        provider: "fantastic_jobs",
+        providerPostingId: "fj-61",
+      },
+    ]);
+    expect((await pendingLinkedInDetails(db, owner, now, 10)).map((r) => r.postingId)).toEqual([
+      "61",
+    ]);
+  } finally {
+    await close();
+  }
+});

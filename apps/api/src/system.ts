@@ -54,6 +54,8 @@ const Health = z.object({
       retryAt: z.string().nullable(),
       // Why the sending pool stopped (NS-367), on that part only.
       cause: z.enum(POOL_STOP_CAUSES).optional(),
+      // Whether a switch that starts off is on (NS-522), on that part only.
+      on: z.boolean().optional(),
     }),
   ),
 });
