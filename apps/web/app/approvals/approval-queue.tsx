@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronUp, ListChecks, Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { hasAnswerPreview } from "../../src/answer-draft";
@@ -47,7 +48,7 @@ import {
   packageEditBody,
   packageEditProblem,
   packageEditResultWords,
-  packageLines,
+  packageNote,
   QUEUE_EMPTY,
   QUEUE_KEYS_HINT,
   type QueueItem,
@@ -65,7 +66,7 @@ import {
 import { watchUndoClock } from "../../src/auto-approved";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { DRAFTED_LETTER, LETTER_CHANGED, SENDS_LETTER } from "../../src/cover-letter-preview";
-import { GenericPackageBody, genericLines, siteLines } from "../../src/generic-package";
+import { GenericPackageBody, genericPreview, siteLines } from "../../src/generic-package";
 import { Icon } from "../../src/icons";
 import { REACH_FAILED } from "../../src/plain-words";
 import { hasPlanPreview } from "../../src/prep-plan";
@@ -75,6 +76,7 @@ import { BatchLock } from "./batch-lock";
 import { CoverLetterPreview } from "./cover-letter-preview";
 import { DigestCard } from "./digest-card";
 import { LaterTicks } from "./later-ticks";
+import panel from "./package-answers.module.css";
 import { RequestGrade } from "./request-grade";
 
 // After "Add them and approve" on a package whose answers or letter must be read first (NS-416).
@@ -1040,6 +1042,18 @@ function PackagePreview({
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string> | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Replacing the disclosure or the editor must not drop keyboard focus to the page.
+  const action = useRef<HTMLButtonElement>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const mode = drafts ? "edit" : answers || generic ? "open" : "closed";
+  const previous = useRef(mode);
+  useEffect(() => {
+    if (previous.current === mode) return;
+    previous.current = mode;
+    // A slow response must leave focus alone if the user has moved on.
+    if (document.activeElement === document.body) (editor.current ?? action.current)?.focus();
+  }, [mode]);
+
   async function show() {
     setError(null);
     try {
@@ -1120,92 +1134,153 @@ function PackagePreview({
       setSaving(false);
     }
   }
-  if (generic !== null) {
+  if (answers && drafts) {
     return (
-      <div className="muted">
-        {genericLines(generic).map((line, i) => (
-          // Lines are in a fixed order and never reorder, so the index is a stable key.
-          // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
-          <p key={i} className="pre-wrap">
-            {line}
-          </p>
-        ))}
-        <LaterTicks requestId={requestId} onEdited={onEdited} />
-        <div className="preview-actions">
-          <button type="button" className="secondary" onClick={() => setGeneric(null)}>
-            Hide the answers
-          </button>
-        </div>
-      </div>
-    );
-  }
-  if (answers !== null && drafts !== null) {
-    return (
-      <div className="muted">
-        <p>Edit the text answers (choices, contact details and the resume stay as they are)</p>
-        {editableAnswers(answers).map((a) => (
-          <label key={a.fieldName}>
+      <section className={panel.panel} aria-label="Edit application answers">
+        <h3 className={panel.title}>Edit answers</h3>
+        <p className={panel.note}>
+          Only text answers can change here. Choices, contact details and your resume stay the same.
+        </p>
+        {editableAnswers(answers).map((a, i) => (
+          <label key={a.fieldName} className={panel.editor}>
             {a.label}
             <textarea
+              ref={i === 0 ? editor : undefined}
               value={drafts.get(a.fieldName) ?? a.value}
               maxLength={MAX_ANSWER}
               rows={4}
-              className="full-width"
+              className="field"
               onChange={(e) => setDrafts(new Map(drafts).set(a.fieldName, e.target.value))}
             />
           </label>
         ))}
-        <div className="preview-actions">
-          <button
-            type="button"
-            className="secondary"
-            disabled={saving}
-            onClick={() => void save(answers, drafts)}
-          >
-            Save the edit
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            disabled={saving}
-            onClick={() => setDrafts(null)}
-          >
-            Cancel
-          </button>
-          {error ? <span role="status">{error}</span> : null}
-        </div>
-      </div>
-    );
-  }
-  if (answers !== null) {
-    const lines = packageLines(answers, isEdited);
-    return (
-      <div className="muted">
-        {lines.map((line, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: immutable answer lines in field order
-          <div key={i}>
-            <p className="pre-wrap">{line}</p>
-            {answers[i]?.lock ? (
-              <BatchLock key={answers[i].lock.revision} lock={answers[i].lock} onChange={show} />
-            ) : null}
-          </div>
-        ))}
-        <div className="preview-actions">
-          <button type="button" className="secondary" onClick={() => setAnswers(null)}>
-            Hide the answers
-          </button>
-          {answers.some((a) => a.editable) ? (
-            <button type="button" className="secondary" onClick={() => setDrafts(new Map())}>
-              Edit
+        <div className={panel.footer}>
+          <div className="preview-actions">
+            <button
+              type="button"
+              className="secondary"
+              disabled={saving}
+              onClick={() => void save(answers, drafts)}
+            >
+              Save the edit
             </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={saving}
+              onClick={() => {
+                setDrafts(null);
+                setError(null);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+          {error ? (
+            <p role="status" className="error">
+              {error}
+            </p>
           ) : null}
         </div>
-      </div>
+      </section>
+    );
+  }
+
+  if (answers || generic) {
+    const site = generic && genericPreview(generic);
+    const note = answers && packageNote(answers, isEdited);
+    const canEdit = answers?.some((a) => a.editable);
+    // Keep form labels and values separate. Either can contain punctuation or newlines.
+    const rows = answers ?? site?.fields ?? [];
+    return (
+      <section className={panel.panel} aria-label="Application answers">
+        <div className={panel.bar}>
+          <h3 className={panel.title}>
+            <ListChecks aria-hidden="true" size={20} />
+            Answers <span>{rows.length}</span>
+          </h3>
+          <div className="preview-actions">
+            <button
+              ref={action}
+              type="button"
+              className="secondary"
+              aria-expanded="true"
+              aria-label="Hide the answers"
+              onClick={() => {
+                setAnswers(null);
+                setGeneric(null);
+                setError(null);
+              }}
+            >
+              <ChevronUp aria-hidden="true" size={17} />
+              <span>
+                Hide<span className={panel.extra}> the answers</span>
+              </span>
+            </button>
+            {canEdit && (
+              <button type="button" className="secondary" onClick={() => setDrafts(new Map())}>
+                <Pencil aria-hidden="true" size={15} />
+                Edit
+              </button>
+            )}
+          </div>
+        </div>
+        {note && <p className={panel.note}>{note}</p>}
+        {site && (
+          <div className={panel.notice}>
+            {site.intro.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        )}
+        {rows.length > 0 && (
+          <dl className={panel.list}>
+            {rows.map((row, index) => {
+              const field = answers?.[index];
+              const lock = field?.lock;
+              return (
+                // The site's fields are fixed for the lifetime of this request. Labels may repeat.
+                <div key={field?.fieldName ?? index}>
+                  <dt>{row.label}</dt>
+                  <dd className={panel.answer}>
+                    <span className={panel.value}>{row.value}</span>
+                    {field?.editable === false && (
+                      <span className={panel.choice}>Read-only choice</span>
+                    )}
+                  </dd>
+                  {lock && (
+                    <dd className={panel.batch}>
+                      <BatchLock key={lock.revision} lock={lock} onChange={show} />
+                    </dd>
+                  )}
+                </div>
+              );
+            })}
+          </dl>
+        )}
+        {site && site.later.length > 0 && (
+          <div className={panel.notice}>
+            <h4>May also be used on later pages</h4>
+            <ul>
+              {site.later.map((line, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, values may repeat
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {site && <LaterTicks requestId={requestId} onEdited={onEdited} />}
+        {error && (
+          <p className="error" role="status">
+            {error}
+          </p>
+        )}
+      </section>
     );
   }
   return (
     <div className="preview-actions">
-      <button type="button" className="secondary" onClick={() => void show()}>
+      <button ref={action} type="button" className="secondary" onClick={() => void show()}>
         Show the answers
       </button>
       {error ? <span role="status">{error}</span> : null}
