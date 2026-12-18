@@ -331,7 +331,8 @@ at all (ADR-0079). The Gate checks both again, and both always get his package r
 NS-521: Lever's receipt page (the posting's `/thanks`) says only "Application submitted!", so a sent
 Lever application would end with no clear receipt. `isGenericConfirmation` takes those words on
 `jobs.lever.co` only, under every existing rule; the page is public, so the form's POST must still
-have gone out first. Never take the short words on another site.
+have gone out first. Never take the short words on another site. The page's cookie notice buttons
+(`cc-btn`) no longer count as a submit button left over, on that host only.
 
 NS-498: a "check all that apply" group on a general filler page could be answered by nobody, since
 one answer picked one option. Paul now ticks the boxes on the application page. The answer is his

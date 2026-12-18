@@ -111,6 +111,11 @@ const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not
 // Lever's host and its shown "Submit application" button (NS-467): pressed instead of the form's
 // hidden hCaptcha submit, which Lever's own script presses after its invisible check.
 const LEVER_HOST = "jobs.lever.co";
+// Lever's cookie notice (NS-521, its public receipt pages) has untyped "Dismiss", "Accept" and
+// "Deny" buttons that stay on the receipt page. They are no form's submit button, so on Lever alone
+// they don't keep a sent form from counting as gone. Any other button, or any <form>, still does.
+const LEVER_LEFT =
+  'button[type="submit"], input[type="submit"], button:not([type]):not(.cc-btn.cc-dismiss, .cc-btn.cc-allow, .cc-btn.cc-deny)';
 const LEVER_SUBMIT = 'button[type="button"]#btn-submit';
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
 // The initial request can leave Ashby's spinner up longer than the receipt takes: recorded
@@ -1536,7 +1541,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         const formGone =
           (!workdaySubmitted || !(await page.locator(WORKDAY_NEXT).count())) &&
           (await page.locator(FORMS).count()) === 0 &&
-          (await page.locator(SUBMIT_SELECTOR).count()) === 0;
+          (await page.locator(host === LEVER_HOST ? LEVER_LEFT : SUBMIT_SELECTOR).count()) === 0;
         if (page.url() !== shownAt) return { kind: "page", url: page.url() };
         return {
           kind: "page",

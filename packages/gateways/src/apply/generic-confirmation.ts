@@ -16,7 +16,8 @@ const RECEIPT =
 
 // Lever's receipt page says only "Application submitted!" (NS-521, read from its public receipt
 // pages on 2026-12-18). Anyone can open that page, so the words count only on Lever's host, where
-// the driver shows a page to this check only after the form's one POST went out.
+// the driver shows a page to this check only after the form's one POST went out. The POST going
+// out doesn't prove Lever took it; landing on this posting's receipt page after it does that part.
 const LEVER_HOST = "jobs.lever.co";
 const LEVER_RECEIPT = /\bapplication submitted!/;
 
