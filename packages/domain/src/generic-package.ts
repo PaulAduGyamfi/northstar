@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { accountTenantOf, workdayApplication } from "./account-tenant.js";
 import { ContactDetails, PackageFile } from "./apply-package.js";
+import { decodeGreenhouseSelection, usableChoiceLabels } from "./asked-as.js";
 import { canonicalJson } from "./canonical-json.js";
 import type { Setting } from "./factual-answer.js";
 import { isBrandedGreenhouseSource } from "./greenhouse-careers.js";
@@ -9,6 +10,7 @@ import { isOracleCareersHost } from "./oracle-tenant.js";
 import { PackageAccount } from "./package-account.js";
 import { POSTAL_ADDRESS_FIELDS } from "./postal-address.js";
 import { CANONICAL_QUESTIONS, FACTUAL_FIELDS, KNOWN_WORDING_FIELDS } from "./question-canon.js";
+import { isDisguisedLabel } from "./question-reuse.js";
 import { err, ok, type Result } from "./result.js";
 
 // These application hosts are shared across companies. Never provision a
@@ -152,6 +154,34 @@ export const isSingleChoiceKind = (kind: string | null): boolean =>
 export const takesOwnChoice = (field: { kind: string | null; options: readonly string[] }) =>
   isSingleChoiceKind(field.kind) || (field.kind === "checkbox_group" && field.options.length === 1);
 
+// A group of several boxes Paul may tick more than one of (NS-498), such as "Languages (check all
+// that apply)". Offered whole or not at all: every label must be clear and distinct, since his
+// answer is stored as text, one ticked label per line in the form's order (the limits are
+// decodeGreenhouseSelection's, which reads it back).
+export const takesSeveralChoices = (field: {
+  kind: string | null;
+  options: readonly string[];
+}): boolean =>
+  field.kind === "checkbox_group" &&
+  field.options.length > 1 &&
+  field.options.length <= 50 &&
+  usableChoiceLabels(field.options) &&
+  field.options.every(
+    (o) => o.length <= 500 && !/[\p{Zl}\p{Zp}]/u.test(o) && !isDisguisedLabel(o),
+  ) &&
+  field.options.join("\n").length <= 5000;
+
+// The boxes a stored answer ticks, by place in the form's order, or null when it isn't exactly
+// some of this field's labels.
+export function selectionIndexes(
+  field: { kind: string | null; options: readonly string[] },
+  text: string,
+): number[] | null {
+  if (!takesSeveralChoices(field)) return null;
+  const picked = decodeGreenhouseSelection(field.options, text);
+  return picked === null ? null : picked.map((label) => field.options.indexOf(label));
+}
+
 // Hybrid includes office attendance. Match the entire question so a schedule,
 // start date, commute, relocation or another condition cannot ride on that Yes.
 export function officeAttendance(
@@ -202,6 +232,19 @@ export function genericChoiceAnswerId(
 ): string {
   const hash = createHash("sha256")
     .update(JSON.stringify([locator, question, options]))
+    .digest("hex");
+  return `field-${hash.slice(0, 16)}`;
+}
+
+// The same for a group of several boxes (NS-498). Its own kind of id, so an answer picking one
+// option and one ticking several never stand in for each other.
+export function genericSelectionId(
+  locator: string,
+  question: string,
+  options: readonly string[],
+): string {
+  const hash = createHash("sha256")
+    .update(JSON.stringify(["checkboxes", locator, question, options]))
     .digest("hex");
   return `field-${hash.slice(0, 16)}`;
 }
@@ -304,6 +347,10 @@ export const MappedField = z
     key: ValueKey,
     // A choice field's picked option, by index into the field's own options; null for free text.
     optionIndex: z.number().int().min(0).nullable(),
+    // The boxes to tick in a group of several (NS-498), in the form's order; optionIndex is then
+    // null and the value is their labels, one per line. Absent otherwise, so other packages keep
+    // their hash.
+    optionIndexes: z.array(z.number().int().min(0)).min(1).max(50).optional(),
     value: Value,
   })
   .strict();
@@ -396,6 +443,20 @@ export function mapProblems(page: GenericFormPage, fields: readonly MappedField[
     seen.add(mapped.locator);
     if (field === undefined) {
       problems.push(`not_on_page:${mapped.locator}`);
+      continue;
+    }
+    // Several boxes (NS-498): only Paul's own answer ticks them, and only exactly the ones its
+    // text names.
+    if (mapped.optionIndexes !== undefined) {
+      const picked = selectionIndexes(field, mapped.value);
+      if (
+        mapped.key.source !== "this_application" ||
+        mapped.optionIndex !== null ||
+        picked === null ||
+        picked.join() !== mapped.optionIndexes.join()
+      ) {
+        problems.push(`option_mismatch:${field.locator}`);
+      }
       continue;
     }
     const isFile = field.kind === "file";
