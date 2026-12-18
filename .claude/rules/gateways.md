@@ -243,6 +243,14 @@ and never hand its `gmail.modify` token to code that reads mail.
   (`foundBreaker`), never the `source:<ats>` breaker Paul's own boards use (the switch is shared),
   and report a gone board or our own refusal as answered (`atsAnswered`): crawled names are often
   stale. Found boards are polled after his, at most `FOUND_POLLS_PER_PASS` a pass.
+  The job-data provider (NS-514, `jobdata/`, terms in `docs/job-data-apis-terms.md`) is called
+  only through `requestJobData`: its own fixed https host (not `safeFetch`, which it doesn't need
+  for a fixed host), the career-site endpoints in `JOB_DATA_ENDPOINTS` with allowlisted query
+  values, never `active-jb` or another job-board feed, the key only in the `Authorization`
+  header, `redirect: "error"`, `JOB_DATA_MAX_BYTES`, behind `JOB_DATA`, the daily and monthly
+  caps, and the `source:jobdata` switch and breaker. Keep only `parseJobs`' normalized fields,
+  never an `ai_*` or `org_*` field or the raw answer, never feed what it returns into `boardsIn`
+  or the watchlist (§9.7), and never name the provider in the UI.
   A company's own site (NS-283, `research/site.ts`) is read only through `readCompanySite`: a
   domain Paul entered, `companySiteTerms` declared first, `robots.txt` asked first, the home page
   only, through `safeFetch`, and dropped unless it ends on that domain or its `www.` name (whose own

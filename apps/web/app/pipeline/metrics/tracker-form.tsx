@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
+import { REACH_FAILED } from "../../../src/plain-words";
 import {
   errorWords,
   fileProblem,
@@ -11,7 +12,6 @@ import {
   TRACKER_ACCEPT,
   TrackerResult,
   TrackerView,
-  UNREACHABLE,
 } from "../../../src/tracker-import";
 
 // Pick a CSV, check it here, send its text once to the API's session endpoint, and say what
@@ -49,7 +49,7 @@ export function TrackerForm({ initialRows }: { initialRows: number }) {
       }
       if (input.current) input.current.value = "";
     } catch (error) {
-      setLines([isTimeout(error) ? TIMED_OUT_MESSAGE : UNREACHABLE]);
+      setLines([isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED]);
     } finally {
       setBusy(false);
     }
