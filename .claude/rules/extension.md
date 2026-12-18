@@ -62,7 +62,16 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   reads it back by name and size, once, never retrying. None or two fitting inputs attach
   nothing. Every file not attached is offered in the popup as "Download your … for this job",
   saved through a blob link in the popup's memory (no `downloads` permission). Never write the
-  bytes to storage or a log, click an upload button, open a file dialog, or drop a file on the page. NS-192's read
+  bytes to storage or a log, click an upload button, open a file dialog, or drop a file on the page.
+  Since NS-524 a
+  multi-page form takes one arm per page (ADR-0080 unchanged): a served match also answers `page`,
+  the application's page in the web app, and the popup keeps a tally of each page's counts with that
+  link in `chrome.storage.session` (`page-tally.ts`: counts, the link and the tab id only, never a
+  value, label, job-site address or name; shown only in the tab it was filled in; forgotten after 2
+  hours). "Get the next page ready" and "Mark as
+  submitted" only open that page in a new tab after `northstarPage` checks it (http(s), a local
+  host, exactly `/pipeline/<uuid>`); Paul arms the next page, or presses "I applied" or "I
+  submitted it", there. The extension key never changes an application's status. NS-192's read
   is `POST /handoffs/package`
   with a grant from `POST /handoffs/prefill-grant` (`apps/api/src/prefill.ts`): send the grant,
   never store it, and never widen the read beyond that one handoff. Never add an `auth: "extension"`

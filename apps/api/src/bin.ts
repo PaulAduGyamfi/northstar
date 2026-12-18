@@ -766,6 +766,7 @@ try {
         idempotencyKey: `extension.fill:${applicationId}:arm_reused:${armKey}`,
       });
     },
+    webOrigin: config.webOrigin,
     about: async (applicationId) => {
       const names = await readFeedNames(db, await candidateId(), [`application:${applicationId}`]);
       const found = names.get(`application:${applicationId}`);

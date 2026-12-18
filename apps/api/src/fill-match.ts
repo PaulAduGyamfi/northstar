@@ -188,6 +188,9 @@ export type FillMatchPorts = {
   // The armed application's job title and company (readFeedNames), so the popup can say what it
   // filled (NS-522 slice 2). Read after the fill is served; a failed read leaves it out.
   about?: (applicationId: string) => Promise<{ jobTitle: string | null; company: string | null }>;
+  // The web app's origin (NORTHSTAR_WEB_ORIGIN), so a served fill can name the application's page
+  // in Northstar, where Paul arms its next page or says he submitted it (NS-524).
+  webOrigin?: string;
 };
 
 // The job a fill is for, as the popup shows it: the candidate's own title and company, or nulls.
@@ -325,6 +328,14 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
     clearTimeout(timer);
     return read ? { about: { jobTitle: read.jobTitle, company: read.company } } : {};
   };
+  // What a served fill adds for the popup: the job's names and the application's page in the web
+  // app (NS-524). Only after the fill was served: whoever holds the arm already has far more.
+  const extrasOf = async (applicationId: string) => ({
+    ...(await aboutOf(applicationId)),
+    ...(ports.webOrigin === undefined
+      ? {}
+      : { page: `${ports.webOrigin.replace(/\/+$/, "")}/pipeline/${applicationId}` }),
+  });
 
   // Paul's click on "Fill with the extension": arms one application for 10 minutes, after the same
   // checks a pasted-code grant gets.
@@ -421,17 +432,20 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
         about: About.optional(),
         files: z.array(ServedFile).max(2).optional(),
         filesUnavailable: z.literal(true).optional(),
+        page: z.string().optional(),
       }),
       LabelFill.extend({
         about: About.optional(),
         files: z.array(ServedFile).max(2).optional(),
         filesUnavailable: z.literal(true).optional(),
+        page: z.string().optional(),
       }),
       Values.extend({
         fill: z.literal("by_hand"),
         about: About.optional(),
         files: z.array(ServedFile).max(2).optional(),
         filesUnavailable: z.literal(true).optional(),
+        page: z.string().optional(),
       }),
     ]),
     handler: async ({ url }, { span }) => {
@@ -514,7 +528,7 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
             "fill" in served.body ? served.body : { fill: "package" as const, ...served.body };
           return {
             ok: true,
-            body: { ...body, ...withFiles, ...(await aboutOf(current.applicationId)) },
+            body: { ...body, ...withFiles, ...(await extrasOf(current.applicationId)) },
           };
         }
         const served = await serveByHandValues(
@@ -534,7 +548,7 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
             fill: "by_hand" as const,
             ...served.body,
             ...withFiles,
-            ...(await aboutOf(current.applicationId)),
+            ...(await extrasOf(current.applicationId)),
           },
         };
       } catch {

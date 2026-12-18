@@ -174,6 +174,7 @@ beforeEach(async () => {
       recordReused: async () => {
         events.push("reused");
       },
+      webOrigin: WEB,
       about: async (id) =>
         id === APP
           ? { jobTitle: "Platform Engineer", company: "Acme" }
@@ -290,6 +291,22 @@ describe("the extension's one-click match (NS-522)", () => {
     await arm({ applicationId: APP });
     const body = JSON.parse((await match(GOOGLE_PAGE)).body);
     expect(body.about).toEqual({ jobTitle: "Platform Engineer", company: "Acme" });
+  });
+
+  it("answers the application's Northstar page with a served fill, for the popup's next steps (NS-524)", async () => {
+    await arm({ applicationId: APP });
+    const byHand = JSON.parse((await match(GOOGLE_PAGE)).body);
+    await arm({ handoffId: HANDOFF });
+    const handoff = JSON.parse((await match(GH_PAGE)).body);
+    expect([byHand.page, handoff.page]).toEqual([
+      `${WEB}/pipeline/${APP}`,
+      `${WEB}/pipeline/${HANDOFF_APP}`,
+    ]);
+  });
+
+  it("answers no page with a refused match", async () => {
+    const res = await match(GOOGLE_PAGE);
+    expect([res.status, JSON.parse(res.body).page]).toEqual([404, undefined]);
   });
 
   it("serves an armed handoff's package only on exactly its apply page", async () => {
