@@ -1,1 +1,1 @@
-{ "version": 1, "include": ["/api/waitlist"], "exclude": [] }
+{ "version": 1, "include": ["/api/waitlist", "/api/study"], "exclude": [] }

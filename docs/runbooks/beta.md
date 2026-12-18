@@ -423,7 +423,8 @@ resuming.
   browser saw** on the application and review the saved picture if available. Check the site
   or your email before trying again to avoid a duplicate.
 - **Lever**: Northstar fills a hosted Lever posting's own application form after your OK and
-  presses Submit once. If the result is unclear, open **Activity** → **Finish it yourself** and
+  presses Submit once. If Lever shows a puzzle, you can
+  [pass it in Northstar](#live-verification-on-ashby-and-lever). If the result is unclear, open **Activity** → **Finish it yourself** and
   check the site or your email before submitting again.
 - **Everything else** (Workday, Oracle, Workable, iCIMS, a company's own career site): Northstar
   no longer sends these by itself, because it can't yet prove the site received them
@@ -495,17 +496,17 @@ link to check the application or fix a setting first. The icons act on that item
   Scheduled checks can still run.
 - **I'll do it myself** (hand) records your choice. Follow the instructions to finish the task.
 
-### Live verification on Ashby
+### Live verification on Ashby and Lever
 
-Keep Northstar open and signed in while an approved Ashby application goes out. If a supported
-reCAPTCHA or email check appears after Submit, choose **Verify**. Check **View application**
+Keep Northstar open and signed in while an approved Ashby or Lever application goes out. If a
+supported CAPTCHA appears after Submit, or an email check on Ashby, choose **Verify**. Check **View application**
 to make sure it is the right job. Click the puzzle in Northstar or type one digit in each box.
 You can also paste the whole code. If the site doesn't say how many digits, the panel starts
 with six boxes. Use **Digits** to change the count. Press **Verify email** to send the code.
 
 The timer shows how long Northstar can keep that browser open. Both checks share up to two
 minutes. The site can end a check sooner. Closing the panel doesn't pause the timer. Northstar
-waits for Ashby's receipt and never presses Submit twice. If the timer runs out or the check
+waits for the site's receipt and never presses Submit twice. If the timer runs out or the check
 closes, check Activity and your email before trying again. Live checks need the API and worker
 to run under the same local user with the same temporary directory on Linux. Use a trusted
 local account. Other programs running as that user can access the verification connection.
@@ -513,6 +514,7 @@ local account. Other programs running as that user can access the verification c
 The puzzle updates as you tap. If a tile changes while you wait, check your picks and tap
 again if needed. A lost connection can hide the result of a tap. Northstar refreshes the
 picture without repeating that tap. If no panel appears, check **Finish it yourself**.
+You can click a puzzle but not drag its pieces: a puzzle that needs dragging stops for you.
 Only enter an email code for the application shown. Never enter a password or sign-in code.
 
 ### Finish an application manually

@@ -1,6 +1,7 @@
 ---
 import { faq } from '../examples.js';
 import Navigation from './Navigation.astro';
+import PolicyLinks from './PolicyLinks.astro';
 ---
 
 <dialog>
@@ -53,6 +54,7 @@ import Navigation from './Navigation.astro';
           <use href="#arr" />
         </svg>
       </button>
+      <PolicyLinks inDialog />
     </form>
     <p role="status" aria-live="polite" class="notice"></p>
     <button class="explore" data-show="0">

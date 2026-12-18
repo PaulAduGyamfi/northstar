@@ -11,7 +11,7 @@ import { ASHBY_LOCATION_LOCATOR } from "./ashby-collect.js";
 import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
 import type { DriverPage, DriverRoute } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
-import { ashbyVerification, observeAshbyPosts, waitForAshbyAttachment } from "./launch.js";
+import { liveVerification, observeAshbyPosts, waitForAshbyAttachment } from "./launch.js";
 import { education, pageHtml, pathCheckboxes, pathRadios, QUESTIONS } from "./test/ashby-page.js";
 
 // The general driver on Ashby's form-less page (NS-373 slice 2b), in real Chromium. The page is a
@@ -29,7 +29,7 @@ const TIMEOUT_MS = 60_000;
 // This file offers its checks under its own name each time it is loaded (NS-482), so another
 // process or a socket left by an earlier pass never shares the directory a test lists.
 const CANDIDATE = `synthetic-browser-test-${randomUUID()}`;
-const HOST = "jobs.ashbyhq.com";
+const HOST = "jobs.ashbyhq.com" as const;
 const URL_ = `https://${HOST}/globex/00000000-0000-4000-8000-000000000001/application`;
 const CHECKS = {
   isPublicAddress: () => true,
@@ -252,12 +252,13 @@ async function driverOn(
       route(url: string, handler: (route: DriverRoute) => Promise<void>): Promise<unknown>;
     },
     ...(verificationMs && {
-      verifyChallenge: ashbyVerification(
+      verifyChallenge: liveVerification(
         tab,
         {
           candidateId: CANDIDATE,
           applicationId: "00000000-0000-4000-8000-000000000001",
         },
+        HOST,
         verificationMs,
       ),
     }),
@@ -1078,10 +1079,14 @@ document.querySelector(".ashby-application-form-submit-button").addEventListener
     const driver = await driverOn(SCRIPT);
     await driver.open(URL_);
     const candidateId = "synthetic-form-owner";
-    const verify = ashbyVerification(tab, {
-      candidateId,
-      applicationId: "00000000-0000-4000-8000-000000000001",
-    });
+    const verify = liveVerification(
+      tab,
+      {
+        candidateId,
+        applicationId: "00000000-0000-4000-8000-000000000001",
+      },
+      HOST,
+    );
     for (const owner of ["input", "button"]) {
       await tab.setContent(`<form id="other" action="https://example.com/" target="other"></form>
           <dialog open><h2>Verify your email</h2>

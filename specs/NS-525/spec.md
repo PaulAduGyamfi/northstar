@@ -1,6 +1,6 @@
 # NS-525: Share a Career DNA card through the Publish Gateway
 
-Status: parts 1 (#1318), 4a (#1322), 2a (#1339) and 2b (#1347) merged; 4b (#1349) and 5 in review
+Status: parts 1 (#1318), 4a (#1322), 2a (#1339) and 2b (#1347) and 4b (#1349) merged; part 5 in review
 Issue: #1315 · Parent: #1257 · Requirement: DNA-007 · ADR: ADR-0081 (amends ADR-0002 items 3, 4)
 
 ## Why

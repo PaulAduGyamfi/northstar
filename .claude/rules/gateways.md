@@ -304,7 +304,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   press, the signed-in user can act on the visible reCAPTCHA or a dedicated email check
   for up to two minutes total. Bind the action to the original page and session. Require
   formless email controls. Never persist codes or puzzle images. Suppress the screenshot
-  and keep only the receipt excerpt after live verification. Unresolved challenges
+  and keep only the receipt excerpt after live verification. The same holds on a hosted Lever
+  posting for the one visible hCaptcha frame named `frame=challenge` (NS-533, `LIVE_CHECKS`): no
+  email code there, and the site's script sends the form from that one press. Unresolved challenges
   return `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
   `unmapped_required` (NS-361), passing the missing fields' names only, never a value, and since
@@ -529,7 +531,8 @@ check there.
 
 NS-529: on a hosted form site the form may be sent by the site's own script, seconds after the press
 (Lever's, once its invisible check answers). After the press the driver watches until the page moves
-on (a refused send moves it too), a check shows or the step's time is spent. It only watches:
+on (a refused send moves it too), a check shows before the form's POST left (on Lever, a person may
+pass it in the app first, NS-533) or the step's time is spent. It only watches:
 never press again there, and never go back to "networkidle" alone, which returns at once on a quiet
 page. `northstar.apply.form_posted` false is never a reason to apply again by itself.
 
