@@ -1,5 +1,14 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { ARM_TTL_MS, type ArmPage, armPageFits, MATCH_LIMITS } from "@northstar/domain";
+import {
+  ARM_TTL_MS,
+  type ArmPage,
+  armPageFits,
+  FILL_FILE_MAX_BYTES,
+  FILL_FILE_ROLES,
+  type FillFileMeta,
+  type FillFileRole,
+  MATCH_LIMITS,
+} from "@northstar/domain";
 import { z } from "zod";
 import {
   type ByHandPorts,
@@ -28,7 +37,31 @@ const MATCH_MAX_BODY = 4096;
 // long as a real miss (ADR-0080): never an application's.
 const STAND_IN = "00000000-0000-4000-8000-000000000000";
 
-const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+const sha256 = (s: string | Uint8Array) => createHash("sha256").update(s).digest("hex");
+const FILES_SERVED = "northstar.one_click.files";
+
+// The two file types a stored file may be (`stored_file`'s CHECK), told by their first bytes.
+const PDF = [0x25, 0x50, 0x44, 0x46]; // %PDF
+const ZIP = [0x50, 0x4b]; // PK: a DOCX is a zip
+const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+function contentTypeOf(bytes: Uint8Array): string | null {
+  const starts = (sig: number[]) => sig.every((b, i) => bytes[i] === b);
+  if (starts(PDF)) return "application/pdf";
+  if (starts(ZIP)) return DOCX_TYPE;
+  return null;
+}
+
+// A file an armed fill carries (NS-523, ADR-0083): its role, the name the employer sees, its hash,
+// size and type, and the bytes in base64. Only the armed application's own files.
+export const ServedFile = z.object({
+  role: z.enum(FILL_FILE_ROLES),
+  fileName: z.string().min(1).max(200),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  byteSize: z.number().int().min(1).max(FILL_FILE_MAX_BYTES),
+  contentType: z.enum(["application/pdf", DOCX_TYPE]),
+  base64: z.string().min(1),
+});
+type ServedFile = z.infer<typeof ServedFile>;
 
 // What an arm points at: an open handoff, or an application stopped for Paul to apply himself.
 export type ArmTarget = { kind: "handoff"; handoffId: string } | { kind: "by_hand" };
@@ -141,6 +174,17 @@ export type FillMatchPorts = {
   recordArmed: (applicationId: string, armKey: string) => Promise<boolean>;
   recordReused: (applicationId: string, armKey: string) => Promise<void>;
   recordThrottled: (lockoutKey: string, misses: number) => Promise<void>;
+  // NS-523 (ADR-0083): the stored files an armed fill may carry. Unbound, a fill carries none.
+  files?: {
+    // packages/db's readStoredFile: the bytes stored under this hash, or null.
+    read: (sha256: string) => Promise<Uint8Array | null>;
+    // A by-hand or Copilot application's usable tailored resume (readApplicationResume): its bytes,
+    // the hash its tailored version names, and the name the employer sees it under; null when it
+    // has none.
+    byHandResume: (
+      applicationId: string,
+    ) => Promise<{ bytes: Uint8Array; sha256: string; fileName: string } | null>;
+  };
   // The armed application's job title and company (readFeedNames), so the popup can say what it
   // filled (NS-522 slice 2). Read after the fill is served; a failed read leaves it out.
   about?: (applicationId: string) => Promise<{ jobTitle: string | null; company: string | null }>;
@@ -187,6 +231,73 @@ async function armPage(
 }
 
 const NO_MATCH = { ok: false as const, status: 404 as const, error: "no_match" };
+
+// One file, checked: its bytes must hash to the stored hash, fit the size limit and be a PDF or
+// DOCX. Null when any of that fails.
+function checkedFile(
+  role: FillFileRole,
+  fileName: string,
+  expected: string,
+  bytes: Uint8Array | null,
+): ServedFile | null {
+  if (bytes === null || bytes.length === 0 || bytes.length > FILL_FILE_MAX_BYTES) return null;
+  if (sha256(bytes) !== expected) return null;
+  const contentType = contentTypeOf(bytes);
+  if (contentType === null) return null;
+  const parsed = ServedFile.safeParse({
+    role,
+    fileName,
+    sha256: expected,
+    byteSize: bytes.length,
+    contentType,
+    base64: Buffer.from(bytes).toString("base64"),
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+// The armed application's files, read now by their stored hashes (ADR-0083 item 1): a handoff's
+// approved resume and cover letter, or a by-hand or Copilot page's usable tailored resume. All or
+// nothing: one file that can't be read or doesn't hash to its stored value serves none, and
+// `unavailable` says so, so the popup sends Paul to the application's page in Northstar. Never
+// another file. A by-hand application with no usable resume has nothing to serve: not unavailable.
+async function armFiles(
+  ports: FillMatchPorts,
+  found: NonNullable<Awaited<ReturnType<typeof armPage>>>,
+  applicationId: string,
+): Promise<{ files: ServedFile[]; unavailable: boolean }> {
+  const none = { files: [], unavailable: false };
+  const failed = { files: [], unavailable: true };
+  const files = ports.files;
+  if (files === undefined) return none;
+  try {
+    if (found.serve === "handoff") {
+      if (!found.read.ok) return none;
+      const v = found.read.value;
+      const named = v.kind === "package" ? v.package.files : v.fill.files;
+      const wanted: [FillFileRole, { fileName: string; sha256: string }][] = [
+        ["resume", named.resume],
+      ];
+      if (named.coverLetter !== null) wanted.push(["cover_letter", named.coverLetter]);
+      const served: ServedFile[] = [];
+      for (const [role, file] of wanted) {
+        const one = checkedFile(role, file.fileName, file.sha256, await files.read(file.sha256));
+        if (one === null) return failed;
+        served.push(one);
+      }
+      return { files: served, unavailable: false };
+    }
+    const resume = await files.byHandResume(applicationId);
+    if (resume === null) return none;
+    // Hashed again against the hash its tailored version names, as a handoff's files are.
+    const one = checkedFile("resume", resume.fileName, resume.sha256, resume.bytes);
+    return one === null ? failed : { files: [one], unavailable: false };
+  } catch {
+    return failed;
+  }
+}
+
+const metaOf = (files: ServedFile[]): FillFileMeta[] =>
+  files.map((f) => ({ role: f.role, sha256: f.sha256, byteSize: f.byteSize }));
 
 // A miss: counted toward the lockout, which is recorded once when this miss starts it.
 async function miss(ports: FillMatchPorts, span: Span, outcome: string) {
@@ -319,12 +430,21 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
       PrefillPackage.extend({
         fill: z.literal("package"),
         about: About.optional(),
+        files: z.array(ServedFile).max(2).optional(),
+        filesUnavailable: z.literal(true).optional(),
         page: z.string().optional(),
       }),
-      LabelFill.extend({ about: About.optional(), page: z.string().optional() }),
+      LabelFill.extend({
+        about: About.optional(),
+        files: z.array(ServedFile).max(2).optional(),
+        filesUnavailable: z.literal(true).optional(),
+        page: z.string().optional(),
+      }),
       Values.extend({
         fill: z.literal("by_hand"),
         about: About.optional(),
+        files: z.array(ServedFile).max(2).optional(),
+        filesUnavailable: z.literal(true).optional(),
         page: z.string().optional(),
       }),
     ]),
@@ -377,6 +497,16 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
       // Used up now, before anything else can go wrong (ADR-0080).
       ports.arms.use(current);
       try {
+        // The files are read before the event, so the feed records exactly what leaves.
+        const armed = await armFiles(ports, found, current.applicationId);
+        const files = armed.files;
+        // Files when there are some; a flag alone (no name, hash or byte) when they couldn't be sent.
+        const withFiles =
+          files.length > 0
+            ? { files }
+            : armed.unavailable
+              ? { filesUnavailable: true as const }
+              : {};
         if (found.serve === "handoff") {
           // armPage gives a handoff's page only for a read that worked; kept for the type.
           if (!found.read.ok) {
@@ -389,11 +519,17 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
             current.key,
             span,
             "match",
+            metaOf(files),
           );
           if (!served.ok) return NO_MATCH;
+          // Counted once they are on their way, never before the feed recorded them.
+          span.setAttribute(FILES_SERVED, String(files.length));
           const body =
             "fill" in served.body ? served.body : { fill: "package" as const, ...served.body };
-          return { ok: true, body: { ...body, ...(await extrasOf(current.applicationId)) } };
+          return {
+            ok: true,
+            body: { ...body, ...withFiles, ...(await extrasOf(current.applicationId)) },
+          };
         }
         const served = await serveByHandValues(
           ports.byHand,
@@ -402,13 +538,16 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
           current.key,
           span,
           "match",
+          metaOf(files),
         );
         if (!served.ok) return NO_MATCH;
+        span.setAttribute(FILES_SERVED, String(files.length));
         return {
           ok: true,
           body: {
             fill: "by_hand" as const,
             ...served.body,
+            ...withFiles,
             ...(await extrasOf(current.applicationId)),
           },
         };

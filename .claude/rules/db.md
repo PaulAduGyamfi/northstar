@@ -186,7 +186,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
   job only) and read by `readJobsAddedByUser` (newest first, at most 50, ids and times).
   The by-hand fill (NS-402, ADR-0048) has no table either: one `by_hand.prefilled` event per grant
-  on `application:<id>` (by `user`, the application id, an answer count and a contact flag, keyed
+  on `application:<id>` (by `user`, the application id, an answer count, a contact flag and, since
+  NS-523 for an armed fill, each served file's role, SHA-256 and size (`FillFileMetas`; never a name
+  or byte; `handoff.prefilled` the same), keyed
   `application:<id>:by_hand_prefilled:<grant key>`; never `application.*`, which progress and
   the feed read as a status move), written only through `recordByHandPrefill`
   (`by-hand-fill-write.ts`). `readByHandTarget` and `readNewestBankAnswers` there are read-only.

@@ -43,11 +43,27 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   answer, the `agent:one-click-fill` switch (off until Paul turns it on) and the extension actor
   on its events are ADR-0080's; never loosen one, and never serve through it what the pasted-code
   reads wouldn't (`servePrefill`, `serveByHandValues`), but for the armed job's own title and
-  company (`about`), read only after the fill was served. The popup's "Fill this application"
+  company (`about`), read only after the fill was served, and (NS-523, ADR-0083) the armed
+  application's own files (`files`: a handoff's approved resume and cover letter, or a by-hand or
+  Copilot application's usable tailored resume), read by their stored hash and hashed again,
+  all or none, recorded by role, hash and size on the `*.prefilled` event before they leave.
+  The pasted-code reads never carry a file. The popup's "Fill this application"
   (`one-click.ts`, NS-522 slice 2) sends the tab's address only from its own click handler, never
   from the service worker or a content script's message, with a time limit, and fills through the
   pasted code's own steps (`fillPackage`, `fillByLabels`, `fillValues`), which read the tab again
-  and check the page before injecting. The pasted code stays under More actions. Since NS-524 a
+  and check the page before injecting. The pasted code stays under More actions. Since NS-523
+  (ADR-0083) the same press then attaches the match's files (`attach.ts`): only on the very tab
+  and address the match was asked for (some sites' page rule is the host alone), held to the fill's
+  own page rule (`attachTarget`), `attachFiles` injected into the main frame only, in the isolated
+  world (so a file no input took never reaches the page), re-checking the page. It puts a file only into the one visible, enabled, empty
+  `type="file"` input whose label (its `<label>`s, aria-label or aria-labelledby, or a name in the
+  package's `ADAPTERS` `files`) says resume or CV, or cover letter, never both, with an `accept`
+  that allows the type, through a DataTransfer, firing `input` and `change` on it alone, then
+  reads it back by name and size, once, never retrying. None or two fitting inputs attach
+  nothing. Every file not attached is offered in the popup as "Download your … for this job",
+  saved through a blob link in the popup's memory (no `downloads` permission). Never write the
+  bytes to storage or a log, click an upload button, open a file dialog, or drop a file on the page.
+  Since NS-524 a
   multi-page form takes one arm per page (ADR-0080 unchanged): a served match also answers `page`,
   the application's page in the web app, and the popup keeps a tally of each page's counts with that
   link in `chrome.storage.session` (`page-tally.ts`: counts, the link and the tab id only, never a

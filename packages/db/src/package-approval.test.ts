@@ -1129,8 +1129,8 @@ describe("readHandoffPackage", () => {
     return { p, handoffId: await handoffFor(await approve(filed.value.requestId)) };
   }
 
-  it("gives an open handoff's approved package: link, ATS, contact and fields", async () => {
-    const { handoffId } = await filedAndApproved({
+  it("gives an open handoff's approved package: link, ATS, contact, fields and its files by hash", async () => {
+    const { p, handoffId } = await filedAndApproved({
       question_1: "Synthetic answer.",
       question_2: "Yes",
     });
@@ -1143,6 +1143,14 @@ describe("readHandoffPackage", () => {
         applyUrl: APPLY_URL,
         contact: CONTACT,
         fields: { question_1: "Synthetic answer.", question_2: "Yes" },
+        // NS-523: the package's own files, by name and hash (ADR-0083).
+        files: {
+          resume: { fileName: p.resume.fileName, sha256: p.resume.sha256 },
+          coverLetter:
+            p.coverLetter === null
+              ? null
+              : { fileName: p.coverLetter.fileName, sha256: p.coverLetter.sha256 },
+        },
       },
     });
   });
