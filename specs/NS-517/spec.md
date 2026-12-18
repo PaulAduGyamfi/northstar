@@ -13,7 +13,8 @@ Northstar already had. Any employer on any site can word it this way.
 
 `countryQuestion` ignores brackets at the end of a label when they hold only "for example", "e.g." or
 "such as" and visa names from a closed list, and only when the question asks about now or the future,
-so both saved answers are read. The producer and the Gate share this code, so they agree.
+so both saved answers are read. The visas are all US ones, so the country must be the United States.
+The producer and the Gate share this code, so they agree.
 
 - Only visas an employer asks for (H-1B, H-1B1, E-3, L-1, O-1): the saved answers fill it, Yes or No.
 - Any other status in the list (F-1, J-1, TN, CPT, OPT, STEM OPT): a saved Yes fills it. A No goes
@@ -21,12 +22,13 @@ so both saved answers are read. The producer and the Gate share this code, so th
 
 ## Limits
 
-Any other word in the brackets, and any question about one time only or about work authorization,
-still goes to a person. So does one that names no country ("…require sponsorship for employment visa
+Any other word in the brackets, US visas beside another country, and any question about one time
+only or about work authorization, still goes to a person. So does one that names no country ("…require sponsorship for employment visa
 status?"): a saved answer is for one country, and the form doesn't say which.
 
 ## Tests
 
 Domain: employer-sponsored examples give No, or Yes if either saved answer is Yes; a list with
 another status gives only Yes; one saved answer alone never answers; changed, hidden or lookalike
-brackets, one-time questions and work authorization stay unanswered.
+brackets, US visas beside Canada or the United Kingdom, one-time questions and work authorization
+stay unanswered.

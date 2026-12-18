@@ -215,6 +215,23 @@ describe("country-specific work eligibility", () => {
       reason: "not_factual",
     });
   });
+  it.each(["Canada", "the United Kingdom"])(
+    "leaves US visa examples beside %s to a person, whatever is saved for it",
+    (place) => {
+      const qualifier = place.replace("the ", "");
+      for (const value of ["yes", "no"]) {
+        const saved = [
+          { ...now, qualifier, value },
+          { ...future, qualifier, value },
+        ];
+        const q = `${either} to work in ${place}?`;
+        // The same question without the examples is still answered, so only they change it.
+        expect(result(q, saved)?.[0]).toBe(value === "yes" ? "Yes" : "No");
+        expect(result(`${q} (e.g., H-1B)`, [...saved, now, no])).toBeNull();
+        expect(result(`${q} (e.g., H-1B, TN)`, [...saved, now, future])).toBeNull();
+      }
+    },
+  );
   it.each([
     `${either} to work in the US? (For example, a green card)`,
     `${either} to work in the US? (For example, H-1B, or for your spouse)`,

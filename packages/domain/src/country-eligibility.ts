@@ -104,6 +104,9 @@ export function countryQuestion(label: string): CountryQuestion | null {
   if (examples === null) return plainCountryQuestion(text);
   const read = plainCountryQuestion(text.slice(0, examples.index));
   if (read?.field !== "needs_sponsorship" || read.period !== "either") return null;
+  // Every listed status is a US one. Beside another country the label contradicts itself, so which
+  // country it asks about is a person's call.
+  if (read.country !== countryKey("United States")) return null;
   return NAMES_OTHER_STATUS.test(examples[1] ?? "") ? { ...read, widened: true } : read;
 }
 
