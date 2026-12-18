@@ -121,6 +121,8 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     "this.action=this.action.replace('globex','other')",
     "this.method='get';this.action=this.action.replace('/apply','/thanks')",
     "event.preventDefault();history.pushState({},'',location.pathname.replace('/apply','/thanks'));document.body.innerHTML='<h1>Thanks for applying.</h1>'",
+    // Lever's own receipt words (NS-521) prove nothing either while no POST went out.
+    "event.preventDefault();history.pushState({},'',location.pathname.replace('/apply','/thanks'));document.body.innerHTML='<h3>Application submitted!</h3>'",
   ])(
     "refuses an altered or missing hosted POST %#",
     async (script) => {
@@ -141,6 +143,64 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
       );
     },
     30000,
+  );
+
+  // Lever's receipt page as recorded 2026-12-18: its words, and its cookie notice's buttons.
+  const NOTICE = `<div class="message"><button class="button button-sm cc-btn cc-dismiss">Dismiss</button>
+    <button class="button cc-btn cc-allow">Accept</button>
+    <button class="button cc-btn cc-deny">Deny</button></div>`;
+  it.each([
+    ["the receipt page", "/thanks", "<h3>Application submitted!</h3>", true],
+    ["the form again", "/apply", `${HTML.split("<script>")[0]}`, false],
+    [
+      "its words with another button",
+      "/thanks",
+      "<h3>Application submitted!</h3><button>Send</button>",
+      false,
+    ],
+    ["its words with a form", "/thanks", "<h3>Application submitted!</h3><form></form>", false],
+    ["no receipt words", "/thanks", "<h3>Backend Engineer</h3>", false],
+  ])(
+    "after Lever's one POST goes out, judges %s",
+    async (_name, path, shown, sent) => {
+      const host = "jobs.lever.co";
+      const posting = `https://${host}/globex/00000000-0000-4000-8000-000000000011`;
+      const context = await browser.newContext();
+      let posts = 0;
+      try {
+        await context.route("**/*", (route) => {
+          const request = route.request();
+          if (request.url() !== `${posting}/apply`) return route.abort();
+          const post = request.method() === "POST";
+          if (post) posts++;
+          // Lever redirects; the answer moves itself, since a redirect hop isn't routed here.
+          const body = post
+            ? `<script>history.replaceState({}, "", "/globex/00000000-0000-4000-8000-000000000011${path}")</script>${NOTICE}${shown}`
+            : HTML.split("<script>")[0] + NOTICE;
+          return route.fulfill({ status: 200, contentType: "text/html", body });
+        });
+        const page = await context.newPage();
+        const driver = createGenericDriver({
+          page: page as unknown as DriverPage,
+          context: context as unknown as GuardContext,
+          host,
+          checks: {
+            isPublicAddress: () => true,
+            resolvesPublic: async () => true,
+            prohibited: () => false,
+          },
+          stepTimeoutMs: 15_000,
+          onClose: async () => {},
+        });
+        expect((await driver.open(`${posting}/apply`)).kind).toBe("form");
+        const after = await driver.fillAndSubmit(submitted, []);
+        expect(posts).toBe(1);
+        expect(isGenericConfirmation(`${posting}/apply`, after)).toBe(sent);
+      } finally {
+        await context.close();
+      }
+    },
+    30_000,
   );
 
   it("selects and verifies the last of 249 countries before submitting", async () => {

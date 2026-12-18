@@ -1,16 +1,25 @@
 import type { FunnelRecord } from "./records.js";
-import { MIN_SAMPLE, type Report } from "./report.js";
+import { MIN_SAMPLE, type Report, type StepKey, stepKey } from "./report.js";
 
 // The hypothesis board (DX-004): each of 13-search-diagnostics' hypotheses gets a status, the
 // evidence in numbers, and the next test. Plain rules, stated thresholds, no model. A hypothesis
 // the data can't test yet says what data it needs. (The doc defines no H7.)
 
 export type Status = "supported" | "weakened" | "untested";
+// The evidence as codes and counts (NS-509), for a page that words it itself: the CLI's `evidence`
+// string carries the same facts in its own wording.
+export type Basis =
+  | { kind: "needs"; data: "posting_dates" | "fit_scores" | "gap_test" | "market" }
+  | { kind: "fast_rejections"; fast: number; timed: number }
+  | { kind: "cold"; cold: number; known: number }
+  | { kind: "steps"; steps: StepKey[]; verdict: "leakiest" | "at_baseline" | "unclear" }
+  | { kind: "facts"; mismatches: number | null };
 export type Hypothesis = {
   id: string;
   title: string;
   status: Status;
   evidence: string;
+  basis: Basis;
   next: string;
 };
 
@@ -28,60 +37,93 @@ export function judgeHypotheses(
 ): Hypothesis[] {
   const l = report.latency;
   const timed = l.lt24h + l.d1to7 + l.gt7d;
-  const fast: Pick<Hypothesis, "status" | "evidence"> =
+  type Judged = Pick<Hypothesis, "status" | "evidence" | "basis">;
+  const fastBasis: Basis = { kind: "fast_rejections", fast: l.lt24h, timed };
+  const fast: Judged =
     timed < MIN_SAMPLE
-      ? { status: "untested", evidence: `${timed} timed rejections; needs ${MIN_SAMPLE}` }
+      ? {
+          status: "untested",
+          evidence: `${timed} timed rejections; needs ${MIN_SAMPLE}`,
+          basis: fastBasis,
+        }
       : {
           status: (report.fastShare ?? 0) >= FAST_REJECTION_SHARE ? "supported" : "weakened",
           evidence: `${l.lt24h} of ${timed} rejections (${pct(report.fastShare ?? 0)}) came within 24 h`,
+          basis: fastBasis,
         };
 
   const withChannel = records.filter((r) => r.channel !== null);
   const cold = withChannel.filter((r) => r.channel === "cold").length;
-  const channel: Pick<Hypothesis, "status" | "evidence"> =
+  const coldBasis: Basis = { kind: "cold", cold, known: withChannel.length };
+  const channel: Judged =
     withChannel.length < MIN_SAMPLE
       ? {
           status: "untested",
           evidence: `${withChannel.length} applications with a known channel; needs ${MIN_SAMPLE} (add a channel column to your tracker)`,
+          basis: coldBasis,
         }
       : {
           status: cold / withChannel.length >= COLD_SHARE ? "supported" : "weakened",
           evidence: `${cold} of ${withChannel.length} (${pct(cold / withChannel.length)}) were cold applications`,
+          basis: coldBasis,
         };
 
   // A step-level hypothesis: supported when that step is the leakiest, weakened when every step it
   // covers has enough data and none is below baseline, untested otherwise.
-  const byStep = (froms: string[]): Pick<Hypothesis, "status" | "evidence"> => {
+  const byStep = (froms: string[]): Judged => {
     const steps = report.steps.filter((s) => froms.includes(s.from));
     const names = steps.map((s) => `${s.from} → ${s.to}`).join(", ");
+    const keys = steps.map(stepKey);
     if (report.leakiest && froms.includes(report.leakiest.from)) {
       return {
         status: "supported",
         evidence: `${names}: the leakiest step, below its assumed baseline`,
+        basis: { kind: "steps", steps: keys, verdict: "leakiest" },
       };
     }
     if (steps.every((s) => s.status === "ok")) {
-      return { status: "weakened", evidence: `${names}: at or above the assumed baseline` };
+      return {
+        status: "weakened",
+        evidence: `${names}: at or above the assumed baseline`,
+        basis: { kind: "steps", steps: keys, verdict: "at_baseline" },
+      };
     }
-    return { status: "untested", evidence: `${names}: not enough data or not the leakiest step` };
+    return {
+      status: "untested",
+      evidence: `${names}: not enough data or not the leakiest step`,
+      basis: { kind: "steps", steps: keys, verdict: "unclear" },
+    };
   };
 
-  const facts: Pick<Hypothesis, "status" | "evidence"> =
+  const facts: Judged =
     factsCheck === null
-      ? { status: "untested", evidence: "the employment-facts check has never run" }
+      ? {
+          status: "untested",
+          evidence: "the employment-facts check has never run",
+          basis: { kind: "facts", mismatches: null },
+        }
       : factsCheck.mismatches > 0
         ? {
             status: "supported",
             evidence: `${factsCheck.mismatches} mismatch(es) in the last facts check`,
+            basis: { kind: "facts", mismatches: factsCheck.mismatches },
           }
-        : { status: "weakened", evidence: "the last facts check found no mismatch" };
+        : {
+            status: "weakened",
+            evidence: "the last facts check found no mismatch",
+            basis: { kind: "facts", mismatches: 0 },
+          };
 
-  const untested = (evidence: string) => ({ status: "untested" as const, evidence });
+  const untested = (evidence: string, data: Extract<Basis, { kind: "needs" }>["data"]): Judged => ({
+    status: "untested",
+    evidence,
+    basis: { kind: "needs", data },
+  });
   return [
     {
       id: "H1",
       title: "Timing",
-      ...untested("needs posting dates, which arrive with ATS polling (NS-115)"),
+      ...untested("needs posting dates, which arrive with ATS polling (NS-115)", "posting_dates"),
       next: "Apply within a day of posting and compare response rates by time-to-apply.",
     },
     {
@@ -93,7 +135,10 @@ export function judgeHypotheses(
     {
       id: "H3",
       title: "Targeting / level",
-      ...untested("needs fit scores per application, which arrive with fit scoring (NS-116)"),
+      ...untested(
+        "needs fit scores per application, which arrive with fit scoring (NS-116)",
+        "fit_scores",
+      ),
       next: "Compare response rates by fit band and level.",
     },
     {
@@ -105,7 +150,7 @@ export function judgeHypotheses(
     {
       id: "H5",
       title: "Gap signal",
-      ...untested("needs a gap-narrative variant test (DX-006)"),
+      ...untested("needs a gap-narrative variant test (DX-006)", "gap_test"),
       next: "Add the gap-to-proof section (DX-010) and compare response rates.",
     },
     {
@@ -123,7 +168,7 @@ export function judgeHypotheses(
     {
       id: "H9",
       title: "Market",
-      ...untested("a market-wide question your own funnel can't settle"),
+      ...untested("a market-wide question your own funnel can't settle", "market"),
       next: "Target companies where your background is a moat (DX-012).",
     },
     {
@@ -141,13 +186,29 @@ export function judgeHypotheses(
   ];
 }
 
+// Cheapest, most certain fixes first.
+const DIAGNOSIS_ORDER = ["H11", "H2", "H10", "H4", "H8", "H6"];
+
+// The top diagnosis as codes (NS-509), by summarize's own rule: the first supported hypothesis in
+// DIAGNOSIS_ORDER, else the leakiest step with its cause unclear, else none.
+export type Diagnosis =
+  | { kind: "hypothesis"; id: string }
+  | { kind: "step"; step: StepKey }
+  | { kind: "none" };
+export function diagnose(board: readonly Hypothesis[], report: Report): Diagnosis {
+  const top = topSupported(board);
+  if (top) return { kind: "hypothesis", id: top.id };
+  if (report.leakiest) return { kind: "step", step: stepKey(report.leakiest) };
+  return { kind: "none" };
+}
+const topSupported = (board: readonly Hypothesis[]) =>
+  DIAGNOSIS_ORDER.map((id) => board.find((h) => h.id === id && h.status === "supported")).find(
+    (h) => h !== undefined,
+  );
+
 // The plain-language summary on top of the board (DX-004).
 export function summarize(board: readonly Hypothesis[], report: Report): string {
-  // Cheapest, most certain fixes first.
-  const order = ["H11", "H2", "H10", "H4", "H8", "H6"];
-  const top = order
-    .map((id) => board.find((h) => h.id === id && h.status === "supported"))
-    .find((h) => h !== undefined);
+  const top = topSupported(board);
   if (top) {
     return `Most likely problem: ${top.title} (${top.id}). Here's why: ${top.evidence}. Next: ${top.next}`;
   }

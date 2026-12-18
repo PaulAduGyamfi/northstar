@@ -75,3 +75,31 @@ it.each([
   ])
     expect(isGenericConfirmation(apply, state)).toBe(false);
 });
+
+it("knows Lever's own receipt words, on this posting's receipt page at Lever only", () => {
+  const apply = "https://jobs.lever.co/example/00000000-0000-4000-8000-000000000011/apply";
+  const thanks = apply.replace("apply", "thanks");
+  const words =
+    "Backend Engineer\nSpringfield\nEngineering /Full-Time /Remote\nApplication submitted!\nRETURN TO THE MAIN PAGE";
+  const before = "Backend Engineer\nFull name\nSUBMIT APPLICATION";
+  expect(isGenericConfirmation(apply, page(thanks, words, before))).toBe(true);
+  for (const state of [
+    page(apply, words, before),
+    page(thanks.replace("example", "other"), words, before),
+    page(thanks, words, words),
+    page(thanks, words, before, false),
+    page(thanks, "Backend Engineer\nSubmit application", before),
+    page(thanks, "Application submitted! An error stopped it. Please try again.", before),
+    // What the driver reports when the form's POST never went out: a page with no evidence.
+    { kind: "page", url: thanks } as const,
+  ])
+    expect(isGenericConfirmation(apply, state)).toBe(false);
+  // The short words are Lever's alone: another site must say more.
+  expect(
+    isGenericConfirmation(APPLY, page("https://careers.example.com/jobs/42/thanks", words, before)),
+  ).toBe(false);
+  const workable = "https://apply.workable.com/example/j/A210/apply/";
+  expect(
+    isGenericConfirmation(workable, page(workable.replace(/apply\/$/, "thanks"), words, before)),
+  ).toBe(false);
+});
