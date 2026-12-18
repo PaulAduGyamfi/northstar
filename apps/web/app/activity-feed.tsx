@@ -17,6 +17,7 @@ import { apiFetch } from "../src/client-fetch";
 import { opensPeek } from "../src/peek";
 import type { ApplicationView } from "../src/pipeline";
 import { Segmented } from "../src/segmented";
+import { pollWhileVisible } from "../src/visible-refresh";
 import { applicationsPoller } from "../src/working-now-poll";
 import { PeekDrawer } from "./peek-drawer";
 
@@ -24,7 +25,6 @@ import { PeekDrawer } from "./peek-drawer";
 // row per application in the chosen group, with its status pill above the time, and "Show more".
 // The list is asked for again every 5 seconds through the same poll as "Working on now", so a
 // move (in queue → sending → sent, or needs you) shows only once the API reports it.
-const POLL_MS = 5_000;
 
 // `initial` is null when the page couldn't read the list: the feed says so until a poll reads it,
 // and never shows a count it doesn't know.
@@ -46,12 +46,12 @@ export function ActivityFeed({ initial }: { initial: ApplicationView[] | null })
         setApps(items);
         setNow(Date.now());
       },
-      signedOut: () => clearInterval(timer),
+      signedOut: () => cancel(),
     });
-    const timer = setInterval(() => void poller.tick(), POLL_MS);
+    const cancel = pollWhileVisible(poller.tick);
     return () => {
       poller.stop();
-      clearInterval(timer);
+      cancel();
     };
   }, []);
 

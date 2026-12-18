@@ -31,6 +31,7 @@ import { isWorking } from "../../src/progress";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { StatusPill } from "../../src/ui";
+import { retryStatusRead } from "../../src/visible-refresh";
 import { ProgressBar } from "../progress-bar";
 import { RefreshWhileWorking } from "../refresh-while-working";
 import { ApplicationsView } from "./applications-view";
@@ -201,12 +202,15 @@ export default async function PipelinePage({
       ) : (
         heading
       )}
-      {!showsView &&
-      apps.kind === "ok" &&
-      apps.body.items.some((item) => {
-        const until = undoDeadline(item.blocker);
-        return watchPickup(item) || isWorking(item.progress) || (until && Date.parse(until) > now);
-      }) ? (
+      {retryStatusRead(apps) ||
+      (!showsView &&
+        apps.kind === "ok" &&
+        apps.body.items.some((item) => {
+          const until = undoDeadline(item.blocker);
+          return (
+            watchPickup(item) || isWorking(item.progress) || (until && Date.parse(until) > now)
+          );
+        })) ? (
         <RefreshWhileWorking />
       ) : null}
       {!register && apps.kind === "ok" && view === "table" && apps.body.items.length > 0 ? (

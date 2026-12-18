@@ -34,6 +34,7 @@ import { opensPeek } from "../../src/peek";
 import type { ApplicationView } from "../../src/pipeline";
 import { inQueue, mayStar } from "../../src/queue-actions";
 import { Monogram } from "../../src/ui";
+import { pollWhileVisible } from "../../src/visible-refresh";
 import { applicationsPoller } from "../../src/working-now-poll";
 import { PeekDrawer } from "../peek-drawer";
 import { PutBack, QueueActions } from "../queue-actions";
@@ -42,7 +43,6 @@ import { CommonQuestions } from "./common-questions";
 // Applications (NS-366, issue 746): a Live view of what Northstar is working on now and a List of
 // every application, with a switch between them. The list is asked for again every 5 seconds, so
 // a mark or row moves only when the API reports it. A row or mark opens the peek drawer.
-const POLL_MS = 5_000;
 const VIEW_WORDS = { live: "Live", queue: "Queue", list: "List" } as const;
 export type View = "live" | "queue" | "list";
 
@@ -82,12 +82,12 @@ export function ApplicationsView({
         setApps(items);
         setNow(Date.now());
       },
-      signedOut: () => clearInterval(timer),
+      signedOut: () => cancel(),
     });
-    const timer = setInterval(() => void poller.tick(), POLL_MS);
+    const cancel = pollWhileVisible(poller.tick);
     return () => {
       poller.stop();
-      clearInterval(timer);
+      cancel();
     };
   }, [pollPath]);
 
