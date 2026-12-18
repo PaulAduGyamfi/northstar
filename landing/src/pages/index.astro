@@ -7,17 +7,19 @@ import Hero from '../components/Hero.astro';
 import Demo from '../components/Demo.astro';
 import CareerDNA from '../components/CareerDNA.astro';
 import Panels from '../components/Panels.astro';
+import PolicyLinks from '../components/PolicyLinks.astro';
+const { variant } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-study={variant}>
   <head>
     <Meta />
   </head>
   <body>
     <Icons />
     <main>
-      <Hero />
+      <Hero variant={variant} />
       <Demo />
       <CareerDNA />
     </main>
@@ -27,12 +29,34 @@ import Panels from '../components/Panels.astro';
         Northstar
       </a>
       <small>Demo uses sample jobs</small>
-      <a data-panel="faq" href="#faq">
-        FAQ
-      </a>
+      <PolicyLinks>
+        {variant && (
+          <a href="/" id="leave-study">
+            Leave study
+          </a>
+        )}
+        <a data-panel="faq" href="#faq">
+          FAQ
+        </a>
+      </PolicyLinks>
     </footer>
 
     <Panels />
+    {variant && <script is:inline type="module" src="/study-controls.js"></script>}
     <script src="../scripts/home.js"></script>
   </body>
 </html>
+
+<style>
+  @media (max-width: 760px) {
+    footer {
+      height: auto;
+      padding: 24px 0 12px;
+      gap: 10px;
+      flex-direction: column;
+    }
+    footer small {
+      font-size: 13px;
+    }
+  }
+</style>

@@ -1,4 +1,4 @@
-import { goal } from "./events.js";
+import { goal, studyHeaders } from "./events.js";
 import { $, reveal } from "./motion.js";
 
 const form = $(".join form");
@@ -20,7 +20,7 @@ form.addEventListener("submit", async (event) => {
   try {
     const response = await fetch(form.action, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...studyHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ email: email.value, website: form.elements.website.value }),
       signal: timeout.signal,
       redirect: "error",

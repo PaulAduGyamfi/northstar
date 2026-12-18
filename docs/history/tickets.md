@@ -282,6 +282,13 @@ find its radios by place in that question's one fieldset.
 Before the press, a question found by its path that the fill doesn't answer must read back as blank,
 so a choice the page ticked by itself is never sent unseen.
 
+## NS-533 Lever's puzzle, passed in the app
+
+Lever can show an hCaptcha puzzle after the one press, and the run used to end there. The driver now
+offers it to the signed-in person, as Ashby's is (ADR-0061): `liveVerification` takes the site's
+host and finds its puzzle frame through `LIVE_CHECKS`. After it goes, the driver keeps watching for
+the site's own send. The pending check carries the site's name for the app to show.
+
 ## NS-467 Lever's invisible hCaptcha and its Submit button
 
 `collectPage` reads hCaptcha as a challenge only when one of its frames is shown, or the widget has

@@ -1,12 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
 import { type Span, trace } from "@opentelemetry/api";
-import { type Browser, chromium } from "playwright-core";
+import { type Browser, chromium, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { listVerifications, verificationAction } from "../../verification.js";
 import { isGenericConfirmation } from "../generic-confirmation.js";
 import type { DriverPage } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
+import { liveVerification } from "./launch.js";
 
 const CHROMIUM =
   [process.env.NORTHSTAR_E2E_CHROMIUM, "/opt/pw-browsers/chromium", chromium.executablePath()].find(
@@ -407,6 +410,254 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     },
     30_000,
   );
+
+  // NS-533: Lever's press shows a puzzle. It sits beside hCaptcha's own hidden checkbox frame, and
+  // a click inside it answers: the puzzle goes and the site's script sends the form a second later.
+  // `rounds` is how many puzzles come one after the other.
+  async function leverPuzzle(
+    rounds: number,
+    solve: (page: Page) => Parameters<typeof createGenericDriver>[0]["verifyChallenge"],
+    check: (
+      after: unknown,
+      seen: { posts: number; presses: number; picture: unknown; receipt: boolean },
+    ) => void,
+    during: () => Promise<void> = async () => {},
+    // How long a passed puzzle stays, and whether the site answers the form with no new page and
+    // another puzzle.
+    // `quiet`: the first check passes by itself, so the press sends the form with no puzzle first.
+    // `slow`: the site answers with no new page, shows a puzzle, and says it took the form 3 s
+    // later on the same page (a made-up page: Lever's own answer is a new page).
+    { stays = 0, again = false, quiet = false, slow = false } = {},
+  ) {
+    const host = "jobs.lever.co";
+    const path = "/globex/00000000-0000-4000-8000-000000000012";
+    const apply = `https://${host}${path}/apply`;
+    const puzzle = "https://newassets.hcaptcha.com/captcha/v1/x/static/hcaptcha.html";
+    const lever = `<!doctype html><html><body><form id="application" method="post">
+      <label for="first">First name</label><input id="first" name="first" required>
+      <button type="button" id="btn-submit">Submit application</button>
+      <button type="submit" class="h-captcha" style="display:none" data-sitekey="x">Send</button>
+      </form><iframe src="${puzzle}#frame=checkbox-invisible" style="display:none"></iframe>
+      <div id="box" style="position:fixed;top:40px;left:40px;visibility:hidden">
+      <iframe src="${puzzle}#frame=challenge" style="border:0;width:400px;height:500px"></iframe></div>
+      <script>
+      const box = document.getElementById("box");
+      let left = ${rounds};
+      document.getElementById("btn-submit").onclick = () => {
+        console.log("pressed");
+        if (${quiet}) postMessage(123, "*");
+        else setTimeout(() => { box.style.visibility = "visible"; }, 500);
+      };
+      onmessage = (event) => {
+        if (event.data !== 123) return;
+        left -= 1;
+        setTimeout(() => { box.style.visibility = "hidden"; }, ${stays});
+        setTimeout(() => {
+          if (left > 0) box.style.visibility = "visible";
+          else {
+            document.getElementById("application").submit();
+            if (${again || slow}) setTimeout(() => { box.style.visibility = "visible"; }, 500);
+            if (${slow}) setTimeout(() => {
+              history.replaceState({}, "", "${path}/thanks");
+              document.body.innerHTML = "<h3>Application submitted!</h3>";
+            }, 3000);
+          }
+        }, ${stays} + 1000);
+      };
+      </script></body></html>`;
+    const context = await browser.newContext();
+    let posts = 0;
+    let presses = 0;
+    try {
+      await context.route("**/*", (route) => {
+        const request = route.request();
+        const url = request.url();
+        if (url.startsWith(puzzle))
+          return route.fulfill({
+            contentType: "text/html",
+            body: `<body style="height:100vh;margin:0;background:white" onclick="parent.postMessage(123, '*')">Synthetic puzzle</body>`,
+          });
+        if (url !== apply) return route.abort();
+        const post = request.method() === "POST";
+        if (post) posts++;
+        if (post && (again || slow)) return route.fulfill({ status: 204 });
+        const body = post
+          ? `<script>history.replaceState({}, "", "${path}/thanks")</script><h3>Application submitted!</h3><p>Private words</p>`
+          : lever;
+        return route.fulfill({ contentType: "text/html", body });
+      });
+      const page = await context.newPage();
+      page.on("console", (message) => {
+        if (message.text() === "pressed") presses++;
+      });
+      const verifyChallenge = solve(page);
+      const driver = createGenericDriver({
+        page: page as unknown as DriverPage,
+        context: context as unknown as GuardContext,
+        host,
+        checks: {
+          isPublicAddress: () => true,
+          resolvesPublic: async () => true,
+          prohibited: () => false,
+        },
+        stepTimeoutMs: 8000,
+        onClose: async () => {},
+        ...(verifyChallenge && { verifyChallenge }),
+      });
+      expect((await driver.open(apply)).kind).toBe("form");
+      const [after] = await Promise.all([driver.fillAndSubmit(submitted, []), during()]);
+      check(after, {
+        posts,
+        presses,
+        picture: await driver.screenshot?.(),
+        receipt: isGenericConfirmation(apply, after),
+      });
+    } finally {
+      await context.close();
+    }
+  }
+  const clickPuzzle = (page: Page) =>
+    page
+      .frames()
+      .find((frame) => frame.url().endsWith("#frame=challenge"))
+      ?.locator("html")
+      .click({ noWaitAfter: true });
+
+  it.each([1, 2])(
+    "sends the form from the one press after a person passes %i of Lever's puzzles",
+    async (rounds) => {
+      const verify = vi.fn();
+      await leverPuzzle(
+        rounds,
+        (page) => async (active, kind, deadline) => {
+          verify(active(), kind);
+          // Two minutes from the press at most, for every puzzle together.
+          const left = deadline - Date.now();
+          expect(left > 60_000 && left <= 120_000).toBe(true);
+          await clickPuzzle(page);
+        },
+        (after, seen) => {
+          expect(verify.mock.calls).toEqual(Array(rounds).fill([true, "captcha"]));
+          // Only the receipt's own words are kept, and no picture.
+          expect(after).toMatchObject({ kind: "page", shown: { html: "application submitted!" } });
+          expect(seen).toEqual({ posts: 1, presses: 1, picture: null, receipt: true });
+        },
+      );
+    },
+    30_000,
+  );
+
+  it("waits for a passed puzzle that takes a moment to go", async () => {
+    const verify = vi.fn();
+    await leverPuzzle(
+      1,
+      (page) => async () => {
+        verify();
+        await clickPuzzle(page);
+      },
+      (_after, seen) => {
+        expect(verify).toHaveBeenCalledTimes(1);
+        expect(seen).toEqual({ posts: 1, presses: 1, picture: null, receipt: true });
+      },
+      undefined,
+      { stays: 2500 },
+    );
+  }, 30_000);
+
+  it("offers no puzzle shown after the form went out, and doesn't call that a check", async () => {
+    const verify = vi.fn();
+    await leverPuzzle(
+      1,
+      (page) => async () => {
+        verify();
+        await clickPuzzle(page);
+      },
+      (after, seen) => {
+        expect(verify).toHaveBeenCalledTimes(1);
+        expect(after).toMatchObject({ kind: "page" });
+        expect(seen).toMatchObject({ posts: 1, presses: 1, receipt: false });
+      },
+      undefined,
+      { again: true },
+    );
+  }, 30_000);
+
+  it("keeps no picture of a puzzle first shown after the form went out", async () => {
+    const verify = vi.fn(async () => {});
+    await leverPuzzle(
+      1,
+      () => verify,
+      (after, seen) => {
+        expect(verify).not.toHaveBeenCalled();
+        expect(after).toMatchObject({ kind: "page" });
+        expect(seen).toEqual({ posts: 1, presses: 1, picture: null, receipt: false });
+      },
+      undefined,
+      { again: true, quiet: true },
+    );
+  }, 30_000);
+
+  it("still waits for the receipt when a puzzle shows after the form went out", async () => {
+    const verify = vi.fn(async () => {});
+    await leverPuzzle(
+      1,
+      () => verify,
+      (_after, seen) => {
+        expect(verify).not.toHaveBeenCalled();
+        expect(seen).toEqual({ posts: 1, presses: 1, picture: null, receipt: true });
+      },
+      undefined,
+      { slow: true, quiet: true },
+    );
+  }, 30_000);
+
+  it("stops at Lever's puzzle, with nothing sent, when nobody passes it", async () => {
+    const verify = vi.fn(async () => {});
+    await leverPuzzle(
+      1,
+      () => verify,
+      (after, seen) => {
+        expect(after).toEqual({ kind: "challenge", challenge: "captcha" });
+        expect(verify).toHaveBeenCalledTimes(1);
+        expect(seen).toEqual({ posts: 0, presses: 1, picture: null, receipt: false });
+      },
+    );
+  }, 30_000);
+
+  it("relays a signed-in person's click to Lever's puzzle alone", async () => {
+    const candidate = `synthetic-lever-test-${randomUUID()}`;
+    const applicationId = randomUUID();
+    await leverPuzzle(
+      1,
+      (page) => liveVerification(page, { candidateId: candidate, applicationId }, "jobs.lever.co"),
+      (_after, seen) =>
+        expect(seen).toEqual({ posts: 1, presses: 1, picture: null, receipt: true }),
+      async () => {
+        const id = await vi.waitFor(
+          async () => {
+            const [entry] = (await listVerifications(candidate)) as {
+              id: string;
+              site?: string;
+            }[];
+            expect(entry).toMatchObject({ kind: "captcha", applicationId, site: "Lever" });
+            return entry?.id ?? "";
+          },
+          { timeout: 10_000, interval: 100 },
+        );
+        const view = await verificationAction(candidate, id, "session", { action: "view" });
+        expect(view).toMatchObject({ image: expect.stringMatching(/^\/9j/) });
+        const { ticket } = view as { ticket: string };
+        expect(
+          await verificationAction(candidate, id, "session", {
+            action: "click",
+            ticket,
+            x: 0.5,
+            y: 0.5,
+          }),
+        ).toEqual({ clicked: true });
+      },
+    );
+  }, 30_000);
 
   it("selects and verifies the last of 249 countries before submitting", async () => {
     const choices = Array.from({ length: 248 }, (_, i) => `<option>Place ${i}</option>`).join("");

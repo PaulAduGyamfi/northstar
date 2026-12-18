@@ -11,9 +11,11 @@
     "start": "npm run build && npm run pages",
     "build": "astro build",
     "preview": "astro preview --ignore-lock",
-    "test": "node --test tests/waitlist.test.mjs tests/mail-runtime.test.mjs && npm run build && playwright test",
+    "test": "node --test tests/*.test.mjs && astro build --mode test && playwright test",
     "format": "prettier --write \"src/**/*.astro\"",
     "pages": "wrangler d1 migrations apply WAITLIST --local --config wrangler.local.json && wrangler pages dev dist --d1 WAITLIST --compatibility-date 2026-01-01 --compatibility-flags fetch_redirect_error",
+    "check:live": "node --use-env-proxy scripts/check-live.mjs",
+    "dashboard": "node scripts/dashboard.mjs",
     "deploy": "node scripts/deploy.mjs"
   },
   "devDependencies": {
