@@ -19,11 +19,13 @@ import {
 } from "../../../src/job-page";
 import { fitNote } from "../../../src/jobs";
 import { PickupTime } from "../../../src/pickup-time";
-import { preparationStart, TimelineBody, watchPickup } from "../../../src/pipeline";
+import { TimelineBody, watchPickup } from "../../../src/pipeline";
+import { isWorking } from "../../../src/progress";
 import { REMOVED_LINE } from "../../../src/queue-actions";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { Monogram, StatusPill } from "../../../src/ui";
+import { retryStatusRead } from "../../../src/visible-refresh";
 import { PutBack, QueueActions } from "../../queue-actions";
 import { RefreshWhileWorking } from "../../refresh-while-working";
 import { DuplicateNotice } from "../duplicate-notice";
@@ -79,6 +81,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       ? timeline.body.application
       : null;
   const status = app && rowPill(app);
+  // Sending jobs have left the queue, so their status comes from the job itself.
+  const working = app
+    ? !app.openFailure && (watchPickup(app) || isWorking(app.progress))
+    : retryStatusRead(timeline) ||
+      (found.kind === "ok" && found.body.application?.status === "submitting");
   const blocks = job ? parseJobDescription(job.description) : [];
   return (
     <AppShell current="/jobs" health={dotStatus(health)}>
@@ -113,13 +120,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                           <div className="application-info">
                             <StatusPill tone={status.tone}>{status.words}</StatusPill>
                             <PickupTime app={app} refreshAfterUndo />
-                            {watchPickup(app) || preparationStart(app) !== null ? (
-                              <RefreshWhileWorking />
-                            ) : null}
                           </div>
                         ) : (
                           <span>{job.application.words} </span>
                         )}
+                        {working ? <RefreshWhileWorking /> : null}
                         <Link href={job.application.href}>{SEE_APPLICATION}</Link>
                       </dd>
                     </div>
@@ -243,7 +248,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         ) : found.kind === "error" && found.status === 404 ? (
           <p className="muted">That job doesn't exist.</p>
         ) : (
-          <Unreadable what="This job" unreachable={found.kind === "unreachable"} />
+          <>
+            <Unreadable what="This job" unreachable={found.kind === "unreachable"} />
+            {retryStatusRead(found) ? <RefreshWhileWorking /> : null}
+          </>
         )}
       </div>
     </AppShell>
