@@ -33,3 +33,11 @@ Where the two disagree, AGENTS.md and the code win.
   (never fetched, one model call a card); a `HeldBack` stops the list, no new card starts after
   4 minutes (the popup waits 10), and one scoring pass runs at the end. It answers counts only (saved, already saved,
   left out, not jobs, failed, not tried, why it stopped), worded by `listMessage`.
+  Since NS-512 (ADR-0080, proposed) the label fill also ticks a checkbox only with a sent answer
+  (clicking that box, never unticking), picks the one equal row of a text-box dropdown's own listbox
+  (never Enter or the highlighted row, never a row inside a link or button, 5 s in all), and fills
+  date, month and split Month/Year controls from `positions` (the official employment record's
+  employers and dates, served by `by-hand-values`) only inside the row whose employer box names
+  the job. What it leaves for Paul comes back as `needsClick` and the popup lists it. Real-Chromium
+  fixtures in `src/by-hand-fill.test.ts` (Workday, Oracle, iCIMS, SmartRecruiters, Workable and a
+  custom form) run behind the NS-491 proxy guard.

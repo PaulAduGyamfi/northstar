@@ -23,6 +23,7 @@ import { SESSION_COOKIE } from "../../../src/session";
 import { SetupBody } from "../../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import styles from "./metrics.module.css";
+import { TrackerSection } from "./tracker-section";
 
 // Asked for on every request: the numbers move as applications do, and it needs Paul's session.
 export const dynamic = "force-dynamic";
@@ -69,6 +70,7 @@ export default async function MetricsPage() {
             </Link>
           </p>
         </div>
+        <TrackerSection />
       </AppShell>
     );
   }
@@ -153,6 +155,7 @@ export default async function MetricsPage() {
             </div>
           ))}
         </section>
+        <TrackerSection />
       </div>
     </AppShell>
   );

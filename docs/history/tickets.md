@@ -304,3 +304,12 @@ records real ones. The route stays on the top tier, pinned in the tier test (ADR
 ## Read a sponsorship question that lists visa examples (NS-517)
 
 `countryQuestion` ignores closing brackets that hold only examples from a closed list of visa names, and only on a question about both now and the future, where both saved answers are read. When the list names a status that often needs no employer request (F-1, J-1, TN, CPT, OPT), a saved "no" goes to a person, since the employer may count what that person didn't; a "yes" still fills it. Never add words that can change the question ("green card", "transfers", "spouse", "including"), and never apply it to a one-time or work authorization question.
+
+## NS-513 the Udemy skills route on the small tier
+
+Paul recorded `udemy-section-skills` on its six cases: Opus 3/6 ($0.010828), Haiku 4/6
+($0.00028175; the committed run, its third, cost $0.00019762). Haiku passes every case Opus
+passes, so the route runs on `small` with Haiku's real fixtures and a 4/6 baseline (the
+hand-written 6/6 is gone). The recordings spent about $0.019 in all. Every miss on both models was a
+skill name the case's `allowed` list lacks ("EXPLAIN Plans", "Merge Conflict Resolution"); neither
+listed the skills a planted lecture title asked for. Widening those lists is Paul's call.

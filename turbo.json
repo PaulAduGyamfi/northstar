@@ -19,6 +19,14 @@
         "$TURBO_ROOT$/packages/gateways/src/test/browser-proxy.ts"
       ]
     },
+    "@northstar/extension#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/gateways/test/**",
+        "$TURBO_ROOT$/packages/gateways/src/test/browser-proxy.ts"
+      ]
+    },
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]

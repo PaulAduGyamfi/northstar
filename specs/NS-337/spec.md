@@ -31,6 +31,9 @@ NS-318 gives each application a step (`progress`) and Today's "Working on now" a
   journey, where the current step pulses while working. Today's card already asks again every
   5 seconds; the application's page asks for itself again every 5 seconds only while working
   (`RefreshWhileWorking`, never while the tab is hidden), so its bar moves on without a reload.
+  Checks continue for the entire working step, including runs longer than 30 minutes.
+  The page and drawer pause while hidden and check once on return. The drawer waits for
+  each response before scheduling another read and stops at an answer form or sign-out.
 - Motion only inside the one `@media (prefers-reduced-motion: no-preference)` block: with reduced
   motion the same bar, percentage and words show, still.
 - Plain words and the readability test; tokens only; nothing scrolls sideways at 390 or 320 wide.
@@ -66,6 +69,8 @@ wall time in the displayed phase, which can include a wait for the worker.
 A pending pickup, a stop or an unknown start has no running timer.
 
 ## Acceptance criteria
+- [x] Keep checking past 360 reads. Verify a late step change, timer reset, approval stop,
+      hidden tab, return to the page and cleanup on leaving.
 - [x] Visible preparation timers use a shared clock, resume from their recorded timestamps,
       reset at the form step and disappear on a stop. Cover retries and phone widths.
 - [ ] `progressPercent` gives each step's share and null for closed or unknown (test).

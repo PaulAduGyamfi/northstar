@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCsv, parseTracker } from "./csv.js";
+import { MAX_TRACKER_ROWS, parseCsv, parseTracker, parseTrackerProblems } from "./csv.js";
 
 // Synthetic companies only (the repo is public).
 const HEADER = "company,role,applied_on,stage_reached,outcome,outcome_on,channel,notes";
@@ -108,6 +108,63 @@ describe("parseTracker", () => {
     expect(parseTracker(`${HEADER}\n`)).toEqual({
       ok: false,
       error: [{ line: 0, problem: "no rows in the file" }],
+    });
+  });
+});
+
+describe("parseTrackerProblems", () => {
+  it("names an unknown column by its place, never by the header text", () => {
+    const parsed = parseTrackerProblems("company,role,applied_on,Secret Header,outcome\n");
+    expect(parsed.ok ? [] : parsed.error.map(({ problem: _, ...rest }) => rest)).toEqual([
+      { line: 1, code: "missing_column", column: "stage_reached", position: null },
+      { line: 1, code: "unknown_column", column: null, position: 4 },
+    ]);
+  });
+
+  it("gives each bad row a code and one of the tracker's own column names", () => {
+    const text = [
+      HEADER,
+      "Globex,Engineer,03/02/2026,screen,rejected,,cold,",
+      "Initech,Engineer,2026-04-01,phone,open,,,",
+      ",Engineer,2026-04-01,applied,open,,,",
+      "Hooli,Engineer,2026-04-10,applied,rejected,2026-04-01,,",
+      "Acme,Engineer,2026-04-10,screen,offer,,,",
+      "Stark,Engineer,2026-04-10,applied,open,,friend,",
+    ].join("\n");
+    const parsed = parseTrackerProblems(text);
+    expect(parsed.ok ? [] : parsed.error.map((e) => [e.line, e.code, e.column])).toEqual([
+      [2, "bad_date", "applied_on"],
+      [3, "not_listed", "stage_reached"],
+      [4, "empty_name", null],
+      [5, "outcome_before_applied", "outcome_on"],
+      [6, "offer_needs_offer_stage", "stage_reached"],
+      [7, "not_listed", "channel"],
+    ]);
+  });
+
+  it("refuses a file with more rows than one import stores, naming no row", () => {
+    const row = "Acme,Engineer,2026-01-02,applied,open,,,";
+    const text = [HEADER, ...Array.from({ length: MAX_TRACKER_ROWS + 1 }, () => row)].join("\n");
+    expect(parseTrackerProblems(text)).toEqual({
+      ok: false,
+      error: [
+        {
+          line: 0,
+          code: "too_many_rows",
+          column: null,
+          position: null,
+          problem: "more than 5000 rows in the file",
+        },
+      ],
+    });
+  });
+
+  it("says a file with no rows has none", () => {
+    expect(parseTrackerProblems(`${HEADER}\n`)).toEqual({
+      ok: false,
+      error: [
+        { line: 0, code: "no_rows", column: null, position: null, problem: "no rows in the file" },
+      ],
     });
   });
 });

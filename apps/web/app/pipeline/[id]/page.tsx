@@ -56,6 +56,7 @@ import {
   questionPlace,
 } from "../../../src/typed-answer";
 import { Monogram } from "../../../src/ui";
+import { retryStatusRead } from "../../../src/visible-refresh";
 import { ResumePreview } from "../../approvals/resume-preview";
 import { NeedsYourHands } from "../../needs-your-hands";
 import { ByHandCode } from "../../prefill-code";
@@ -566,7 +567,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
         ) : found.kind === "error" && found.status === 404 ? (
           <p className="muted">That application doesn't exist.</p>
         ) : (
-          <Unreadable what="This application" unreachable={found.kind === "unreachable"} />
+          <>
+            <Unreadable what="This application" unreachable={found.kind === "unreachable"} />
+            {retryStatusRead(found) ? <RefreshWhileWorking /> : null}
+          </>
         )}
       </div>
     </AppShell>

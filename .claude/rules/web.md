@@ -135,8 +135,9 @@ are CSS variables in `apps/web/app/globals.css`.
   while `isWorking`. A stop for Paul or a wait for his OK never spins. The fill's width is one of
   the fixed `data-at` steps in CSS, never an inline style. Keep the same words and values
   visible with reduced motion. An application's page asks for itself again every 5 s
-  while working (`RefreshWhileWorking` skips hidden tabs and pending refreshes via `refreshTick`
-  and stops after half an hour). After a confirmed `POST /applications/prepare-now` start,
+  while working. `RefreshWhileWorking` skips pending refreshes. Application pages, lists and the
+  drawer pause checks while hidden, check on return and have no time limit while active.
+  After a confirmed `POST /applications/prepare-now` start,
   `PrepareNow` also refreshes for up to 30 s while the same stop remains. A failed start only
   names a setting or worker issue when the API confirms it. Missing forms offer the HTTPS
   posting for inspection, never a manual submission action or a second automatic retry.
