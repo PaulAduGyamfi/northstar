@@ -81,12 +81,16 @@ export type PrefillPorts = {
     ats: SubmissionAts;
     fieldCount: number;
     grantKey: string;
+    // NS-522: served by the one-click match (ADR-0080), recorded as the extension's.
+    via?: "match";
   }) => Promise<boolean>;
   grants: PrefillGrants;
+  // NS-522: a pasted-code grant for a handoff ends any one-click arm for its application.
+  onGrant?: (applicationId: string) => void;
 };
 
 // readHandoffPackage's refusals as fixed codes and statuses (ADR-0029).
-const REFUSAL: Record<HandoffPackageError["kind"], { status: 404 | 409; error: string }> = {
+export const REFUSAL: Record<HandoffPackageError["kind"], { status: 404 | 409; error: string }> = {
   NotFound: { status: 404, error: "not_found" },
   Closed: { status: 409, error: "closed" },
   NoPackage: { status: 409, error: "no_package" },
@@ -100,7 +104,7 @@ const REFUSAL: Record<HandoffPackageError["kind"], { status: 404 | 409; error: s
 // 32 random bytes, base64url.
 const Grant = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
-const PrefillPackage = z.object({
+export const PrefillPackage = z.object({
   handoffId: z.uuid(),
   applicationId: z.uuid(),
   ats: ApplicationPackage.shape.ats,
@@ -112,7 +116,7 @@ const PrefillPackage = z.object({
 // A general filler handoff's fill (NS-411, ADR-0051): the first-page values Paul approved, by the
 // labels the page showed him, and where the extension may fill them. Never a file, password,
 // later-page value or the apply URL's path beyond Ashby's posting.
-const LabelFill = z.object({
+export const LabelFill = z.object({
   fill: z.literal("by_label"),
   handoffId: z.uuid(),
   applicationId: z.uuid(),
@@ -123,6 +127,73 @@ const LabelFill = z.object({
   contact: ContactDetails,
   entries: z.array(z.object({ label: z.string().min(1), value: z.string() })).max(200),
 });
+
+// One handoff's fill as it is now, recorded in the feed before it leaves (ADR-0029, OBS-001) and
+// keyed by `grantKey`, so a retry stores one event. If the event can't be written, nothing is
+// served. The pasted-code read and (NS-522) the one-click match both serve through here, so they
+// can never serve different things.
+export async function servePrefill(
+  ports: Pick<PrefillPorts, "recordPrefill">,
+  read: HandoffFill,
+  grantKey: string,
+  span: { setAttribute: (key: string, value: string) => unknown },
+  via?: "match",
+): Promise<
+  | { ok: true; body: z.infer<typeof PrefillPackage> | z.infer<typeof LabelFill> }
+  | { ok: false; status: 503; error: string }
+> {
+  // The pre-fill is in the feed before the package leaves (ADR-0029, OBS-001), keyed by this
+  // grant so a retry stores one event. If it can't be written, nothing is served; the grant
+  // is already used, so Paul clicks again.
+  const recorded = await ports
+    .recordPrefill({
+      handoffId: read.kind === "package" ? read.package.handoffId : read.fill.handoffId,
+      applicationId: read.kind === "package" ? read.package.applicationId : read.fill.applicationId,
+      ats: read.kind === "package" ? read.package.ats : "generic",
+      fieldCount:
+        read.kind === "package"
+          ? Object.keys(read.package.fields).length
+          : read.fill.entries.length,
+      grantKey,
+      ...(via === undefined ? {} : { via }),
+    })
+    .catch((error: unknown) => {
+      span.setAttribute(RECORD_ERROR, errorClassOf(error));
+      return false;
+    });
+  if (!recorded) {
+    span.setAttribute(OUTCOME, "prefill_unrecorded");
+    return { ok: false, status: 503, error: "prefill_unrecorded" };
+  }
+  span.setAttribute(OUTCOME, "served");
+  // Field by field: never spread a row into a response.
+  if (read.kind === "by_label") {
+    const f = read.fill;
+    return {
+      ok: true,
+      body: {
+        fill: "by_label" as const,
+        handoffId: f.handoffId,
+        applicationId: f.applicationId,
+        fillAt: { host: f.fillAt.host, pathPrefix: f.fillAt.pathPrefix },
+        contact: f.contact,
+        entries: f.entries.map((e) => ({ label: e.label, value: e.value })),
+      },
+    };
+  }
+  const p = read.package;
+  return {
+    ok: true,
+    body: {
+      handoffId: p.handoffId,
+      applicationId: p.applicationId,
+      ats: p.ats,
+      applyUrl: p.applyUrl,
+      contact: p.contact,
+      fields: p.fields,
+    },
+  };
+}
 
 export function prefillEndpoints(ports: PrefillPorts): AnyEndpoint[] {
   // Paul's click on the "Needs your hands" card: a grant for one handoff the read would serve.
@@ -139,6 +210,12 @@ export function prefillEndpoints(ports: PrefillPorts): AnyEndpoint[] {
         return { ok: false, ...REFUSAL[pkg.error.kind] };
       }
       const issued = ports.grants.issue(handoffId);
+      // Paul chose the code for this handoff, so a one-click arm for it ends (NS-522).
+      ports.onGrant?.(
+        pkg.value.kind === "package"
+          ? pkg.value.package.applicationId
+          : pkg.value.fill.applicationId,
+      );
       span.setAttribute(OUTCOME, "issued");
       return {
         ok: true,
@@ -167,58 +244,8 @@ export function prefillEndpoints(ports: PrefillPorts): AnyEndpoint[] {
         span.setAttribute(OUTCOME, REFUSAL[pkg.error.kind].error);
         return { ok: false, ...REFUSAL[pkg.error.kind] };
       }
-      const read = pkg.value;
-      // The pre-fill is in the feed before the package leaves (ADR-0029, OBS-001), keyed by this
-      // grant so a retry stores one event. If it can't be written, nothing is served; the grant
-      // is already used, so Paul clicks again.
-      const recorded = await ports
-        .recordPrefill({
-          handoffId: read.kind === "package" ? read.package.handoffId : read.fill.handoffId,
-          applicationId:
-            read.kind === "package" ? read.package.applicationId : read.fill.applicationId,
-          ats: read.kind === "package" ? read.package.ats : "generic",
-          fieldCount:
-            read.kind === "package"
-              ? Object.keys(read.package.fields).length
-              : read.fill.entries.length,
-          grantKey: sha256(given ?? "").slice(0, 16),
-        })
-        .catch((error: unknown) => {
-          span.setAttribute(RECORD_ERROR, errorClassOf(error));
-          return false;
-        });
-      if (!recorded) {
-        span.setAttribute(OUTCOME, "prefill_unrecorded");
-        return { ok: false, status: 503, error: "prefill_unrecorded" };
-      }
-      span.setAttribute(OUTCOME, "served");
-      // Field by field: never spread a row into a response.
-      if (read.kind === "by_label") {
-        const f = read.fill;
-        return {
-          ok: true,
-          body: {
-            fill: "by_label" as const,
-            handoffId: f.handoffId,
-            applicationId: f.applicationId,
-            fillAt: { host: f.fillAt.host, pathPrefix: f.fillAt.pathPrefix },
-            contact: f.contact,
-            entries: f.entries.map((e) => ({ label: e.label, value: e.value })),
-          },
-        };
-      }
-      const p = read.package;
-      return {
-        ok: true,
-        body: {
-          handoffId: p.handoffId,
-          applicationId: p.applicationId,
-          ats: p.ats,
-          applyUrl: p.applyUrl,
-          contact: p.contact,
-          fields: p.fields,
-        },
-      };
+      // The grant is already used, so a fill that can't be recorded means Paul clicks again.
+      return servePrefill(ports, pkg.value, sha256(given ?? "").slice(0, 16), span);
     },
   });
 

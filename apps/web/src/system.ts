@@ -19,6 +19,8 @@ export const HealthBody = z.object({
       retryAt: z.string().nullable(),
       // Why the sending pool stopped (NS-367), on that part only; the API's own two codes.
       cause: z.enum(["start_failed", "setting_unreadable"]).optional(),
+      // Whether a switch that starts off is on (NS-522), on that part only.
+      on: z.boolean().optional(),
     }),
   ),
 });
@@ -117,7 +119,15 @@ const FIXED = [
   "google_writes",
   "gmail_drafts",
   "calendar_writes",
+  // NS-522 (ADR-0080): filling an application the web app armed, in one click from the extension.
+  // It starts off, so it is always offered: Paul turns it on here.
+  "agent:one-click-fill",
 ];
+
+// A copy of packages/domain's `OFF_UNTIL_TURNED_ON` (NS-522; `unbuilt-switches-parity.test.ts`
+// fails when they differ): switches that read as off until Paul turns them on, where every other
+// switch reads as on with nothing stored.
+export const OFF_UNTIL_TURNED_ON: readonly string[] = ["agent:one-click-fill"];
 
 // A copy of packages/domain's `NOT_BUILT_SWITCHES` (NS-313: this app doesn't depend on that
 // package; `unbuilt-switches-parity.test.ts` fails when they differ).
@@ -151,10 +161,12 @@ export function switchList(health: HealthView): SwitchItem[] {
       .filter((n) => isBuilt(n) || switched.get(n)?.health === "down")
       .sort(),
   ];
-  return names.map((subsystem) => ({
-    subsystem,
-    on: switched.get(subsystem)?.health !== "down",
-  }));
+  return names.map((subsystem) => {
+    const found = switched.get(subsystem);
+    // A switch that starts off says so itself (`on`); with nothing stored it is off.
+    if (OFF_UNTIL_TURNED_ON.includes(subsystem)) return { subsystem, on: found?.on === true };
+    return { subsystem, on: found?.health !== "down" };
+  });
 }
 
 export type DotStatus = "healthy" | "degraded" | "down";

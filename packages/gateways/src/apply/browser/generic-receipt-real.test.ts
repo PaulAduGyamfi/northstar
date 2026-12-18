@@ -309,6 +309,105 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     30_000,
   );
 
+  // Lever's own page (NS-480's recording): the shown button starts an invisible check, and its
+  // script sends the form only once that has answered, well after the press returned.
+  it.each([
+    ["send the form after its invisible check answers", "", "form.submit()", "receipt"],
+    [
+      "send the form, though a frame's own form was refused first",
+      "widget.submit()",
+      "form.submit()",
+      "receipt",
+    ],
+    ["show a puzzle, which is a person's", "", "frame.style.display = 'block'", "challenge"],
+    [
+      "send the form to another posting, which is refused without the full wait",
+      "",
+      "form.action = '/globex/other/apply'; form.submit()",
+      "refused",
+    ],
+  ])(
+    "waits for Lever's script to %s",
+    async (_name, first, then, end) => {
+      const sent = end === "receipt" ? 1 : 0;
+      const host = "jobs.lever.co";
+      const path = "/globex/00000000-0000-4000-8000-000000000011";
+      const posting = `https://${host}${path}`;
+      const lever = `<!doctype html><html><body><form id="application" method="post">
+      <label for="first">First name</label><input id="first" name="first" required>
+      <button type="button" id="btn-submit">Submit application</button>
+      <button type="submit" class="h-captcha" style="display:none" data-sitekey="x">Send</button>
+      </form><iframe src="https://newassets.hcaptcha.com/captcha" style="display:none"></iframe>
+      <iframe name="widget" style="display:none"></iframe><script>
+      document.getElementById("btn-submit").onclick = () => {
+        const form = document.getElementById("application");
+        const frame = document.querySelector("iframe");
+        const widget = document.createElement("form");
+        Object.assign(widget, { method: "post", action: "https://widget.example.com/", target: "widget" });
+        setTimeout(() => {
+          document.body.append(widget);
+          ${first};
+          widget.remove();
+        }, 1000);
+        setTimeout(() => {
+          ${then};
+        }, 3000);
+      };
+      </script></body></html>`;
+      const context = await browser.newContext();
+      let posts = 0;
+      const recorded: unknown[] = [];
+      const span = {
+        setAttribute: (key: string, value: unknown) => {
+          if (key === "northstar.apply.form_posted") recorded.push(value);
+        },
+      };
+      const active = vi.spyOn(trace, "getActiveSpan").mockReturnValue(span as unknown as Span);
+      try {
+        await context.route("**/*", (route) => {
+          const request = route.request();
+          if (request.url() !== `${posting}/apply`) return route.abort();
+          const post = request.method() === "POST";
+          if (post) posts++;
+          const body = post
+            ? `<script>history.replaceState({}, "", "${path}/thanks")</script>${NOTICE}<h3>Application submitted!</h3>`
+            : lever;
+          return route.fulfill({ status: 200, contentType: "text/html", body });
+        });
+        const page = await context.newPage();
+        const driver = createGenericDriver({
+          page: page as unknown as DriverPage,
+          context: context as unknown as GuardContext,
+          host,
+          checks: {
+            isPublicAddress: () => true,
+            resolvesPublic: async () => true,
+            prohibited: () => false,
+          },
+          stepTimeoutMs: 15_000,
+          onClose: async () => {},
+        });
+        expect((await driver.open(`${posting}/apply`)).kind).toBe("form");
+        const began = Date.now();
+        const after = await driver.fillAndSubmit(submitted, []).catch(() => null);
+        expect(posts).toBe(sent);
+        expect(recorded).toEqual(sent === 1 ? [false, true] : [false]);
+        if (end === "refused") expect(Date.now() - began).toBeLessThan(12_000);
+        if (after === null) {
+          // The browser may show its own error page for a refused send: a handoff, never a receipt.
+          expect(end).toBe("refused");
+          return;
+        }
+        expect(isGenericConfirmation(`${posting}/apply`, after)).toBe(sent === 1);
+        expect(after.kind).toBe(end === "challenge" ? "challenge" : "page");
+      } finally {
+        active.mockRestore();
+        await context.close();
+      }
+    },
+    30_000,
+  );
+
   it("selects and verifies the last of 249 countries before submitting", async () => {
     const choices = Array.from({ length: 248 }, (_, i) => `<option>Place ${i}</option>`).join("");
     const country = `<label for="country">Country / Region *</label>

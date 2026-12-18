@@ -18,6 +18,8 @@ export type ByHandPorts = {
   // The name the file goes out under (`resumeFileName`: "<First>-<Last>-resume.pdf" from Paul's
   // stored contact), the one the Apply Gateway uploads; null with no stored contact.
   fileName: () => Promise<string | null>;
+  // NS-522: Paul applied, so a one-click arm for this application ends.
+  onApplied?: (applicationId: string) => void;
 };
 
 export function byHandEndpoints(ports: ByHandPorts): AnyEndpoint[] {
@@ -34,7 +36,10 @@ export function byHandEndpoints(ports: ByHandPorts): AnyEndpoint[] {
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
-      if (moved.ok) return { ok: true, body: { result: "submitted" } };
+      if (moved.ok) {
+        ports.onApplied?.(applicationId);
+        return { ok: true, body: { result: "submitted" } };
+      }
       // Not waiting for Paul to apply himself: still being prepared, or already moved on.
       if (moved.error.kind === "NotWaiting")
         return { ok: false, status: 409, error: "not_waiting" };

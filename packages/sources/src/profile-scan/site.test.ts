@@ -121,22 +121,6 @@ describe("auditSiteHtml (NS-530, PRF-003)", () => {
     expect(codes("not a url", FULL)).toEqual(["site_not_https"]);
   });
 
-  it("reads one tag with a huge unbroken attribute name in linear time", () => {
-    for (const tag of ["meta", "a"]) {
-      const html = `<${tag} ${"a".repeat(200_000)}><${tag} x="${"b".repeat(200_000)}>`;
-      const started = Date.now();
-      auditSiteHtml(URL_, html);
-      expect(Date.now() - started).toBeLessThan(2_000);
-    }
-  });
-
-  it("reads a page of tags full of spaces ending in a stray quote in linear time", () => {
-    const html = `<meta${" ".repeat(8_000)}"><a${" ".repeat(8_000)}=>`.repeat(120);
-    const started = Date.now();
-    auditSiteHtml(URL_, html);
-    expect(Date.now() - started).toBeLessThan(2_000);
-  });
-
   it("still reads a meta tag whose attributes are unquoted or out of order", () => {
     const html = FULL.replace(
       '<meta name="description" content="Backend engineer who builds payment systems.">',
@@ -145,10 +129,66 @@ describe("auditSiteHtml (NS-530, PRF-003)", () => {
     expect(codes(URL_, html)).toEqual([]);
   });
 
-  it("reads a large page of unclosed links in linear time", () => {
-    const html = `<title>t</title>${"<a href=x>".repeat(100_000)}`;
-    const started = Date.now();
-    auditSiteHtml(URL_, html);
-    expect(Date.now() - started).toBeLessThan(2_000);
+  // Hostile pages must cost time in line with their size. Each case is timed at n and 4n (the
+  // fastest of three runs): linear code grows about 4 times, while the quadratic readers these
+  // cases caught grew 3.8 to 3.9 times per doubling, about 15 times here (NS-530 slice 1 reviews).
+  // A ratio, not a wall-clock limit: CI's runners were about 20 times slower than a quiet machine,
+  // and comparing n with 2n failed 2 runs in 20 under full CPU load. Each case also has a budget.
+  // Sizes keep each tag under the 8 KB cap, so a quadratic reader would still show.
+  const LINEAR = 8;
+  const BUDGET_MS = 30_000;
+  const fastest = (html: string): number => {
+    let best = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 3; i++) {
+      const started = performance.now();
+      auditSiteHtml(URL_, html);
+      best = Math.min(best, performance.now() - started);
+    }
+    return best;
+  };
+  const growth = (build: (n: number) => string, n: number): number => {
+    const small = build(n);
+    const large = build(4 * n);
+    // One untimed run of each first, so neither size is timed on code the other warmed up.
+    auditSiteHtml(URL_, small);
+    auditSiteHtml(URL_, large);
+    return fastest(large) / Math.max(fastest(small), 1);
+  };
+
+  it(
+    "reads a page of unclosed links in time in line with its size",
+    () => {
+      expect(growth((n) => `<title>t</title>${"<a href=x>".repeat(n)}`, 25_000)).toBeLessThan(
+        LINEAR,
+      );
+    },
+    BUDGET_MS,
+  );
+
+  it(
+    "reads tags with long unbroken attribute names in time in line with their length",
+    () => {
+      const page = (n: number) => `<meta ${"a".repeat(n)}><a ${"a".repeat(n)}>`.repeat(1_200);
+      expect(growth(page, 1_500)).toBeLessThan(LINEAR);
+    },
+    BUDGET_MS,
+  );
+
+  it(
+    "reads tags full of spaces ending in a stray quote in time in line with their length",
+    () => {
+      const page = (n: number) => `<meta${" ".repeat(n)}"><a${" ".repeat(n)}=>`.repeat(400);
+      expect(growth(page, 1_500)).toBeLessThan(LINEAR);
+    },
+    BUDGET_MS,
+  );
+
+  it("never reads past 8 KB of one tag, so a description named after it reads as missing", () => {
+    const long = `<meta ${"x".repeat(9_000)} name="description" content="Engineer">`;
+    const html = FULL.replace(
+      '<meta name="description" content="Backend engineer who builds payment systems.">',
+      long,
+    );
+    expect(codes(URL_, html)).toEqual(["site_no_description"]);
   });
 });

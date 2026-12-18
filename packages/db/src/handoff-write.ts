@@ -147,6 +147,8 @@ async function appendEvent(
   keySuffix = "",
   // The feed line for a type with no template in feed.ts: fixed words only (db.md).
   reason = "",
+  // NS-522: a pre-fill the one-click match served is the extension's, not Paul's.
+  prefillActor: "user" | "agent:extension" = "user",
 ): Promise<void> {
   const context = span.spanContext();
   const parsed = parseDomainEvent({
@@ -154,7 +156,7 @@ async function appendEvent(
     candidateId,
     aggregate: `apply_handoff:${handoffId}`,
     type: `handoff.${what}`,
-    actor: what === "opened" ? "agent:apply" : "user",
+    actor: what === "opened" ? "agent:apply" : what === "prefilled" ? prefillActor : "user",
     reason,
     inputsSummary: "",
     payload,
@@ -469,6 +471,10 @@ export async function recordHandoffPrefill(
     ats: SubmissionAts;
     fieldCount: number;
     grantKey: string;
+    // NS-522 (ADR-0080): served by the one-click match on an armed application, not a pasted code.
+    // Nothing proves Paul made that request, so its actor is the extension's, never `user`, and
+    // `grantKey` is the arm's key.
+    via?: "match";
   },
 ): Promise<Result<{ recorded: true }, { kind: "NotFound" } | { kind: "InvalidInput" }>> {
   return inSpan("db.apply.handoff_prefilled", { "northstar.handoff.ats": input.ats }, (span) =>
@@ -499,10 +505,18 @@ export async function recordHandoffPrefill(
         input.candidateId,
         h.id,
         "prefilled",
-        { applicationId: input.applicationId, ats: input.ats, fieldCount: input.fieldCount },
+        {
+          applicationId: input.applicationId,
+          ats: input.ats,
+          fieldCount: input.fieldCount,
+          ...(input.via === "match" ? { method: "match" } : {}),
+        },
         await gateNow(tx),
         `:${input.grantKey}`,
-        prefillReason(input.ats),
+        input.via === "match"
+          ? "The extension pre-filled the form on the company's job site for you to finish"
+          : prefillReason(input.ats),
+        input.via === "match" ? "agent:extension" : "user",
       );
       return ok({ recorded: true as const });
     }),

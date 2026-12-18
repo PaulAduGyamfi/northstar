@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type CandidateId, err, ok, type Result } from "@northstar/domain";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
 import { notRemovedFromSaved } from "./job-added-write.js";
@@ -109,8 +109,10 @@ export function employerSourceJobs(
   owner: CandidateId,
   source: Pick<JobSourceInput, "url" | "ats" | "atsPostingId">,
 ) {
+  // One row per job (NS-528): a provider's source may share the URL with an employer source on
+  // the same job, and two rows would read as a conflict. The employer's row comes first.
   return db
-    .select({
+    .selectDistinctOn([jobSource.jobId], {
       jobId: jobSource.jobId,
       sourceUrl: jobSource.url,
       removed: sql<boolean>`not (${notRemovedFromSaved})`,
@@ -118,10 +120,32 @@ export function employerSourceJobs(
     .from(jobSource)
     .innerJoin(job, and(eq(job.id, jobSource.jobId), eq(job.candidateId, owner)))
     .where(and(eq(jobSource.candidateId, owner), sameSource(source)))
+    .orderBy(jobSource.jobId, sql`${jobSource.method} = 'provider'`)
     .limit(2);
 }
 
-// Stores one posting. A source already stored (same URL, or the same ATS posting) changes nothing.
+// Whether a stored job names the same role as these fields: equal title and company, compared
+// case- and spacing-insensitively. Plain code; a missing title or company is never the same role.
+async function sameRole(
+  tx: Pick<Db, "select">,
+  candidateId: CandidateId,
+  jobId: string,
+  fields: Pick<JobFields, "title" | "company">,
+): Promise<boolean> {
+  const [stored] = await tx
+    .select({ title: job.title, company: company.name })
+    .from(job)
+    .leftJoin(company, and(eq(company.id, job.companyId), eq(company.candidateId, candidateId)))
+    .where(and(eq(job.id, jobId), eq(job.candidateId, candidateId)));
+  const norm = (v: string | null | undefined) => v?.trim().replace(/\s+/g, " ").toLowerCase() ?? "";
+  const [title, name] = [norm(fields.title), norm(fields.company)];
+  return (
+    title !== "" && name !== "" && norm(stored?.title) === title && norm(stored?.company) === name
+  );
+}
+
+// Stores one posting. A source already stored (same URL, or the same ATS posting) changes nothing,
+// except that an employer source may join a job only a provider's source holds (NS-528).
 // `mergeInto` names an existing job this posting duplicates (SRC-006): the source joins that job
 // and its fields are left as they are. Otherwise a new job is created, ready or a draft.
 export async function saveIngestedJob(
@@ -139,23 +163,39 @@ export async function saveIngestedJob(
 ): Promise<SaveResult> {
   const { candidateId, fields, source } = input;
   return db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select({ jobId: jobSource.jobId })
+    const matches = await tx
+      .select({ jobId: jobSource.jobId, method: jobSource.method })
       .from(jobSource)
-      .where(and(eq(jobSource.candidateId, candidateId), sameSource(source)));
-    if (existing) return { status: "unchanged", jobId: existing.jobId } as const;
+      .where(and(eq(jobSource.candidateId, candidateId), sameSource(source)))
+      // Oldest first, so the answer is stable; an employer save matches at most one provider
+      // row (provider sources carry no ATS id, and their URLs are unique per kind).
+      .orderBy(asc(jobSource.fetchedAt), asc(jobSource.id));
+    // A provider's posting already stored any way, or an employer source already stored, changes
+    // nothing. An employer source whose only match is a provider's (NS-528: the provider gave the
+    // job first, under the posting's own URL) joins that job, so the job is found on its board too,
+    // but only when the board names the same role (title and company): the provider's data is
+    // untrusted, and a job wrongly joined would pass as found on the employer's board.
+    const employerMatch = matches.find((m) => m.method !== "provider");
+    const [first] = matches;
+    if (first && (source.method === "provider" || employerMatch)) {
+      return { status: "unchanged", jobId: (employerMatch ?? first).jobId } as const;
+    }
+    // The caller's own duplicate pick (`mergeInto`) wins: a URL alone never chooses the job.
+    const joinJob =
+      input.mergeInto ??
+      (first && (await sameRole(tx, candidateId, first.jobId, fields)) ? first.jobId : null);
 
-    if (input.mergeInto) {
-      await tx.insert(jobSource).values({ candidateId, jobId: input.mergeInto, ...source });
+    if (joinJob) {
+      await tx.insert(jobSource).values({ candidateId, jobId: joinJob, ...source });
       const [{ n } = { n: 0 }] = await tx
         .select({ n: sql<number>`count(*)::int` })
         .from(jobSource)
-        .where(eq(jobSource.jobId, input.mergeInto));
-      await insertEvent(tx, candidateId, input.mergeInto, "job.merged", "Same role seen again", {
+        .where(eq(jobSource.jobId, joinJob));
+      await insertEvent(tx, candidateId, joinJob, "job.merged", "Same role seen again", {
         method: source.method,
         sources: n,
       });
-      return { status: "merged", jobId: input.mergeInto } as const;
+      return { status: "merged", jobId: joinJob } as const;
     }
 
     const companyId = fields.company ? await companyIdFor(tx, candidateId, fields.company) : null;

@@ -171,6 +171,16 @@ describe("kill switches", () => {
     expect(await isSubsystemOn(db, candidateId, "auto_apply")).toBe(true);
   });
 
+  it("the one-click switch reads as off until Paul turns it on (NS-522)", async () => {
+    const before = await isSubsystemOn(db, candidateId, "agent:one-click-fill");
+    const turned = await on("agent:one-click-fill");
+    expect([before, turned, await isSubsystemOn(db, candidateId, "agent:one-click-fill")]).toEqual([
+      false,
+      { ok: true, changed: true },
+      true,
+    ]);
+  });
+
   it("turning a subsystem off takes effect at once, and on again restores it", async () => {
     expect(await off("adapter:lever")).toEqual({ ok: true, changed: true });
     expect(await isSubsystemOn(db, candidateId, "adapter:lever")).toBe(false);
