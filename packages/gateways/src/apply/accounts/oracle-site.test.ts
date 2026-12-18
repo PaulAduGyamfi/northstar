@@ -16,6 +16,12 @@ const CHROMIUM =
     (path): path is string => path !== undefined && path !== "" && existsSync(path),
   ) ?? null;
 const RUNS = CHROMIUM !== null || process.env.CI === "true";
+// Every test here drives real Chromium, so each gets the same budget as the browser's start
+// (NS-518). Vitest's 5 s default is too tight for a browser under CI's parallel test files: "never
+// chooses between a posting action and a different action" makes 240 browser round trips, since
+// the driver searches 30 times (VIEW_TRIES) for one unique action and the test needs the whole
+// search to show nothing is pressed. It took 0.8 s quiet, 2.1 s with four copies of this file
+// beside a busy loop per CPU, and over 5 s in CI (PR #1296's run).
 const TIMEOUT_MS = 60_000;
 const HOST = "acme.fa.us2.oraclecloud.com";
 const URL_ = `https://${HOST}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001/apply/email`;
@@ -110,7 +116,8 @@ async function open(html: string) {
 }
 const sent = () => tab.evaluate("window.__sent ?? null");
 
-describe.runIf(RUNS)("createOracleSite on a flow built like the recording", () => {
+const SUITE = "createOracleSite on a flow built like the recording";
+describe.runIf(RUNS)(SUITE, { timeout: TIMEOUT_MS }, () => {
   it("opens a mirrored posting action exactly once and waits for the email screen", async () => {
     const postingUrl = URL_.replace("/apply/email", "");
     const apply = `<div class="job-details__section-apply-button">
