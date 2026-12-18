@@ -4,7 +4,7 @@ Status: draft (autonomous lane, ADR-0016; issue #1359, parent #1257)
 Requirements: OUT-001, OUT-002, OUT-004, OUT-005, OUT-006, OUT-007, OUT-008, DX-013
 Rules that apply: ADR-0004 (provenance), ADR-0017 and ADR-0043/0053 (outreach always waits for
 Paul), ADR-0025 and ADR-0052 (Gmail drafts through the stored write grant), ADR-0082 (people Paul
-knows), new ADR-0084 (an outreach address, its status and opt-out), `.claude/rules/db.md`,
+knows), new ADR-0085 (an outreach address, its status and opt-out), `.claude/rules/db.md`,
 `web.md`, `tests.md`
 
 ## Why
@@ -46,7 +46,7 @@ diagnostics.
    hand-written synthetic fixtures, route names and tier pins.
 2. **Storage** (migration, in the lane): `outreach_target` and `outreach_draft` (the `reply_draft`
    pattern with `request_kind = 'outreach'`), `fileOutreachDraft` through `requestApproval`, the
-   caps counted under the candidate's lock, opt-out, ADR-0084.
+   caps counted under the candidate's lock, opt-out, ADR-0085.
 3. **Gmail Drafts**: a new-thread envelope, the approved-outreach reader, the writer's second kind,
    the worker's `gmail_drafts` pass; `outreach_send` no longer listed as unbuilt.
 4. **App and outcomes**: API and pages (targets on an application, draft, opt-out), follow-up stop on
