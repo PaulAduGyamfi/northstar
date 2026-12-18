@@ -129,22 +129,23 @@ describe("auditSiteHtml (NS-530, PRF-003)", () => {
     expect(codes(URL_, html)).toEqual([]);
   });
 
-  // Hostile pages must cost time in line with their size. Each case is timed at n and 4n (the
-  // fastest of three runs): linear code grows about 4 times, while the quadratic readers these
-  // cases caught grew 3.8 to 3.9 times per doubling, about 15 times here (NS-530 slice 1 reviews).
-  // A ratio, not a wall-clock limit: CI's runners were about 20 times slower than a quiet machine,
-  // and comparing n with 2n failed 2 runs in 20 under full CPU load. Each case also has a budget.
-  // Sizes keep each tag under the 8 KB cap, so a quadratic reader would still show.
+  // Hostile pages must cost time in line with their size. Each case is timed at n and 4n: linear
+  // code grows about 4 times, while the quadratic readers these cases caught grew 3.8 to 3.9 times
+  // per doubling, about 15 times here (NS-530 slice 1 reviews). A ratio, not a wall-clock limit:
+  // CI's runners were about 20 times slower than a quiet machine. JavaScript can't count a regex's
+  // backtracking steps, which is the cost these cases guard, so the test times it. To keep a busy
+  // shared runner from skewing one size, the two sizes are timed in turn, seven rounds, and each
+  // keeps its fastest run (a run that met contention or a garbage collection only gets slower).
+  // Comparing n with 2n failed 2 runs in 20 under full CPU load; three rounds back to back failed
+  // once on CI (NS-530 follow-up). Sizes keep each tag under the 8 KB cap, so a quadratic reader
+  // would still show.
   const LINEAR = 8;
   const BUDGET_MS = 30_000;
-  const fastest = (html: string): number => {
-    let best = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < 3; i++) {
-      const started = performance.now();
-      auditSiteHtml(URL_, html);
-      best = Math.min(best, performance.now() - started);
-    }
-    return best;
+  const ROUNDS = 7;
+  const timed = (html: string): number => {
+    const started = performance.now();
+    auditSiteHtml(URL_, html);
+    return performance.now() - started;
   };
   const growth = (build: (n: number) => string, n: number): number => {
     const small = build(n);
@@ -152,7 +153,13 @@ describe("auditSiteHtml (NS-530, PRF-003)", () => {
     // One untimed run of each first, so neither size is timed on code the other warmed up.
     auditSiteHtml(URL_, small);
     auditSiteHtml(URL_, large);
-    return fastest(large) / Math.max(fastest(small), 1);
+    let bestSmall = Number.POSITIVE_INFINITY;
+    let bestLarge = Number.POSITIVE_INFINITY;
+    for (let round = 0; round < ROUNDS; round++) {
+      bestSmall = Math.min(bestSmall, timed(small));
+      bestLarge = Math.min(bestLarge, timed(large));
+    }
+    return bestLarge / Math.max(bestSmall, 1);
   };
 
   it(
