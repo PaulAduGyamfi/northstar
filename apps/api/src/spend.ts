@@ -17,11 +17,25 @@ export type RouteSpendRow = {
   monthUsd: number;
 };
 
+type History = { moves: readonly { to: string; at: Date }[] };
+
+// ADR-0076 §8 includes manual submissions and applications that have since advanced.
+// readApplicationHistories caps by creation date. At the cap an older job sent this
+// month might be missing, so withhold the ratio instead of undercounting submissions.
+export function submittedThisMonth(history: readonly History[], now: Date): number | null {
+  if (history.length >= 5000) return null;
+  const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  return history.filter(({ moves }) =>
+    moves.some(({ to, at }) => to === "submitted" && at.getTime() >= start && at <= now),
+  ).length;
+}
+
 export type SpendPorts = {
   caps: LlmBudget;
-  spent: () => Promise<Spent>;
+  spent: (now: Date) => Promise<Spent>;
+  history?: (() => Promise<readonly History[]>) | undefined;
   // Each route's calls and spend today and this month (NS-362 slice 2).
-  byRoute: () => Promise<RouteSpendRow[]>;
+  byRoute: (now: Date) => Promise<RouteSpendRow[]>;
 };
 
 const RouteLine = z.object({
@@ -63,6 +77,7 @@ export function spendEndpoints(ports: SpendPorts): AnyEndpoint[] {
     output: z.object({
       todayUsd: z.number(),
       monthUsd: z.number(),
+      monthSubmissions: z.number().int().nonnegative().nullable().optional(),
       dailyCapUsd: z.number().nullable(),
       monthlyCapUsd: z.number().nullable(),
       paused: z.array(Paused),
@@ -71,20 +86,29 @@ export function spendEndpoints(ports: SpendPorts): AnyEndpoint[] {
       routes: z.array(RouteLine).nullable(),
     }),
     handler: async () => {
+      // Use one UTC month even if the reads cross midnight.
+      const now = new Date();
       let spent: Spent;
       try {
-        spent = await ports.spent();
+        spent = await ports.spent(now);
       } catch {
         // Postgres down: the page says spend can't be read, never that nothing is paused.
         return { ok: false, status: 503, error: "unavailable" };
       }
-      const rows = await ports.byRoute().catch(() => null);
+      const [rows, monthSubmissions] = await Promise.all([
+        ports.byRoute(now).catch(() => null),
+        ports
+          .history?.()
+          .then((history) => submittedThisMonth(history, now))
+          .catch(() => null),
+      ]);
       const caps = ports.caps;
       return {
         ok: true,
         body: {
           todayUsd: spent.todayUsd,
           monthUsd: spent.monthUsd,
+          monthSubmissions,
           dailyCapUsd: caps.dailyUsd,
           monthlyCapUsd: caps.monthlyUsd,
           paused: pausedPriorities(spent, caps),

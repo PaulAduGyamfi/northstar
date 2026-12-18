@@ -14,7 +14,7 @@ import { type LoopRow, LoopsBody, loopRows, neverStarted } from "../../src/loops
 import { ApplicationsBody } from "../../src/pipeline";
 import { SESSION_COOKIE } from "../../src/session";
 import { inGuide } from "../../src/setup-guide";
-import { SpendBody, spendView } from "../../src/spend";
+import { applicationCost, SpendBody, spendView } from "../../src/spend";
 import { elsewhereLines } from "../../src/status-elsewhere";
 import { dotStatus, HealthBody, readApi, switchList } from "../../src/system";
 import { WaitingBody, waitingView } from "../../src/waiting-to-send";
@@ -170,7 +170,7 @@ export default async function HealthPage() {
       <details className="card">
         <summary>AI help costs</summary>
         {spend.kind === "ok" ? (
-          <SpendCard view={spendView(spend.body)} />
+          <SpendCard view={spendView(spend.body)} estimate={applicationCost(spend.body)} />
         ) : (
           <Unreadable what="Costs" />
         )}
@@ -207,7 +207,13 @@ function LoopList({ rows }: { rows: LoopRow[] }) {
 }
 
 // The spend card (NS-219): usage, then each paused kind of work in words, never color alone.
-function SpendCard({ view }: { view: ReturnType<typeof spendView> }) {
+function SpendCard({
+  view,
+  estimate,
+}: {
+  view: ReturnType<typeof spendView>;
+  estimate: ReturnType<typeof applicationCost>;
+}) {
   return (
     <>
       <p className="muted">{view.summary}</p>
@@ -222,6 +228,11 @@ function SpendCard({ view }: { view: ReturnType<typeof spendView> }) {
           </li>
         ))}
       </ul>
+      <h3>Estimated cost per submission</h3>
+      <p>
+        <strong>{estimate.summary}</strong>
+      </p>
+      <p className="muted">{estimate.detail}</p>
       {view.routes === null ? (
         <Unreadable what="The cost of each kind of help" />
       ) : view.routes.length > 0 ? (

@@ -9,6 +9,7 @@ import { ROUTES } from "./plain-words";
 export const SpendBody = z.object({
   todayUsd: z.number(),
   monthUsd: z.number(),
+  monthSubmissions: z.number().int().nonnegative().nullable().optional(),
   dailyCapUsd: z.number().nullable(),
   monthlyCapUsd: z.number().nullable(),
   paused: z.array(
@@ -109,5 +110,51 @@ export function spendView(s: Spend): {
         : s.routes === null
           ? ROUTES_UNKNOWN
           : "Nothing is paused.",
+  };
+}
+
+// ADR-0076 §8. An average over the whole search includes work on jobs never sent.
+// Use the meter's integer micro-dollars so rounding cannot change a goal comparison.
+const SETUP = new Set(["profile-extract", "story-draft", "positioning-thesis"]);
+const micros = (usd: number) => Math.round(usd * 1_000_000);
+
+export function applicationCost(s: Spend): { summary: string; detail: string } {
+  const count = s.monthSubmissions;
+  const unavailable = {
+    summary: "Estimate unavailable",
+    detail: "Complete submission and spending records are needed for this month.",
+  };
+  if (count == null || !s.routes) return unavailable;
+  let total = 0;
+  let calls = 0;
+  let setup = 0;
+  let duplicates = 0;
+  for (const row of s.routes) {
+    const cost = micros(row.monthUsd);
+    calls += row.monthCalls;
+    total += cost;
+    if (SETUP.has(row.route)) setup += cost;
+    if (row.route === "job-embed") duplicates += cost;
+  }
+  // A call may have landed between the two meter reads. Never mix snapshots.
+  if (total !== micros(s.monthUsd)) return unavailable;
+  const sample = `This month (UTC) · ${count} ${count === 1 ? "application" : "applications"} · ${calls} AI ${calls === 1 ? "call" : "calls"}`;
+  if (count < 20) {
+    return {
+      summary: count === 0 ? "No submissions this month" : "Too few submissions for an estimate",
+      detail: `${sample}. The estimate appears after 20 submissions.`,
+    };
+  }
+  const average = (amount: number) =>
+    amount > 0 && amount < 1000 * count
+      ? "under $0.001"
+      : `$${(amount / 1_000_000 / count).toFixed(3)}`;
+  const goal = total <= 50_000 * count ? "within" : "above";
+  // A tiny overage can round back to exactly five cents.
+  const display = average(total);
+  const headline = goal === "above" && display === "$0.050" ? `Just over ${display}` : display;
+  return {
+    summary: `${headline} per application · ${goal} the $0.05 goal`,
+    detail: `${sample}. Ongoing AI help averaged ${average(total - setup - duplicates)} per application, excluding ${dollars(setup / 1_000_000)} for setup and ${dollars(duplicates / 1_000_000)} for duplicate checks.`,
   };
 }

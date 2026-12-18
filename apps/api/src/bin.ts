@@ -119,6 +119,7 @@ import {
   readKept,
   readLastBoardScan,
   readLinkTargets,
+  readLlmSpend,
   readLlmSpendByRoute,
   readLoopPasses,
   readNewestBankAnswers,
@@ -1398,8 +1399,9 @@ try {
   // Model spend on Health (NS-219): the same caps and stored spend the gateway holds calls by.
   const spend = spendEndpoints({
     caps: llmBudget,
-    spent: dbSpendMeter(db, candidateId).spent,
-    byRoute: async () => readLlmSpendByRoute(db, await candidateId(), new Date()),
+    spent: async (now) => readLlmSpend(db, await candidateId(), now),
+    byRoute: async (now) => readLlmSpendByRoute(db, await candidateId(), now),
+    history: async () => readApplicationHistories(db, await candidateId()),
   });
   // The Career DNA page (NS-130 slice 8): the stored history, read-only, and the report's own
   // diff wording and dimension names from packages/profile (career-dna-wording.ts).

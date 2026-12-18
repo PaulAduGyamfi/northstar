@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
-import { type SpendPorts, spendEndpoints } from "./spend.js";
+import { type SpendPorts, spendEndpoints, submittedThisMonth } from "./spend.js";
 import { portOf, type Sent, send } from "./test/http.js";
 
 // Model spend on Health (NS-219) over a real http server, with the stored spend faked.
@@ -47,8 +47,11 @@ beforeEach(async () => {
         get caps() {
           return ports.caps;
         },
-        spent: () => ports.spent(),
-        byRoute: () => ports.byRoute(),
+        get history() {
+          return ports.history;
+        },
+        spent: (now) => ports.spent(now),
+        byRoute: (now) => ports.byRoute(now),
       }),
     }),
   );
@@ -154,5 +157,45 @@ describe("GET /system/spend", () => {
     };
     const res = await get();
     expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+});
+
+describe("monthly submission count", () => {
+  it("counts a manual start and a later interview by submission time exactly once", async () => {
+    const now = new Date("2026-01-10T00:00:00Z");
+    const sent = { to: "submitted", at: new Date("2026-01-01T00:00:00Z") };
+    expect(
+      submittedThisMonth(
+        [
+          { moves: [sent] },
+          { moves: [sent, sent, { to: "in_process", at: now }] },
+          { moves: [{ ...sent, at: new Date("2025-12-31T23:59:59Z") }] },
+          { moves: [{ ...sent, at: new Date("2026-01-11T00:00:00Z") }] },
+          { moves: [{ to: "queued", at: now }] },
+        ],
+        now,
+      ),
+    ).toBe(2);
+    expect(submittedThisMonth([], now)).toBe(0);
+    expect(
+      submittedThisMonth(
+        Array.from({ length: 5000 }, () => ({ moves: [sent] })),
+        now,
+      ),
+    ).toBeNull();
+  });
+
+  it("returns only the count and keeps spending available if history fails", async () => {
+    ports.history = async () => [{ moves: [{ to: "submitted", at: new Date(0) }] }];
+    const body = JSON.parse((await get()).body);
+    expect(body.monthSubmissions).toBe(0);
+    expect(body).not.toHaveProperty("history");
+    ports.history = async () => {
+      throw new Error("unavailable");
+    };
+    expect(JSON.parse((await get()).body)).toMatchObject({
+      monthSubmissions: null,
+      monthUsd: 31.5,
+    });
   });
 });
