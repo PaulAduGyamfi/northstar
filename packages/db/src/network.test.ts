@@ -169,6 +169,15 @@ describe("forgetNetwork (NS-531)", () => {
     expect([forgotten, left]).toEqual([1, [0, 0]]);
   });
 
+  it("keeps a forgotten person forgotten when the same file is added again", async () => {
+    await importLinkedin([person({ firstName: "Ada" }), person({ firstName: "Bo" })]);
+    const [ada] = await db.select().from(networkContact).where(eq(networkContact.firstName, "Ada"));
+    await forgetNetwork(db, candidateId, { scope: "one", contactId: ada?.id ?? "" });
+    const again = await importLinkedin([person({ firstName: "Ada" }), person({ firstName: "Bo" })]);
+    const left = (await db.select().from(networkContact)).map((r) => r.firstName);
+    expect([again.status, left]).toEqual(["unchanged", ["Bo"]]);
+  });
+
   it("records nothing when there was nobody to forget", async () => {
     const forgotten = await forgetNetwork(db, candidateId, { scope: "all" });
     expect([forgotten, (await events()).length]).toEqual([0, 0]);

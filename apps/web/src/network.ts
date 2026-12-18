@@ -23,7 +23,7 @@ export const NETWORK_ACCEPT = ".csv,text/csv";
 export const NOBODY_YET = "No one added yet.";
 export const AT_APPLICATIONS_HEADING = "At companies you're applying to";
 export const NONE_AT_APPLICATIONS = "No one you know works at a company you're applying to yet.";
-export const FORMER_HEADING = "Former colleagues";
+export const FORMER_HEADING = "At companies you worked at";
 export const NO_FORMER = "No one you know works at a company you worked at.";
 export const WARM_HEADING = "Ask for a warm referral first";
 export const FORGET_LABEL = "Forget";
@@ -43,7 +43,6 @@ export const NETWORK_CODES = [
   "unclosed_quote",
   "no_rows",
   "too_many_rows",
-  "no_name",
   "bad_date",
   "too_long",
 ] as const;
@@ -139,7 +138,7 @@ export function warmLines(view: WarmPaths, company: string | null): string[] {
   const lines = [
     `You know ${people(view.total)} at ${where}. Ask one of them to refer you before you apply.`,
   ];
-  if (view.workedThere) lines.push(`You worked at ${where} too, so they may know your work.`);
+  if (view.workedThere) lines.push(`You worked at ${where} too, so you may know people in common.`);
   if (view.total > view.people.length) {
     lines.push(`Showing ${view.people.length} of them.`);
   }
@@ -162,8 +161,6 @@ export function problemWords(p: NetworkProblem): string {
       return "The file has no people in it.";
     case "too_many_rows":
       return "The file has more than 30,000 people. Split it into smaller files.";
-    case "no_name":
-      return `Line ${p.line}: there is no name.`;
     case "bad_date":
       return `Line ${p.line}: ${COLUMN_WORDS.connected_on} isn't a date.`;
     case "too_long":
@@ -184,7 +181,7 @@ export function resultLines(r: NetworkResult): string[] {
   if (r.outcome === "unchanged") return [`That file is already added. Nothing changed.`];
   const lines = [`Added ${people(r.people)} from your ${what.toLowerCase()}.`];
   if (r.skipped > 0) {
-    lines.push(`Left out ${people(r.skipped)} with no company, so no match was possible.`);
+    lines.push(`Left out ${people(r.skipped)} with no name or company to go by.`);
   }
   return lines;
 }

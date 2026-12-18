@@ -16,7 +16,6 @@ export const NETWORK_CODES = [
   "unclosed_quote",
   "no_rows",
   "too_many_rows",
-  "no_name",
   "bad_date",
   "too_long",
 ] as const;
@@ -165,17 +164,17 @@ export function parseNetwork(text: string): NetworkParse {
   const people: NetworkPerson[] = [];
   let skipped = 0;
   for (const { cells, line } of body) {
-    const name =
+    const parts =
       layout.first >= 0 && layout.last >= 0
         ? { firstName: cell(cells, layout.first), lastName: cell(cells, layout.last) }
-        : splitName(cell(cells, layout.full));
+        : { firstName: "", lastName: "" };
+    // A contacts file may fill only its Name column for some people.
+    const name =
+      parts.firstName === "" && parts.lastName === "" ? splitName(cell(cells, layout.full)) : parts;
     const company = cell(cells, layout.company);
     const title = cell(cells, layout.title);
     const connected = connectedDate(cell(cells, layout.connected));
     const rowProblems: NetworkProblem[] = [];
-    if (name.firstName === "" && name.lastName === "") {
-      rowProblems.push({ line, code: "no_name", column: "name" });
-    }
     if (name.firstName.length > MAX_FIELD || name.lastName.length > MAX_FIELD) {
       rowProblems.push({ line, code: "too_long", column: "name" });
     }
@@ -188,8 +187,12 @@ export function parseNetwork(text: string): NetworkParse {
     }
     const companyKey = networkCompanyKey(company === "" ? null : company);
     const emailDomain = workDomain(cell(cells, layout.email));
-    // Nothing to match this person by: left out and counted, never stored.
-    if (companyKey === null && emailDomain === null) {
+    // No name to show, or nothing to match by (contacts exports hold many such rows): left out
+    // and counted, never stored, and never a reason to refuse the file.
+    if (
+      (name.firstName === "" && name.lastName === "") ||
+      (companyKey === null && emailDomain === null)
+    ) {
       skipped += 1;
       continue;
     }

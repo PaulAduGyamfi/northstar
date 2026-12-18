@@ -1107,8 +1107,11 @@ try {
         readPeopleAtJob(db, { candidateId: await candidateId(), jobId, companyKey, limit }),
       peopleAtCompanies: async (keys, limit) =>
         readPeopleAtCompanies(db, { candidateId: await candidateId(), keys, limit }),
+      // Past employers only: people at Paul's current job are his coworkers now.
       employers: async () =>
-        (await readEmploymentFacts(db, await candidateId())).map((p) => p.employer),
+        (await readEmploymentFacts(db, await candidateId()))
+          .filter((p) => !p.current)
+          .map((p) => p.employer),
       applications: async () => listApplications(db, await candidateId()),
     }),
   });

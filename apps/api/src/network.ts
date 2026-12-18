@@ -30,7 +30,7 @@ export type NetworkReadDeps = {
   jobCompany: (jobId: string) => Promise<{ found: boolean; company: string | null }>;
   peopleAtJob: (jobId: string, companyKey: string | null, limit: number) => Promise<PeopleFound>;
   peopleAtCompanies: (keys: string[], limit: number) => Promise<PeopleFound>;
-  // Paul's employers from his official record.
+  // Paul's past employers from his official record (not his current job).
   employers: () => Promise<string[]>;
   // His applications, with their job, company and status.
   applications: () => Promise<

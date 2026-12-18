@@ -78,6 +78,18 @@ describe("parseNetwork (NS-531)", () => {
     ]);
   });
 
+  it("leaves out a person with no name rather than refusing the file", () => {
+    const parsed = parseNetwork("Name,Company\n,Initech\nAna Ruiz,Initech\n");
+    expect(parsed.ok && [parsed.people.length, parsed.skipped]).toEqual([1, 1]);
+  });
+
+  it("uses the Name column when the first and last name columns are empty", () => {
+    const parsed = parseNetwork("Name,Given Name,Family Name,Company\nAna Ruiz,,,Initech\n");
+    expect(parsed.ok && parsed.people.map((p) => [p.firstName, p.lastName])).toEqual([
+      ["Ana", "Ruiz"],
+    ]);
+  });
+
   it("splits a single Name column into first and last names", () => {
     const parsed = parseNetwork("Name,Company\nMary Ann Lee,Initech\n");
     expect(parsed.ok && parsed.people.map((p) => [p.firstName, p.lastName])).toEqual([
@@ -86,29 +98,30 @@ describe("parseNetwork (NS-531)", () => {
   });
 
   it("refuses the whole file for one bad row, naming the line, column and code but never the value", () => {
-    const text = `${LINKEDIN}\r\n,,u,,Hooli,Engineer,01 Feb 2022\r\nFay,Lu,u,,Hooli,Engineer,Feb 30 2022`;
+    const long = "x".repeat(201);
+    const text = `${LINKEDIN}\r\nGus,Ng,u,,Hooli,${long},01 Feb 2022\r\nFay,Lu,u,,Hooli,Engineer,Feb 30 2022`;
     expect(parseNetwork(text)).toEqual({
       ok: false,
       problems: [
-        { line: 8, code: "no_name", column: "name" },
+        { line: 8, code: "too_long", column: "title" },
         { line: 9, code: "bad_date", column: "connected_on" },
       ],
     });
   });
 
   it("counts lines inside a quoted field, so the line named is the line in the file", () => {
-    const text = 'Name,Company,Job Title\n"Ana Ruiz","Initech","Lead\nEngineer"\n,Globex,PM\n';
+    const text = `Name,Company,Job Title\n"Ana Ruiz","Initech","Lead\nEngineer"\nBo Li,Globex,${"x".repeat(201)}\n`;
     expect(parseNetwork(text)).toEqual({
       ok: false,
-      problems: [{ line: 4, code: "no_name", column: "name" }],
+      problems: [{ line: 4, code: "too_long", column: "title" }],
     });
   });
 
   it("counts an old-style line end inside a quoted field too", () => {
-    const text = 'Name,Company,Job Title\n"Ana Ruiz","Initech","Lead\rEngineer"\n,Globex,PM\n';
+    const text = `Name,Company,Job Title\n"Ana Ruiz","Initech","Lead\rEngineer"\nBo Li,Globex,${"x".repeat(201)}\n`;
     expect(parseNetwork(text)).toEqual({
       ok: false,
-      problems: [{ line: 4, code: "no_name", column: "name" }],
+      problems: [{ line: 4, code: "too_long", column: "title" }],
     });
   });
 

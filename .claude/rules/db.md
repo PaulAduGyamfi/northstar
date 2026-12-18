@@ -1020,6 +1020,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   certifications. Use changeResumeTrack under the candidate lock with the expected
   active source. Never reactivate an unnamed or removed file.
 
+- The people Paul knows (NS-531, ADR-0082) are `network_import` (one current list per candidate
+  and kind, `linkedin` or `contacts`, with the file's SHA-256: the same file stores nothing) and
+  `network_contact` (a same-candidate composite foreign key to its list, `ON DELETE CASCADE`),
+  written only through `network-write.ts`. They are other people's data, so they are not history:
+  insert and delete are the only writes (`network_refuse_update` refuses UPDATE and TRUNCATE and
+  is deliberately not `*_reject_change`, so the app role keeps DELETE), and `forgetNetwork`
+  deletes one person, one list or everyone for real. A row keeps a name, company, title,
+  LinkedIn's connected date and a work email's domain only; never an address, URL or phone.
+  `network.imported` and `network.forgotten` carry the kind, scope and counts, never a name,
+  company, title or domain, and nothing about these people goes in a span or log.
 - Migration 0186 (NS-515) stores a job-data provider's postings: `job_source.provider` and
   `provider_posting_id` (both or neither, only with method `provider`; one source per candidate,
   provider and posting id) and append-only `provider_posting_removal` (one row per posting and
