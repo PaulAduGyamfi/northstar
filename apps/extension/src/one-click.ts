@@ -1,4 +1,5 @@
 import { looksLikeLabelFill, looksLikeValues } from "./by-hand.js";
+import { addPage, northstarPage, type PageCounts, type PageTally, tallyFor } from "./page-tally.js";
 import {
   fillByLabels,
   fillPackage,
@@ -22,6 +23,19 @@ export const MATCH_TIMEOUT_MS = 30_000;
 
 export const NOT_READY_MESSAGE =
   "This page isn't one you got ready. In Northstar, press Fill with the extension on its page first. Or use a one-time code below.";
+
+// A refused page after an earlier one filled (NS-524): ADR-0080 fills one page per go-ahead, so the
+// next page needs its own.
+export const NEXT_PAGE_MESSAGE =
+  "Each page needs its own go-ahead. Press Get the next page ready below, then come back and fill this page.";
+
+// Where the popup keeps its page tally (NS-524): chrome.storage.session in popup.ts, fakes in
+// tests. A store that fails never stops a fill.
+export type TallyStore = {
+  read: () => Promise<PageTally | null>;
+  write: (tally: PageTally) => Promise<void>;
+  now: () => number;
+};
 
 function timeoutSignal(ms: number): AbortSignal | undefined {
   return typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
@@ -63,7 +77,7 @@ export function aboutPrefix(body: unknown): string {
   return "";
 }
 
-export async function runOneClick(ports: PrefillPorts): Promise<string> {
+export async function runOneClick(ports: PrefillPorts, tally?: TallyStore): Promise<string> {
   const checked = await ports.settings().catch(() => null);
   if (checked === null) return UNREACHABLE_MESSAGE;
   if (!checked.ok) return `${checked.message} Open the extension's options.`;
@@ -79,19 +93,50 @@ export async function runOneClick(ports: PrefillPorts): Promise<string> {
   }
   if (res.status === 401)
     return "Northstar doesn't know this extension key. Open the extension's options.";
-  if (!res.ok) return NOT_READY_MESSAGE;
+  if (!res.ok) {
+    // A refused match in a tab where an earlier page filled is most likely the next page waiting
+    // for its own arm. The popup can't tell which application a refused page is for, so this rests
+    // on the tab alone; a server error or a limit is never read that way.
+    const earlier =
+      res.status === 404 && tally ? tallyFor(await tally.read().catch(() => null), tab.id) : null;
+    return earlier === null ? NOT_READY_MESSAGE : NEXT_PAGE_MESSAGE;
+  }
   const body: unknown = await res.json().catch(() => null);
   const prefix = aboutPrefix(body);
+  // The page's counts, told by the fill itself only when it finished on this page.
+  let counts: PageCounts | null = null;
+  const counting: PrefillPorts = {
+    ...ports,
+    counted: (c) => {
+      counts = c;
+    },
+  };
+  const message = await fillBody(body, counting);
+  const page =
+    body !== null && typeof body === "object" && "page" in body
+      ? northstarPage((body as { page: unknown }).page)
+      : null;
+  if (tally && page !== null && counts !== null) {
+    const done: PageCounts = counts;
+    const tabId = tab.id;
+    await tally
+      .read()
+      .catch(() => null)
+      .then((previous) => tally.write(addPage(previous, page, tabId, done, tally.now())))
+      .catch(() => undefined);
+  }
+  return message === null ? NOT_READY_MESSAGE : prefix + message;
+}
+
+// The served fill, through the pasted code's own steps, or null for an answer of no known kind.
+async function fillBody(body: unknown, ports: PrefillPorts): Promise<string | null> {
   const kind =
     body !== null && typeof body === "object" && "fill" in body
       ? String((body as { fill: unknown }).fill)
       : "";
   // Each kind goes to the pasted code's own fill, which checks the page again before it fills.
-  if (kind === "package" && looksLikePackage(body))
-    return prefix + (await fillPackage(body, ports));
-  if (kind === "by_label" && looksLikeLabelFill(body)) {
-    return prefix + (await fillByLabels(body, ports));
-  }
-  if (kind === "by_hand" && looksLikeValues(body)) return prefix + (await fillValues(body, ports));
-  return NOT_READY_MESSAGE;
+  if (kind === "package" && looksLikePackage(body)) return fillPackage(body, ports);
+  if (kind === "by_label" && looksLikeLabelFill(body)) return fillByLabels(body, ports);
+  if (kind === "by_hand" && looksLikeValues(body)) return fillValues(body, ports);
+  return null;
 }

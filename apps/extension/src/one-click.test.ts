@@ -3,9 +3,11 @@ import {
   aboutPrefix,
   MATCH_TIMEOUT_MS,
   matchRequest,
+  NEXT_PAGE_MESSAGE,
   NOT_READY_MESSAGE,
   runOneClick,
 } from "./one-click.js";
+import type { PageTally } from "./page-tally.js";
 import type { PrefillPorts } from "./prefill-run.js";
 
 // The popup's "Fill this application" (NS-522, ADR-0080 option 1) on fakes: no browser, no network.
@@ -195,5 +197,145 @@ describe("where the one-click match can be asked for (NS-522)", () => {
       if (/from "\.\/one-click\.js"/.test(text)) using.push(file);
     }
     expect([naming, using]).toEqual([["one-click.ts"], ["popup.ts"]]);
+  });
+});
+
+describe("the page tally on a multi-page form (NS-524)", () => {
+  const PAGE = `http://northstar.localhost:3100/pipeline/${APP}`;
+  const NOW = 1_800_000_000_000;
+
+  function store(initial: PageTally | null = null) {
+    let saved = initial;
+    return {
+      read: vi.fn(async () => saved),
+      write: vi.fn(async (t: PageTally) => {
+        saved = t;
+      }),
+      now: () => NOW,
+      saved: () => saved,
+    };
+  }
+
+  it("adds each one-click page's counts under the application's Northstar page", async () => {
+    const s = store();
+    await runOneClick(ports({ fetch: async () => json(200, { ...PKG, page: PAGE }) }), s);
+    await runOneClick(
+      ports({
+        fetch: async () => json(200, { ...PKG, page: PAGE }),
+        inject: async () => ({ filled: 2, skipped: 1 }),
+      }),
+      s,
+    );
+    expect(s.saved()).toEqual({
+      page: PAGE,
+      tab: 7,
+      pages: [
+        { filled: 4, skipped: 0, needsClick: 0 },
+        { filled: 2, skipped: 1, needsClick: 0 },
+      ],
+      at: NOW,
+    });
+  });
+
+  it("counts the boxes a label fill left for Paul, never their labels", async () => {
+    const s = store();
+    const values = {
+      fill: "by_hand",
+      applicationId: APP,
+      site: "google",
+      contact: CONTACT,
+      answers: [{ label: "Phone", value: "555" }],
+      page: PAGE,
+    };
+    await runOneClick(
+      ports({
+        fetch: async () => json(200, values),
+        activeTab: async () => ({
+          id: 7,
+          url: "https://www.google.com/about/careers/applications/apply/1",
+        }),
+        injectByLabel: async () => ({ filled: 3, skipped: 1, needsClick: ["I agree", "Gender"] }),
+      }),
+      s,
+    );
+    expect(s.saved()?.pages).toEqual([{ filled: 3, skipped: 1, needsClick: 2 }]);
+  });
+
+  it("keeps no tally when the answer names no checked Northstar page", async () => {
+    const s = store();
+    await runOneClick(
+      ports({ fetch: async () => json(200, { ...PKG, page: "https://evil.example.com/x" }) }),
+      s,
+    );
+    await runOneClick(ports(), s);
+    expect([s.write.mock.calls.length, s.saved()]).toEqual([0, null]);
+  });
+
+  it("keeps no tally when the page moved and nothing was filled", async () => {
+    const s = store();
+    await runOneClick(
+      ports({
+        fetch: async () => json(200, { ...PKG, page: PAGE }),
+        inject: async () => ({ filled: 0, skipped: 0, moved: true }),
+      }),
+      s,
+    );
+    expect(s.write.mock.calls.length).toBe(0);
+  });
+
+  it("points to the next page's go-ahead when Northstar refuses a page after an earlier one", async () => {
+    const s = store({
+      page: PAGE,
+      tab: 7,
+      pages: [{ filled: 4, skipped: 0, needsClick: 0 }],
+      at: NOW,
+    });
+    const p = ports({ fetch: async () => json(404, { error: "no_match" }) });
+    expect([await runOneClick(p, s), p.inject.mock.calls.length]).toEqual([NEXT_PAGE_MESSAGE, 0]);
+  });
+
+  it("still fills when the tally can't be stored", async () => {
+    const p = ports({ fetch: async () => json(200, { ...PKG, page: PAGE }) });
+    const message = await runOneClick(p, {
+      read: async () => {
+        throw new Error("storage off");
+      },
+      write: async () => {
+        throw new Error("storage off");
+      },
+      now: () => NOW,
+    });
+    expect([
+      p.inject.mock.calls.length,
+      message.startsWith("For Platform Engineer at Acme: "),
+    ]).toEqual([1, true]);
+  });
+});
+
+describe("the refusal message with a tally (NS-524)", () => {
+  const PAGE = `http://northstar.localhost:3100/pipeline/${APP}`;
+  const NOW = 1_800_000_000_000;
+  const tally = {
+    read: async (): Promise<PageTally | null> => ({
+      page: PAGE,
+      tab: 7,
+      pages: [{ filled: 4, skipped: 0, needsClick: 0 }],
+      at: NOW,
+    }),
+    write: async () => undefined,
+    now: () => NOW,
+  };
+
+  it("says the first-time message in another tab, whose job may not be the tally's", async () => {
+    const p = ports({
+      fetch: async () => json(404, { error: "no_match" }),
+      activeTab: async () => ({ id: 9, url: APPLY }),
+    });
+    expect(await runOneClick(p, tally)).toBe(NOT_READY_MESSAGE);
+  });
+
+  it("never reads a server error as the next page waiting for its go-ahead", async () => {
+    const p = ports({ fetch: async () => json(503, { error: "unavailable" }) });
+    expect(await runOneClick(p, tally)).toBe(NOT_READY_MESSAGE);
   });
 });

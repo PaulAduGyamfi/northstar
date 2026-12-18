@@ -1,6 +1,6 @@
 # Northstar landing page
 
-The [public site](https://northstar-landing-5mc.pages.dev/) lives in `landing/` with its own npm lockfile. It runs independently of the pnpm workspace, `apps/web`, Postgres, Temporal and the job API. Astro builds static pages. A Cloudflare Pages Function saves signups in D1 and optionally sends a confirmation through Brevo.
+The [public site](https://meetnorthstar.app/) lives in `landing/` with its own npm lockfile. It runs independently of the pnpm workspace, `apps/web`, Postgres, Temporal and the job API. Astro builds static pages. A Cloudflare Pages Function saves signups in D1 and optionally sends a confirmation through Brevo.
 
 ## Run locally
 
@@ -17,7 +17,7 @@ Open the address printed by Wrangler. This builds Astro, applies the migration t
 
 ## Production on Cloudflare Pages
 
-[Northstar](https://northstar-landing-5mc.pages.dev/) is hosted by the Cloudflare Pages project `northstar-landing`. Its signup endpoint uses the `WAITLIST` binding for the D1 database `northstar-waitlist`. This project uses direct uploads. A local Git commit does not publish changes.
+[Northstar](https://meetnorthstar.app/) is hosted by the Cloudflare Pages project `northstar-landing`. Its signup endpoint uses the `WAITLIST` binding for the D1 database `northstar-waitlist`. This project uses direct uploads. A local Git commit does not publish changes.
 
 ### Publish an update
 
@@ -25,7 +25,7 @@ After installing dependencies, sign in to the same Cloudflare account with Pages
 
 ```sh
 npx wrangler login
-npm run deploy -- https://northstar-landing-5mc.pages.dev
+npm run deploy -- https://meetnorthstar.app
 ```
 
 For sign-in from a remote terminal, use `npx wrangler login --device --browser=false` in place of the first command. Only sign in on Cloudflare’s own dashboard. Never commit credentials, local database files or signup data.
@@ -67,7 +67,7 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to use a system Chromium binary. The tests use local storage and a simulated mail service. They cover duplicate signups, validation, email layout with and without images, provider failures, the timed and manual tour, mobile menus, motion preferences and the WebGL fallback.
+Set `CHROMIUM_PATH` to use a system Chromium binary. The tests use local storage and a simulated mail service. A local Workers test checks the real mail request against the deployment compatibility flags. Keep `fetch_redirect_error` enabled for the pinned compatibility date so requests can reject redirects. They cover duplicate signups, validation, email layout with and without images, provider failures, the timed and manual tour, mobile menus, motion preferences and the WebGL fallback.
 
 ## Measurement
 

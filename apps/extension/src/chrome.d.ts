@@ -9,11 +9,20 @@ declare namespace chrome {
       set(items: Record<string, string> & { token?: never }): Promise<void>;
       remove(keys: string[]): Promise<void>;
     };
+    // In memory for this browser session; content scripts can't read it by default (NS-524 keeps
+    // its page tally here: counts and Northstar's own link only).
+    const session: {
+      get(keys: string[]): Promise<Record<string, unknown>>;
+      set(items: Record<string, string>): Promise<void>;
+      remove(keys: string[]): Promise<void>;
+    };
   }
   namespace tabs {
     // URL fields may be missing for pages without the matching host permission.
     type Tab = { id?: number; url?: string; pendingUrl?: string; active: boolean; status?: string };
     function query(query: { active: true; currentWindow: true }): Promise<Tab[]>;
+    // Opens a page in a new tab; needs no permission (NS-524 opens only Northstar's own page).
+    function create(properties: { url: string; active?: boolean }): Promise<Tab>;
   }
   namespace scripting {
     function executeScript<T>(injection: {

@@ -23,7 +23,16 @@ import {
 import { currentPage } from "./current-page.js";
 import { githubProjectRequest, githubProjectResult } from "./github-project.js";
 import { extensionKeys, readSettings as readSavedSettings } from "./key-store.js";
-import { runOneClick } from "./one-click.js";
+import { runOneClick, type TallyStore } from "./one-click.js";
+import {
+  markSubmitted,
+  nextPage,
+  OPEN_FAILED,
+  readTally,
+  type TallyActionPorts,
+  tallyFor,
+  tallyLines,
+} from "./page-tally.js";
 import { type FillResult, fillForm } from "./prefill.js";
 import { type PrefillPorts, runPrefill } from "./prefill-run.js";
 import {
@@ -131,10 +140,56 @@ fillButton.addEventListener("click", () => {
 const oneClickButton = document.getElementById("fill-one-click") as HTMLButtonElement;
 const oneClickStatus = document.getElementById("one-click-status") as HTMLParagraphElement;
 
+// The page tally on a multi-page form (NS-524), in this browser session's memory: counts and the
+// application's page in Northstar only. Read again (and checked) every time it is used.
+const TALLY_KEY = "pageTally";
+const tallyStore: TallyStore = {
+  read: async () =>
+    readTally((await chrome.storage.session.get([TALLY_KEY]))[TALLY_KEY], Date.now()),
+  write: async (tally) => {
+    await chrome.storage.session.set({ [TALLY_KEY]: JSON.stringify(tally) });
+  },
+  now: () => Date.now(),
+};
+const tallyBox = document.getElementById("tally") as HTMLDivElement;
+const tallyPages = document.getElementById("tally-pages") as HTMLUListElement;
+const nextPageButton = document.getElementById("next-page") as HTMLButtonElement;
+const markButton = document.getElementById("mark-submitted") as HTMLButtonElement;
+const tallyStatus = document.getElementById("tally-status") as HTMLParagraphElement;
+
+// The two buttons' Chrome side: the tally, its removal, the active tab, and a new tab behind the
+// popup (so the popup stays open to show the next step).
+const tallyActions: TallyActionPorts = {
+  read: tallyStore.read,
+  remove: async () => {
+    await chrome.storage.session.remove([TALLY_KEY]);
+  },
+  open: async (url) => {
+    await chrome.tabs.create({ url, active: false });
+  },
+  activeTabId: async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id,
+};
+
+// Shows every page filled so far in this tab, with the two buttons, or nothing when this tab has
+// no fresh tally.
+async function showTally(): Promise<void> {
+  const tab = await tallyActions.activeTabId().catch(() => undefined);
+  const tally = tallyFor(await tallyStore.read().catch(() => null), tab);
+  tallyBox.hidden = tally === null;
+  tallyPages.replaceChildren(
+    ...(tally === null ? [] : tallyLines(tally)).map((line) => {
+      const item = document.createElement("li");
+      item.textContent = line;
+      return item;
+    }),
+  );
+}
+
 oneClickButton.addEventListener("click", () => {
   oneClickButton.disabled = true;
   oneClickStatus.textContent = "Filling…";
-  void runOneClick(fillPorts)
+  tallyStatus.textContent = "";
+  void runOneClick(fillPorts, tallyStore)
     .then((message) => {
       oneClickStatus.textContent = message;
     })
@@ -143,8 +198,37 @@ oneClickButton.addEventListener("click", () => {
     })
     .finally(() => {
       oneClickButton.disabled = false;
+      void showTally();
     });
 });
+
+// "Get the next page ready": ADR-0080 gives one page per go-ahead, so Paul gives the next one in
+// Northstar. This only opens that page; the arm is his click there.
+nextPageButton.addEventListener("click", () => {
+  void nextPage(tallyActions)
+    .then((message) => {
+      tallyStatus.textContent = message;
+    })
+    .catch(() => {
+      tallyStatus.textContent = OPEN_FAILED;
+    });
+});
+
+// "Mark as submitted": clears the tally, then opens the application in Northstar, where Paul's own
+// "I applied" or "I submitted it" moves it. The extension never changes the status or presses
+// Submit.
+markButton.addEventListener("click", () => {
+  void markSubmitted(tallyActions)
+    .then(async (message) => {
+      oneClickStatus.textContent = message;
+      await showTally();
+    })
+    .catch(() => {
+      tallyStatus.textContent = OPEN_FAILED;
+    });
+});
+
+void showTally();
 
 // "Save every job on this page" (NS-329). The first click reads the page in Paul's tab once, as
 // it is, and shows how many jobs it found; the second click saves those. The cards live only in
