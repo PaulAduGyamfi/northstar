@@ -16,6 +16,7 @@ import {
   tickResultWords,
 } from "../../src/generic-package";
 import { REACH_FAILED } from "../../src/plain-words";
+import panel from "./package-answers.module.css";
 
 // Paul's ticks for an any-career-site application's later pages (NS-162 slice 3, ADR-0034 item 6):
 // his saved answers to sensitive questions and (slice 3c) his approved written answers in full,
@@ -98,28 +99,29 @@ export function LaterTicks({
 
   if (items === null || items.length === 0) return null;
   return (
-    <div>
+    <div className={panel.notice}>
       {TICK_INTRO.map((line) => (
         <p key={line}>{line}</p>
       ))}
       {items.map((item) => (
-        // One per line: a checkbox's label is an inline row of its own.
-        <div key={item.id}>
-          <label>
-            <input
-              type="checkbox"
-              checked={ticked.has(item.id)}
-              disabled={saving}
-              onChange={(e) => {
-                const next = new Set(ticked);
-                if (e.target.checked) next.add(item.id);
-                else next.delete(item.id);
-                setTicked(next);
-              }}
-            />
-            <span className="pre-wrap">{tickLabel(item)}</span>
-          </label>
-        </div>
+        <label key={item.id} className={panel.option}>
+          <input
+            type="checkbox"
+            aria-label={tickLabel(item)}
+            checked={ticked.has(item.id)}
+            disabled={saving}
+            onChange={(e) => {
+              const next = new Set(ticked);
+              if (e.target.checked) next.add(item.id);
+              else next.delete(item.id);
+              setTicked(next);
+            }}
+          />
+          <span className="pre-wrap">
+            <strong>{item.question}</strong>
+            {item.value}
+          </span>
+        </label>
       ))}
       <div className="preview-actions">
         <button
