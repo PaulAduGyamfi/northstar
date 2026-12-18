@@ -31,7 +31,7 @@ const current = jobs[0];
     <h1>
       Your job search,
       <br />
-      <i>on autopilot.</i>
+      <i>{Astro.props.variant === 'B' ? 'on your terms.' : 'on autopilot.'}</i>
     </h1>
     <p>Northstar finds jobs that fit, applies under your rules, and helps you prepare for interviews.</p>
     <div class="actions">
