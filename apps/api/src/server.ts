@@ -1,8 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { PUBLIC_CARD_HEADERS } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { authEndpoints, SESSION_COOKIE } from "./auth.js";
 import type { ApiConfig } from "./config.js";
-import type { AnyEndpoint } from "./endpoint.js";
+import { type AnyEndpoint, PAGE_TYPES } from "./endpoint.js";
 import { keyMatches, type Sessions } from "./sessions.js";
 
 // The API's request handling (NS-156): host, origin and content-type checks, routing, the
@@ -35,6 +36,45 @@ const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
 // The longest Bearer value worth hashing; anything longer is refused unread.
 const MAX_BEARER = 512;
 
+// A public route's template (NS-525, ADR-0081 item 6): fixed segments, one `:token`, then at most
+// one fixed segment (`/p/:token`, `/p/:token/card.svg`). The token segment is URL-safe only.
+const TEMPLATE = /^(\/[a-z0-9-]+)+\/:token(\/[a-z0-9.-]+)?$/;
+// Any one non-empty segment fills `:token`: the endpoint's own schema judges its shape, so a
+// malformed token gets the same public 404 as an unknown one.
+const ANY_SEGMENT = /^[^/]{1,512}$/;
+
+// The fixed part before `:token` ("/p/"): any path under it with no fixed route is public's to
+// answer, so no path there gets the API's JSON 404 instead.
+const publicPrefix = (template: string): string => template.slice(0, template.indexOf(":token"));
+
+// The token in `path` when it fits `template`, else null.
+function matchTemplate(template: string, path: string): string | null {
+  const want = template.split("/");
+  const got = path.split("/");
+  if (want.length !== got.length) return null;
+  let token: string | null = null;
+  for (const [i, part] of want.entries()) {
+    const seg = got[i] ?? "";
+    if (part === ":token") {
+      if (!ANY_SEGMENT.test(seg)) return null;
+      token = seg;
+    } else if (part !== seg) {
+      return null;
+    }
+  }
+  return token;
+}
+
+// Only a public GET page may have a template, and a public endpoint must be one (ADR-0081 item 6).
+function checkPublic(ep: AnyEndpoint): void {
+  const templated = ep.path.includes(":");
+  if (templated && !TEMPLATE.test(ep.path)) throw new Error(`bad route template ${ep.path}`);
+  if (templated !== (ep.auth === "public")) throw new Error(`public routes are templates only`);
+  if (ep.auth === "public" && (ep.method !== "GET" || ep.page === undefined)) {
+    throw new Error("a public endpoint is a GET page");
+  }
+}
+
 export function createApi(deps: {
   config: ApiConfig;
   sessions: Sessions;
@@ -43,6 +83,7 @@ export function createApi(deps: {
   extra?: AnyEndpoint[];
 }) {
   const endpoints = [...authEndpoints(deps.config, deps.sessions), ...(deps.extra ?? [])];
+  for (const ep of endpoints) checkPublic(ep);
   const tracer = trace.getTracer("@northstar/api");
   // Loopback names only, on the API's own port: a page that rebinds its own DNS name to
   // 127.0.0.1 still sends its own name as Host, and is refused.
@@ -82,6 +123,24 @@ export function createApi(deps: {
     // The query string never selects a route; a GET endpoint reads it as its input.
     const [path = "/", query = ""] = (req.url ?? "/").split("?", 2);
     const forPath = endpoints.filter((e) => e.path === path);
+    // A public template only when no fixed route has this path; its token is never recorded.
+    if (forPath.length === 0) {
+      for (const e of endpoints) {
+        if (e.auth !== "public") continue;
+        const token = matchTemplate(e.path, path);
+        if (token === null) continue;
+        span.setAttribute("http.route", e.path);
+        if (e.method !== req.method) return replyPublic(res, 404, "Not found");
+        return handlePublic(e, token, res, span);
+      }
+      const under = endpoints.find(
+        (e) => e.auth === "public" && path.startsWith(publicPrefix(e.path)),
+      );
+      if (under) {
+        span.setAttribute("http.route", under.path);
+        return replyPublic(res, 404, "Not found");
+      }
+    }
     if (forPath.length === 0) return reply(res, 404, { error: "not_found" });
     const ep = forPath.find((e) => e.method === req.method);
     if (!ep) return reply(res, 405, { error: "method_not_allowed" });
@@ -176,6 +235,41 @@ export function createApi(deps: {
     return reply(res, 200, output.data, cookies);
   }
 
+  // A public page (NS-525, ADR-0081 items 6 and 8): no cookie read, no body, and every refusal the
+  // same 404 (unknown, revoked, off, a malformed token), so nothing tells them apart.
+  async function handlePublic(
+    ep: AnyEndpoint,
+    token: string,
+    res: ServerResponse,
+    span: Span,
+  ): Promise<number> {
+    const input = ep.input.safeParse({ token });
+    if (!input.success) return replyPublic(res, 404, "Not found");
+    let result: Awaited<ReturnType<AnyEndpoint["handler"]>>;
+    try {
+      result = await ep.handler(input.data, { session: null, span });
+    } catch (error) {
+      // Storage failing still answers with the public headers; only the error's class is kept.
+      span.setStatus({
+        code: SpanStatusCode.ERROR,
+        message: error instanceof Error ? error.name : "Error",
+      });
+      return replyPublic(res, 500, "Something went wrong");
+    }
+    if (!result.ok) {
+      return result.status === 429
+        ? replyPublic(res, 429, "Too many requests")
+        : replyPublic(res, 404, "Not found");
+    }
+    const output = ep.output.safeParse(result.body);
+    const page = output.success && ep.page ? ep.page(output.data) : null;
+    if (page === null || !(PAGE_TYPES as readonly string[]).includes(page.contentType)) {
+      span.setStatus({ code: SpanStatusCode.ERROR, message: "PageRefused" });
+      return replyPublic(res, 500, "Something went wrong");
+    }
+    return replyPublic(res, 200, page.text, page.contentType);
+  }
+
   // Does the Bearer token hash to the configured extension token? Constant time.
   function extensionTokenOk(header: string | undefined): boolean {
     const hash = deps.extensionTokenSha256 ?? null;
@@ -243,6 +337,21 @@ function replyBinary(
   if (cookies.length > 0) res.setHeader("set-cookie", cookies);
   res.end(Buffer.from(bytes));
   return 200;
+}
+
+// A public answer (NS-525): ADR-0081 item 8's headers on every status, the page, its image and
+// each refusal alike, never a cookie. A refusal's body is fixed words.
+function replyPublic(
+  res: ServerResponse,
+  status: number,
+  text: string,
+  contentType = "text/plain; charset=utf-8",
+): number {
+  res.statusCode = status;
+  for (const [name, value] of Object.entries(PUBLIC_CARD_HEADERS)) res.setHeader(name, value);
+  res.setHeader("content-type", contentType);
+  res.end(text);
+  return status;
 }
 
 function reply(res: ServerResponse, status: number, body: unknown, cookies: string[] = []): number {
