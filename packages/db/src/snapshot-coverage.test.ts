@@ -39,7 +39,7 @@ describe("the Drizzle snapshot (NS-503)", () => {
     const result = (await db.execute(
       sql`select 'public.' || tablename as name from pg_tables where schemaname = 'public' order by 1`,
     )) as unknown as { rows: { name: string }[] };
-    const migrated = result.rows.map((row) => row.name);
+    const migrated = result.rows.map((row) => row.name).sort();
     expect(newestSnapshotTables()).toEqual(migrated);
   });
 });

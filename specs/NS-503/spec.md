@@ -1,6 +1,6 @@
 # NS-503: Check the database snapshot for missing tables, and ignore editor stub files
 
-Status: draft
+Status: done
 Requirements: none (hygiene, parent #1257, workstream 1)
 Rules that apply: ADR-0012 (append-only tables), `.claude/rules/tests.md`
 
@@ -19,10 +19,10 @@ must never be staged in a public repo.
   `.gitconfig`, `.idea/`, `.vscode/`, `.mcp.json` and similar).
 
 ## Acceptance criteria
-- [ ] `db:generate` in a scratch copy of the branch prints "No schema changes", or the write-up
+- [x] `db:generate` in a scratch copy of the branch prints "No schema changes", or the write-up
   below names each remaining difference.
-- [ ] `git check-ignore` matches each listed stub at the root, and no tracked file is ignored.
-- [ ] `packages/db` typecheck and tests pass.
+- [x] `git check-ignore` matches each listed stub at the root, and no tracked file is ignored.
+- [x] `packages/db` typecheck and tests pass.
 
 ## Failure modes
 None at runtime: schema declarations and ignore rules only.

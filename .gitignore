@@ -32,7 +32,8 @@ evals/**/private/
 
 # Shell, editor and tool files that a session can leave at the repo root (NS-503). They can hold
 # personal settings or tokens, and this repo is public. Anchored at the root: .npmrc, .nvmrc and
-# the other tracked dotfiles stay. MCP servers are configured per machine, never committed.
+# the other tracked dotfiles stay (workspace files are refused anywhere). MCP servers are configured
+# per machine, never committed.
 /.bashrc
 /.bash_profile
 /.bash_login
