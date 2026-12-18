@@ -5,6 +5,7 @@ import { auditGitHub, type GitHubRepoFacts, MAX_AUDITED_REPOS } from "./github.j
 // Synthetic public profile and repos (invented user, example.com links).
 const NOW = new Date("2026-12-18T12:00:00Z");
 const PROFILE = {
+  login: "alex-example",
   bio: "Backend engineer.",
   blog: "https://alex.example.com",
   hasProfileReadme: true,
@@ -56,6 +57,39 @@ describe("auditGitHub (NS-530, PRF-001)", () => {
     ]);
   });
 
+  it("reads a website or homepage with no scheme as an https link", () => {
+    expect(
+      found({ ...PROFILE, blog: "alex.example.com" }, [repo({ homepage: "ledger.example.com" })]),
+    ).toEqual([]);
+  });
+
+  it("leaves the profile README's own repo out of the projects", () => {
+    expect(
+      found(PROFILE, [repo(), repo({ name: "Alex-Example", description: null, topics: [] })]),
+    ).toEqual([]);
+  });
+
+  it("reads a repo pushed exactly a year ago as fresh, and a day more as stale", () => {
+    expect(
+      found(PROFILE, [
+        repo({ name: "year", pushedAt: "2025-12-18T12:00:00Z" }),
+        repo({ name: "year-and-a-day", pushedAt: "2025-12-17T12:00:00Z" }),
+      ]),
+    ).toEqual([["github_repo_stale", "year-and-a-day"]]);
+  });
+
+  it("puts repos with no push date last when the limit cuts the list", () => {
+    const dated = Array.from({ length: MAX_AUDITED_REPOS }, (_, i) =>
+      repo({ name: `dated-${i}`, description: null }),
+    );
+    const names = auditGitHub(
+      PROFILE,
+      [repo({ name: "undated", pushedAt: null }), ...dated],
+      NOW,
+    ).map((f) => f.subject);
+    expect(names).not.toContain("undated");
+  });
+
   it("leaves forks and archived repos out, so only forks reads as no public repos", () => {
     expect(found(PROFILE, [repo({ fork: true }), repo({ archived: true })])).toEqual([
       ["github_no_public_repos", null],
@@ -94,10 +128,11 @@ describe("auditGitHub (NS-530, PRF-001)", () => {
 
   it("answers only valid github findings", () => {
     const all = auditGitHub(
-      { bio: null, blog: null, hasProfileReadme: false },
+      { login: "alex-example", bio: null, blog: null, hasProfileReadme: false },
       [repo({ description: null, hasLicense: false, topics: [], pushedAt: null, homepage: null })],
       NOW,
     );
+    expect(all).toHaveLength(7);
     for (const f of all) expect(ProfileFinding.safeParse(f).success).toBe(true);
   });
 });

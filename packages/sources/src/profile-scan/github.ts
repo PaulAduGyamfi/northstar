@@ -7,6 +7,8 @@ import { findingSubject, type ProfileFinding } from "@northstar/domain";
 
 // The user's public profile, as the client reads it.
 export type GitHubProfileFacts = {
+  // The account's login: its `<login>/<login>` repo holds the profile README, not a project.
+  login: string;
   bio: string | null;
   // The profile's own website field.
   blog: string | null;
@@ -34,11 +36,13 @@ const DAY_MS = 86_400_000;
 
 const blank = (s: string | null): boolean => s === null || s.trim() === "";
 
-// An https link with a host: a homepage or website field that can be shown as a demo.
+// An https link with a host: a homepage or website field that can be shown as a demo. GitHub
+// keeps these fields as typed, often with no scheme ("alex.example.com"), read here as https.
 function isLink(s: string | null): boolean {
   if (blank(s)) return false;
+  const text = (s ?? "").trim();
   try {
-    const url = new URL((s ?? "").trim());
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`);
     return url.protocol === "https:" && url.hostname.includes(".");
   } catch {
     return false;
@@ -52,11 +56,13 @@ function pushedMs(repo: GitHubRepoFacts): number | null {
   return Number.isNaN(ms) ? null : ms;
 }
 
-// The user's own work: not forks, not archived, newest push first, at most MAX_AUDITED_REPOS.
-function ownRepos(repos: readonly GitHubRepoFacts[]): GitHubRepoFacts[] {
+// The user's own work: not forks, not archived, not the profile README's repo, newest push
+// first (unknown dates last), at most MAX_AUDITED_REPOS.
+function ownRepos(repos: readonly GitHubRepoFacts[], login: string): GitHubRepoFacts[] {
+  const readme = login.toLowerCase();
   // Each push date is parsed once, not on every comparison.
   return repos
-    .filter((r) => !r.fork && !r.archived)
+    .filter((r) => !r.fork && !r.archived && r.name.toLowerCase() !== readme)
     .map((repo) => ({ repo, at: pushedMs(repo) ?? 0 }))
     .sort((a, b) => b.at - a.at)
     .slice(0, MAX_AUDITED_REPOS)
@@ -76,11 +82,13 @@ export function auditGitHub(
   if (!profile.hasProfileReadme) add("github_no_profile_readme");
   if (blank(profile.bio)) add("github_no_bio");
 
-  const own = ownRepos(repos);
+  const own = ownRepos(repos, profile.login);
   if (own.length === 0) {
     add("github_no_public_repos");
   } else {
     for (const repo of own) {
+      // GitHub names are [A-Za-z0-9._-], so a null subject (nothing printable) is only a
+      // hostile reader's: the finding still counts, unnamed.
       const name = findingSubject(repo.name);
       if (blank(repo.description)) add("github_repo_no_description", name);
       if (!repo.hasLicense) add("github_repo_no_license", name);
