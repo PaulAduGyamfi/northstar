@@ -1,0 +1,50 @@
+{
+  "requestSha256": "c9b656f3d1ca2f80f84578b7a4c6180649aeeac5104e43c7716d00cd6a10d483",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci9azkb6bG66ytE3J3HbP",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"paragraphs\":[{\"sentences\":[{\"text\":\"I moved our payments service to Postgres without downtime, after it had run on one MySQL server that went down twice a month.\",\"cites\":[{\"id\":\"s-postgres\",\"quote\":\"The payments service ran on one MySQL server that went down twice a month.\"},{\"id\":\"s-postgres\",\"quote\":\"I was asked to move it to Postgres without downtime.\"}]},{\"text\":\"I set up logical replication and moved traffic one service at a time, and we finished in six weeks with no downtime, and outages stopped.\",\"cites\":[{\"id\":\"s-postgres\",\"quote\":\"I set up logical replication and moved traffic one service at a time.\"},{\"id\":\"s-postgres\",\"quote\":\"We finished in six weeks with no downtime, and outages stopped.\"}]}]},{\"sentences\":[{\"text\":\"I was on call for payments services for 3 years.\",\"cites\":[{\"id\":\"a-oncall\",\"quote\":\"Was on call for payments services for 3 years.\"}]},{\"text\":\"I also wrote the on-call runbook for the payments team.\",\"cites\":[{\"id\":\"a-runbook\",\"quote\":\"Wrote the on-call runbook for the payments team.\"}]}]}],\"followUps\":[]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 332,
+      "cache_creation_input_tokens": 1979,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 1979,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 332,
+          "output_tokens": 400,
+          "cache_read_input_tokens": 0,
+          "cache_creation_input_tokens": 1979,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 1979,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 400,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

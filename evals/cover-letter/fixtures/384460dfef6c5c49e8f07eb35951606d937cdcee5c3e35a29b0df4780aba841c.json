@@ -1,0 +1,50 @@
+{
+  "requestSha256": "384460dfef6c5c49e8f07eb35951606d937cdcee5c3e35a29b0df4780aba841c",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Ci9b128EvCj38T5LZjfMe",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"paragraphs\":[{\"sentences\":[{\"text\":\"I built the REST API for the clinic booking app.\",\"cites\":[{\"id\":\"a-api\",\"quote\":\"Built the REST API for the clinic booking app.\"}]},{\"text\":\"I also reviewed pull requests for a team of four engineers.\",\"cites\":[{\"id\":\"a-review\",\"quote\":\"Reviewed pull requests for a team of four engineers.\"}]}]}],\"followUps\":[]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 250,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1979,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 250,
+          "output_tokens": 148,
+          "cache_read_input_tokens": 1979,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 148,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}
