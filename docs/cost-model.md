@@ -19,6 +19,7 @@ These are the repository's estimates in US dollars per million tokens. Check pro
 | `claude-opus-5-5` | $4.00 | $20.00 | $0.20 | $5.00 |
 | `claude-sonnet-5-5` | $2.00 | $10.00 | $0.10 | $2.50 |
 | `claude-haiku-5-5` (prompts up to 100K tokens) | $0.10 | $0.50 | $0.01 | $0.125 |
+| `claude-haiku-5-5` (prompts over 100K tokens) | $0.50 | $2.50 | $0.05 | $0.625 |
 | `text-embedding-3-small` | $0.02 | — | — | — |
 
 Multiply the tokens in each category by its rate, add the results and divide by one million. Count cached tokens only in the cache columns. The [request builder](../packages/llm/src/request.ts) marks the stable prefix for caching. Actual cache hits and writes depend on usage.
