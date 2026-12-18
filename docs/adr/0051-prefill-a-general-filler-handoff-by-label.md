@@ -1,6 +1,6 @@
 # ADR-0051 — Pre-fill a general filler handoff by its approved labels
 
-**Status:** Proposed (NS-411, #977; the orchestrator's assignment for Paul's "more robust than
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed (NS-411, #977; the orchestrator's assignment for Paul's "more robust than
 ApplyASAP" goal, 2026-12-10) · **Date:** 2026-12-10 · **Amends:** ADR-0029 (the grant reads an open
 handoff's deterministic package, filled by the adapter's field names) and ADR-0048 (the label fill
 runs only on sites Paul applies to himself)

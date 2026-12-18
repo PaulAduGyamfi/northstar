@@ -1,6 +1,6 @@
 # ADR-0077 — Nothing loads LinkedIn in the background
 
-Proposed (NS-476, issue #1197, parent #1191) for Paul to accept. Supersedes
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed (NS-476, issue #1197, parent #1191) for Paul to accept. Supersedes
 [ADR-0068](0068-linkedin-company-links.md), and the parts of
 [ADR-0069](0069-linkedin-job-details.md) and [ADR-0070](0070-linkedin-recovery.md)
 that rely on its background request. Restores [ADR-0003](0003-sourcing-and-automation-boundaries.md)'s

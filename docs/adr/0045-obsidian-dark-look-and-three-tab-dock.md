@@ -1,6 +1,6 @@
 # ADR-0045 — Obsidian dark look, a three-tab dock, Tailwind CSS and Inter
 
-**Status:** Proposed · **Date:** 2026-12-09
+**Status:** Superseded by [ADR-0058](0058-daylight.md) (Paul, 2026-12-18: "i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed · **Date:** 2026-12-09
 
 ## Context
 This amends ADR-0009 (B · Momentum tokens) and ADR-0038 (the main button's color).

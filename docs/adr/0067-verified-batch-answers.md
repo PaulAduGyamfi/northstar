@@ -1,5 +1,7 @@
 # ADR-0067 — Explicit verification of reusable answers for manual batches
 
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352).
+
 Amends the manual batch restriction in ADR-0046 for APR-002 and ANS-003.
 
 ## Context
