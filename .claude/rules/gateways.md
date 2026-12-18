@@ -512,8 +512,9 @@ shown `button[type="button"]#btn-submit` reading "Submit application"), does the
 button, and only while the read before the click finds the same shape. The hidden-frame reading
 holds on every site. Never press it elsewhere, and never treat a shown hCaptcha frame as anything
 but Paul's. Lever's receipt page says only "Application submitted!" (NS-521): those words count on
-Lever's host alone, and only after the form's POST went out, since anyone can open that page; its cookie
-notice's `cc-btn` buttons alone are left out of the "form is gone" check there.
+Lever's host alone, and only after the form's POST went out, since anyone can open that page. Its
+cookie notice's untyped Dismiss, Accept and Deny buttons alone are left out of the "form is gone"
+check there.
 
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one
