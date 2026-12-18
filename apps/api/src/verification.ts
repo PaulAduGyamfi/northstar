@@ -9,6 +9,7 @@ const pending = z.array(
     kind: z.enum(["captcha", "code"]),
     applicationId: id,
     expiresAt: z.number().int(),
+    site: z.enum(["Ashby", "Lever"]).optional(),
   }),
 );
 const picture = z.object({

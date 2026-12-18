@@ -13,13 +13,14 @@ it("requires a session and refuses invalid coordinates, codes and targets", asyn
   const origin = "http://northstar.localhost:3100";
   const path = "/verification";
   const id = "00000000-0000-4000-8000-000000000001";
+  let pending: unknown[] = [];
   server.on(
     "request",
     createApi({
       sessions,
       config: { port: portOf(server), webOrigin: origin, signinKeySha256: "test" },
       extra: verificationEndpoints({
-        list: async () => [],
+        list: async () => pending,
         act: async (_, input) =>
           input.action === "click" && input.refresh
             ? { clicked: true, next: { ticket: id, image: "YWJj" } }
@@ -31,6 +32,13 @@ it("requires a session and refuses invalid coordinates, codes and targets", asyn
     expect((await send(server, { method: "GET", path, headers: {} })).status).toBe(401);
     const response = await send(server, { method: "GET", path, headers: { cookie } });
     expect(JSON.parse(response.body)).toEqual({ pending: [] });
+    // The site that asked reaches the app; any other name is refused.
+    const waiting = { id, kind: "captcha", applicationId: id, expiresAt: 1 };
+    const read = () => send(server, { method: "GET", path, headers: { cookie } });
+    pending = [{ ...waiting, site: "Lever" }];
+    expect(JSON.parse((await read()).body)).toEqual({ pending });
+    pending = [{ ...waiting, site: "example.com" }];
+    expect((await read()).status).toBe(503);
     const post = (body: unknown, auth = true) =>
       send(server, {
         method: "POST",

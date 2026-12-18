@@ -166,7 +166,7 @@ for any code under `apps/` or `packages/`) and, in full, in `docs/history/`.
 - **LinkedIn (ADR-0063, ADR-0069, ADR-0070, NS-476).** Never follow a URL from email. Nothing
   loads LinkedIn in the background; Save this job reads only the open tab after the click.
   Employer reads: no redirects, cookies, page scripts, model calls or applications.
-- **Live Ashby handoff (NS-121, NS-436).** Never log or save a code or puzzle image. Never infer
+- **Live Ashby and Lever handoff (NS-121, NS-436, NS-533).** Never log or save a code or puzzle image. Never infer
   submission from a network success. On timeout, check the handoff before any retry.
 - **No blind retries (NS-446, NS-452, NS-453).** An ambiguous submission, a missed response, a
   refusal, a pause or an uncertain write never retries, resends or reports success by itself.

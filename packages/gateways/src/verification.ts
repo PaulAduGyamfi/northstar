@@ -27,7 +27,13 @@ export type VerificationAction =
 // A replacement picture means the pixel check stopped us BEFORE any browser input.
 export type Puzzle = { image: string; click: (x: number, y: number) => Promise<boolean | Puzzle> };
 type Snapshot = { digits?: number; verify: (code: string) => Promise<boolean> } | Puzzle;
-type Info = { kind: "captcha" | "code"; applicationId: string; expiresAt: number };
+type Info = {
+  kind: "captcha" | "code";
+  applicationId: string;
+  expiresAt: number;
+  // The job site that is asking, named to the person.
+  site?: "Ashby" | "Lever";
+};
 const fraction = (n: unknown): n is number => typeof n === "number" && n >= 0 && n < 1;
 
 export async function offerVerification(
