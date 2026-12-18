@@ -6,6 +6,8 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 // and counts only. Read-only and session only; bin.ts wires packages/funnel over the session's own
 // candidate, tests fake it. The page words every code; an unknown one is left out there.
 
+// The stage, step and channel codes are copied from packages/funnel and packages/db so this file
+// needs neither at run time; bin.ts returns funnel's `Diagnostics` here, so a drift fails typecheck.
 const STAGES = ["applied", "responded", "screen", "technical", "onsite", "offer"] as const;
 const STEP_KEYS = [
   "applied>responded",
@@ -94,11 +96,13 @@ export function diagnosticsEndpoints(ports: DiagnosticsPorts): AnyEndpoint[] {
     auth: "session",
     input: z.object({}),
     output: DiagnosticsBody,
-    handler: async () => {
+    handler: async (_input, { span }) => {
       // A failed read is unreadable, never a funnel of zeros that looks like no applications.
       try {
         return { ok: true, body: await ports.read() };
-      } catch {
+      } catch (error) {
+        // The error's class only: a database error's message can quote a row.
+        span.setAttribute("diagnostics.error", error instanceof Error ? error.name : "unknown");
         return { ok: false, status: 503, error: "unavailable" };
       }
     },

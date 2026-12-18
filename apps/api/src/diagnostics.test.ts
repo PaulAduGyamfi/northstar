@@ -102,6 +102,7 @@ describe("GET /pipeline/diagnostics", () => {
 
   it("never answers a rate outside 0 to 1", async () => {
     read = async () => ({ ...EMPTY, fastShare: 1.5 });
-    expect((await get()).status).not.toBe(200);
+    const res = await get();
+    expect([res.status, JSON.parse(res.body)]).toEqual([500, { error: "internal" }]);
   });
 });

@@ -141,3 +141,136 @@ describe("readBaselines", () => {
     expect(b.steps["applied>responded"].rate).toBe(0.1);
   });
 });
+
+// Every hypothesis's basis next to the CLI's evidence string, so the two can't drift apart.
+describe("each hypothesis's basis matches its evidence", () => {
+  const judge = (records: FunnelRecord[], facts: { mismatches: number } | null) =>
+    judgeHypotheses(buildReport(records, BASELINES, NOW), records, facts).map((h) => [
+      h.id,
+      h.status,
+      h.evidence,
+      h.basis,
+    ]);
+
+  it("with no records and no facts check", () => {
+    expect(judge([], null)).toEqual([
+      [
+        "H1",
+        "untested",
+        "needs posting dates, which arrive with ATS polling (NS-115)",
+        { kind: "needs", data: "posting_dates" },
+      ],
+      [
+        "H2",
+        "untested",
+        "0 timed rejections; needs 20",
+        { kind: "fast_rejections", fast: 0, timed: 0 },
+      ],
+      [
+        "H3",
+        "untested",
+        "needs fit scores per application, which arrive with fit scoring (NS-116)",
+        { kind: "needs", data: "fit_scores" },
+      ],
+      [
+        "H4",
+        "untested",
+        "responded → screen: not enough data or not the leakiest step",
+        { kind: "steps", steps: ["responded>screen"], verdict: "unclear" },
+      ],
+      [
+        "H5",
+        "untested",
+        "needs a gap-narrative variant test (DX-006)",
+        { kind: "needs", data: "gap_test" },
+      ],
+      [
+        "H6",
+        "untested",
+        "0 applications with a known channel; needs 20 (add a channel column to your tracker)",
+        { kind: "cold", cold: 0, known: 0 },
+      ],
+      [
+        "H8",
+        "untested",
+        "screen → technical, technical → onsite: not enough data or not the leakiest step",
+        { kind: "steps", steps: ["screen>technical", "technical>onsite"], verdict: "unclear" },
+      ],
+      [
+        "H9",
+        "untested",
+        "a market-wide question your own funnel can't settle",
+        { kind: "needs", data: "market" },
+      ],
+      [
+        "H10",
+        "untested",
+        "0 timed rejections; needs 20",
+        { kind: "fast_rejections", fast: 0, timed: 0 },
+      ],
+      [
+        "H11",
+        "untested",
+        "the employment-facts check has never run",
+        { kind: "facts", mismatches: null },
+      ],
+    ]);
+  });
+
+  it("weakened fast rejections and channel, a clean facts check", () => {
+    const records = [
+      ...recs(5, { hours: 5, channel: "referral" }),
+      ...recs(15, { hours: 72, channel: "cold" }),
+    ];
+    const byId = Object.fromEntries(judge(records, { mismatches: 0 }).map((r) => [r[0], r]));
+    expect([byId.H2, byId.H6, byId.H11]).toEqual([
+      [
+        "H2",
+        "weakened",
+        "5 of 20 rejections (25%) came within 24 h",
+        { kind: "fast_rejections", fast: 5, timed: 20 },
+      ],
+      [
+        "H6",
+        "weakened",
+        "15 of 20 (75%) were cold applications",
+        { kind: "cold", cold: 15, known: 20 },
+      ],
+      [
+        "H11",
+        "weakened",
+        "the last facts check found no mismatch",
+        { kind: "facts", mismatches: 0 },
+      ],
+    ]);
+  });
+
+  it("a supported channel and a leakiest step", () => {
+    // 40 cold applications, none answered: applied → responded leaks, but no hypothesis covers it.
+    const records = recs(40, { channel: "cold", outcome: "ghosted", outcomeAt: null });
+    const byId = Object.fromEntries(judge(records, null).map((r) => [r[0], r]));
+    expect(byId.H6).toEqual([
+      "H6",
+      "supported",
+      "40 of 40 (100%) were cold applications",
+      { kind: "cold", cold: 40, known: 40 },
+    ]);
+  });
+
+  it("a leakiest and an at-baseline step", () => {
+    // 40 answered, 30 screened, 4 to technical: screen → technical (4 of 30) leaks; responded →
+    // screen (30 of 40) is at its baseline.
+    const records = [
+      ...recs(10, { stage: "responded" }),
+      ...recs(26, { stage: "screen" }),
+      ...recs(4, { stage: "technical" }),
+    ];
+    const byId = Object.fromEntries(judge(records, null).map((r) => [r[0], r]));
+    expect([byId.H4?.[1], byId.H4?.[3], byId.H8?.[1], byId.H8?.[3]]).toEqual([
+      "weakened",
+      { kind: "steps", steps: ["responded>screen"], verdict: "at_baseline" },
+      "supported",
+      { kind: "steps", steps: ["screen>technical", "technical>onsite"], verdict: "leakiest" },
+    ]);
+  });
+});

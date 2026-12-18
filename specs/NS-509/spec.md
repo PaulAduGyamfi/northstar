@@ -2,7 +2,7 @@
 
 Status: in progress
 Requirements: DX-003, DX-004, DX-005, DX-013
-Rules that apply: `.claude/rules/web.md` (plain words, no job sources, Daylight), `.claude/rules/api.md`,
+Rules that apply: `.claude/rules/web.md` (plain words, no job sources, Daylight), `.claude/rules/db.md`,
 `docs/requirements/13-search-diagnostics.md`
 
 ## Why
