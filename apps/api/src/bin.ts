@@ -217,6 +217,7 @@ import {
   savePasskey,
   savePreferences,
   saveProfileAnswer,
+  saveProfileScan,
   saveTailoredResume,
   saveVoiceProfile,
   saveWeekPlan,
@@ -381,8 +382,10 @@ import { eligibilityEndpoint } from "./eligibility.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
 import { createFillArms, createMatchLimiter, fillMatchEndpoints } from "./fill-match.js";
+import { createGitHubProfileReader } from "./github-profile-read.js";
 import { createGitHubReader, resolveGitHubHost } from "./github-project-fetch.js";
 import { githubProjectEndpoints } from "./github-projects.js";
+import { createPublicGitHub } from "./github-public.js";
 import {
   CALLBACK_PATH,
   createPendingConsents,
@@ -415,6 +418,7 @@ import { plainEmailEndpoints } from "./plain-email.js";
 import { createPrefillGrants, type PrefillPorts, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
+import { profileScanEndpoints } from "./profile-scan.js";
 import { publicCardEndpoints } from "./public-card.js";
 import { pushEndpoints } from "./push.js";
 import { createReadMarks } from "./read-marks.js";
@@ -1353,9 +1357,21 @@ try {
     return result.ok || result.error.kind === "NoProfile";
   };
 
-  const githubReader = createGitHubReader({
-    resolve: resolveGitHubHost,
-    fetch,
+  // One public GitHub client, so project syncs and profile scans share its hourly budget.
+  const publicGitHub = createPublicGitHub({ resolve: resolveGitHubHost, fetch });
+  const githubReader = createGitHubReader(
+    { resolve: resolveGitHubHost, fetch },
+    Date.now,
+    publicGitHub,
+  );
+  const profileScans = profileScanEndpoints({
+    readGitHub: createGitHubProfileReader(publicGitHub),
+    save: async (scan) => {
+      const saved = await saveProfileScan(db, { candidateId: await candidateId(), ...scan });
+      // The audit's own findings always fit; a refusal here is a bug, answered as unavailable.
+      if (!saved.ok) throw new Error(`profile scan refused: ${saved.error.kind}`);
+    },
+    now: () => new Date(),
   });
   const githubProjects = githubProjectEndpoints({
     list: async () => readGitHubProjects(db, await candidateId()),
@@ -1997,6 +2013,7 @@ try {
       ...careerDnaGrowth,
       ...careerDirections,
       ...careerOverlooked,
+      ...profileScans,
       ...jobsPage,
       alertCompanyLink(async (postingId, url) =>
         setAlertEmployerUrl(db, await candidateId(), postingId, url, new Date()),

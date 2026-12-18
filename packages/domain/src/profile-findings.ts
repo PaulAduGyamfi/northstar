@@ -14,6 +14,24 @@ export const PROFILE_SCAN_SOURCES = [
 ] as const;
 export type ProfileScanSource = (typeof PROFILE_SCAN_SOURCES)[number];
 
+// How a scan ended: `ok` when the scanner read its source, else the reader's refusal code. A fixed
+// list, so a reader can never put a page's words or a message in an event or span. A new
+// reader adds its codes here.
+export const PROFILE_SCAN_OUTCOMES = [
+  "ok",
+  // The input wasn't a valid username, URL or file.
+  "invalid",
+  // The public GitHub client (NS-448): the account or repos aren't public, the hourly budget or
+  // GitHub's own limit, GitHub unreachable, busy, or answering in an unexpected shape.
+  "not_public",
+  "rate_limit",
+  "unavailable",
+  "github_network",
+  "github_busy",
+  "github_response",
+] as const;
+export type ProfileScanOutcome = (typeof PROFILE_SCAN_OUTCOMES)[number];
+
 // Each code belongs to one source. A new code is added here, with its words where it is shown.
 export const PROFILE_FINDING_CODES = {
   site: [

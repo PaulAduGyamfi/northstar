@@ -1077,7 +1077,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   same, so a takedown only ever has to erase the `job` row.
 
 - Profile scans (NS-530 slice 5, migrations 0191–0192) are `profile_scan` (one row per scanner
-  run and source: `ok` or the reader's refusal code, and a finding count that is 0 unless `ok`)
+  run and source: `ok` or a refusal code from `PROFILE_SCAN_OUTCOMES`, and a finding count that is
+  0 unless `ok`)
   and `profile_finding` (its fixed codes, cleaned subjects of at most 100 characters and, on a
   consistency or keyword finding, the profile), append-only (`approval_reject_change` triggers),
   the scan the finding's candidate's own (a composite foreign key), written only through

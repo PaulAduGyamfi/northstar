@@ -1,5 +1,6 @@
 import {
   type CandidateId,
+  PROFILE_SCAN_OUTCOMES,
   PROFILE_SCAN_SOURCES,
   ProfileFinding,
   type ProfileScanSource,
@@ -17,8 +18,8 @@ import { appendEvent, inSpan } from "./resilience-event.js";
 // At most this many findings a scan (the table's CHECK): a scanner that says more is a bug.
 export const MAX_SCAN_FINDINGS = 500;
 
-// `ok`, or a reader's refusal code: lowercase words joined by underscores, never a message.
-const Outcome = z.string().regex(/^[a-z][a-z_]{0,39}$/);
+// `ok`, or one of the readers' fixed refusal codes, never a message.
+const Outcome = z.enum(PROFILE_SCAN_OUTCOMES);
 
 export type ProfileScanInput = {
   candidateId: CandidateId;
