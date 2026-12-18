@@ -307,3 +307,13 @@ Where the two disagree, AGENTS.md and the code win.
   lock, company then title through `setJobField`, the `jobs set` write path, so a completed draft
   writes `job.draft_completed` once and a refused title leaves nothing written; `NotFound`,
   `NotDraft`), then runs one scoring pass (a failure never fails the fill).
+- The job-data provider's client (NS-514, `packages/sources/src/jobdata/`; terms in
+  `docs/job-data-apis-terms.md`): `requestJobData` calls only the career-site feeds
+  (`active-ats`, `expired-ats`, `modified-ats`) with allowlisted query values; `active-jb` and any
+  other path throw before any port runs. It is off unless `JOB_DATA=on` and a real
+  `JOB_DATA_API_KEY` (`loadJobDataConfig`), then asks the `source:jobdata` switch, the daily and
+  monthly caps (`countJobDataRequests`, counted from `source.job_data_requested` events; no
+  migration), and the breaker, records the request, and sends it: the fixed https host, the key
+  only in its header, no redirects, `JOB_DATA_TIMEOUT_MS`, `JOB_DATA_MAX_BYTES`. Postings are
+  Zod-normalized (`parseJobs`): no `ai_*` or `org_*` field, only `source_type` "ats", https and not
+  prohibited. No caller yet.
