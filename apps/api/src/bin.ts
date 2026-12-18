@@ -668,6 +668,8 @@ try {
         settings: await readProfileSettings(db, id),
         // Only answers Paul approved himself: never one a rule banked (ADR-0046, ADR-0048).
         bank: await readNewestBankAnswers(db, id, { approvedByPaulOnly: true }),
+        // The official record, for date fields only (NS-512).
+        positions: await readEmploymentFacts(db, id),
       };
     },
     // by_hand.prefilled before anything is served.
