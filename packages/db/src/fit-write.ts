@@ -5,6 +5,7 @@ import type { Db } from "./db.js";
 import { type FIT_BANDS, fitScore, searchPreference } from "./fit-schema.js";
 import { readClosedJobIds } from "./liveness-write.js";
 import { experienceAtom, profileSource, skill } from "./profile-schema.js";
+import { hasProviderText, scrubFitEvidence } from "./provider-text.js";
 import { domainEvent, job, jobChannel } from "./schema.js";
 import { growthLearnedSkill } from "./udemy-schema.js";
 
@@ -302,7 +303,12 @@ export async function saveFitScore(
   input: FitScoreInput & { candidateId: CandidateId; now: Date },
 ): Promise<"saved" | "exists"> {
   return db.transaction(async (tx) => {
-    const { candidateId, now, preferenceVersion, method = "rules", ...row } = input;
+    const { candidateId, now, preferenceVersion, method = "rules", ...given } = input;
+    // A job whose text a job-data provider supplied keeps its requirement lines out of the
+    // evidence (NS-537): the score row is append-only, and the text must stay erasable.
+    const row = (await hasProviderText(tx, candidateId, given.jobId))
+      ? { ...given, evidence: scrubFitEvidence(given.evidence) }
+      : given;
     const [saved] = await tx
       .insert(fitScore)
       .values({ candidateId, ...row, method, scoredAt: now })

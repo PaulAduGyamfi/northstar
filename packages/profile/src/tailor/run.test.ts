@@ -734,6 +734,35 @@ describe("tailorForJob with the model's rewording", () => {
     expect([run.reword, calls, again.saved[0]?.resume]).toEqual(["reused", 0, stored]);
   });
 
+  it("reuses a stored rewording whose not-claimed notes were stored without the posting's lines", async () => {
+    const first = fake();
+    first.deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));
+    await tailorForJob(first.deps, JOB_ID, []);
+    const original = first.saved[0]?.resume;
+    if (!original) throw new Error("nothing saved");
+    const notes = original.notClaimed as string[];
+    // As packages/db stores a provider job's resume (NS-537): one fixed sentence per note.
+    const stored = {
+      ...original,
+      notClaimed: notes.map(() => "not claimed: a requirement from this posting"),
+    };
+    const again = fake();
+    let calls = 0;
+    again.deps.reword = async (...args) => {
+      calls += 1;
+      return reworded((t) => t)(...args);
+    };
+    again.deps.readLatest = async () => stored;
+    const run = await tailorForJob(again.deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([notes.length > 0, run.reword, calls, again.saved[0]?.resume]).toEqual([
+      true,
+      "reused",
+      0,
+      original,
+    ]);
+  });
+
   it("asks the model again when the stored rewording came from another page", async () => {
     const first = fake();
     first.deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));

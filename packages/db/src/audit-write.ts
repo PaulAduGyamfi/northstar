@@ -1,5 +1,5 @@
 import type { CandidateId } from "@northstar/domain";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, not } from "drizzle-orm";
 import {
   atomLineEdit,
   resumeAudit,
@@ -10,6 +10,7 @@ import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
 import { readClosedJobIds } from "./liveness-write.js";
 import { experienceAtom, profileSource } from "./profile-schema.js";
+import { providerTextSql } from "./provider-text.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { job } from "./schema.js";
 import { readResumeMaster, type TailorMaster } from "./tailor-write.js";
@@ -42,7 +43,15 @@ export async function readAuditInput(db: Db, candidateId: CandidateId): Promise<
   const rows = await db
     .select({ id: job.id, requirements: job.requirements })
     .from(job)
-    .where(and(eq(job.candidateId, candidateId), eq(job.status, "ready")))
+    .where(
+      and(
+        eq(job.candidateId, candidateId),
+        eq(job.status, "ready"),
+        // A job whose text a job-data provider supplied never becomes a target (NS-537): targets
+        // and suggestions are append-only, and that text must stay erasable.
+        not(providerTextSql(job.id)),
+      ),
+    )
     // Oldest first, so the same jobs always give the same target order.
     .orderBy(job.createdAt, job.id);
   const jobs = rows.filter((j) => !closed.has(j.id));
