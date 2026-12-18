@@ -1,11 +1,10 @@
-// Text and the link stay readable when images, gradients and web fonts are blocked.
+// The confirmation stays readable when images, gradients and web fonts are blocked.
 export function confirmation(origin) {
-  const tour = origin + "/#demo";
   const subject = "You’re on the Northstar waitlist!";
   const next = "Thanks for joining Northstar. We’ll email you when your early access is ready.";
   const why =
     "You received this because your email was used to join the Northstar waitlist. If that wasn’t you, you can ignore this email.";
-  const textContent = [subject, next, "Try the demo at " + tour, why].join("\n\n");
+  const textContent = [subject, next, why].join("\n\n");
   const htmlContent = `<!doctype html>
 <html lang="en">
 <head>
@@ -41,11 +40,7 @@ export function confirmation(origin) {
 </td></tr>
 <tr><td style="font-size:0;line-height:0"><img src="${origin}/assets/waitlist-sky.jpg" alt="" width="580" style="width:100%;max-width:580px;height:auto;display:block;border:0"></td></tr>
 <tr><td class="copy" align="center" style="padding:8px 64px 38px">
-<p style="max-width:360px;margin:0 auto 22px;color:#424b68;font-size:16px;line-height:25px;letter-spacing:-.25px">${next}</p>
-<table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center"><tr>
-<td bgcolor="#284df4" style="border-radius:30px;mso-padding-alt:14px 24px;background-image:linear-gradient(180deg,#346aff,#243ced);box-shadow:0 6px 17px #2b57ff35">
-<a href="${tour}" style="color:#ffffff;display:inline-block;font-family:Inter,Arial,sans-serif;font-weight:600;font-size:15px;line-height:21px;letter-spacing:-.35px;padding:14px 24px;text-decoration:none;border-radius:30px;border:1px solid #617dff">Try the demo&nbsp; &#8594;</a>
-</td></tr></table>
+<p style="max-width:360px;margin:0 auto;color:#424b68;font-size:16px;line-height:25px;letter-spacing:-.25px">${next}</p>
 </td></tr></table>
 <!--[if mso]></td></tr></table><![endif]-->
 <p style="margin:20px auto 4px;max-width:395px;padding:0 14px;font:12px/18px Inter,Arial,sans-serif;color:#58637e;text-align:center">${why}</p>
