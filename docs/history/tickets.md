@@ -3,6 +3,8 @@
 Moved word for word from AGENTS.md by NS-471: what each ticket built, grouped by area.
  Every rule written here still applies; AGENTS.md summarises the main ones.
 Where the two disagree, AGENTS.md and the code win.
+The NS-427 to NS-458 sections were also copied, word for word, at the end of README.md until
+NS-500 removed that copy.
 
 ## Immediate preparation retry (NS-433)
 
