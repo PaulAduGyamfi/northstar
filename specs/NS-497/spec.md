@@ -1,6 +1,7 @@
 # NS-497: Answer the school question, and ask Paul the ones with a "not" in them
 
-Parent: #794. Requirements: APPLY-004, APPLY-012. Decision: ADR-0034 items 3 and 4.
+Parent: #794. Requirements: APPLY-004, APPLY-012. Decision: ADR-0079, amending ADR-0034
+items 3 and 4.
 
 ## Problem
 
@@ -17,13 +18,13 @@ Any site the general filler reads can ask either.
 ## Change (Paul agreed to both)
 
 - **The school.** A new value key, `education:school`, is the newest school in the current resume
-  import (`latestSchool`): the one attended now, else the one left last. Two equally new schools,
-  or several with one undated, give none. It fills only a label that is the school question word
+  import (`latestSchool`): the only one, or the one whose dates are surely later than every
+  other's. Anything unclear gives none. A question about the present alone is left to Paul. It fills only a label that is the school question word
   for word (`asksLatestSchool`; the one extra allowed is the "Other, if not listed" instruction), in
   a text box or as the one dropdown or radio option naming the school, spelling aside
   (`schoolOption`). No match goes to Paul; Northstar never picks "Other".
 - **Questions with a "not".** The application page now asks Paul, in the employer's words, with
-  every option including "I do not consent". His answer is `this_application`: this job only, bound
+  every option including "I do not consent" (a list of up to 100 goes whole or not at all). His answer is `this_application`: this job only, bound
   to the exact wording and whole option list. Northstar never answers one from a setting or banked
   answer, and never drafts one.
 - **The Gate** checks both again from storage. Neither counts as "Your profile only", and the
