@@ -375,7 +375,8 @@ export function genericValueOf(
 }
 
 // Runs in the page: in a radio or checkbox group of the `expected` size, makes exactly the member
-// at `index` (or a checkbox group's members at those places, NS-498) checked, clicking so the page's own handlers see it. Returns the group's size.
+// at `index` (or a checkbox group's members at those places, NS-498) checked, clicking so the
+// page's own handlers see it. Returns the group's size.
 export function genericChoose(
   arg: {
     formIndex: number;
@@ -829,8 +830,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     leverPlaced.add(locator);
   }
 
-  // A group of several boxes (NS-498): one box a call, so a page that redraws after each tick has
-  // done so before the next. The read-back before the press holds the whole set.
+  // A group of several boxes (NS-498): the first call clears what Paul didn't choose and ticks his
+  // first box, and each later call ticks one more, so a page that redraws on a tick can do so
+  // before the next. The read-back before the press holds the whole set.
   async function tickSeveral(index: number, field: GenericField, places: readonly number[]) {
     const where = shown(field.locator);
     if (

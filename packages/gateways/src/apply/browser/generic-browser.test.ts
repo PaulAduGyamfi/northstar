@@ -509,7 +509,7 @@ describe("fillAndSubmit", () => {
       expect(boxes.map((b) => b.checked === true)).toEqual([true, false, true]);
       expect(clicks()).toBe(1);
     } else {
-      await expect(sent).rejects.toThrow();
+      await expect(sent).rejects.toThrow(/approved value/);
       expect(clicks()).toBe(0);
     }
   });

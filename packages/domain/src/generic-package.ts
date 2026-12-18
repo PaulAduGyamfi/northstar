@@ -150,7 +150,7 @@ export const isSingleChoiceKind = (kind: string | null): boolean =>
 // A field Paul's own answer for this application may set to one of its options (NS-374 item 10):
 // a pick-one field, or since NS-489 a checkbox group with a single box (a required acknowledgement
 // such as "I understand next steps come by email"), where choosing its one option ticks it. A
-// group of several boxes takes several picks, which an answer can't give, so it stays out.
+// group of several boxes is takesSeveralChoices's.
 export const takesOwnChoice = (field: { kind: string | null; options: readonly string[] }) =>
   isSingleChoiceKind(field.kind) || (field.kind === "checkbox_group" && field.options.length === 1);
 
@@ -326,7 +326,7 @@ export const ValueKey = z.discriminatedUnion("source", [
   z.object({ source: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }).strict(),
   // Paul's approved answer to this application's own question in this very field (NS-374 item
   // 10): the field is the mapped field's own locator, so the key holds nothing else. Only on the
-  // first page, on a free-text or single-choice field; the Gate reads the answer again from storage.
+  // first page, on a free-text or choice field; the Gate reads the answer again from storage.
   z.object({ source: z.literal("this_application") }).strict(),
   // Paul's newest school from his profile (NS-497), only for a question asking exactly that
   // (asksLatestSchool). The Gate reads it again from the current resume import.

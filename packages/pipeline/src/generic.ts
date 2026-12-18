@@ -302,7 +302,7 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
     }
     case "this_application": {
       // Paul's approved answer to this field's own question (NS-374 item 10), only while the form
-      // still asks exactly what he approved it for: a text box, a pick-one field, or a single box.
+      // still asks exactly what he approved it for: a text box, a pick-one field, or boxes.
       const singleChoice = takesOwnChoice(field);
       const several = takesSeveralChoices(field);
       if (!isFreeText(field) && !singleChoice && !several)
