@@ -1,0 +1,185 @@
+---
+import { jobs } from '../examples.js';
+import Score from './Score.astro';
+const job = jobs[0];
+const chapters = [
+  ['scan', 'Jobs'],
+  ['tailor', 'Apply'],
+  ['review', 'Review'],
+  ['reply', 'Inbox'],
+  ['brief', 'Prep'],
+];
+---
+
+<section id="demo" tabindex="-1" aria-label="Northstar product tour">
+  <div class="section-head">
+    <h2>
+      See it <i>in action.</i>
+    </h2>
+    <p>Follow one sample job from the first scan to interview prep.</p>
+  </div>
+  <div class="studio">
+    <div class="switch" role="group" aria-label="Jump to a stage">
+      {chapters.map(([scene, title], i) => (
+        <button data-scene={scene} aria-pressed={i === 0 ? 'true' : 'false'}>
+          <span>0{i + 1}</span>
+          {title}
+        </button>
+      ))}
+    </div>
+    <div class="stage">
+      <div class="pool"></div>
+      <div class="demo-card" data-current="scan">
+        <div class="jobtop" hidden>
+          <span class="company">
+            <img src={job.logo} alt="" />
+          </span>
+          <div>
+            <h3>{job.title}</h3>
+            <p>
+              {job.company} · {job.place}
+            </p>
+          </div>
+          <Score score={job.score} />
+        </div>
+        <div class="jobcopy" data-view="scan">
+          <div class="scan-art" aria-hidden="true">
+            <div class="sweep"></div>
+            <img class="scan-star" src="/assets/star.webp" alt="" />
+            {jobs.map((item) => (
+              <img class="signal" src={item.logo} alt="" />
+            ))}
+          </div>
+          <strong>Checking for jobs…</strong>
+          <p>
+            Northstar checks company boards and the last 30 days of LinkedIn alerts in your connected
+            Gmail.
+          </p>
+        </div>
+        <div class="jobcopy" data-view="match" hidden>
+          <div class="source-row">
+            <span class="tour-status">Strong match</span>
+            <span data-field="source">{job.source}</span>
+          </div>
+          <strong>Why this match</strong>
+          <p data-field="reason">{job.reason}</p>
+        </div>
+        <div class="jobcopy" data-view="tailor" hidden>
+          <span class="tour-status working">Getting ready</span>
+          <strong>Tailoring your resume</strong>
+          <p class="excerpt">
+            <span>{job.resume[0]}</span>
+            <mark>{job.resume[1]}</mark>
+            <span>{job.resume[2]}</span>
+          </p>
+        </div>
+        <div class="jobcopy" data-view="fill" hidden>
+          <span class="tour-status working">Getting ready</span>
+          <strong>Filling in the form</strong>
+          {[
+            'Contact details from your profile',
+            'Tailored resume attached',
+            'Draft answer based on your work',
+          ].map((text) => (
+            <p class="item">
+              <svg>
+                <use href="#tick" />
+              </svg>
+              {text}
+            </p>
+          ))}
+        </div>
+        <div class="jobcopy" data-view="review" hidden>
+          <span class="tour-status waiting">Waiting for your OK</span>
+          <p>
+            Northstar changed the wording on your resume. Your current rule only sends saved or approved
+            details automatically.
+          </p>
+          <div class="inspect">
+            <button aria-expanded="false" aria-controls="resume-sample">
+              Open the resume
+            </button>
+            <button aria-expanded="false" aria-controls="answer-sample">
+              Show the answers
+            </button>
+          </div>
+          <p id="resume-sample" class="excerpt" hidden>
+            <span>{job.resume[0]}</span>
+            <mark>{job.resume[1]}</mark>
+            <span>{job.resume[2]}</span>
+          </p>
+          <p id="answer-sample" hidden>
+            <b>Why this role?</b> <span data-field="answer">{job.answer}</span>
+          </p>
+        </div>
+        <div class="jobcopy" data-view="undo" hidden>
+          <span class="tour-status working">Approved</span>
+          <strong>Waiting to send</strong>
+          <p>You normally have two minutes to undo approval. We’ve sped up the clock for this demo.</p>
+          <button class="tour-link" data-scene="review">
+            Undo approval
+          </button>
+        </div>
+        <div class="jobcopy" data-view="sent" hidden>
+          <span class="tour-status">Sent</span>
+          <strong>Application receipt confirmed</strong>
+          <p>
+            Northstar saved the exact resume and answers sent to{' '}
+            <span data-field="company">{job.company}</span>. You can check them under “What was sent.”
+          </p>
+        </div>
+        <div class="jobcopy" data-view="reply" hidden>
+          <div class="source-row">
+            <span class="tour-status">Inbox</span>Two days later
+          </div>
+          <strong>They want to interview you</strong>
+          <p class="quotation">
+            “We’d love to hear about your work on{' '}
+            <span data-field="topic">{job.focus.toLowerCase()}</span>. Would Friday at 10 work?”
+          </p>
+          <p class="context">Northstar matched this Gmail thread to your application.</p>
+        </div>
+        <div class="jobcopy" data-view="invite" hidden>
+          <span class="tour-status waiting">Waiting for you</span>
+          <strong>Friday, 10:00–10:30 AM</strong>
+          <p>
+            Northstar found a Google Calendar invite from <span data-field="company">{job.company}</span>
+            . Confirm that it’s an interview to see your brief.
+          </p>
+          <p class="context">Confirming here doesn’t RSVP to the employer.</p>
+        </div>
+        <div class="jobcopy" data-view="brief" hidden>
+          <div class="source-row">
+            <span class="tour-status">Interview brief</span>Friday · 10 AM
+          </div>
+          <strong data-field="question">{job.question}</strong>
+          <p>
+            <b>What you can point to</b>
+            <br />
+            <span data-field="proof">{job.proof}</span>
+          </p>
+          <p class="context">
+            Suggested prep · 30 min on <span data-field="topic">{job.focus.toLowerCase()}</span>
+          </p>
+        </div>
+        <div class="demofoot">
+          <button class="tour-pause" aria-label="Pause demo">
+            <svg>
+              <use href="#pause" />
+            </svg>
+          </button>
+          <span class="tour-progress" role="status">
+            Job scan
+          </span>
+          <button class="cta black" data-next>
+            <span>Next</span>
+            <svg>
+              <use href="#arr" />
+            </svg>
+          </button>
+        </div>
+        <div class="playhead" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+</section>

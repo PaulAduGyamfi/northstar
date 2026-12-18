@@ -60,6 +60,8 @@ history goes there; this file changes only when a rule, command, folder or conve
 - `packages/gateways`: the only code that acts outside (ADR-0002), the vault, Google grants.
 - `apps/api`: the BFF on 127.0.0.1 (`node:http`, one `endpoint()` pattern).
 - `apps/web`: the Next.js app (Daylight, ADR-0058). Holds no secret.
+- `landing/`: independently deployed Astro marketing site and Cloudflare Pages waitlist. It has its
+  own npm lockfile outside the pnpm workspace. Run `npm ci` and `npm test` there. See `landing/README.md`.
 - `apps/extension`: a Chrome MV3 extension; its permissions are listed in `.claude/rules/extension.md`.
 - `apps/worker`: Temporal workflows and loops, `pnpm start`, `pnpm beta:check`.
 - `data/`, `private/`: **gitignored.** Paul's real resume, stories, writing samples, inbox exports

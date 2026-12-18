@@ -1,0 +1,38 @@
+---
+import '../styles/home.css';
+import '../styles/tour.css';
+import Meta from '../components/Meta.astro';
+import Icons from '../components/Icons.astro';
+import Hero from '../components/Hero.astro';
+import Demo from '../components/Demo.astro';
+import CareerDNA from '../components/CareerDNA.astro';
+import Panels from '../components/Panels.astro';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <Meta />
+  </head>
+  <body>
+    <Icons />
+    <main>
+      <Hero />
+      <Demo />
+      <CareerDNA />
+    </main>
+    <footer>
+      <a class="brand" href="#sky">
+        <img src="/assets/northstar.svg" width="30" height="30" alt="" />
+        Northstar
+      </a>
+      <small>Demo uses sample jobs</small>
+      <a data-panel="faq" href="#faq">
+        FAQ
+      </a>
+    </footer>
+
+    <Panels />
+    <script src="../scripts/home.js"></script>
+  </body>
+</html>
