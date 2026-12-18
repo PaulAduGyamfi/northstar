@@ -7,7 +7,9 @@ import { join, relative } from "node:path";
 
 export type SourceFile = { path: string; text: string };
 
-export type FoundRoute = { name: string; file: string; loadsPrompt: boolean };
+// `name` is null when the definition's name isn't a kebab-case string literal: the scan can't
+// check such a route, so it counts as a problem rather than being skipped.
+export type FoundRoute = { name: string | null; file: string; loadsPrompt: boolean };
 
 export type Governance = {
   // Folders under packages/prompts/prompts.
@@ -20,29 +22,40 @@ export type Governance = {
   pinned: ReadonlySet<string>;
 };
 
-// A route definition: a function or value typed as a Route. After `: Route<` (a return or
-// variable type) its name is the first `name: "…"` that follows; after `satisfies Route<` or
-// `as Route<` the object came first, so it is the last `name: "…"` before.
-const DEFINITION = /(:|\bsatisfies|\bas)\s*Route</g;
-const ROUTE_NAME = /\bname:\s*"([a-z0-9]+(?:-[a-z0-9]+)*)"/;
-const ROUTE_NAMES = /\bname:\s*"([a-z0-9]+(?:-[a-z0-9]+)*)"/g;
-// A prompt written in code: `prompt: { id: …`. Routes take theirs from loadPrompt.
-const INLINE_PROMPT = /\bprompt:\s*\{\s*id:/;
+// A route definition, and only a definition: a function's return type (`): Route<`), a typed
+// variable (`const x: Route<`), or an object checked or cast as one (`satisfies|as Route<`).
+// A parameter or field typed `route: Route<` uses a route and doesn't define one.
+// Group 1 is set for the first two shapes: the object follows, so the name is the first
+// `name: …` after it (before the next definition). Otherwise the object came first, so it is
+// the last `name: …` before.
+const DEFINITION =
+  /(\)\s*:|\b(?:const|let|var)\s+[\w$]+\s*:)\s*Route<|\b(?:satisfies|as)\s+Route</g;
+// Any `name:` value up to the end of its line, so a non-literal name is seen too.
+const NAME_FIELD = /\bname:\s*([^,\n}]+)/g;
+const KEBAB_LITERAL = /^"([a-z0-9]+(?:-[a-z0-9]+)*)"$/;
+// A prompt written in code: an object under `prompt:` with an `id` or `text` key, in any order.
+// Routes take theirs from loadPrompt. No `;` inside, so the Route type's own
+// `prompt: { id: string; … }` isn't one.
+const INLINE_PROMPT = /\bprompt:\s*\{[^};]*\b(?:id|text)\s*:[^};]*\}/g;
+const PROMPT_ID = /\bid:\s*"([^"]+)"/;
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // The routes one file defines, and whether each reads its own prompt from the store.
 export function routesIn(file: SourceFile): FoundRoute[] {
   const found: FoundRoute[] = [];
-  for (const match of file.text.matchAll(DEFINITION)) {
-    const name =
-      match[1] === ":"
-        ? ROUTE_NAME.exec(file.text.slice(match.index))?.[1]
-        : [...file.text.slice(0, match.index).matchAll(ROUTE_NAMES)].at(-1)?.[1];
-    if (name === undefined) continue;
-    const loadsPrompt = new RegExp(`loadPrompt\\(\\s*"${escapeRegExp(name)}"`).test(file.text);
+  const matches = [...file.text.matchAll(DEFINITION)];
+  matches.forEach((match, i) => {
+    const forward = match[1] !== undefined;
+    const end = matches[i + 1]?.index ?? file.text.length;
+    const raw = forward
+      ? [...file.text.slice(match.index, end).matchAll(NAME_FIELD)][0]?.[1]
+      : [...file.text.slice(0, match.index).matchAll(NAME_FIELD)].at(-1)?.[1];
+    const name = KEBAB_LITERAL.exec(raw?.trim() ?? "")?.[1] ?? null;
+    const loadsPrompt =
+      name !== null && new RegExp(`loadPrompt\\(\\s*"${escapeRegExp(name)}"`).test(file.text);
     found.push({ name, file: file.path, loadsPrompt });
-  }
+  });
   return found;
 }
 
@@ -51,10 +64,20 @@ export function governanceProblems(files: readonly SourceFile[], rules: Governan
   const problems: string[] = [];
   const names = new Set<string>();
   for (const file of files) {
-    if (INLINE_PROMPT.test(file.text)) {
-      problems.push(`${file.path}: an inline prompt object; load it from @northstar/prompts`);
+    for (const inline of file.text.matchAll(INLINE_PROMPT)) {
+      const id = PROMPT_ID.exec(inline[0])?.[1];
+      const which = id === undefined ? "" : ` for route "${id}"`;
+      problems.push(
+        `${file.path}: an inline prompt object${which}; load it from @northstar/prompts`,
+      );
     }
     for (const route of routesIn(file)) {
+      if (route.name === null) {
+        problems.push(
+          `${route.file}: a Route definition whose name isn't a "kebab-case" string literal`,
+        );
+        continue;
+      }
       names.add(route.name);
       const at = `${route.file}: route "${route.name}"`;
       if (!route.loadsPrompt) {
@@ -87,14 +110,13 @@ export function governanceProblems(files: readonly SourceFile[], rules: Governan
 }
 
 // Source files the scan reads: packages/*/src and apps/*/src, not tests, test folders, build
-// output or packages/llm (which defines the Route type and its test routes).
+// output (packages/llm's test routes live in its src/test/).
 export function sourceFiles(root: string): SourceFile[] {
   const files: SourceFile[] = [];
   for (const group of ["packages", "apps"]) {
     const groupDir = join(root, group);
     if (!existsSync(groupDir)) continue;
     for (const pkg of readdirSync(groupDir)) {
-      if (group === "packages" && pkg === "llm") continue;
       const src = join(groupDir, pkg, "src");
       if (existsSync(src)) walk(src, root, files);
     }

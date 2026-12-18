@@ -38,7 +38,7 @@ describe("route governance on the repository (NS-502)", () => {
       pinned: new Set(Object.keys(TIER_PINS)),
     };
     expect(governanceProblems(files, rules)).toEqual([]);
-    const found = files.flatMap(routesIn).map((r) => r.name);
+    const found = files.flatMap(routesIn).map((r) => r.name ?? "(unnamed)");
     expect(found.sort()).toEqual(Object.keys(registry).sort());
   });
 });
@@ -57,7 +57,7 @@ export function inlineRoute(): Route<In, Out> {
 }`,
     };
     expect(governanceProblems([file], rulesFor(["inline-route"]))).toEqual([
-      "apps/api/src/inline.ts: an inline prompt object; load it from @northstar/prompts",
+      'apps/api/src/inline.ts: an inline prompt object for route "inline-route"; load it from @northstar/prompts',
       'apps/api/src/inline.ts: route "inline-route" doesn\'t load its prompt with loadPrompt("inline-route", …)',
     ]);
   });
@@ -91,6 +91,47 @@ export function inlineRoute(): Route<In, Out> {
   it("names a registered eval whose route the scan didn't find", () => {
     expect(governanceProblems([], rulesFor(["lost-route"]))).toEqual([
       'evals/src/routes.ts: "lost-route" is registered but no route definition was found',
+    ]);
+  });
+
+  it("finds a route cast with as", () => {
+    const file: SourceFile = {
+      path: "packages/demo/src/cast-route.ts",
+      text: `export const route = { name: "cast-route", prompt: loadPrompt("cast-route", 1) } as Route<In, Out>;`,
+    };
+    expect(routesIn(file).map((r) => r.name)).toEqual(["cast-route"]);
+  });
+
+  it("ignores a parameter typed as a route, whatever names follow it", () => {
+    const file: SourceFile = {
+      path: "packages/demo/src/uses-route.ts",
+      text: `export function callIt(route: Route<In, Out>, gateway: Gateway) {
+  return gateway.call(route, { name: "not-a-route" });
+}`,
+    };
+    expect(routesIn(file)).toEqual([]);
+  });
+
+  it("names a route definition whose name isn't a string literal", () => {
+    const file: SourceFile = {
+      path: "packages/demo/src/const-name.ts",
+      text: `export function constRoute(): Route<In, Out> {
+  return { name: FOO_NAME, prompt: loadPrompt(FOO_NAME, 1) };
+}`,
+    };
+    expect(governanceProblems([file], rulesFor([]))).toEqual([
+      'packages/demo/src/const-name.ts: a Route definition whose name isn\'t a "kebab-case" string literal',
+    ]);
+  });
+
+  it("names the route of an inline prompt whatever key comes first", () => {
+    const file: SourceFile = {
+      path: "packages/demo/src/inline-late-id.ts",
+      text: `const SYSTEM = { text: "You read job pages.", version: 1, id: "late-id" };
+export const route = { name: "late-id", prompt: { text: "You read.", id: "late-id", version: 1 } };`,
+    };
+    expect(governanceProblems([file], rulesFor([]))).toEqual([
+      'packages/demo/src/inline-late-id.ts: an inline prompt object for route "late-id"; load it from @northstar/prompts',
     ]);
   });
 });
