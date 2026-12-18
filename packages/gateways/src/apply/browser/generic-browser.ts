@@ -1457,12 +1457,15 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
               .evaluate(collectPage, "facts")
               .then((read) => challengeOf(checkCollected(read).signals))
               .catch(() => "unread" as const);
+            // Once a puzzle has shown no picture is kept: it could show the puzzle.
+            if (shown === "captcha") privateVerification = true;
             if (shown === null) offered = false;
-            else if (shown !== "unread" && (!offered || Date.now() >= clearBy)) {
+            // After the form's one POST left there is only the site's answer to wait for: a check
+            // shown then is never offered, and never ends the wait.
+            else if (shown !== "unread" && !posted && (!offered || Date.now() >= clearBy)) {
               // A puzzle is a person's (NS-533): they pass it in the app on this same page, and
               // the site's script then sends the form from the one press. Never press again.
               if (
-                posted ||
                 shown !== "captcha" ||
                 offered ||
                 !options.verifyChallenge ||
@@ -1470,7 +1473,6 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
               )
                 break;
               offered = true;
-              privateVerification = true;
               await options
                 .verifyChallenge(
                   () => !closed && !stopped && page.url() === clickedAt && Date.now() < deadline,
@@ -1567,6 +1569,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       if (!onHosts([host], page.url())) throw new DriverError("the page left the apply host");
       const after = challengeOf(checkCollected(await page.evaluate(collectPage, "facts")).signals);
       // A check shown after the form's one POST left says nothing about whether the site took it.
+      if (after === "captcha") privateVerification = true;
       if (after !== null && !(hosted && posted)) return { kind: "challenge", challenge: after };
       // A script can show a success screen after preventing the POST, or
       // even after a blocked request. A hosted form has exactly one send.
