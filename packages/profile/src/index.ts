@@ -192,7 +192,11 @@ export {
   type LinkedinProfileFiles,
   parseLinkedinProfile,
 } from "./linkedin.js";
-export { auditLinkedin, type LinkedinCheckFacts, MIN_SKILLS } from "./profile-scan/linkedin.js";
+export {
+  auditLinkedin,
+  LINKEDIN_MIN_SKILLS,
+  type LinkedinCheckFacts,
+} from "./profile-scan/linkedin.js";
 export {
   CANONICAL_QUESTIONS,
   type CanonicalQuestion,
