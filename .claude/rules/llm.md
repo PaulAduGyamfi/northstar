@@ -114,8 +114,8 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   Since NS-475 (ADR-0076, Accepted) a route may name a `tier` (`small`, `mid`, `top`;
   `MODEL_TIERS`), read only through `modelOf`. A route leaves `top` only once its eval is
   re-recorded on the new tier and the move is recorded in ADR-0076. Since NS-480 five routes are
-  on `small` and five on `mid`; mail-classify, form-map, reply-draft, story-draft and cover-letter
-  stayed on `top`
+  on `small` and five on `mid` (six since NS-506 moved cover-letter); mail-classify, form-map,
+  reply-draft and story-draft stayed on `top`
   (ADR-0076 "Moves"). A test pins each registered route's model. The small tier (Haiku 5.5) gets no server-side `fallbacks` (`hasServerFallback`), and
   every tier's model must have a price in `pricing.ts`.
 - Every agent result is a structured output validated with its Zod schema on arrival. Check
