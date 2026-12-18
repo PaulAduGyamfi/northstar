@@ -77,10 +77,30 @@ export function emptyCounts(): BackfillCounts {
   };
 }
 
+// What a run will do before it asks the model anything (NS-510): the app shows it and waits for
+// Paul's click. Counts and a rough cost only.
+export type BackfillEstimate = {
+  jobEmails: number;
+  byRules: number;
+  forModel: number;
+  // Job emails left for a later run by the message limit.
+  deferred: number;
+  estimatedUsd: number;
+};
+
+export type BackfillOptions = {
+  since: string;
+  maxMessages: number;
+  // Asked once the estimate is known and before any job email is classified or stored; false
+  // stops the run there (mail already found not to be job mail stays stored, as on any stopped
+  // run). The command line passes none and goes straight on, as it always did.
+  approve?: (estimate: BackfillEstimate) => Promise<boolean>;
+};
+
 // `counts` is filled in as the run goes, so a caller still has the progress if the run stops.
 export async function runBackfill(
   deps: BackfillDeps,
-  options: { since: string; maxMessages: number },
+  options: BackfillOptions,
   counts: BackfillCounts = emptyCounts(),
 ): Promise<BackfillCounts> {
   const listed = await deps.gmail.listIds(backfillQuery(options.since));
@@ -120,6 +140,9 @@ export async function runBackfill(
   }
   const knownAfterThreads = await deps.store.knownIds(fresh.map((h) => h.id));
   const jobs: { headers: MessageHeaders; rule: ReturnType<typeof classifyByRules> }[] = [];
+  // Emails sorted from headers alone wait for the go-ahead too, so a check Paul lets go stores
+  // nothing (NS-510).
+  const early: Parameters<BackfillDeps["store"]["save"]>[0][] = [];
   for (const h of fresh) {
     // Stored by an earlier run (found again through its thread): nothing to do.
     if (knownAfterThreads.has(h.id)) continue;
@@ -134,7 +157,7 @@ export async function runBackfill(
       // Gmail returned something unreadable (no sender, no date): Paul looks if it may be job
       // mail, nothing else does. It never reaches the model (DX-001 failure modes).
       const status = job ? "needs_review" : "not_job";
-      await deps.store.save({
+      early.push({
         ...base({ ...h, receivedAt: validDate(h.receivedAt) }, status, null),
         reviewReason: job ? "unparseable" : null,
       });
@@ -143,7 +166,7 @@ export async function runBackfill(
       continue;
     }
     if (!job) {
-      await deps.store.save(base(h, "not_job", null));
+      early.push(base(h, "not_job", null));
       counts.notJob += 1;
       continue;
     }
@@ -159,6 +182,23 @@ export async function runBackfill(
   deps.print(
     `${jobs.length} job emails: ${jobs.length - needModel} by rules, ${allowed} for the model (about $${(allowed * ESTIMATED_USD_PER_CALL).toFixed(2)})${counts.deferred > 0 ? `, ${counts.deferred} left for the next run (--max-messages)` : ""}.`,
   );
+  // Nothing to sort: nothing to ask about either.
+  if (options.approve && jobs.length > 0) {
+    const go = await options.approve({
+      jobEmails: jobs.length,
+      byRules: jobs.length - needModel,
+      forModel: allowed,
+      deferred: counts.deferred,
+      estimatedUsd: allowed * ESTIMATED_USD_PER_CALL,
+    });
+    if (!go) {
+      // Nothing was stored, so nothing counts as sorted (the caller reads this same object).
+      counts.notJob = 0;
+      counts.review = 0;
+      return counts;
+    }
+  }
+  for (const row of early) await deps.store.save(row);
 
   const placed: FunnelMessageRow[] = [...stored];
   let modelBudget = allowed;

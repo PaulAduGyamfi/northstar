@@ -49,6 +49,7 @@ import {
   loadDbConfig,
   markAccountPaulOwned,
   markAppliedByHand,
+  markGoogleGrantBroken,
   nextAtomForInterview,
   offerCoverLetter,
   pageSha256,
@@ -173,6 +174,7 @@ import {
   recordCallOutcome,
   recordCheckIn,
   recordDraftOutcome,
+  recordFunnelEvent,
   recordHandoffPrefill,
   recordJobAddedByUser,
   recordPasskeyUse,
@@ -249,10 +251,12 @@ import {
   usualStepMinutes,
   WORKER_STALE_SECONDS,
 } from "@northstar/domain";
+import { backfillStop, runBackfillWith } from "@northstar/funnel";
 import {
   finishGoogleConnect,
   finishGoogleWriteConnect,
   googleConsentUrl,
+  googleReadAccess,
   googleWriteConsentUrl,
   listVerifications,
   loadVaultKey,
@@ -319,6 +323,7 @@ import { answerEndpoints } from "./answers.js";
 import { applicationFileEndpoints } from "./application-files.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { ANSWERS_READ_MS, approvalEndpoints } from "./approvals.js";
+import { backfillEndpoints, createBackfillRunner } from "./backfill.js";
 import { byHandEndpoints } from "./by-hand.js";
 import { byHandFillEndpoints, createByHandGrants } from "./by-hand-fill.js";
 import { cachedFor } from "./cached.js";
@@ -1623,6 +1628,61 @@ try {
     pending: createPendingConsents(Date.now),
     redirectUri: `http://127.0.0.1:${config.port}${CALLBACK_PATH}`,
   });
+  // "Read your past job emails" on the metrics page (NS-510, DX-001): `funnel backfill`'s own
+  // steps with the stored read-only grant (ADR-0040, no new scope), swapped for a token inside
+  // packages/gateways for each run only, behind `google_reads`, the `google` and `gmail`
+  // breakers, `agent:mail-classify`, the `anthropic` breaker and the spend cap. Paul starts it.
+  const backfill = createBackfillRunner({
+    ready: async () => {
+      if (googleReadsClient === null || vaultKeySettings.VAULT_MASTER_KEY_FILE === undefined)
+        return "not_set_up";
+      if (!isRealKey(runtime.anthropicKey)) return "no_key";
+      const status = await readGoogleGrantStatus(db, await candidateId());
+      if (!status.connected) return "not_connected";
+      return status.broken ? "broken" : "ok";
+    },
+    run: async (options, counts) => {
+      const masterKey = await vaultKeyOrNull();
+      if (googleReadsClient === null || masterKey === null) return "access";
+      const owner = await candidateId();
+      const access = await googleReadAccess(
+        {
+          masterKey,
+          client: googleReadsClient,
+          isOn: guard.isOn,
+          breaker: { acquire: guard.acquire, report: guard.report },
+          readSealed: (c) => readSealedGoogleGrant(db, c),
+          markBroken: (c, grantId) =>
+            markGoogleGrantBroken(db, { candidateId: c, grantId, now: new Date() }),
+        },
+        owner,
+      );
+      // A pause, or the `google` breaker holding the swap back, is not something to reconnect.
+      if (access.kind === "paused" || access.kind === "held_back") return "paused";
+      if (access.kind !== "ok") return "access";
+      await runBackfillWith(
+        {
+          db,
+          candidateId: owner,
+          guard,
+          gateway: lazyGateway,
+          token: access.token,
+        },
+        options,
+        counts,
+      );
+      return "ran";
+    },
+    record: async (finished, counts, stop) =>
+      recordFunnelEvent(db, {
+        candidateId: await candidateId(),
+        type: "funnel.backfilled",
+        reason: finished ? "Gmail backfill finished" : "Gmail backfill stopped",
+        payload: { ...counts, ...(stop === null ? {} : { stopped: stop }) },
+      }),
+    stopOf: backfillStop,
+    now: () => new Date(),
+  });
   // The write grant (NS-415, ADR-0052): the same steps on its own client, table, seal and callback,
   // so Paul can let Northstar put approved drafts and prep blocks in Gmail and Calendar.
   const googleWriteConnect = googleConnectEndpoints(
@@ -1736,6 +1796,7 @@ try {
       ...prepPlan,
       ...pipeline,
       ...tracker,
+      ...backfillEndpoints(backfill),
       ...inbox,
       ...growth,
       ...growthTracks,

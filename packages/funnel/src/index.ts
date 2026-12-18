@@ -3,11 +3,20 @@
 export {
   type BackfillCounts,
   type BackfillDeps,
+  type BackfillEstimate,
+  type BackfillOptions,
   type BackfillStore,
   ESTIMATED_USD_PER_CALL,
   emptyCounts,
   runBackfill,
 } from "./backfill.js";
+export {
+  type BackfillRunDeps,
+  type BackfillStop,
+  backfillStop,
+  pausableGmail,
+  runBackfillWith,
+} from "./backfill-run.js";
 // One run of `funnel inbox`'s and `funnel interviews`' steps with a token the caller holds
 // (NS-320 slice 3): the commands ask for consent each run, the worker uses the stored grant.
 // Planning and filing interview prep from what is stored (NS-355 slice 2): the worker's hourly
