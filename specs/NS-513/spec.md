@@ -72,4 +72,3 @@ The committed fixtures and baseline come from Paul's third Haiku run (commit 725
 six requests, the same 4/6 and the same two misses, 684 in / 167 out, $0.00019762). Counting an
 earlier Opus run on an older local branch ($0.0071704) and the repeat Haiku runs, NS-513's
 recordings spent about $0.019, inside wave 2's $2 ceiling.
-
