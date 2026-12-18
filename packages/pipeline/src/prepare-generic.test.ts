@@ -496,6 +496,33 @@ describe("prepareGenericPackage", () => {
     ]);
   });
 
+  it("keeps a page with a required dropdown of thousands of universities, so its question reaches Paul (NS-496)", async () => {
+    await storeProfile();
+    const options = Array.from({ length: 3302 }, (_, i) => `University ${i}`);
+    const page: GenericFormPage = {
+      ...PAGE,
+      fields: [
+        ...PAGE.fields,
+        {
+          locator: "school",
+          kind: "select",
+          required: true,
+          label: "Which university did you last attend?",
+          options,
+          maxLength: null,
+        },
+      ],
+    };
+    await prepare(reader({ kind: "form", page }).read);
+    const form = (await readPackageInputs(db, candidateId, applicationId))?.form;
+    const school = form?.questions.find((q) => q.fieldName === "school");
+    expect([form?.ats, school?.choices?.length, school?.choices?.[3301]?.label]).toEqual([
+      "generic",
+      3302,
+      "University 3301",
+    ]);
+  });
+
   it("records the same needs-you line once for the same page, and again when the page changes", async () => {
     await storeProfile();
     const unfillable = (label: string): GenericPageRead => ({

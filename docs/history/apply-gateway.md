@@ -312,3 +312,9 @@ stopped every such saved place at "no single match (none)". When no row has the 
 provinces, by name or code) as Lever does, and the closest spelling a row has is picked; two rows
 with that spelling still stop. The city must be equal and the country, if given, must be the
 region's.
+
+NS-496: a required "Which university…" dropdown of 3,302 schools on a Lever form was over the
+general reader's 100-choice limit (300 for "Country"), so the whole form was refused. A `select`
+may now hold up to 5,000 choices whatever its question (radio and checkbox groups stay at 100),
+within the page's 20,000 total; the reader keeps 5,001 so a longer list is still too many. The
+job's stored form keeps such a dropdown too, and a page the store refuses stops as `no_form`.
