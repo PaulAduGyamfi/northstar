@@ -482,3 +482,88 @@ export async function cardRequests(
     );
   return rows.map((r) => r.id);
 }
+
+// What the share panel shows (NS-525 part 4b), read-only: the live link (when it was published,
+// its views, whether the card it froze differs from the one storage builds now with the same
+// choices), an approved request not yet published, and a request still waiting. Never a token or
+// its hash.
+export type CardStatus = {
+  live: { publishedAt: Date; views: number; outOfDate: boolean } | null;
+  ready: { decisionId: string; effectiveAt: Date } | null;
+  waiting: { requestId: string } | null;
+};
+
+export async function readCardStatus(db: Db, candidateId: CandidateId): Promise<CardStatus> {
+  return scrubbed("career_dna.status", async () => {
+    const [live] = await db
+      .select({
+        publishedAt: careerDnaLink.publishedAt,
+        choices: careerDnaLink.choices,
+        contentSha256: careerDnaLink.contentSha256,
+        views: careerDnaLinkViews.views,
+      })
+      .from(careerDnaLink)
+      .leftJoin(careerDnaLinkViews, eq(careerDnaLinkViews.linkId, careerDnaLink.id))
+      .where(and(eq(careerDnaLink.candidateId, candidateId), isNull(careerDnaLink.revokedAt)));
+    let outOfDate = false;
+    if (live) {
+      // The card storage builds now, with the live link's own choices: any difference is news.
+      const now = await db.transaction((tx) => cardSource(tx, candidateId, null));
+      const rebuilt = now?.view(live.choices);
+      outOfDate = !rebuilt?.ok || cardViewSha256(rebuilt.view) !== live.contentSha256;
+    }
+    const ready = (await db.execute(sql`
+      select d.id as decision_id, d.effective_at
+      from approval_decision d
+      join approval_request r on r.id = d.request_id and r.candidate_id = d.candidate_id
+      where r.candidate_id = ${candidateId} and r.kind = 'career_dna_publish'
+        and d.decision = 'approved' and d.decided_by = 'user'
+        and not exists (select 1 from approval_undo u where u.decision_id = d.id)
+        and not exists (select 1 from approval_withdrawal w where w.request_id = r.id)
+        and not exists (select 1 from career_dna_link l where l.decision_id = d.id)
+      order by d.decided_at desc
+      limit 1`)) as unknown as { rows: { decision_id: string; effective_at: Date | string }[] };
+    const waiting = (await db.execute(sql`
+      select r.id as request_id
+      from approval_request r
+      where r.candidate_id = ${candidateId} and r.kind = 'career_dna_publish'
+        and not exists (select 1 from approval_withdrawal w where w.request_id = r.id)
+        and not exists (
+          select 1 from approval_decision d
+          where d.request_id = r.id
+            and not exists (select 1 from approval_undo u where u.decision_id = d.id)
+        )
+      order by r.requested_at desc
+      limit 1`)) as unknown as { rows: { request_id: string }[] };
+    const r = ready.rows[0];
+    const w = waiting.rows[0];
+    return {
+      live: live ? { publishedAt: live.publishedAt, views: live.views ?? 0, outOfDate } : null,
+      ready: r ? { decisionId: r.decision_id, effectiveAt: new Date(r.effective_at) } : null,
+      waiting: w ? { requestId: w.request_id } : null,
+    };
+  });
+}
+
+// To approve's preview (ADR-0081 item 2): exactly the stored view of a waiting or decided
+// `career_dna_publish` request, the candidate's own, parsed strictly. Null for anything else.
+export async function readCardRequestView(
+  db: Db,
+  candidateId: CandidateId,
+  requestId: string,
+): Promise<CardView | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(requestId))
+    return null;
+  return scrubbed("career_dna.request_view", async () => {
+    const [row] = await db
+      .select({ view: careerDnaPublishRequest.view })
+      .from(careerDnaPublishRequest)
+      .where(
+        and(
+          eq(careerDnaPublishRequest.candidateId, candidateId),
+          eq(careerDnaPublishRequest.requestId, requestId),
+        ),
+      );
+    return row ? parseCardView(row.view) : null;
+  });
+}
