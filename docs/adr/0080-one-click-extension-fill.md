@@ -1,16 +1,23 @@
 # ADR-0080 — Extension fill without pasting a code
 
-**Status:** Proposed (NS-511, #1285; parent #1257, workstream 4) · **Date:** 2026-12-18 ·
-**Amends, once accepted:** ADR-0019 (its consequence "no reads"), ADR-0029 and ADR-0030 (a grant
+**Status:** Accepted, option 1: the armed window (Paul, 2026-12-18: "Accept option 1"; recorded
+by NS-517, #1304; proposed by NS-511, #1285; parent #1257, workstream 4) · **Date:** 2026-12-18 ·
+**Amends:** ADR-0019 (its consequence "no reads"), ADR-0029 and ADR-0030 (a grant
 from Paul's session, pasted as a code, is how the extension reads a package), ADR-0048 (the same
 for sites Paul applies to himself and, since ADR-0078, Copilot pages) and ADR-0051 (Proposed; its
 by-label fill is built and is covered the same way)
 
-> Paul picks option 1, 2 or 3, or keeps the code (option 4). The agent recommends option 1. No
-> endpoint is built until he picks. Agents never edit an accepted record. So once a choice is
-> accepted, Paul or the orchestrator updates the "Amended by" lines of ADR-0019, ADR-0029,
-> ADR-0030 and ADR-0048, and the code's PR rewrites `.claude/rules/extension.md`'s "the extension
-> token alone reads nothing" to match.
+> **Accepted: option 1, the armed window.** A click in the web app arms one application for 10
+> minutes. Outside an arm, the extension token alone reads nothing.
+>
+> **Option 2 is rejected.** Token-only matching on by-hand and Copilot pages would hand Paul's whole stored
+> profile for forms to anyone holding the token and one page address. Nothing in that profile was
+> approved for that application. Options 3 and 4 are not taken: option 3 saves little of the
+> pasting, and option 4 keeps the paste on nearly every application.
+>
+> The "Amended by" lines of ADR-0019, ADR-0029, ADR-0030 and ADR-0048 name this record (NS-517).
+> Nothing is built yet. The code's PR rewrites `.claude/rules/extension.md`'s "the extension token
+> alone reads nothing" to match.
 
 ## Context
 How the fill works today:
@@ -75,9 +82,9 @@ Facts this rests on:
   - Content scripts run only on Udemy and Claude artifact pages.
   - The extension sees a job site's tab only after Paul clicks its icon.
 
-## Decision (proposed)
+## Decision
 
-### 1. Recommended: an armed window replaces the code
+### 1. Chosen: an armed window replaces the code
 On the application's page or the handoff's card in the web app, Paul presses "Fill with the
 extension". Today this button shows the code.
 
@@ -150,7 +157,7 @@ the resume download and "I applied" live there. He no longer copies or pastes an
 flow's page rule (host, or host and posting path), which also covers forms on another path, such
 as Workday's `/apply` or Google's application form.
 
-### 2. One-click on the token alone, for every application waiting on Paul
+### 2. Rejected: one-click on the token alone, for every application waiting on Paul
 The same endpoint, with no arm. It answers for the one application waiting on Paul whose page is
 exactly the tab's address. That is either an open handoff whose package approval still verifies,
 or an application whose newest stop is `apply_by_hand`, stopped under 14 days ago.
@@ -169,16 +176,16 @@ ADR-0019's consequence would become: "a leaked token plus one page address of an
 waiting on Paul reads Paul's contact details, factual settings and approved answers; each read is
 rate-limited and shown in the feed."
 
-### 3. One-click on the token alone, for handoffs only
+### 3. Not taken: one-click on the token alone, for handoffs only
 Option 2 limited to open handoffs whose package approval still verifies, where the fill is what
 Paul approved for that application.
 - By-hand and Copilot pages keep the code, or use option 1's arm (options 1 and 3 can be combined).
 - Handoffs are now the minority of applications, so this saves little of the pasting.
 
-### 4. Keep the code (ADR-0030)
+### 4. Not taken: keep the code (ADR-0030)
 The safest choice, with today's extra steps.
 
-### Whichever of options 1 to 3 is chosen
+### Shared rules (written for options 1 to 3; they apply to option 1)
 - **Popup only, after the click.**
   - The match is requested only from the popup's "Fill this form" handler. It is never sent from
     the service worker or because a content script sent a message.

@@ -1,6 +1,7 @@
 # ADR-0081 — A Publish Gateway for the Career DNA share card
 
-**Status:** Proposed · **Date:** 2026-12-18 · **Amends:** ADR-0002 (items 3 and 4)
+**Status:** Accepted as written (Paul, 2026-12-18: "Accept ADR-0081"; recorded by NS-517, #1304) ·
+**Date:** 2026-12-18 · **Amends:** ADR-0002 (items 3 and 4)
 
 ## Context
 DNA-007 (deferred, P3) asks for a Career DNA share card: an image plus a public page that the
