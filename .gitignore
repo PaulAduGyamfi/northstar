@@ -30,6 +30,36 @@ exports/
 *.pst
 evals/**/private/
 
+# Shell, editor and tool files that a session can leave at the repo root (NS-503). They can hold
+# personal settings or tokens, and this repo is public. Anchored at the root: .npmrc, .nvmrc and
+# the other tracked dotfiles stay. MCP servers are configured per machine, never committed.
+/.bashrc
+/.bash_profile
+/.bash_login
+/.bash_logout
+/.bash_history
+/.zshrc
+/.zshenv
+/.zprofile
+/.zlogin
+/.zsh_history
+/.profile
+/.inputrc
+/.gitconfig
+/.git-credentials
+/.vimrc
+/.viminfo
+/.lesshst
+/.python_history
+/.node_repl_history
+/.mcp.json
+/.idea/
+/.vscode/
+/.fleet/
+/.cursor/
+/.history/
+*.code-workspace
+
 # local data
 *.log
 .DS_Store
