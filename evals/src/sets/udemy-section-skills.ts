@@ -8,8 +8,8 @@ import { defineEval } from "../types.js";
 
 // Eval set for the udemy-section-skills route (NS-501). Cases live in
 // evals/udemy-section-skills/cases.jsonl: invented courses and sections, among them a welcome
-// section, a quiz with no lectures and a lecture title that tries to add skills. The fixtures
-// are hand-written until Paul records real ones (ADR-0016 item 8), so the baseline is provisional.
+// section, a quiz with no lectures and a lecture title that tries to add skills. Since NS-513 the
+// fixtures are Paul's real Haiku recordings (4/6, every case Opus's 3/6 passed; ADR-0076).
 
 export const UdemySectionSkillsCase = z
   .object({
