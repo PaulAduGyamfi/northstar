@@ -854,6 +854,24 @@ export {
   readOrigin,
   type StageCounts,
 } from "./origin-write.js";
+// The people Paul picks to write to, and the notes filed for them (NS-538, ADR-0085).
+export {
+  addOutreachTarget,
+  fileOutreachDraft,
+  forgetOutreachTarget,
+  type KnownFromDb,
+  MAX_OUTREACH_PER_DAY,
+  MAX_TARGETS_PER_COMPANY,
+  OUTREACH_ROLES,
+  type OutreachRefusal,
+  type OutreachRoleDb,
+  type OutreachTargetView,
+  optOutTarget,
+  readOutreachDraft,
+  readOutreachTargets,
+  type TargetInput,
+  type TargetRefusal,
+} from "./outreach-write.js";
 // A package's inputs and the needs-you event (NS-227).
 // The Gate derives a package's policy facts itself (NS-213).
 export { type BankClaim, type OwnAnswer, requestPackageApproval } from "./package-approval.js";

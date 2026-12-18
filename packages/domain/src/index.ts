@@ -70,6 +70,7 @@ export * from "./mail-tag.js";
 export * from "./one-click.js";
 export * from "./oracle-tenant.js";
 export * from "./origin.js";
+export * from "./outreach-package.js";
 export * from "./package-account.js";
 export * from "./part-names.js";
 export * from "./pipeline-metrics.js";
