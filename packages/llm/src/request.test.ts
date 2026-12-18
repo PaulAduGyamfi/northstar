@@ -57,6 +57,27 @@ describe("buildRequest", () => {
     expect(params.fallbacks).toBe("default");
   });
 
+  it("leaves a route's options at the client's own retries unless it opts out", () => {
+    expect(buildRequest(testRoute, input).options).toEqual({ timeout: testRoute.timeoutMs });
+  });
+
+  it("sends no thinking, no fallback and no retries for a route that opts out (ADR-0086)", () => {
+    const strict = {
+      ...testRoute,
+      tier: "mid" as const,
+      thinking: "off" as const,
+      serverFallback: false as const,
+      retries: 0 as const,
+    };
+    const { params, options } = buildRequest(strict, input);
+    expect([params.thinking, "betas" in params, "fallbacks" in params, options]).toEqual([
+      { type: "disabled" },
+      false,
+      false,
+      { timeout: testRoute.timeoutMs, maxRetries: 0 },
+    ]);
+  });
+
   it("puts the prompt then the stable context first, with one cache breakpoint on the last", () => {
     const { params } = buildRequest(testRoute, input);
     expect(params.system).toEqual([

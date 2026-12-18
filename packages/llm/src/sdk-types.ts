@@ -7,5 +7,6 @@ export type {
   MessageCreateParamsNonStreaming as MessageCreateParams,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 
-// The only request option the gateway sets: the per-route timeout in milliseconds.
-export type RequestOptions = { timeout: number };
+// The request options the gateway sets: the per-route timeout in milliseconds and, for a route
+// that opts out of retries (ADR-0086), the SDK's per-request `maxRetries`.
+export type RequestOptions = { timeout: number; maxRetries?: number };

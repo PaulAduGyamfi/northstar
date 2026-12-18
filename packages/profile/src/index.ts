@@ -68,6 +68,13 @@ export {
   overlookedStrengths,
   scoreDimensions,
 } from "./career-dna/index.js";
+// The public preview (NS-540, ADR-0086): an extraction held in memory, never stored.
+export {
+  capPreviewText,
+  PREVIEW_MAX_BYTES,
+  type PreviewResult,
+  previewFromExtract,
+} from "./career-dna/preview.js";
 // The Career DNA refresh the CLI runs after an import, for the app's resume upload too (NS-306).
 export {
   type CareerDnaStorePorts,
