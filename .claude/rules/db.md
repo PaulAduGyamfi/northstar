@@ -1033,6 +1033,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   job's first source is the provider's (where its text came from). Never hard-delete a provider job
   or weaken a trigger to erase a copy. `job.provider_removed` carries ids, the reason and an erased
   flag only.
+  Since NS-528 (migration 0187) URL uniqueness on `job_source` is per kind: one employer source
+  (any method but `provider`) and one provider source per candidate and URL. An employer save whose
+  only match is a provider's source joins that job (`merged`), so the job is then found on its
+  board too: checked for liveness, never pruned, never closed by a takedown. A provider save that
+  matches anything stores nothing. A reader that joins sources by URL takes employer sources only
+  (`employerSourceJobs`, the LinkedIn alert link reader), or it gets one row per kind.
 
 ## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
 
