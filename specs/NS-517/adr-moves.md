@@ -1,7 +1,7 @@
 # NS-517: Record the tier moves in ADR-0076 and accept ADR-0080's armed window
 
 Status: in progress
-Issue: #1304 (parent #1257)
+Issue: #1304 (parent #1257). NS-517 is also used by the sponsorship-question branch `ns-517`, which owns `specs/NS-517/spec.md`.
 Requirements: RES-009 (spend per application), NFR-SEC-004 (the extension token)
 Rules that apply: ADR-0016 (agents edit accepted records only on a decision recorded for them),
 ADR-0076, ADR-0080, `.claude/rules/llm.md`
