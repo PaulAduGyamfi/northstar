@@ -1,6 +1,6 @@
 # NS-525: Share a Career DNA card through the Publish Gateway
 
-Status: parts 1 (#1318), 4a (#1322), 2a (#1339) and 2b (#1347) merged; part 4b in review
+Status: parts 1 (#1318), 4a (#1322), 2a (#1339) and 2b (#1347) merged; 4b (#1349) and 5 in review
 Issue: #1315 · Parent: #1257 · Requirement: DNA-007 · ADR: ADR-0081 (amends ADR-0002 items 3, 4)
 
 ## Why
@@ -31,8 +31,10 @@ only with an approval, revocable, with a view count as the only analytics. ADR-0
    wiring, and the session endpoints. In full: the `/p/:token` template matcher, HTML
    and SVG response kinds, the in-memory read limits, 404 everywhere, and the session endpoints in
    `career-dna-publish.ts`; the auth test pinning `"public"` and `"none"`.
-5. **The web**: the share panel on the Career DNA page (choices, preview, publish, revoke, the
-   out-of-date note), the To approve card with the stored view's preview, and the settings switch.
+5. **The web**: the share page at Account → "Career DNA card" (`/settings/card`: choices,
+   publish, revoke, the out-of-date note) and the To approve card with the stored view's preview.
+   Not on the Career DNA page itself, which has no share (Paul, 2026-12-02, held by a test), and no
+   `share_card` switch on any page until a hosting ADR (ADR-0081 item 12).
 
 ## Behavior (part 1)
 - **Always shown:** the archetype label (or none), each dimension's public name and band, the date
@@ -120,6 +122,18 @@ with the wiring in 4b, when the endpoint first serves anything.
   Origin; publish gives the token once (no-store); refusals are fixed codes.
 - [x] `GET /approvals/career-dna` gives To approve exactly the stored view, parsed strictly.
 - [x] The `"public"` exception's rule is in `.claude/rules/api.md`.
+
+## Acceptance criteria (part 5)
+- [x] To approve's card shows the stored view only on "Show the card"; its Approve and the `a` key
+  wait for that (`mayApprove`), and "Decide several at once" and a group's "Approve all" never
+  list it (`batchItems`).
+- [x] `/settings/card` starts with every choice off; "Ask to share" sends one click key per press
+  (reused on a retry) and shares nothing; the waiting request links to To approve.
+- [x] Publish stays off until the undo time, says when it opens, and shows the link once (only a
+  43-character token builds one); a replay says live or taken down, never the link.
+- [x] "Take the card down" asks once more; the page keeps a take-down button when the status
+  can't be read. The publish view says chat apps' previews outlive it (ADR-0081 item 8).
+- [x] Next never proxies `/p/`: its proxy error would log the token (ADR-0081 item 6).
 
 ## Out of scope
 Hosting (Q-10), a PNG image (needs a dependency), introductions (DNA-009).

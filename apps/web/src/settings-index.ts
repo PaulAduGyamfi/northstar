@@ -51,6 +51,11 @@ export const SETTINGS_GROUPS = [
         line: "Examples of your work in your own words.",
       },
       {
+        href: "/settings/card",
+        title: "Career DNA card",
+        line: "A card of your strengths you can share by link.",
+      },
+      {
         href: "/settings/voice",
         title: "Writing style",
         line: "Samples that help drafts sound like you.",

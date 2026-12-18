@@ -39,7 +39,7 @@ export const CareerDnaBody = z.object({
 });
 export type CareerDnaView = z.infer<typeof CareerDnaBody>;
 
-const BAND_WORDS: Record<CareerDnaDimension["band"], string> = {
+export const BAND_WORDS: Record<CareerDnaDimension["band"], string> = {
   not_enough: "Not enough evidence yet",
   low: "Low",
   medium: "Medium",

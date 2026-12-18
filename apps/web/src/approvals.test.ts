@@ -823,6 +823,29 @@ describe("an answer waits for its text to be shown (#794 audit M1)", () => {
   });
 });
 
+describe("a Career DNA card is approved alone, after its preview (NS-525)", () => {
+  const card = {
+    requestId: "c1",
+    kind: "career_dna_publish" as const,
+    subject: "career_dna:c1",
+    requestedAt: "2026-12-18T12:00:00.000Z",
+    edited: false,
+  };
+
+  it("holds the card's Approve until Show the card ran on its card", () => {
+    expect([
+      mayApprove(card, new Set()),
+      mayApprove(card, new Set(["other"])),
+      mayApprove(card, new Set(["c1"])),
+    ]).toEqual([false, false, true]);
+  });
+
+  it("never lists the card under Decide several at once or a group's Approve all", () => {
+    const reply = { ...card, requestId: "r1", kind: "email_reply" as const, subject: "x" };
+    expect(batchItems([card, reply]).map((i) => i.requestId)).toEqual(["r1"]);
+  });
+});
+
 describe("a package sending a cover letter Northstar drafted (NS-390 slice 3)", () => {
   const item = {
     requestId: "r1",
