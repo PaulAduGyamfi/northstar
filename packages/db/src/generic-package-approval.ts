@@ -6,6 +6,7 @@ import {
   ashbyCityPickerValue,
   ashbyPageOf,
   askedAs,
+  asksLatestSchool,
   type CandidateId,
   contactFieldOf,
   contactValue,
@@ -38,6 +39,7 @@ import {
   portalTenant,
   postalAddressFieldOf,
   postalAddressOption,
+  schoolOption,
   takesOwnChoice,
   type ValueKey,
   workdayApplication,
@@ -340,12 +342,15 @@ function labelIsPauls(
     }
     // A reviewed text answer may count as profile-only. A choice requires package review too,
     // and so does a ticked acknowledgement box (NS-489): only a text box counts.
+    // A "not" in the question (NS-497) always gets his package review too.
     case "this_application":
-      return kind === "text" || kind === "textarea";
+      return (kind === "text" || kind === "textarea") && !isNegatedQuestion(label);
     // Already held to a box labelled for that file (labelTakes); the letter checked above.
     case "file":
       return true;
-    // A postal address always requires review, even when it came from the profile.
+    // A postal address always requires review, even when it came from the profile, and so does
+    // the school (NS-497).
+    case "education":
     case "address":
       return false;
   }
@@ -368,7 +373,14 @@ function labelTakes(key: ValueKey, label: string | null, required = false): bool
       ? required && isCoverLetterLabel(label)
       : isResumeLabel(label);
   }
-  return label !== null && !isNegatedQuestion(label) && !isDisguisedLabel(label);
+  if (label === null || isDisguisedLabel(label)) return false;
+  // The school only into the school question, read whole: its "if your school is not listed" is an
+  // instruction about the options (NS-497).
+  if (key.source === "education") return asksLatestSchool(label);
+  // Paul's own answer was written to these very words (resolves compares them), "not" and all
+  // (NS-497). A setting or banked answer was not, and could say the opposite.
+  if (key.source === "this_application") return true;
+  return !isNegatedQuestion(label);
 }
 
 // Whether a key, read from storage now, gives exactly this value. The package's contact was
@@ -457,6 +469,17 @@ function resolves(
       return (
         row.canonicalId === fieldAnswerId(field.locator, row.question) &&
         fill(row.text, inputs.companyName?.trim() ?? "") === value
+      );
+    }
+    case "education": {
+      // The school his current resume gives now, typed as it is stored or as the very option the
+      // producer's own rule picks from this field's full list. First page only.
+      if (field === undefined || inputs.school === null) return false;
+      if (field.kind === "text") return inputs.school === value;
+      if (choice === undefined || choice.index === null) return false;
+      return (
+        schoolOption(inputs.school, field.kind, choice.options) === choice.index &&
+        choice.options[choice.index] === value
       );
     }
     case "file":

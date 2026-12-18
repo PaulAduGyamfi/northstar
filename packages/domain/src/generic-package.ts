@@ -285,6 +285,9 @@ export const ValueKey = z.discriminatedUnion("source", [
   // 10): the field is the mapped field's own locator, so the key holds nothing else. Only on the
   // first page, on a free-text field; the Gate reads the answer again from storage.
   z.object({ source: z.literal("this_application") }).strict(),
+  // Paul's newest school from his profile (NS-497), only for a question asking exactly that
+  // (asksLatestSchool). The Gate reads it again from the current resume import.
+  z.object({ source: z.literal("education"), field: z.literal("school") }).strict(),
 ]);
 export type ValueKey = z.infer<typeof ValueKey>;
 
@@ -339,7 +342,9 @@ export const LATER_PAGE_PLAIN_FIELDS = [
 // lists none of them anyway. The Gate refuses a key that needs a tick until ticking exists (slice 3).
 export function laterValueNeedsTick(key: ValueKey): boolean {
   // An answer for one field of one form: never a later page's (the Gate refuses it there anyway).
-  if (key.source === "answer" || key.source === "this_application") return true;
+  // The school has no later-page rule, so the Gate takes it on the first page only (NS-497).
+  if (key.source === "answer" || key.source === "this_application" || key.source === "education")
+    return true;
   if (key.source !== "setting") return false;
   return (
     key.qualifier !== null || !(LATER_PAGE_PLAIN_FIELDS as readonly string[]).includes(key.field)
@@ -362,6 +367,8 @@ export function valueKeyId(key: ValueKey): string {
       return `address:${key.field}`;
     case "this_application":
       return "this_application";
+    case "education":
+      return `education:${key.field}`;
   }
 }
 

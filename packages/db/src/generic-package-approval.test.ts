@@ -45,7 +45,7 @@ import { assignTag } from "./mail-link-write.js";
 import { readPackageInputs } from "./package-read.js";
 import { readPackageResume } from "./package-resume-read.js";
 import { readApplicationHistories } from "./pipeline-read.js";
-import { profileSource } from "./profile-schema.js";
+import { education, profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
 import { jobSource } from "./schema.js";
 import { setProfileSetting } from "./settings-write.js";
@@ -2048,12 +2048,116 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
     ).toEqual({ kind: "InvalidRequest", fields: ["package.firstPage.fields"] });
   });
 
+  // NS-497: a question with a "not" in it, asked of Paul in the employer's own words.
+  const CONSENT = "We may use AI notetakers. Opting out will not impact your candidacy.";
+  const CONSENT_OPTIONS = ["I consent", "I do not consent"];
+  const consentPage = (label: string): GenericFormPage => ({
+    ...PAGE,
+    fields: [
+      ...PAGE.fields,
+      {
+        locator: "consent",
+        kind: "radio_group",
+        required: true,
+        label,
+        options: CONSENT_OPTIONS,
+        maxLength: null,
+      },
+    ],
+  });
+  const CONSENTED: MappedField = {
+    locator: "consent",
+    key: { source: "this_application" },
+    optionIndex: 1,
+    value: "I do not consent",
+  };
+
+  it("takes Paul's own pick on a question with a not, with his review, only as worded (NS-497)", async () => {
+    await approveOwn(
+      "consent",
+      CONSENT,
+      genericChoiceAnswerId("consent", CONSENT, CONSENT_OPTIONS),
+      CONSENTED.value,
+    );
+    const fields = [NAME, AUTHORIZED, CONSENTED, CV];
+    const filed = (label: string) =>
+      genericPkg(fields, { firstPage: { page: consentPage(label), fields } });
+    expect(await refusal(filed(`${CONSENT} Reply soon.`))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields.2"],
+    });
+    expect(await storedFacts(filed(CONSENT))).toMatchObject({ profileOnly: false });
+  });
+
   it("never takes it on a later page", async () => {
     await approveOwn();
     expect(
       await refusal(
         genericPkg([NAME, AUTHORIZED, CV], {
           laterPageValues: [{ key: { source: "this_application" }, value: OWN.value, maxUses: 1 }],
+        }),
+      ),
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.laterPageValues.0"] });
+  });
+});
+
+describe("the school question (NS-497)", () => {
+  const LABEL = "Which university are you currently attending or did you last attend?";
+  const OPTIONS = ["University 1", "University 2", "Other (School Not Listed)"];
+  const schoolPage = (label = LABEL): GenericFormPage => ({
+    ...PAGE,
+    fields: [
+      ...PAGE.fields,
+      {
+        locator: "school",
+        kind: "select",
+        required: true,
+        label,
+        options: OPTIONS,
+        maxLength: null,
+      },
+    ],
+  });
+  const pick = (optionIndex: number): MappedField => ({
+    locator: "school",
+    key: { source: "education", field: "school" },
+    optionIndex,
+    value: OPTIONS[optionIndex] ?? "",
+  });
+  const withSchool = (picked: MappedField, label?: string) => {
+    const fields = [NAME, AUTHORIZED, picked, CV];
+    return genericPkg(fields, { firstPage: { page: schoolPage(label), fields } });
+  };
+  beforeEach(async () => {
+    const [source] = await db
+      .select({ id: profileSource.id })
+      .from(profileSource)
+      .where(eq(profileSource.candidateId, candidateId));
+    if (!source) throw new Error("no profile source");
+    await db.insert(education).values([
+      { candidateId, sourceId: source.id, school: "University 1", endMonth: "2012-05" },
+      { candidateId, sourceId: source.id, school: "University 2", endMonth: "2016-05" },
+    ]);
+  });
+
+  it("takes the newest school in the current resume, always with Paul's review", async () => {
+    expect((await readPackageInputs(db, candidateId, applicationId))?.school).toBe("University 2");
+    expect(await storedFacts(withSchool(pick(1)))).toMatchObject({ profileOnly: false });
+  });
+
+  it("refuses another school, Other, another question and a later page", async () => {
+    const refused = { kind: "InvalidRequest", fields: ["package.firstPage.fields.2"] };
+    expect(await refusal(withSchool(pick(0)))).toEqual(refused);
+    expect(await refusal(withSchool(pick(2)))).toEqual(refused);
+    expect(await refusal(withSchool(pick(1), "Which university did you not attend?"))).toEqual(
+      refused,
+    );
+    expect(
+      await refusal(
+        genericPkg([NAME, AUTHORIZED, CV], {
+          laterPageValues: [
+            { key: { source: "education", field: "school" }, value: "University 2", maxUses: 1 },
+          ],
         }),
       ),
     ).toEqual({ kind: "InvalidRequest", fields: ["package.laterPageValues.0"] });

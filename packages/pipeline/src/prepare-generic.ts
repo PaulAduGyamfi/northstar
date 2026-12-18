@@ -244,6 +244,7 @@ export async function prepareGenericPackage(
         inputs.coverLetterSha256 === null
           ? null
           : { fileName: coverLetterFileName(formContact), sha256: inputs.coverLetterSha256 },
+      school: inputs.school,
       settings: inputs.settings,
       bank: bankByCanonical(inputs),
       company: inputs.companyName,
