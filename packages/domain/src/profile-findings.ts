@@ -48,13 +48,20 @@ export const PROFILE_FINDING_CODES = {
 
 export type ProfileFindingCode = (typeof PROFILE_FINDING_CODES)[ProfileScanSource][number];
 
-// A subject is a short public name: no line breaks or control characters, at most 100 characters.
+// Characters a subject may never hold: controls, formatting and bidi marks, line separators,
+// surrogates, private-use and unassigned code points, and blanks that draw nothing (Hangul
+// fillers, the braille blank).
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\u2028\u2029\u115F\u1160\u3164\uFFA0\u2800]/u;
+const HIDDEN_ALL = new RegExp(HIDDEN.source, "gu");
+
+// A subject is a short public name: trimmed, none of those characters, at most 100 code points.
 export const MAX_FINDING_SUBJECT = 100;
 const Subject = z
   .string()
   .min(1)
-  .max(MAX_FINDING_SUBJECT)
-  .refine((s) => !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(s), "plain text only");
+  .refine((s) => Array.from(s).length <= MAX_FINDING_SUBJECT, "too long")
+  .refine((s) => !HIDDEN.test(s), "plain text only")
+  .refine((s) => s === s.trim(), "trimmed");
 
 // One finding: its source, a code of that source and an optional subject.
 export const ProfileFinding = z
@@ -74,14 +81,11 @@ export type ProfileFinding = {
   subject: string | null;
 };
 
-// A subject cut to its allowed form: trimmed, hidden characters dropped, at most 100 characters.
-// Null when nothing printable is left, so a hostile name can't become an empty subject.
+// A subject cut to its allowed form: hidden characters dropped, spaces folded, trimmed, at most
+// 100 code points (never half a surrogate pair). Null when nothing printable is left, so a
+// hostile name can't become an empty or invisible subject.
 export function findingSubject(raw: string): string | null {
-  const plain = raw
-    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_FINDING_SUBJECT)
-    .trim();
-  return plain === "" ? null : plain;
+  const plain = raw.replace(HIDDEN_ALL, " ").replace(/\s+/g, " ").trim();
+  const cut = Array.from(plain).slice(0, MAX_FINDING_SUBJECT).join("").trim();
+  return cut === "" ? null : cut;
 }

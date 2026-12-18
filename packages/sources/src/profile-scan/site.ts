@@ -13,13 +13,27 @@ const MAX_HTML = 2_000_000;
 
 type Attrs = Record<string, string>;
 
-// A tag's attributes, lowercased names; a value without quotes runs to the next space.
-function attrsOf(tag: string): Attrs {
-  const out: Attrs = {};
-  const attr = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`=]+))/g;
-  for (let m = attr.exec(tag); m; m = attr.exec(tag)) {
+// Attributes past this many characters of one tag are never read: a real tag is far shorter.
+const MAX_TAG = 8_192;
+
+// A tag's attributes, lowercased names; a value without quotes runs to the next space. A sticky
+// tokenizer moves forward only, one attribute at a time, so a long run of name characters is read
+// once, never restarted at each of its positions.
+function attrsOf(rawTag: string): Attrs {
+  const out: Attrs = Object.create(null);
+  const tag = rawTag.slice(0, MAX_TAG);
+  const attr = /\s*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`=]+)))?/y;
+  let at = 0;
+  while (at < tag.length) {
+    attr.lastIndex = at;
+    const m = attr.exec(tag);
+    if (!m || m[0].length === 0) {
+      at += 1; // a stray quote, slash or "=" is skipped
+      continue;
+    }
     const name = (m[1] ?? "").toLowerCase();
     if (!(name in out)) out[name] = m[2] ?? m[3] ?? m[4] ?? "";
+    at = attr.lastIndex;
   }
   return out;
 }

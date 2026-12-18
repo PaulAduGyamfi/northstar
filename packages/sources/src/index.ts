@@ -184,7 +184,6 @@ export type { PollGuard } from "./poll.js";
 export { LISTING_CLOSED_GAP_MS, type PassSummary, type PollDeps, pollDue } from "./poll.js";
 export { dbPollGuard } from "./poll-guard.js";
 export { postingFetch } from "./posting-fetch.js";
-// The Research Service's site read (NS-283): a company's own home page, as text to quote.
 // The personal site check (NS-530, PRF-003): fixed codes from a fetched page.
 export { auditSiteHtml } from "./profile-scan/site.js";
 // The queue's fresh-first order (SRC-013), for the jobs page (NS-130 slice 10).
@@ -210,6 +209,7 @@ export {
   summarizeBrief,
   summaryProblems,
 } from "./research/brief-summary.js";
+// The Research Service's site read (NS-283): a company's own home page, as text to quote.
 export { htmlText, MAX_SITE_TEXT } from "./research/html-text.js";
 export {
   readCompanySite,

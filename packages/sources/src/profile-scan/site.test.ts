@@ -105,6 +105,23 @@ describe("auditSiteHtml (NS-530, PRF-003)", () => {
     expect(codes("not a url", FULL)).toEqual(["site_not_https"]);
   });
 
+  it("reads one tag with a huge unbroken attribute name in linear time", () => {
+    for (const tag of ["meta", "a"]) {
+      const html = `<${tag} ${"a".repeat(200_000)}><${tag} x="${"b".repeat(200_000)}>`;
+      const started = Date.now();
+      auditSiteHtml(URL_, html);
+      expect(Date.now() - started).toBeLessThan(2_000);
+    }
+  });
+
+  it("still reads a meta tag whose attributes are unquoted or out of order", () => {
+    const html = FULL.replace(
+      '<meta name="description" content="Backend engineer who builds payment systems.">',
+      "<meta content=Engineer name=description>",
+    );
+    expect(codes(URL_, html)).toEqual([]);
+  });
+
   it("reads a large page of unclosed links in linear time", () => {
     const html = `<title>t</title>${"<a href=x>".repeat(100_000)}`;
     const started = Date.now();

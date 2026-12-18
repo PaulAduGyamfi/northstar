@@ -42,8 +42,25 @@ describe("profile findings (NS-530)", () => {
   });
 
   it("cuts a subject to plain text and reads one with nothing printable as null", () => {
-    expect(findingSubject("  my‮repo\n name ")).toBe("my repo name");
+    expect(findingSubject("  my\u202erepo\n name ")).toBe("my repo name");
     expect(findingSubject("\u200b\u200b")).toBeNull();
     expect(findingSubject("x".repeat(300))).toHaveLength(MAX_FINDING_SUBJECT);
+  });
+
+  it("reads a name of invisible blanks as null and never cuts a surrogate pair in half", () => {
+    expect(findingSubject("\u3164\u2800\uFFA0")).toBeNull();
+    const cut = findingSubject(`${"x".repeat(99)}\u{1F600}y`);
+    expect(cut).toBe(`${"x".repeat(99)}\u{1F600}`);
+    expect(
+      ProfileFinding.safeParse({ source: "keywords", code: "missing_keyword", subject: cut })
+        .success,
+    ).toBe(true);
+  });
+
+  it("refuses a subject with a lone surrogate, an invisible blank or untrimmed spaces", () => {
+    const base = { source: "keywords", code: "missing_keyword" } as const;
+    for (const subject of ["a\uD83D", "\u3164", " Kafka"]) {
+      expect(ProfileFinding.safeParse({ ...base, subject }).success).toBe(false);
+    }
   });
 });
