@@ -19,7 +19,6 @@ export const TRACKER_ACCEPT = ".csv,text/csv";
 // The API's own limit is a million characters; this stops a far larger file before it is read.
 export const MAX_TRACKER_BYTES = 1_000_000;
 export const SENDING = "Checking your file…";
-export const UNREACHABLE = "Northstar can't be reached right now. Try again in a moment.";
 
 export const TrackerView = z.object({
   rows: z.number().int().min(0),

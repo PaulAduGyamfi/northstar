@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REACH_FAILED } from "./plain-words";
 
 // "Read your past job emails" on the metrics page (NS-510, DX-001): the words for reading the
 // last nine months of Gmail with Paul's saved connection. The API answers counts and fixed codes
@@ -13,7 +14,6 @@ export const BACKFILL_FIRST = "First it only counts. Nothing costs money until y
 export const CHECK_LABEL = "Check my email";
 export const START_LABEL = "Start";
 export const NOT_NOW_LABEL = "Not now";
-export const UNREACHABLE = "Northstar can't be reached right now. Try again in a moment.";
 export const GOOGLE_PAGE = "/settings/google";
 
 const READY = z.enum(["ok", "not_set_up", "no_key", "not_connected", "broken"]);
@@ -160,6 +160,6 @@ export function refusedWords(status: number, error: string | undefined): string 
   if (error === "busy") return "Northstar is already looking. Its progress shows here.";
   if (error === "not_waiting") return "That count is no longer waiting. Check again.";
   const ready = READY.safeParse(error);
-  if (ready.success) return readyLine(ready.data)?.text ?? UNREACHABLE;
-  return UNREACHABLE;
+  if (ready.success) return readyLine(ready.data)?.text ?? REACH_FAILED;
+  return REACH_FAILED;
 }

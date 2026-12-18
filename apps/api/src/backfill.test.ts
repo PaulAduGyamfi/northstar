@@ -28,7 +28,7 @@ const ESTIMATE: BackfillEstimate = {
 
 type Fake = {
   ready: Readiness;
-  access: boolean;
+  access: "ok" | "paused" | "access";
   throws: Error | null;
   // Set once the run asked for the go-ahead, so a test can wait for it without sleeping.
   asked: Promise<void>;
@@ -46,7 +46,7 @@ let runner: BackfillRunner;
 function makeFake(): Fake {
   return {
     ready: "ok",
-    access: true,
+    access: "ok",
     throws: null,
     asked: Promise.resolve(),
     classified: false,
@@ -64,7 +64,7 @@ function makeRunner(timeoutMs?: number): BackfillRunner {
     ready: async () => fake.ready,
     run: async (options: BackfillOptions, counts: BackfillCounts) => {
       fake.options = options;
-      if (!fake.access) return "access";
+      if (fake.access !== "ok") return fake.access;
       counts.listed = 40;
       counts.notJob = 28;
       const askedFor = options.approve?.(ESTIMATE);
@@ -187,11 +187,8 @@ describe("checking and starting the backfill (NS-510)", () => {
     await post("/pipeline/backfill/cancel");
     await runner.settled();
     const view = JSON.parse((await get()).body);
-    expect([view.phase, fake.classified, fake.records]).toEqual([
-      "declined",
-      false,
-      [{ finished: false, stop: null }],
-    ]);
+    // Nothing was stored before the go-ahead, so nothing goes in the feed either.
+    expect([view.phase, fake.classified, fake.records]).toEqual(["declined", false, []]);
   });
 
   it("lets an estimate nobody answers go, unstarted, after the time limit", async () => {
@@ -215,8 +212,16 @@ describe("checking and starting the backfill (NS-510)", () => {
     expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "not_waiting" }]);
   });
 
+  it("says Gmail reads are paused when the grant is switched off, not that it needs checking", async () => {
+    fake.access = "paused";
+    await post("/pipeline/backfill/check");
+    await runner.settled();
+    const view = JSON.parse((await get()).body);
+    expect([view.phase, view.stop, fake.records]).toEqual(["stopped", "paused", []]);
+  });
+
   it("says the grant gave no token, and records nothing", async () => {
-    fake.access = false;
+    fake.access = "access";
     await post("/pipeline/backfill/check");
     await runner.settled();
     const view = JSON.parse((await get()).body);

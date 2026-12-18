@@ -1,7 +1,13 @@
 import { type Db, knownGmailIds, readFunnelMessages, saveFunnelMessages } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
-import { createGmailClient, GmailAccess, mailClassifyRoute } from "@northstar/inbox";
-import type { CallGuard, LlmGateway } from "@northstar/llm";
+import {
+  createGmailClient,
+  GmailAccess,
+  GmailError,
+  isGoogleRefusal,
+  mailClassifyRoute,
+} from "@northstar/inbox";
+import { type CallGuard, HeldBack, type LlmGateway, LlmTransportError } from "@northstar/llm";
 import { type BackfillCounts, type BackfillOptions, emptyCounts, runBackfill } from "./backfill.js";
 
 // One run of `funnel backfill` with a Gmail token its caller holds (NS-510): the command asks
@@ -18,12 +24,15 @@ export type BackfillRunDeps = {
   // The stored kill switches and breakers: the gmail and anthropic breakers, agent:mail-classify.
   guard: CallGuard;
   gateway: LlmGateway;
-  // A read-only Gmail access token, used for this run only.
-  accessToken: string;
+  // The read-only grant's token for this run only, kept wrapped (it prints as a placeholder) and
+  // unwrapped once, into Gmail's own access type (ADR-0040 item 3).
+  token: { value(): string };
 };
 
 // Pausing Gmail and Calendar reads stops a backfill under way, as it stops the worker's reads:
 // each Gmail read asks the `google_reads` switch first and is held back like an open breaker.
+// The token is checked against the switch only once, when it is handed out; this catches a pause
+// in the middle of a run. A copy of the worker's `pausableReads` (apps/worker/src/wiring.ts).
 export function pausableGmail(guard: CallGuard): CallGuard {
   return {
     ...guard,
@@ -45,7 +54,7 @@ export async function runBackfillWith(
   return runBackfill(
     {
       gmail: createGmailClient({
-        access: new GmailAccess(deps.accessToken),
+        access: new GmailAccess(deps.token.value()),
         fetch,
         sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
         random: Math.random,
@@ -66,4 +75,16 @@ export async function runBackfillWith(
     options,
     counts,
   );
+}
+
+// Why a run stopped, from the error's own class (never its message): held back by a switch, a
+// breaker or the spend cap; Google refusing the read (the grant can't do it: check the connection);
+// Gmail or Claude not answering; anything else.
+export type BackfillStop = "paused" | "access" | "gmail" | "claude" | "failed";
+export function backfillStop(error: unknown): BackfillStop {
+  if (error instanceof HeldBack) return "paused";
+  if (isGoogleRefusal(error)) return "access";
+  if (error instanceof GmailError) return "gmail";
+  if (error instanceof LlmTransportError) return "claude";
+  return "failed";
 }

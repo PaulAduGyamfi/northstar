@@ -5,9 +5,10 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // "Read your past job emails" on the metrics page (NS-510, DX-001): `funnel backfill` from the app,
 // with Paul's stored read-only Google grant in place of a consent page (ADR-0040; no new scope).
-// Paul presses "Check my email" and the run reads Gmail's headers only, sorting out mail that
-// isn't about jobs; then it stops and shows what it would do and roughly what it costs. Only his
-// "Start" lets it classify anything or ask the model. One run at a time, held in this process's
+// Paul presses "Check my email" and the run reads Gmail's headers only; then it stops and shows
+// what it would do and roughly what it costs. Only his "Start" lets it store, classify or ask the
+// model anything, so a check he lets go stores nothing. The run's Gmail token waits in memory
+// with it, at most DECISION_TIMEOUT_MS, and is dropped when the run ends. One run at a time, held in this process's
 // memory like a resume import (a restart forgets it; whatever it stored is kept, and the next run
 // picks up where it stopped). Answers are counts and fixed codes only: never a sender, subject,
 // address or body. bin.ts wires the grant, the guard and the gateway; tests fake them.
@@ -43,9 +44,10 @@ const MAX_MESSAGES = 500;
 export type BackfillPorts = {
   ready: () => Promise<Readiness>;
   // Swaps the grant for a token and runs the backfill with it. "ran" when the run returned;
-  // "access" when no token could be had (nothing was read).
-  run: (options: BackfillOptions, counts: BackfillCounts) => Promise<"ran" | "access">;
-  // One feed line per run that read anything, as the command records (counts only).
+  // "paused" when Gmail reads are switched off or held back, "access" when no token could be had
+  // for another reason (nothing was read either way).
+  run: (options: BackfillOptions, counts: BackfillCounts) => Promise<"ran" | "paused" | "access">;
+  // One feed line per run that stored anything, as the command records (counts only).
   record: (finished: boolean, counts: BackfillCounts, stop: Stop | null) => Promise<void>;
   // The error's own class decides the stop; never its message.
   stopOf: (error: unknown) => Stop;
@@ -131,13 +133,15 @@ export function createBackfillRunner(
           { since: since.toISOString().slice(0, 10), maxMessages: MAX_MESSAGES, approve },
           counts,
         );
-        if (how === "access") {
-          Object.assign(state, { phase: "stopped", stop: "access" });
+        if (how !== "ran") {
+          Object.assign(state, { phase: "stopped", stop: how });
           return;
         }
-        // Declined or expired: the phase says so. A run with no estimate found nothing to ask about.
-        if (approved || state.estimate === null) state.phase = "finished";
-        if (counts.listed > 0) await ports.record(approved, counts, null).catch(() => undefined);
+        // Declined or expired: the phase says so, and nothing was stored, so no feed line. A run
+        // with no estimate found no job email to ask about.
+        if (!approved && state.estimate !== null) return;
+        state.phase = "finished";
+        if (counts.listed > 0) await ports.record(true, counts, null).catch(() => undefined);
       } catch (error) {
         const stop = ports.stopOf(error);
         Object.assign(state, { phase: "stopped", stop, decide: null });

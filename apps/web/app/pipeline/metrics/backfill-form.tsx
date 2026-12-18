@@ -11,9 +11,9 @@ import {
   readyLine,
   refusedWords,
   START_LABEL,
-  UNREACHABLE,
 } from "../../../src/backfill";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
+import { REACH_FAILED } from "../../../src/plain-words";
 
 // How often the page asks again while Northstar is counting or sorting.
 const POLL_MS = 3000;
@@ -63,7 +63,7 @@ export function BackfillForm({ initial }: { initial: BackfillView }) {
         setMessage(refusedWords(res.status, typeof error === "string" ? error : undefined));
       }
     } catch (error) {
-      setMessage(isTimeout(error) ? TIMED_OUT_MESSAGE : UNREACHABLE);
+      setMessage(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
       setBusy(false);
     }

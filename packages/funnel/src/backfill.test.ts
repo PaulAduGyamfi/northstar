@@ -262,18 +262,19 @@ describe("verification mail (VER-005)", () => {
   });
 });
 
-describe("hardening", () => {
-  const msg = (over: Partial<FakeMessage> & { id: string }): FakeMessage => ({
-    threadId: over.id,
-    internalDate: "2026-03-02T10:00:00Z",
-    headers: {
-      From: "Globex <careers@globex.example>",
-      Subject: "Thank you for applying to Globex",
-    },
-    text: "We received your application.",
-    ...over,
-  });
+// One email for a small hand-built mailbox.
+const msg = (over: Partial<FakeMessage> & { id: string }): FakeMessage => ({
+  threadId: over.id,
+  internalDate: "2026-03-02T10:00:00Z",
+  headers: {
+    From: "Globex <careers@globex.example>",
+    Subject: "Thank you for applying to Globex",
+  },
+  text: "We received your application.",
+  ...over,
+});
 
+describe("hardening", () => {
   it("finds a thread's replies through the thread, though the search never lists them", async () => {
     const { deps, store } = setup();
     deps.gmail = fakeGmailClient([
@@ -371,6 +372,17 @@ describe("waiting for Paul's go-ahead (NS-510)", () => {
     ]).toEqual([1, 0, 0, 0, 0]);
   });
 
+  it("stores nothing at all when the go-ahead is refused", async () => {
+    const { deps, store } = setup();
+    // An unreadable email in a job thread is sorted from its headers alone, before the estimate.
+    deps.gmail = fakeGmailClient([
+      msg({ id: "ok", threadId: "t" }),
+      msg({ id: "bad", threadId: "t", internalDate: "not a date", headers: { Subject: "Re:" } }),
+    ]);
+    const counts = await runBackfill(deps, { ...OPTIONS, approve: async () => false });
+    expect([store.rows.length, counts.notJob, counts.review]).toEqual([0, 0, 0]);
+  });
+
   it("gives an estimate that matches what the run then does", async () => {
     const { deps } = setup();
     let estimate: { byRules: number; forModel: number; deferred: number } | null = null;
@@ -381,6 +393,8 @@ describe("waiting for Paul's go-ahead (NS-510)", () => {
         return true;
       },
     });
+    // The fixture's code email is caught by its body, fetched only once the model is planned, so it
+    // counts in the estimate's model calls; mail caught by its subject never would.
     expect(estimate).toEqual(
       expect.objectContaining({
         byRules: counts.ruleClassified,

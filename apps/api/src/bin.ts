@@ -251,7 +251,7 @@ import {
   usualStepMinutes,
   WORKER_STALE_SECONDS,
 } from "@northstar/domain";
-import { runBackfillWith } from "@northstar/funnel";
+import { backfillStop, runBackfillWith } from "@northstar/funnel";
 import {
   finishGoogleConnect,
   finishGoogleWriteConnect,
@@ -268,9 +268,7 @@ import {
   type CallGuard,
   createAnthropicClient,
   createLlmGateway,
-  HeldBack,
   type LlmGateway,
-  LlmTransportError,
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
@@ -325,7 +323,7 @@ import { answerEndpoints } from "./answers.js";
 import { applicationFileEndpoints } from "./application-files.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { ANSWERS_READ_MS, approvalEndpoints } from "./approvals.js";
-import { backfillEndpoints, createBackfillRunner, type Stop } from "./backfill.js";
+import { backfillEndpoints, createBackfillRunner } from "./backfill.js";
 import { byHandEndpoints } from "./by-hand.js";
 import { byHandFillEndpoints, createByHandGrants } from "./by-hand-fill.js";
 import { cachedFor } from "./cached.js";
@@ -1630,8 +1628,6 @@ try {
     pending: createPendingConsents(Date.now),
     redirectUri: `http://127.0.0.1:${config.port}${CALLBACK_PATH}`,
   });
-  // The write grant (NS-415, ADR-0052): the same steps on its own client, table, seal and callback,
-  // so Paul can let Northstar put approved drafts and prep blocks in Gmail and Calendar.
   // "Read your past job emails" on the metrics page (NS-510, DX-001): `funnel backfill`'s own
   // steps with the stored read-only grant (ADR-0040, no new scope), swapped for a token inside
   // packages/gateways for each run only, behind `google_reads`, the `google` and `gmail`
@@ -1661,6 +1657,8 @@ try {
         },
         owner,
       );
+      // A pause, or the `google` breaker holding the swap back, is not something to reconnect.
+      if (access.kind === "paused" || access.kind === "held_back") return "paused";
       if (access.kind !== "ok") return "access";
       await runBackfillWith(
         {
@@ -1668,7 +1666,7 @@ try {
           candidateId: owner,
           guard,
           gateway: lazyGateway,
-          accessToken: access.token.value(),
+          token: access.token,
         },
         options,
         counts,
@@ -1682,15 +1680,11 @@ try {
         reason: finished ? "Gmail backfill finished" : "Gmail backfill stopped",
         payload: { ...counts, ...(stop === null ? {} : { stopped: stop }) },
       }),
-    stopOf: (error): Stop => {
-      if (error instanceof HeldBack) return "paused";
-      if (error instanceof LlmTransportError) return "claude";
-      // packages/inbox's own errors, by class name only (the API doesn't import it).
-      if (error instanceof Error && /^Gmail/.test(error.name)) return "gmail";
-      return "failed";
-    },
+    stopOf: backfillStop,
     now: () => new Date(),
   });
+  // The write grant (NS-415, ADR-0052): the same steps on its own client, table, seal and callback,
+  // so Paul can let Northstar put approved drafts and prep blocks in Gmail and Calendar.
   const googleWriteConnect = googleConnectEndpoints(
     {
       canConnect:
