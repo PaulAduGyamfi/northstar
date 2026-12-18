@@ -1,6 +1,8 @@
 # ADR-0083 — The extension attaches the approved resume and cover letter in an armed fill
 
-**Status:** Proposed · **Date:** 2026-12-18 · **Amends:** ADR-0080 ("Never: a file") and
+**Status:** Accepted as written (Paul, 2026-12-18: "Accept ADR-0082", given for this record
+before it was renumbered from 0082 to 0083; both open questions are settled as proposed) ·
+**Date:** 2026-12-18 · **Amends:** ADR-0080 ("Never: a file") and
 ADR-0048 ("Never … the resume or any file"); ADR-0051 the same way for label fills
 
 ## Context
@@ -123,9 +125,7 @@ file's bytes under its file name through a blob URL inside the popup. When no fi
 - ADR-0080's and ADR-0048's "never a file" lines become "never a file outside an armed fill under
   ADR-0083". `.claude/rules/extension.md` changes in the code's PR.
 
-## Open questions
-- **By-hand and Copilot pages.** Item 1 serves those applications' usable tailored resume, which
-  no Gate approval covers, because Paul uploads that same file himself today. Paul may prefer
-  files on handoffs only.
-- **The switch.** Should files have their own switch on Status, so Paul can keep the one-click
-  fields with the files off? Today they share ADR-0080's.
+## Settled on acceptance
+- **By-hand and Copilot pages** get the job's usable tailored resume (item 1), the same file
+  Paul uploads himself today. No Gate approval covers it.
+- **The switch.** Files share ADR-0080's `agent:one-click-fill` switch; there is no separate one.

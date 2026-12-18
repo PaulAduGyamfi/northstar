@@ -1,8 +1,8 @@
 # NS-523: Attach the approved resume and cover letter from the extension
 
-Status: draft, waiting on ADR-0083 (Proposed)
+Status: approved (ADR-0083 Accepted as written)
 Requirements: parent #1257 (workstream 4, task 2); issue #1313
-Rules that apply: ADR-0083 (Proposed), ADR-0080, ADR-0048, ADR-0051, ADR-0034, ADR-0049, NS-454,
+Rules that apply: ADR-0083 (Accepted), ADR-0080, ADR-0048, ADR-0051, ADR-0034, ADR-0049, NS-454,
 `.claude/rules/extension.md`, `.claude/rules/db.md`
 
 ## Why
@@ -45,5 +45,5 @@ Extra files (`extraFiles`), the pasted-code flow, any new extension permission, 
 whether the attach worked.
 
 ## Open questions
-The two in ADR-0083: should by-hand and Copilot pages get files, and should files have their own
-switch? Paul decides, by accepting the ADR or amending it.
+None: Paul accepted ADR-0083 as written. By-hand and Copilot pages get the resume, and files share
+the one-click switch.
