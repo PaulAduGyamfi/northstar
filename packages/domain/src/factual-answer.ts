@@ -264,6 +264,10 @@ export function answerFactual(question: string, settings: readonly Setting[]): F
   if (factualField === "work_authorization" || scoped) {
     setting = scope && scope.field === factualField ? countrySetting(scope, settings) : undefined;
     if (!setting) return { status: "unanswered", reason: "no_qualifier", canonical };
+    // The employer's examples count a status a saved "no" may not have meant (NS-517): a person
+    // answers it. A "yes" stays true however wide the question is.
+    if (scope?.field === "needs_sponsorship" && scope.widened && setting.value === "no")
+      return { status: "unanswered", reason: "not_factual", canonical: null };
   } else if (QUALIFIED_FIELDS.has(factualField)) {
     // A whole skill such as Go-Gin cannot take a setting for just Go.
     const exact = reusableFact(question)?.qualifier;

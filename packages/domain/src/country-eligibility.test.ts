@@ -189,4 +189,66 @@ describe("country-specific work eligibility", () => {
       ]),
     ]).toEqual([null, null, null, null, null]);
   });
+
+  const either = "Do you now, or will you in the future, require employment visa sponsorship";
+  const no = { ...future, value: "no" };
+  it.each([
+    `${either} to work in the United States? (For example, H-1B, H-1B1, E-3, etc.)`,
+    `${either} to work in the United States? (e.g., H-1B, etc.) *`,
+    `${either} to work in the US (e.g. H-1B visa or L-1A status)`,
+    `${either} to work in the U.S.? (such as H1B, O-1 and L-1)`,
+  ])("reads both saved answers when the examples are visas an employer asks for: %s", (q) => {
+    expect(result(q, [now, no])).toEqual(["No", no, true]);
+    expect(result(q, [now, future])).toEqual(["Yes", future, true]);
+    // One of the two times alone never answers for both, nor does the old general answer.
+    expect(result(q, [legacy, now])).toBeNull();
+    expect(result(q, [legacy])).toBeNull();
+  });
+  it.each([
+    `${either} to work in the United States? (For example, F-1, CPT/OPT, J-1, H-1B, TN, etc.)`,
+    `${either} to work in the United States? (e.g., H-1B, STEM OPT)`,
+    `${either} to work in the United States? (e.g., TN status)`,
+  ])("fills a yes but leaves a no to a person when another status counts: %s", (q) => {
+    expect(result(q, [now, future])).toEqual(["Yes", future, true]);
+    expect(answerFactual(q, [now, no])).toMatchObject({
+      status: "unanswered",
+      reason: "not_factual",
+    });
+  });
+  it.each(["Canada", "the United Kingdom"])(
+    "leaves US visa examples beside %s to a person, whatever is saved for it",
+    (place) => {
+      const qualifier = place.replace("the ", "");
+      for (const value of ["yes", "no"]) {
+        const saved = [
+          { ...now, qualifier, value },
+          { ...future, qualifier, value },
+        ];
+        const q = `${either} to work in ${place}?`;
+        // The same question without the examples is still answered, so only they change it.
+        expect(result(q, saved)?.[0]).toBe(value === "yes" ? "Yes" : "No");
+        expect(result(`${q} (e.g., H-1B)`, [...saved, now, no])).toBeNull();
+        expect(result(`${q} (e.g., H-1B, TN)`, [...saved, now, future])).toBeNull();
+      }
+    },
+  );
+  it.each([
+    `${either} to work in the US? (For example, a green card)`,
+    `${either} to work in the US? (For example, H-1B, or for your spouse)`,
+    `${either} to work in the US? (e.g., H-1B transfers)`,
+    `${either} to work in the US? (e.g., H-4)`,
+    `${either} to work in the US? (e.g., not H-1B)`,
+    `${either} to work in the US? (e.g., \u041d-1B)`,
+    `${either} to work in the US? (e.g., H-\u200b1B)`,
+    `${either} to work in the US? (e.g., H-1B) (e.g., E-3)`,
+    `${either} to work in the US? (including H-1B)`,
+    `${either} to work in the US? (e.g., H-1B) Explain.`,
+    `${either}? (e.g., H-1B)`,
+    "Do you currently need visa sponsorship to work in the US? (e.g., H-1B)",
+    "Will you require visa sponsorship to work in the US in the future? (e.g., H-1B)",
+    "Will you require visa sponsorship to work in the US? (e.g., H-1B)",
+    "Are you authorized to work in the US? (e.g., H-1B)",
+  ])("leaves a question whose brackets may change it to a person: %s", (q) => {
+    for (const last of [no, future]) expect(result(q, [now, last, authorization("US")])).toBeNull();
+  });
 });
