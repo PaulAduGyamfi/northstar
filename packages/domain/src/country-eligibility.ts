@@ -53,7 +53,7 @@ export function generalSponsorship(label: string): boolean {
 type Period = "now" | "future" | "either" | "unspecified";
 type CountryQuestion =
   | { field: "work_authorization"; country: string }
-  | { field: "needs_sponsorship"; country: string; period: Period };
+  | { field: "needs_sponsorship"; country: string; period: Period; widened?: true };
 
 // Match a complete positive question, not arbitrary words around a country. These forms say
 // nothing about citizenship, permanent status, or additional conditions on the right to work.
@@ -76,8 +76,38 @@ function periodFor(prefix: string): Period | null {
   return now !== prefix || prefix.startsWith("do ") ? "now" : "unspecified";
 }
 
+// Visa names an employer may list as examples at the end of a question (NS-517), each named whole.
+// Any other word in the brackets ("H-1B transfers", "a green card", "for your spouse") may change
+// the question, so the label then stays one code can't read. An employer asks for the first group
+// itself, so it adds nothing to "sponsorship".
+const SPONSORED_VISA = "(?:H-?1B1?|E-?3|L-?1[AB]?|O-?1[AB]?)";
+// These often need no employer request, so a list with one in it may count as "sponsorship" what a
+// person who saved "no" doesn't.
+const OTHER_STATUS = "(?:F-?1|J-?1|TN|(?:STEM )?OPT|CPT)";
+const VISA = `(?:${SPONSORED_VISA}|${OTHER_STATUS})(?: (?:visas?|status))?`;
+// "Including" isn't an opener: it can widen a question instead of giving examples of it.
+const VISA_EXAMPLES = new RegExp(
+  `\\s*\\(((?:for example|e\\.g\\.|such as)[,:]? ?${VISA}` +
+    `(?:(?:, ?|/| (?=and |or ))(?:(?:and|or) )?${VISA}){0,20}(?:,? etc\\.?)?)\\)\\s*\\*?$`,
+  "i",
+);
+const NAMES_OTHER_STATUS = new RegExp(`\\b${OTHER_STATUS}\\b`, "i");
+
+// One question, with or without visa examples in brackets at its end. The examples may name
+// present and future needs alike, so they are ignored only where the question asks about both
+// times and so both saved answers are read. `widened` marks a list that names another status:
+// a saved "no" never answers it (`answerFactual`).
 export function countryQuestion(label: string): CountryQuestion | null {
   if (label.length > 400 || isDisguisedLabel(label) || isNegatedQuestion(label)) return null;
+  const text = label.trim().replace(/\s+/g, " ");
+  const examples = VISA_EXAMPLES.exec(text);
+  if (examples === null) return plainCountryQuestion(text);
+  const read = plainCountryQuestion(text.slice(0, examples.index));
+  if (read?.field !== "needs_sponsorship" || read.period !== "either") return null;
+  return NAMES_OTHER_STATUS.test(examples[1] ?? "") ? { ...read, widened: true } : read;
+}
+
+function plainCountryQuestion(label: string): CountryQuestion | null {
   const text = label
     .trim()
     .replace(/\s+/g, " ")

@@ -300,3 +300,7 @@ The `udemy-section-skills` route's inline prompt moved word for word to
 `extractSectionSkills` in `apps/api` still calls it, rules first. `evals/udemy-section-skills/`
 has six synthetic cases with hand-written fixtures and a provisional 6/6 baseline until Paul
 records real ones. The route stays on the top tier, pinned in the tier test (ADR-0076).
+
+## Read a sponsorship question that lists visa examples (NS-517)
+
+`countryQuestion` ignores closing brackets that hold only examples from a closed list of visa names, and only on a question about both now and the future, where both saved answers are read. When the list names a status that often needs no employer request (F-1, J-1, TN, CPT, OPT), a saved "no" goes to a person, since the employer may count what that person didn't; a "yes" still fills it. Never add words that can change the question ("green card", "transfers", "spouse", "including"), and never apply it to a one-time or work authorization question.
