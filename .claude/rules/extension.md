@@ -41,7 +41,14 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   (`one-click.ts`, NS-522 slice 2) sends the tab's address only from its own click handler, never
   from the service worker or a content script's message, with a time limit, and fills through the
   pasted code's own steps (`fillPackage`, `fillByLabels`, `fillValues`), which read the tab again
-  and check the page before injecting. The pasted code stays under More actions. NS-192's read
+  and check the page before injecting. The pasted code stays under More actions. Since NS-524 a
+  multi-page form takes one arm per page (ADR-0080 unchanged): a served match also answers `page`,
+  the application's page in the web app, and the popup keeps a tally of each page's counts with that
+  link in `chrome.storage.session` (`page-tally.ts`: counts and the link only, never a value, label,
+  job-site address or name; forgotten after 2 hours). "Get the next page ready" and "Mark as
+  submitted" only open that page in a new tab after `northstarPage` checks it (http(s), a local
+  host, exactly `/pipeline/<uuid>`); Paul arms the next page, or presses "I applied" or "I
+  submitted it", there. The extension key never changes an application's status. NS-192's read
   is `POST /handoffs/package`
   with a grant from `POST /handoffs/prefill-grant` (`apps/api/src/prefill.ts`): send the grant,
   never store it, and never widen the read beyond that one handoff. Never add an `auth: "extension"`

@@ -16,6 +16,7 @@ import {
   looksLikeValues,
   valuesRequest,
 } from "./by-hand.js";
+import type { PageCounts } from "./page-tally.js";
 import {
   type Fill,
   type FillResult,
@@ -61,7 +62,19 @@ export type PrefillPorts = {
     // Paul's employment record for date fields (NS-512); none for a handoff's labelled fill.
     positions: FillPosition[],
   ) => Promise<LabelFillResult | null>;
+  // Told a finished page's counts (NS-524), so the one-click fill can keep its page tally. Counts
+  // only; a fill that moved or that Chrome refused tells nothing.
+  counted?: (counts: PageCounts) => void;
 };
+
+// A label fill's counts: the boxes left for Paul are counted, never named here.
+function labelCounts(result: LabelFillResult): PageCounts {
+  return {
+    filled: result.filled,
+    skipped: result.skipped,
+    needsClick: result.needsClick?.length ?? 0,
+  };
+}
 
 export const BAD_CODE_MESSAGE =
   "That isn't a code from Northstar. Copy the code for this application again.";
@@ -145,6 +158,7 @@ export async function fillPackage(pkg: PrefillPackage, ports: PrefillPorts): Pro
   if (result === null) return NOT_FILLED_MESSAGE;
   // The page navigated away between the check and the fill: nothing was touched.
   if (result.moved) return prefillMessage("wrong_page");
+  ports.counted?.({ filled: result.filled, skipped: result.skipped, needsClick: 0 });
   return filledMessage(result);
 }
 
@@ -196,6 +210,7 @@ export async function fillValues(body: ByHandValues, ports: PrefillPorts): Promi
   if (result === null) return NOT_FILLED_MESSAGE;
   // Moved partway (during a dropdown's wait): some fields may be filled, so never say none were.
   if (result.moved) return byHandMessage(result.filled > 0 ? "moved_partway" : "moved");
+  ports.counted?.(labelCounts(result));
   return byHandFilledMessage(result);
 }
 
@@ -214,5 +229,6 @@ export async function fillByLabels(fill: LabelFill, ports: PrefillPorts): Promis
   if (result === null) return NOT_FILLED_MESSAGE;
   // Moved partway (during a dropdown's wait): some fields may be filled, so never say none were.
   if (result.moved) return byHandMessage(result.filled > 0 ? "moved_partway" : "moved");
+  ports.counted?.(labelCounts(result));
   return byHandFilledMessage(result);
 }
