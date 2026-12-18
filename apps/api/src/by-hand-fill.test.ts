@@ -44,6 +44,7 @@ let handoffGrants: ReturnType<typeof createPrefillGrants>;
 let recorded: { applicationId: string; answerCount: number; contact: boolean }[];
 let recordWorks: boolean;
 let valueReads: number;
+let positions: { employer: string; startDate: string; endDate: string | null }[] | undefined;
 
 beforeEach(async () => {
   clock = 1_000_000;
@@ -51,6 +52,7 @@ beforeEach(async () => {
   recorded = [];
   recordWorks = true;
   valueReads = 0;
+  positions = undefined;
   grants = createByHandGrants(() => clock);
   handoffGrants = createPrefillGrants(() => clock);
   const sessions = createSessions(() => 0);
@@ -67,6 +69,7 @@ beforeEach(async () => {
           contact: CONTACT,
           settings: [{ field: "needs_sponsorship", qualifier: "", value: "no" }],
           bank: [],
+          ...(positions === undefined ? {} : { positions }),
         };
       },
       recordPrefill: async (input) => {
@@ -190,6 +193,22 @@ describe("a Copilot page (NS-477)", () => {
 });
 
 describe("POST /applications/by-hand-values", () => {
+  it("serves the employment record's employers and dates only, dropping a position with a bad date", async () => {
+    positions = [
+      { employer: "Example Corp", startDate: "2021-03", endDate: null },
+      { employer: "Sample Labs", startDate: "2018-01-15", endDate: "2021-02-28" },
+      { employer: "Odd Dates Inc", startDate: "March 2017", endDate: null },
+    ];
+    const res = await readValues({ applicationId: APP, grant: await issued() });
+    expect([res.status, (JSON.parse(res.body) as { positions: unknown }).positions]).toEqual([
+      200,
+      [
+        { employer: "Example Corp", start: "2021-03", end: null },
+        { employer: "Sample Labs", start: "2018-01-15", end: "2021-02-28" },
+      ],
+    ]);
+  });
+
   it("serves the site, contact and answers once a live grant is given, after recording the fill", async () => {
     const grant = await issued();
     const res = await readValues({ applicationId: APP, grant });

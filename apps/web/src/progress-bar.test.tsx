@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProgressBar } from "../app/progress-bar";
-import { MAX_REFRESHES, refreshTick } from "../app/refresh-while-working";
 import { WORKING_WORD } from "./progress";
+import { nextVisibleRefresh, pollWhileVisible, retryStatusRead } from "./visible-refresh";
 
 // The bar you can see (NS-337), rendered without a browser. Its motion is CSS only, so what this
 // checks is what every reader gets, motion or not: the value, the words and the spinner's presence.
@@ -44,20 +44,74 @@ describe("ProgressBar", () => {
   });
 });
 
-// The application's page asking for itself again while Northstar works (NS-337).
-describe("refreshTick", () => {
-  it("asks only while the tab shows and no refresh is still out", () => {
-    expect([
-      refreshTick(0, false, false),
-      refreshTick(0, true, false),
-      refreshTick(0, false, true),
-    ]).toEqual(["ask", "skip", "skip"]);
+describe("live application refreshes", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
-  it("stops for good after half an hour of asking, so a stuck step can't ask forever", () => {
-    expect([
-      refreshTick(MAX_REFRESHES - 1, false, false),
-      refreshTick(MAX_REFRESHES, false, false),
-    ]).toEqual(["ask", "stop"]);
+  function tab(hidden = false) {
+    vi.useFakeTimers();
+    const page = Object.assign(new EventTarget(), { hidden });
+    vi.stubGlobal("document", page);
+    return (visible: boolean) => {
+      page.hidden = !visible;
+      page.dispatchEvent(new Event("visibilitychange"));
+    };
+  }
+
+  it("recovers from temporary outages and stops for missing applications or expired sessions", () => {
+    expect(retryStatusRead({ kind: "unreachable" })).toBe(true);
+    expect(retryStatusRead({ kind: "error", status: 503 })).toBe(true);
+    expect(retryStatusRead({ kind: "error", status: 404 })).toBe(false);
+    expect(retryStatusRead({ kind: "signed_out" })).toBe(false);
+    expect(retryStatusRead({ kind: "ok", body: {} })).toBe(false);
+  });
+
+  it("keeps one five-second check through a full hour and stops when the page leaves", () => {
+    const show = tab();
+    const read = vi.fn();
+    const stop = pollWhileVisible(read);
+    vi.advanceTimersByTime(3_600_000);
+    expect(read).toHaveBeenCalledTimes(720);
+    expect(vi.getTimerCount()).toBe(1);
+    stop();
+    show(false);
+    show(true);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(read).toHaveBeenCalledTimes(720);
+  });
+
+  it("pauses when hidden and catches up once on return without replaying missed checks", () => {
+    const show = tab();
+    const read = vi.fn();
+    const stop = pollWhileVisible(read);
+    vi.advanceTimersByTime(4900);
+    show(false);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(3_600_000);
+    expect(read).toHaveBeenCalledTimes(0);
+    show(true);
+    expect(read).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(5000);
+    expect(read).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("only wakes a drawer that is still waiting for a read", () => {
+    const show = tab(true);
+    const read = vi.fn();
+    const close = nextVisibleRefresh(read);
+    expect(vi.getTimerCount()).toBe(0);
+    close();
+    show(true);
+    expect(read).toHaveBeenCalledTimes(0);
+    nextVisibleRefresh(read, 120_000);
+    vi.advanceTimersByTime(119_999);
+    expect(read).toHaveBeenCalledTimes(0);
+    vi.advanceTimersByTime(1);
+    show(false);
+    show(true);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,6 @@
 # ADR-0002 — Approval Gate and capability-isolated Action Gateways
 
-**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-11-24
+**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-11-24 · **Amended by:** ADR-0081 (items 3 and 4): a Publish Gateway for the Career DNA share card, a write path plus one public read route outside `packages/gateways`, with an `approvalId` to publish
 
 ## Context
 The product owner requires human approval before anything is sent in their name (replies, outreach, short answers), while also wanting applying to be ≤ 1 click. Agents read untrusted content (job pages, emails) that may contain prompt injections. A UI-only "are you sure?" is not a control.

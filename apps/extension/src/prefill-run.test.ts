@@ -220,6 +220,20 @@ describe("runPrefill on a site Paul applies to himself (NS-402)", () => {
     ]);
   });
 
+  it("passes the employment record to the fill for date fields, and none when the server sent none", async () => {
+    const positions = [{ employer: "Example Corp", start: "2021-03", end: null }];
+    const withRecord = byHandPorts({
+      fetch: async () => json(200, { ...VALUES, positions }),
+    });
+    const without = byHandPorts();
+    await runPrefill(CODE, withRecord);
+    await runPrefill(CODE, without);
+    expect([
+      withRecord.injectByLabel.mock.calls[0]?.[3],
+      without.injectByLabel.mock.calls[0]?.[3],
+    ]).toEqual([positions, []]);
+  });
+
   it("fills nothing on a by-hand site other than the job's", async () => {
     const p = byHandPorts({
       activeTab: async () => ({ id: 9, url: "https://apply.deloitte.com/careers/x" }),
@@ -260,6 +274,23 @@ describe("runPrefill on a job site the general filler opened (NS-411, ADR-0051)"
   };
   const labelPorts = (tabUrl = SITE, body: unknown = LABELS) =>
     ports({ fetch: async () => json(200, body), activeTab: async () => ({ id: 9, url: tabUrl }) });
+
+  it("never says nothing was filled when the page moved partway through the fill", async () => {
+    const p = ports({
+      fetch: async () => json(200, LABELS),
+      activeTab: async () => ({ id: 9, url: SITE }),
+      injectByLabel: async () => ({ filled: 2, skipped: 0, moved: true as const }),
+    });
+    expect(await runPrefill(CODE, p)).toBe(
+      "This tab moved to another page while Northstar was filling it, so it stopped. Check the form before you submit it.",
+    );
+  });
+
+  it("passes no employment dates to a handoff's labelled fill", async () => {
+    const p = labelPorts();
+    await runPrefill(CODE, p);
+    expect(p.injectByLabel.mock.calls[0]?.[3]).toEqual([]);
+  });
 
   it("fills the approved answers by label on the site's own host, never through the handoff fill", async () => {
     const p = labelPorts();

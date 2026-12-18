@@ -25,12 +25,11 @@ import { asksQuestions, nextAfterSent, peekActions } from "../src/peek";
 import {
   type ApplicationView,
   type OpenFailureView,
-  preparationStart,
   TimelineBody,
   type TimelineView,
   watchPickup,
 } from "../src/pipeline";
-import { progressLine } from "../src/progress";
+import { isWorking, progressLine } from "../src/progress";
 import {
   blockedFieldWords,
   QuestionsBody,
@@ -38,9 +37,9 @@ import {
   type WaitingQuestion,
 } from "../src/typed-answer";
 import { Monogram } from "../src/ui";
+import { nextVisibleRefresh, REFRESH_MS } from "../src/visible-refresh";
 import { TypedAnswerForm } from "./pipeline/[id]/answers/typed-answer-form";
 import { AnswerUpdates } from "./pipeline/remember-answer";
-import { MAX_REFRESHES, REFRESH_MS } from "./refresh-while-working";
 
 // The peek drawer (NS-366, issue 746): one application in a sheet that slides up from the bottom.
 // A native modal <dialog>, so focus stays inside, Escape closes it and the page behind is inert.
@@ -102,23 +101,25 @@ export function PeekDrawer({
     setNow(Date.now());
     setLoaded({ kind: "loading" });
     let current = true;
-    let timer: number | undefined;
+    let cancel: (() => void) | undefined;
     const id = applicationId;
-    let asked = 0;
     let revision = 0;
     let sharedSaved = false;
     // Chain reads so a slow response can't overwrite a newer one. Keep the last
     // snapshot on a transient error, and stop before touching an answer form.
     const refresh = async (initial = false) => {
-      if (!current || asked >= MAX_REFRESHES) return;
-      if (!initial && document.hidden) {
-        timer = window.setTimeout(refresh, REFRESH_MS);
+      if (!current) return;
+      const read = ++revision;
+      if (document.hidden) {
+        cancel = nextVisibleRefresh(() => void refresh(initial));
         return;
       }
-      asked++;
-      const read = ++revision;
       const result = await load(id, sharedSaved);
       if (!current || read !== revision) return;
+      if (result.kind === "unavailable") {
+        setLoaded({ kind: "unreadable" });
+        return;
+      }
       // A temporary read failure after saving must not discard the other edits.
       if (
         !initial &&
@@ -126,7 +127,7 @@ export function PeekDrawer({
         asksQuestions(result.application) &&
         result.questions === null
       ) {
-        timer = window.setTimeout(refresh, REFRESH_MS);
+        cancel = nextVisibleRefresh(refresh);
         return;
       }
       if (initial || result.kind === "ok") {
@@ -136,28 +137,34 @@ export function PeekDrawer({
       let delay = REFRESH_MS;
       if (result.kind === "ok") {
         const app = result.application;
-        if (result.questions?.length || result.openFailures.length || result.turnedDown) return;
+        if (
+          result.questions?.length ||
+          app.openFailure ||
+          result.openFailures.length ||
+          result.turnedDown
+        )
+          return;
         const until = undoDeadline(app.blocker);
         if (
           !until &&
           !result.waitingForAnswers &&
           !watchPickup(app) &&
-          preparationStart(app) === null &&
+          !isWorking(app.progress) &&
           app.status !== "submitting"
         )
           return;
         if (until) delay = Math.max(1000, Date.parse(until) - Date.now() + 250);
-      } else if (initial) return;
-      timer = window.setTimeout(refresh, delay);
+      }
+      cancel = nextVisibleRefresh(refresh, delay);
     };
     reloadAnswers.current = (shared) => {
       if (shared) sharedSaved = true;
-      window.clearTimeout(timer);
+      cancel?.();
       void refresh();
     };
     void refresh(true);
     return () => {
-      window.clearTimeout(timer);
+      cancel?.();
       reloadAnswers.current = null;
       current = false;
     };
@@ -514,10 +521,14 @@ export function DrawerAnswers({
 
 // One application's timeline and, when it stopped at questions, its questions. A questions read
 // that fails only leaves the questions out (the full page still has them).
-async function load(applicationId: string, sharedSaved: boolean): Promise<Loaded> {
+async function load(
+  applicationId: string,
+  sharedSaved: boolean,
+): Promise<Loaded | { kind: "unavailable" }> {
   const id = encodeURIComponent(applicationId);
   try {
     const res = await apiFetch(`/api/applications/timeline?id=${id}`, { cache: "no-store" });
+    if ([401, 403, 404, 410].includes(res.status)) return { kind: "unavailable" };
     if (!res.ok) return { kind: "unreadable" };
     const body = TimelineBody.safeParse(await res.json());
     if (!body.success) return { kind: "unreadable" };
@@ -529,6 +540,7 @@ async function load(applicationId: string, sharedSaved: boolean): Promise<Loaded
     if (asksQuestions(application)) {
       try {
         const q = await apiFetch(`/api/applications/questions?id=${id}`, { cache: "no-store" });
+        if (q.status === 401 || q.status === 403) return { kind: "unavailable" };
         const parsed = q.ok ? QuestionsBody.safeParse(await q.json()) : null;
         if (parsed?.success) {
           questions = parsed.data.questions;

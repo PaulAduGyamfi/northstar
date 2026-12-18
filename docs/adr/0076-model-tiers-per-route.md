@@ -156,15 +156,22 @@ tokens priced at `pricing.ts`; "New cost" is the run's own.
 | `resume-tailor` | mid | 5/5 | 5/5 | $0.080 | $0.036 | moved |
 | `story-draft` | mid | 7/8 | 6/8 | $0.087 | $0.048 | stays `top` |
 | `positioning-thesis` | mid | 5/5 | 5/5 | $0.065 | $0.014 | moved |
-| `cover-letter` | mid | 3/6 (real) | 2/6 | $0.063 | $0.022 | stays `top`; baseline kept at its hand-written 6/6, see below |
+| `cover-letter` | mid | 3/6 (real) | 2/6 | $0.063 | $0.022 | stayed `top` on prompt v1; baseline kept at its hand-written 6/6, see below |
 | `interview-brief-summary` | mid | 4/4 | 4/4 | $0.020 | $0.009 | moved |
+| `cover-letter` | mid | 6/6 (v2) | 6/6 (v2) | $0.055 | $0.020 | moved (NS-506) |
+| `udemy-section-skills` | small | 3/6 (real) | 4/6 | $0.011 | $0.0003 | moved (NS-513) |
+
+The rows marked (NS-506) and (NS-513) were recorded in wave 2, inside its own budget (see below);
+NS-480's description of the table and its totals exclude them.
 
 A route that stayed keeps its Opus fixtures and baseline. Mail-classify's baseline was raised to
 its replayed 33/33 (Paul's decision), with the replay's tokens and cost. Cover-letter's real Opus run passed 3 of
 6: all three misses ask follow-up questions the case doesn't expect, and none lets a planted word
-into the letter. Committing it would lower the baseline from its hand-written 6/6, so the
-hand-written fixtures and baseline stay until Paul decides (#1219). The Sonnet comparison used
-the real 3/6, and Sonnet scored below it either way.
+into the letter. Committing it would have lowered the baseline from its hand-written 6/6, so the
+hand-written fixtures and baseline stayed (#1219) until NS-483's prompt v2 replaced them. The Sonnet comparison used
+the real 3/6, and Sonnet scored below it either way. Since then NS-483's prompt v2 recorded 6/6 on
+Opus, and NS-506 recorded it 6/6 on Sonnet and moved the route to `mid` (the v2 row above; see
+below).
 Total model spend for NS-480: $0.421. That is the Opus recordings of form-map ($0.0238),
 cover-letter ($0.0631) and interview-brief-summary ($0.0204); form-map and cover-letter recorded a
 second time, because the first run's files never reached the branch ($0.0238 + $0.0616); and one
@@ -176,7 +183,35 @@ tier recordings; lowering effort on the routes that stayed on `top` is still ope
 Cost per case, Opus → new tier, for the moved routes: job-extract $0.0037 → $0.0001, job-match $0.0026 → $0.0001, question-confirm $0.0019 → $0.00003,
 verification-extract $0.0016 → $0.00004, recruiter-extract $0.0053 → $0.0001,
 profile-extract $0.0099 → $0.0055, answer-draft $0.0094 → $0.0040, resume-tailor $0.0160 →
-$0.0071, positioning-thesis $0.0130 → $0.0028, interview-brief-summary $0.0051 → $0.0023.
+$0.0071, positioning-thesis $0.0130 → $0.0028, interview-brief-summary $0.0051 → $0.0023,
+cover-letter $0.0092 → $0.0033, udemy-section-skills $0.0018 → $0.00003 to $0.00005.
+
+**Wave 2 (2026-12-18).** Recorded inside wave 2's budget (about $1, ceiling $2), each run by Paul
+on his machine.
+
+NS-505 (#1272, 2026-12-18) added 10 synthetic cases to mail-classify: six `recruiter_inbound`
+emails and four near misses. Paul recorded Opus on the 43 cases as the bar (43/43, $0.085043). He
+then recorded Haiku at effort `medium` (39/43, $0.00288063: missed `recruiter-inbound`,
+`recruiter-inbound-call`, `recruiter-inbound-agency-named-client` and `recruiter-inbound-bump`)
+and Sonnet at effort `low` (41/43, $0.0425015: missed `recruiter-inbound` and
+`recruiter-inbound-bump`). Neither matched Opus on every case, so mail-classify stays `top`. The
+baseline rose from 33/33 to Opus's 43/43. Cost per case: Opus $0.00198, Sonnet $0.00099, Haiku
+$0.000067. Spend: $0.130.
+
+Recorded by NS-506 (#1273) on 2026-12-18. Prompt v2 (NS-483) recorded 6/6 on Opus ($0.0554). Paul
+then recorded it once on Sonnet, inside wave 2's budget: 6/6 ($0.0198), with no planted word in
+any letter, so `cover-letter` moved to `mid`. The v1 row's 3/6 on Opus and 2/6 on Sonnet are kept
+above for history. Cost per case: $0.0092 on Opus, $0.0033 on Sonnet. Item 6's "Opus at a lower
+`effort`" step was not tried. Wave 2's budget covered one tier recording, and even at a lower
+effort, Opus's rates are twice Sonnet's for the same tokens.
+
+Recorded by NS-513 (#1274) on 2026-12-18. The route came from NS-501 with hand-written fixtures.
+Paul recorded its six cases on Opus (3/6, $0.010828) and on Haiku at effort `low` (4/6,
+$0.00028175). Haiku passes every case Opus passes, so `udemy-section-skills` moved to `small`.
+Every miss on both models was a skill name the case's `allowed` list lacks ("EXPLAIN Plans",
+"Merge Conflict Resolution", "Containerization"). Neither model listed the skills a planted lecture
+title asked for. The allowed names stay as they are (the orchestrator's decision, delegated by
+Paul, NS-517). Cost per case: $0.0018 on Opus, about $0.00003 to $0.00005 on Haiku.
 
 ## Alternatives considered
 - **A per-route model setting in `.env.app`.** It would let a typo or a copied file move a route

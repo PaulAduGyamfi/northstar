@@ -243,6 +243,14 @@ and never hand its `gmail.modify` token to code that reads mail.
   (`foundBreaker`), never the `source:<ats>` breaker Paul's own boards use (the switch is shared),
   and report a gone board or our own refusal as answered (`atsAnswered`): crawled names are often
   stale. Found boards are polled after his, at most `FOUND_POLLS_PER_PASS` a pass.
+  The job-data provider (NS-514, `jobdata/`, terms in `docs/job-data-apis-terms.md`) is called
+  only through `requestJobData`: its own fixed https host (not `safeFetch`, which it doesn't need
+  for a fixed host), the career-site endpoints in `JOB_DATA_ENDPOINTS` with allowlisted query
+  values, never `active-jb` or another job-board feed, the key only in the `Authorization`
+  header, `redirect: "error"`, `JOB_DATA_MAX_BYTES`, behind `JOB_DATA`, the daily and monthly
+  caps, and the `source:jobdata` switch and breaker. Keep only `parseJobs`' normalized fields,
+  never an `ai_*` or `org_*` field or the raw answer, never feed what it returns into `boardsIn`
+  or the watchlist (§9.7), and never name the provider in the UI.
   A company's own site (NS-283, `research/site.ts`) is read only through `readCompanySite`: a
   domain Paul entered, `companySiteTerms` declared first, `robots.txt` asked first, the home page
   only, through `safeFetch`, and dropped unless it ends on that domain or its `www.` name (whose own
@@ -459,6 +467,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   as for a submission). A driver refusal is `bad_url` (never retried), a navigation its guard
   stopped off the apply host is `not_a_form`, and a browser that fails the WebRTC check is `off`. Never let it fill
   or press, and never read a page with no browser bound through the checking proxy.
+- A job-data provider's postings (NS-515) are stored only through `storeProviderPosting`
+  (`ingest.ts`): an https link, the same dedupe and write path, and never discovery or the
+  watchlist (the provider's terms §9.7), so it drops any `discover` port it is handed. Never feed
+  a provider's boards, companies or links to `discoverBoard`, `boardsIn` or a watch.
 - Job sources declare their terms status (`official-api`, `public-feed`, `user-session-capture`,
   `prohibited`). `prohibited` can't be enabled.
 - Tests run against recorded fixtures of ATS pages and APIs, never the live site.

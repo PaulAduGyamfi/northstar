@@ -8,5 +8,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json && node scripts/copy-static.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
   }
 }

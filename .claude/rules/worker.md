@@ -206,6 +206,9 @@ Since NS-374 (#794 item 31) the posting liveness loop (`src/workflows/posting-ch
 setting: each job site's `source:<ats>` switch and breaker are `checkPass`' own. Counts only cross
 Temporal; a pass failing its 3 attempts is one `jobs.check` letter a pass. Keep it its own loop:
 never fold it into the board poll, where a failing check would hold the poll back or hide.
+Since NS-515 a pass that ran then prunes provider postings past their retention window
+(`prune`, `pruneExpiredProviderPostings`, its own `provider.prune` span, counts only); a prune that
+throws is logged by class and never fails the pass.
 It has no lease across processes (the `running` set covers one worker): `jobs check` run beside it
 could count two quick closed answers as two in a row, so the docs say not to run both.
 Since NS-355 slice 2 the prep planning loop (`src/workflows/prep-plan.ts`,

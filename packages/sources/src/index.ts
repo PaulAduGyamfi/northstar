@@ -131,6 +131,8 @@ export {
   type IngestResult,
   ingestText,
   ingestUrl,
+  type ProviderPosting,
+  storeProviderPosting,
 } from "./ingest.js";
 export {
   checkJobProvenance,
@@ -142,6 +144,30 @@ export {
   renderPage,
 } from "./job-extract-route.js";
 export { JobExtract } from "./job-extract-schema.js";
+// The job-data provider's client (NS-514): career-site endpoints only, behind its setting, caps,
+// kill switch and breaker. No caller yet.
+export {
+  JOB_DATA_MAX_BYTES,
+  JOB_DATA_SUBSYSTEM,
+  JOB_DATA_TIMEOUT_MS,
+  type JobDataPorts,
+  type JobDataResult,
+  requestJobData,
+} from "./jobdata/client.js";
+export {
+  DEFAULT_DAILY_REQUESTS,
+  DEFAULT_MONTHLY_REQUESTS,
+  type JobDataConfig,
+  JobDataSettingError,
+  loadJobDataConfig,
+} from "./jobdata/config.js";
+export {
+  EndpointNotAllowed,
+  JOB_DATA_ENDPOINTS,
+  type JobDataEndpoint,
+  jobDataUrl,
+} from "./jobdata/endpoints.js";
+export { type JobDataPosting, parseExpiredIds, parseJobs } from "./jobdata/postings.js";
 export { findJobPosting, fromJsonLd } from "./jsonld.js";
 // Posting liveness (NS-173), for the worker's own loop (#794 item 31) as well as `jobs check`.
 export {

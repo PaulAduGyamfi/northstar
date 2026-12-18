@@ -3,7 +3,7 @@ import type { CallRecord, LlmGateway, LlmOutcome } from "@northstar/llm";
 import { describe, expect, it } from "vitest";
 import { findDuplicate, samePlace, similarity } from "./dedupe.js";
 import { emptyFields } from "./extraction.js";
-import { type IngestDeps, ingestText, ingestUrl } from "./ingest.js";
+import { type IngestDeps, ingestText, ingestUrl, storeProviderPosting } from "./ingest.js";
 import { jobExtractRoute } from "./job-extract-route.js";
 import type { JobExtract } from "./job-extract-schema.js";
 import { fakeWeb, type Page } from "./test/fake-web.js";
@@ -671,5 +671,61 @@ describe("automatic company discovery (NS-317)", () => {
     await ingestUrl(deps, GH_URL);
     await ingestUrl(deps, GH_URL);
     expect(calls).toBe(1);
+  });
+});
+
+describe("provider postings never reach discovery (NS-515, the provider's terms §9.7)", () => {
+  // A provider posting whose own URL is an ATS board's and whose text links two more boards.
+  const posting = {
+    provider: "fantastic_jobs" as const,
+    providerPostingId: "fj-5001",
+    url: "https://boards.greenhouse.io/globex/jobs/4012399#apply",
+    fields: {
+      ...emptyFields(),
+      title: "Backend Engineer",
+      company: "Globex",
+      description: `${DESCRIPTION} See https://jobs.lever.co/initech and https://jobs.ashbyhq.com/hooli.`,
+      applyUrl: "https://jobs.lever.co/initech/0a0a0a0a-0000-4000-8000-000000000001/apply",
+    },
+  };
+
+  it("saves the posting with its provider and posting id and never calls discovery", async () => {
+    const { deps, store } = setup({});
+    let discovered = 0;
+    // The caller's whole IngestDeps, discover port included: it must be dropped.
+    deps.discover = async () => {
+      discovered += 1;
+    };
+    const result = await storeProviderPosting(deps, [], posting);
+    expect(
+      result.status === "created" ? [result.status, result.jobId, result.method] : result,
+    ).toEqual(["created", "job-1", "provider"]);
+    expect(discovered).toBe(0);
+    expect(store.saves.map((s) => s.source)).toEqual([
+      {
+        url: "https://boards.greenhouse.io/globex/jobs/4012399",
+        method: "provider",
+        ats: null,
+        atsPostingId: null,
+        provider: "fantastic_jobs",
+        providerPostingId: "fj-5001",
+      },
+    ]);
+  });
+
+  it("refuses a provider posting whose link isn't https, storing nothing", async () => {
+    const { deps, store } = setup({});
+    expect(
+      await storeProviderPosting(deps, [], { ...posting, url: "http://careers.example.com/1" }),
+    ).toEqual({ status: "refused", reason: "not_https" });
+    expect(store.saves).toHaveLength(0);
+  });
+
+  it("refuses a provider posting id the database wouldn't take, storing nothing", async () => {
+    const { deps, store } = setup({});
+    expect(
+      await storeProviderPosting(deps, [], { ...posting, providerPostingId: "fj 5001; drop" }),
+    ).toEqual({ status: "refused", reason: "bad_posting_id" });
+    expect(store.saves).toHaveLength(0);
   });
 });
