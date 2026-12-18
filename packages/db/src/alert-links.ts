@@ -172,8 +172,6 @@ async function storedPostings(
         and(
           eq(jobSource.candidateId, owner),
           eq(jobSource.url, sql`coalesce(${leads.employerUrl}, ${checks.employerUrl})`),
-          // One row per URL (NS-528): a provider's source may share an employer source's URL.
-          sql`${jobSource.method} <> 'provider'`,
         ),
       )
       .leftJoin(job, and(eq(job.id, sourceId), eq(job.candidateId, owner)))

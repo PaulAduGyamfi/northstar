@@ -1,5 +1,5 @@
 import { CandidateId } from "@northstar/domain";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { employerSourceJobs, type JobFields, saveIngestedJob } from "./job-write.js";
@@ -9,7 +9,7 @@ import {
   PROVIDER_RETENTION_DAYS,
   pruneExpiredProviderPostings,
 } from "./provider-posting-write.js";
-import { jobSource } from "./schema.js";
+import { domainEvent, job, jobSource } from "./schema.js";
 import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
 
 // A board's source joining a job a job-data provider gave first (NS-528). Synthetic postings only.
@@ -97,6 +97,28 @@ describe("a board poll after the provider (NS-528)", () => {
         .where(eq(jobSource.jobId, jobId))
     ).map((s) => s.method);
     expect(methods.sort()).toEqual(["ats_api", "provider"]);
+  });
+
+  it("writes one job.merged event with the method and source count", async () => {
+    const jobId = await providerFirst();
+    await boardSave();
+    const events = await db
+      .select({ payload: domainEvent.payload })
+      .from(domainEvent)
+      .where(and(eq(domainEvent.type, "job.merged"), eq(domainEvent.aggregate, `job:${jobId}`)));
+    expect(events).toEqual([{ payload: { method: "ats_api", sources: 2 } }]);
+  });
+
+  it("joins the job the caller named, not the provider's, when the caller names one", async () => {
+    await providerFirst();
+    const [other] = await db
+      .insert(job)
+      .values({ candidateId, url: "https://jobs.example.com/other", status: "draft" })
+      .returning({ id: job.id });
+    const otherId = other?.id ?? "";
+    expect(
+      await saveIngestedJob(db, { candidateId, fields, source: boardSource(), mergeInto: otherId }),
+    ).toEqual({ status: "merged", jobId: otherId });
   });
 
   it("stores nothing when the board reads the same posting again", async () => {
