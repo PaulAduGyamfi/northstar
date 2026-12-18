@@ -6,7 +6,9 @@ Open **More → Status → AI help costs** to see estimated spend for today and 
 
 The [LLM gateway](../packages/llm/src/gateway.ts) records costs by route in `llm_spend`, even with no spending limits set. A route is one kind of work, such as matching a job or drafting an answer. The gateway counts replies including refusals. It prices a fallback reply at the rate for the model that answered. If a model has no price in the table, the budget meter uses the highest known cost for that token usage.
 
-The [default model](../packages/llm/src/route.ts) is `claude-opus-5-5`. Routes choose effort separately. For example, mail classification uses low effort and answer drafting and resume tailoring use medium effort. There is no automatic Haiku screening stage. Changing the default tier requires evaluation under [ADR-0006](adr/0006-llm-strategy.md).
+The [default model](../packages/llm/src/route.ts) is `claude-opus-5-5`. Routes choose effort separately. For example, mail classification uses low effort and answer drafting and resume tailoring use medium effort. A route may run on a cheaper tier (Haiku 5.5 or Sonnet 5.5) once its eval, re-recorded on that model, passes as many cases as Opus. Each move is recorded in [ADR-0076](adr/0076-model-tiers-per-route.md) "Moves".
+
+Mail classification stays on Opus. On its 43-case eval (NS-505, 2026-12-18), Opus passed 43 for $0.085, about $0.0020 a case. Sonnet passed 41 for $0.043. Haiku at medium effort passed 39 for $0.0029. Both cheaper models missed recruiter emails, which feed recruiter grading and replies.
 
 ### Rates used by the meter
 
@@ -16,6 +18,7 @@ These are the repository's estimates in US dollars per million tokens. Check pro
 | --- | ---: | ---: | ---: | ---: |
 | `claude-opus-5-5` | $4.00 | $20.00 | $0.20 | $5.00 |
 | `claude-sonnet-5-5` | $2.00 | $10.00 | $0.10 | $2.50 |
+| `claude-haiku-5-5` (prompts up to 100K tokens) | $0.10 | $0.50 | $0.01 | $0.125 |
 | `text-embedding-3-small` | $0.02 | — | — | — |
 
 Multiply the tokens in each category by its rate, add the results and divide by one million. Count cached tokens only in the cache columns. The [request builder](../packages/llm/src/request.ts) marks the stable prefix for caching. Actual cache hits and writes depend on usage.

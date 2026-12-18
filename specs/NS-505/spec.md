@@ -1,6 +1,6 @@
 # NS-505: Find the cheapest model that sorts email as well as Opus, with more recruiter cases
 
-Status: draft
+Status: done
 Requirements: INB-003, RES-009 (spend per application)
 Rules that apply: ADR-0006, ADR-0076 items 6–7 and "Moves", `.claude/rules/llm.md`
 
@@ -25,11 +25,11 @@ too few to judge a cheaper model on the kind that feeds recruiter grading and re
    `docs/cost-model.md` gets the per-case costs.
 
 ## Acceptance criteria
-- [ ] 10 new cases, 6 of them `recruiter_inbound`; the 33 old ones byte-for-byte unchanged.
-- [ ] A real Opus baseline on 43 cases.
-- [ ] Both trials recorded; the choice follows item 4.
-- [ ] `eval --all` passes on the merged branch; `tiers.test.ts` matches the route's model.
-- [ ] Spend recorded, under Paul's $2 ceiling for NS-505..507.
+- [x] 10 new cases, 6 of them `recruiter_inbound`; the 33 old ones byte-for-byte unchanged.
+- [x] A real Opus baseline on 43 cases.
+- [x] Both trials recorded; the choice follows item 4.
+- [x] `eval --all` passes on the merged branch; `tiers.test.ts` matches the route's model.
+- [x] Spend recorded, under Paul's $2 ceiling for NS-505..507.
 
 ## Failure modes
 A cheaper tier that misses any case Opus passes isn't taken. Haiku has no server-side fallback:
@@ -43,3 +43,18 @@ Changing the prompt, the schema or any existing case; other routes.
 
 ## Open questions
 None.
+
+## Result (2026-12-18)
+Paul recorded all three runs on his machine.
+
+| Run | Passed | Tokens in / out | Cost |
+|---|---|---|---|
+| Opus (`top`, effort low) | 43/43 | 6,174 / 2,076 | $0.085043 |
+| Haiku (`small`, effort medium) | 39/43 | 6,174 / 2,995 | $0.00288063 |
+| Sonnet (`mid`, effort low) | 41/43 | 6,174 / 2,074 | $0.0425015 |
+
+Haiku missed `recruiter-inbound`, `recruiter-inbound-call`, `recruiter-inbound-agency-named-client`
+and `recruiter-inbound-bump`. Sonnet missed `recruiter-inbound` and `recruiter-inbound-bump`.
+Neither matches Opus on every case, so `mail-classify` stays on Opus. Only `ns-505` (the cases
+and the 43/43 Opus baseline) merges; the trial branches lowered their baselines and are not
+merged. Spend for NS-505: $0.130 ($0.085043 + $0.00288063 + $0.0425015 = $0.13042513).
