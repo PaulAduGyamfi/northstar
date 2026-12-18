@@ -1,6 +1,6 @@
 # NS-525: Share a Career DNA card through the Publish Gateway
 
-Status: part 1 in review
+Status: part 1 merged (#1318); part 4a in review
 Issue: #1315 · Parent: #1257 · Requirement: DNA-007 · ADR: ADR-0081 (amends ADR-0002 items 3, 4)
 
 ## Why
@@ -25,7 +25,10 @@ only with an approval, revocable, with a view count as the only analytics. ADR-0
    `career-dna-publish-write.ts` (`requestCardPublish`, `publishCard`, `revokeCardLink`).
 3. **The approval kind's exclusions**: batch approve, `readApprovalsToNotify`, push claims, the
    notification's Approve page, and a refusal inside a batch of more than one.
-4. **The API**: `auth: "public"` on `public-card.ts` alone, the `/p/:token` template matcher, HTML
+4. **The API**, in two PRs. **4a** (no table): `auth: "public"` on `public-card.ts` alone,
+   the `/p/:token` template, HTML and SVG answers, the read limits and the public 404, over a
+   storage port, not wired into `bin.ts`. **4b** (after part 2): the port bound to storage, the
+   wiring, and the session endpoints. In full: the `/p/:token` template matcher, HTML
    and SVG response kinds, the in-memory read limits, 404 everywhere, and the session endpoints in
    `career-dna-publish.ts`; the auth test pinning `"public"` and `"none"`.
 5. **The web**: the share panel on the Career DNA page (choices, preview, publish, revoke, the
@@ -52,6 +55,22 @@ only with an approval, revocable, with a view count as the only analytics. ADR-0
 - [x] The hash is stable across key order and changes with any choice.
 - [x] An employer name with `<`, `&`, quotes or a script tag is escaped on the page and in the image.
 - [x] The headers are exactly ADR-0081 item 8's, with a CSP that allows no script.
+
+## Acceptance criteria (part 4a)
+- [x] `"public"` appears in `public-card.ts` alone and `"none"` only in sign-in, passkeys and the
+  Google callbacks (`auth-modes.test.ts`); the server refuses a template, a page or a public mode
+  on any other shape of endpoint.
+- [x] Unknown, revoked, malformed, wrong-path and paused requests under `/p/` get one 404, the same
+  body and headers; a storage failure is a public 500 with the same headers.
+- [x] Every public answer carries ADR-0081 item 8's headers, sets no cookie and reads none.
+- [x] The span carries the template `/p/:token`, never the token or its hash.
+- [x] A page view is counted, an image request isn't; a failed count is a fixed span word.
+- [x] Reads are limited to 60 a minute per token hash and 600 in all, checked before any lookup.
+- [x] A fixed route always wins over a template.
+
+Out of scope for 4a: `bin.ts` wiring, `career-dna-publish.ts`, and the `"public"` exception's
+rule line. AGENTS.md is being shortened (NS-471), so that rule goes in `.claude/rules/api.md`
+with the wiring in 4b, when the endpoint first serves anything.
 
 ## Out of scope
 Hosting (Q-10), a PNG image (needs a dependency), introductions (DNA-009).

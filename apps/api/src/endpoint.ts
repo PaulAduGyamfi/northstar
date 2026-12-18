@@ -28,7 +28,9 @@ export type Endpoint<I = unknown, O = unknown> = {
   // "session": refused with 401 before the body is read unless Paul is signed in.
   // "extension": the same, unless the request carries the extension's own token (NS-128). The two
   // never stand in for each other.
-  auth: "none" | "session" | "extension";
+  // "public" (NS-525, ADR-0081 item 6): only `public-card.ts`'s GETs, a test pins that. No session
+  // is read, the path may hold one `:token` segment, and every refusal is the same public 404.
+  auth: "none" | "session" | "extension" | "public";
   // The largest body this endpoint reads, in bytes (server.ts's MAX_BODY_BYTES when unset).
   maxBodyBytes?: number;
   input: z.ZodType<I>;
@@ -39,7 +41,13 @@ export type Endpoint<I = unknown, O = unknown> = {
   redirect?: (body: O) => string;
   // A GET that returns raw raster image bytes (e.g. a cached company logo) instead of JSON.
   binary?: (body: O) => { contentType: string; bytes: Uint8Array; cacheControl?: string };
+  // A public GET that answers a page or an image as text (NS-525), sent with the public headers.
+  page?: (body: O) => { contentType: PageType; text: string };
 };
+
+// The only kinds a public page may answer.
+export const PAGE_TYPES = ["text/html; charset=utf-8", "image/svg+xml"] as const;
+export type PageType = (typeof PAGE_TYPES)[number];
 
 // Keeps the input and output types tied to their schemas at each definition.
 export function endpoint<I, O>(e: Endpoint<I, O>): Endpoint<I, O> {
