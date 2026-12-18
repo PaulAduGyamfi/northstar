@@ -1,6 +1,6 @@
 # NS-532: Keep the extension key where content scripts can't read it
 
-Status: in progress
+Status: done
 Requirements: NFR-SEC-004 (untrusted pages never get Northstar's credentials)
 Rules that apply: `.claude/rules/extension.md`, ADR-0019 (the extension's scoped key), ADR-0080
 (its later-code note: keep the key where content scripts can't read it)
@@ -28,8 +28,9 @@ minutes, so it must live where no content script can reach it.
 - [ ] `manifest.test.ts` passes unchanged.
 
 ## Failure modes
-An IndexedDB error while saving leaves the old copy in place and shows no "Saved."; the popup's
-existing "Open the extension's options" message covers a key it can't read.
+A store that can't be read makes the popup say "Couldn't read your extension key. Try again."
+(`KEY_UNREADABLE`), never a stuck "Saving…". A failed save on the options page says so and never
+shows "Saved.". A failed move leaves the old copy in place for the next try.
 
 ## Observability
 None: the extension logs nothing about the key.
