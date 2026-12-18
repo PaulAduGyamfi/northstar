@@ -2,7 +2,7 @@
 
 
 Issue #1273 shares the number NS-506 with #1268, whose spec is `spec.md` in this folder.
-Status: waiting for Paul's recording
+Status: done (Paul recorded 2026-12-18: 6/6 on Sonnet, $0.019811; moved to mid)
 Parent: #1257 (workstream 2, wave 2) · Issue: #1273 · Requirements: none new (NS-390's route)
 Rules that apply: ADR-0076 (model tiers per route, "Moves"), ADR-0006, ADR-0013 (evals),
 ADR-0004 (provenance), AGENTS.md "never loosen a threshold".
@@ -26,11 +26,11 @@ application.
    is written into the proposed "Moves" text and `docs/cost-model.md`.
 
 ## Acceptance criteria
-- [ ] The Sonnet recording's pass count and cost are in the PR.
-- [ ] At 6/6, `eval --all` replays cover-letter at 6/6 on `claude-sonnet-5-5` in CI. Below it,
+- [x] The Sonnet recording's pass count and cost are in the PR.
+- [x] At 6/6, `eval --all` replays cover-letter at 6/6 on `claude-sonnet-5-5` in CI. Below it,
       the route, its fixtures and its baseline are unchanged from main.
-- [ ] No case, grader or threshold changed.
-- [ ] Proposed "Moves" text is in the PR (Paul edits the accepted ADR himself).
+- [x] No case, grader or threshold changed.
+- [x] Proposed "Moves" text is in the PR (Paul edits the accepted ADR himself).
 
 ## Out of scope
 Prompt changes, Opus at a lower effort, the drafting caller.
