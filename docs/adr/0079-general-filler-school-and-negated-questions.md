@@ -1,6 +1,6 @@
 # ADR-0079 — The general form filler may fill Paul's school, and his own answer to a question with a "not"
 
-**Status:** Proposed · **Date:** 2026-12-18
+**Status:** Accepted by Paul on 2026-12-18 ("Yes, accept both", in the agent's session; NS-539, #1361). Proposed · **Date:** 2026-12-18
 
 Amends ADR-0034 items 3 and 4, for these two cases only. NS-497 builds it.
 

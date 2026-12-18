@@ -1,5 +1,9 @@
 # ADR-0069 — Score LinkedIn postings as they arrive
 
+**Status:** Partly superseded by [ADR-0077](0077-no-background-linkedin.md) (Paul, 2026-12-18, in
+the agent's session; NS-539, #1361): the parts that rely on ADR-0068's background request no longer
+hold. Details from a posting the user opens and saves still apply.
+
 Accepted for the requested job detail and scoring behavior. This amends items 2
 and 4 of [ADR-0068](0068-linkedin-company-links.md) for SRC-002, SRC-005,
 SRC-006 and UX-014. All other authorization and stop conditions remain in force.
