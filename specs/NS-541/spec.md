@@ -21,12 +21,17 @@ They write ids, codes and keys only, but a database error's message can quote it
 - **Cancellation:** `scrubbed` now also lets Temporal's `CancelledFailure` through, so a cancelled
   activity is reported as cancelled, never as a failed step. Nothing throws one today; this was the
   NS-536 reviewer's note.
-- The worker rule's NS-536 line drops its "don't do this yet" sentence.
+- **Google writes pass:** its own letter (`letterOnce`, for a refused client or a broken grant)
+  now fails a database error by its class only (`GoogleWriteFailed`, retryable), as its `run` call
+  already did. The security review found it.
+- The worker rule's NS-536 line drops its "don't do this yet" sentence, and says never to build a
+  `CancelledFailure` from dynamic text or with a cause.
 
 ## Acceptance criteria
 - [x] Each of the thirteen activities fails a database error by its class only, still retryable.
   Each test fails without the change.
 - [x] `scrubbed` lets a `CancelledFailure` through as it is.
+- [x] The Google writes pass's letter fails by class only, still retryable.
 - [x] Existing tests pass unchanged: no assertion changed.
 - [x] `apps/worker` checks pass.
 
@@ -34,5 +39,5 @@ They write ids, codes and keys only, but a database error's message can quote it
 Unchanged: a letter that can't be recorded is retried by the same policy.
 
 ## Out of scope
-Nothing else in the worker throws raw errors to Temporal. NS-536's reviewers checked the remaining
-activities: their passes already keep only the class.
+Nothing else in the worker throws raw errors to Temporal. The NS-536 and NS-541 reviews checked
+every activity: the rest already keep only the class.

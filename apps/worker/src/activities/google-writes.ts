@@ -95,7 +95,13 @@ export function createGoogleWritesActivities(ports: GoogleWritesPorts) {
   ): Promise<void> {
     const day = (ports.now?.() ?? new Date()).toISOString().slice(0, 10);
     const key = `google.write_pass:${candidateId}:${what}:${why}:${day}`;
-    const result = await ports.recordLetter({ candidateId, what, key, why });
+    let result: Awaited<ReturnType<GoogleWritesPorts["recordLetter"]>>;
+    try {
+      result = await ports.recordLetter({ candidateId, what, key, why });
+    } catch (error) {
+      // The error's class only (NS-541): a database error's message can quote its parameters.
+      throw ApplicationFailure.retryable(errorName(error), "GoogleWriteFailed");
+    }
     if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
   }
 
