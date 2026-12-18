@@ -200,7 +200,11 @@ export {
   type ProfileText,
   targetKeywords,
 } from "./profile-scan/compare.js";
-export { auditLinkedin, type LinkedinCheckFacts, MIN_SKILLS } from "./profile-scan/linkedin.js";
+export {
+  auditLinkedin,
+  LINKEDIN_MIN_SKILLS,
+  type LinkedinCheckFacts,
+} from "./profile-scan/linkedin.js";
 export {
   CANONICAL_QUESTIONS,
   type CanonicalQuestion,
