@@ -9,7 +9,12 @@ import {
 import { loadPrepConfig, type PrepConfig } from "@northstar/funnel";
 import { loadVapidConfig, type VapidConfig } from "@northstar/gateways";
 import { type LlmBudget, type LlmConfig, loadLlmBudget, loadLlmConfig } from "@northstar/llm";
-import { type AlertConfig, loadAlertConfig } from "@northstar/sources";
+import {
+  type AlertConfig,
+  type JobDataConfig,
+  loadAlertConfig,
+  loadJobDataConfig,
+} from "@northstar/sources";
 import { loadPoolLimits, type PoolLimits } from "./pools.js";
 
 // The worker process's settings (NS-225), read in one place. The entry point passes its
@@ -80,6 +85,11 @@ export type WorkerConfig = {
   // `problem` names the setting, never a value.
   // Optional so a config built by hand (tests) needs none.
   prep?: { config: PrepConfig | null; problem: string | null };
+  // The job-data provider (NS-514, NS-527): `JOB_DATA`, its key and the daily and monthly request
+  // caps (`loadJobDataConfig`; a bad value stops the worker at start, naming the setting, never
+  // its value). Its poll starts only while on with a real key. Optional so a config built by
+  // hand (tests) has none.
+  jobData?: JobDataConfig;
 };
 
 export type EmbeddingKey = { apiKey: string; budget: LlmBudget };
@@ -332,5 +342,6 @@ export function loadWorkerConfig(
     googleWrites: googleWrites(env),
     embedding: embeddingKey(env),
     prep: prep(env),
+    jobData: loadJobDataConfig(env),
   };
 }

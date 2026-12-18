@@ -1,5 +1,5 @@
 {
-  "id": "aa4b8860-049e-489b-9afd-960366560ed0",
+  "id": "1e3640cb-fba2-4252-b057-5f3ecd398519",
   "prevId": "43ec85f1-ea32-4bed-ad3b-34690d0eb060",
   "version": "7",
   "dialect": "postgresql",
@@ -1150,50 +1150,6 @@
         }
       },
       "indexes": {
-        "job_source_url_unique": {
-          "name": "job_source_url_unique",
-          "columns": [
-            {
-              "expression": "candidate_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "url",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"job_source\".\"method\" <> 'provider'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "job_source_provider_url_unique": {
-          "name": "job_source_provider_url_unique",
-          "columns": [
-            {
-              "expression": "candidate_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "url",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"job_source\".\"method\" = 'provider'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "job_source_ats_posting_unique": {
           "name": "job_source_ats_posting_unique",
           "columns": [
@@ -1282,7 +1238,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "job_source_url_unique": {
+          "name": "job_source_url_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "candidate_id",
+            "url"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "job_source_method_valid": {
@@ -12897,7 +12862,7 @@
       "checkConstraints": {
         "worker_loop_pass_loop_known": {
           "name": "worker_loop_pass_loop_known",
-          "value": "\"worker_loop_pass\".\"loop\" in ('board_poll', 'job_pipeline', 'decision_relay', 'notify', 'google_inbox', 'google_interviews', 'prep_plan', 'stale_sweep', 'discovery_seed', 'posting_check', 'gmail_drafts', 'prep_writes')"
+          "value": "\"worker_loop_pass\".\"loop\" in ('board_poll', 'job_pipeline', 'decision_relay', 'notify', 'google_inbox', 'google_interviews', 'prep_plan', 'stale_sweep', 'discovery_seed', 'posting_check', 'gmail_drafts', 'prep_writes', 'provider_poll')"
         },
         "worker_loop_pass_outcome_known": {
           "name": "worker_loop_pass_outcome_known",

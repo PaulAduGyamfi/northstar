@@ -101,6 +101,8 @@ import {
 // slice. Every value is read back before the click, and the form is read again right before it.
 
 const FORM_PROBLEM = "northstar.apply.form_problem";
+// How many optional fields the page keeps hidden were left out of the form (NS-520): a count only.
+const UNDRAWN_FIELDS = "northstar.apply.undrawn_fields";
 // Ashby's application page has no <form> (NS-373): on its host the page is read with
 // `collectAshbyPage`, fields are found page-wide (the reader checked each locator names exactly its
 // own control in the application container), and the one submit button is Ashby's own class.
@@ -111,6 +113,11 @@ const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not
 // Lever's host and its shown "Submit application" button (NS-467): pressed instead of the form's
 // hidden hCaptcha submit, which Lever's own script presses after its invisible check.
 const LEVER_HOST = "jobs.lever.co";
+// Lever's cookie notice (NS-521, its public receipt pages) has untyped "Dismiss", "Accept" and
+// "Deny" buttons that stay on the receipt page. They are no form's submit button, so on Lever alone
+// they don't keep a sent form from counting as gone. Any other button, or any <form>, still does.
+const LEVER_LEFT =
+  'button[type="submit"], input[type="submit"], button:not([type]):not(.cc-btn.cc-dismiss, .cc-btn.cc-allow, .cc-btn.cc-deny)';
 const LEVER_SUBMIT = 'button[type="button"]#btn-submit';
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
 // The initial request can leave Ashby's spinner up longer than the receipt takes: recorded
@@ -597,6 +604,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         page: GenericFormPage;
         getMethod: boolean;
         leverPress?: boolean;
+        undrawn?: number;
       }
     | { kind: "other"; ashbyProblem?: string; genericProblem?: string }
   > {
@@ -627,6 +635,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       if (!quiet) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, generic.problem);
       return { kind: "other", genericProblem: generic.problem };
     }
+    if (!quiet && generic.undrawn !== undefined)
+      trace.getActiveSpan()?.setAttribute(UNDRAWN_FIELDS, generic.undrawn);
     const facts = collected.facts[generic.formIndex];
     // Both readers walk the page's forms in the same order, in two separate reads: a different
     // count means a script changed the page between them, and nothing is judged on a mix.
@@ -669,6 +679,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       page: generic.page,
       getMethod: facts.getMethod,
       leverPress,
+      undrawn: generic.undrawn,
     };
   }
 
@@ -1064,6 +1075,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         lastProblem = problem ?? null;
         return { kind: "page", url: page.url() };
       }
+      // Reads while opening are quiet, so the count is set here, once, for the form Paul is shown.
+      if (now.undrawn !== undefined)
+        trace.getActiveSpan()?.setAttribute(UNDRAWN_FIELDS, now.undrawn);
       approvedPage = formUrl;
       form = {
         index: now.index,
@@ -1536,7 +1550,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         const formGone =
           (!workdaySubmitted || !(await page.locator(WORKDAY_NEXT).count())) &&
           (await page.locator(FORMS).count()) === 0 &&
-          (await page.locator(SUBMIT_SELECTOR).count()) === 0;
+          (await page.locator(host === LEVER_HOST ? LEVER_LEFT : SUBMIT_SELECTOR).count()) === 0;
         if (page.url() !== shownAt) return { kind: "page", url: page.url() };
         return {
           kind: "page",

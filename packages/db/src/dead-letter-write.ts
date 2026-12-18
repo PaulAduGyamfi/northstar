@@ -67,6 +67,9 @@ export const DEAD_LETTER_KINDS = [
   // #794 item 31: a pass of the worker's hourly posting liveness check that kept failing
   // (apps/worker posting-check.ts).
   "jobs.check",
+  // NS-527: a pass of the worker's job-data provider poll that kept failing (apps/worker
+  // provider-poll.ts). Its own kind: it runs every few hours, not every minute like the board poll.
+  "jobs.provider",
   // NS-320 slice 3: a pass of the worker's Gmail or Calendar reads with the stored grant that kept
   // failing (apps/worker google-reads.ts).
   "google.read_pass",

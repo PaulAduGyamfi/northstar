@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
+import { type Span, trace } from "@opentelemetry/api";
 import { type Browser, chromium } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isGenericConfirmation } from "../generic-confirmation.js";
 import type { DriverPage } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
@@ -79,6 +80,111 @@ describe.runIf(RUNS)("generic receipt on a real Chromium page", () => {
   }, 30_000);
 });
 
+// Lever's survey (NS-520, recorded 2026-12-18): an optional signature section drawn only once the
+// question above it is answered.
+describe.runIf(RUNS)("a form with a hidden optional section on a real Chromium page", () => {
+  const SURVEY = `<!doctype html><html><head><style>.away, .list > select { display: none }</style></head><body>
+<form id="application" method="post">
+  <label for="first">First name</label><input id="first" name="first" required>
+  <label for="status">Disability status</label>
+  <select id="status" name="status"><option value="">Select</option><option>Yes</option></select>
+  <div class="away" id="signature">
+    <label>Name<input name="signature" type="text"></label>
+    <label>Date<input name="signed" type="text"></label>
+  </div>
+  <div style="visibility: hidden"><label>City<input name="city" type="text"></label></div>
+  <details><summary>More</summary><label>Nickname<input name="nick" type="text"></label></details>
+  <div class="away"><label>Team<select name="team"><option>One</option></select></label></div>
+  <div class="list">Level <button type="button">Choose</button>
+    <select name="level" aria-label="Level"><option>Senior</option></select></div>
+  <button type="submit">Submit application</button>
+</form>
+<script>
+let sent = 0;
+document.getElementById('status').addEventListener('change', () => {
+  document.getElementById('signature').className = '';
+});
+document.getElementById('application').addEventListener('submit', (event) => {
+  event.preventDefault();
+  document.title = 'sent ' + ++sent;
+  history.pushState({}, '', '/jobs/42/thanks');
+  document.body.innerHTML = '<h1>Thank you for applying. We received your application.</h1>';
+});
+</script></body></html>`;
+  const first = { locator: "first", kind: "text", value: "Ada", optionIndex: null } as const;
+
+  async function survey(
+    run: (
+      driver: ReturnType<typeof createGenericDriver>,
+      title: () => Promise<string>,
+    ) => Promise<void>,
+  ) {
+    const context = await browser.newContext();
+    try {
+      await context.route("**/*", (route) =>
+        route.request().url() === APPLY
+          ? route.fulfill({ status: 200, contentType: "text/html", body: SURVEY })
+          : route.abort(),
+      );
+      const page = await context.newPage();
+      const driver = createGenericDriver({
+        page: page as unknown as DriverPage,
+        context: context as unknown as GuardContext,
+        host: HOST,
+        checks: {
+          isPublicAddress: () => true,
+          resolvesPublic: async () => true,
+          prohibited: () => false,
+        },
+        stepTimeoutMs: 15_000,
+        onClose: async () => {},
+      });
+      await run(driver, () => page.title());
+    } finally {
+      await context.close();
+    }
+  }
+
+  it(
+    "doesn't list the fields nobody can see, and sends the form without them",
+    () =>
+      survey(async (driver, title) => {
+        // The read before approval says how many were left out, never which.
+        const setAttribute = vi.fn();
+        const active = vi
+          .spyOn(trace, "getActiveSpan")
+          .mockReturnValue({ setAttribute } as unknown as Span);
+        const opened = await driver.open(APPLY).finally(() => active.mockRestore());
+        expect(setAttribute).toHaveBeenCalledWith("northstar.apply.undrawn_fields", 5);
+        expect(opened.kind === "form" && opened.page.fields.map((f) => f.locator)).toEqual([
+          "first",
+          "status",
+          // The page draws its own list over this one, so a person is asked it.
+          "level",
+        ]);
+        await driver.fillAndSubmit([first], []);
+        expect(await title()).toBe("sent 1");
+      }),
+    30_000,
+  );
+
+  it(
+    "stops before the press when an answer brings up fields nobody approved",
+    () =>
+      survey(async (driver, title) => {
+        expect((await driver.open(APPLY)).kind).toBe("form");
+        await expect(
+          driver.fillAndSubmit(
+            [first, { locator: "status", kind: "select", value: "Yes", optionIndex: 0 }],
+            [],
+          ),
+        ).rejects.toThrow("the form changed since it was opened");
+        expect(await title()).toBe("");
+      }),
+    30_000,
+  );
+});
+
 describe.runIf(RUNS)("discovering application forms on a real Chromium page", () => {
   const posting = `https://${HOST}/jobs/42`;
   const submitted = [{ locator: "first", kind: "text", value: "Ada", optionIndex: null }] as const;
@@ -121,6 +227,8 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     "this.action=this.action.replace('globex','other')",
     "this.method='get';this.action=this.action.replace('/apply','/thanks')",
     "event.preventDefault();history.pushState({},'',location.pathname.replace('/apply','/thanks'));document.body.innerHTML='<h1>Thanks for applying.</h1>'",
+    // Lever's own receipt words (NS-521) prove nothing either while no POST went out.
+    "event.preventDefault();history.pushState({},'',location.pathname.replace('/apply','/thanks'));document.body.innerHTML='<h3>Application submitted!</h3>'",
   ])(
     "refuses an altered or missing hosted POST %#",
     async (script) => {
@@ -141,6 +249,64 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
       );
     },
     30000,
+  );
+
+  // Lever's receipt page as recorded 2026-12-18: its words, and its cookie notice's buttons.
+  const NOTICE = `<div class="message"><button class="button button-sm cc-btn cc-dismiss">Dismiss</button>
+    <button class="button cc-btn cc-allow">Accept</button>
+    <button class="button cc-btn cc-deny">Deny</button></div>`;
+  it.each([
+    ["the receipt page", "/thanks", "<h3>Application submitted!</h3>", true],
+    ["the form again", "/apply", `${HTML.split("<script>")[0]}`, false],
+    [
+      "its words with another button",
+      "/thanks",
+      "<h3>Application submitted!</h3><button>Send</button>",
+      false,
+    ],
+    ["its words with a form", "/thanks", "<h3>Application submitted!</h3><form></form>", false],
+    ["no receipt words", "/thanks", "<h3>Backend Engineer</h3>", false],
+  ])(
+    "after Lever's one POST goes out, judges %s",
+    async (_name, path, shown, sent) => {
+      const host = "jobs.lever.co";
+      const posting = `https://${host}/globex/00000000-0000-4000-8000-000000000011`;
+      const context = await browser.newContext();
+      let posts = 0;
+      try {
+        await context.route("**/*", (route) => {
+          const request = route.request();
+          if (request.url() !== `${posting}/apply`) return route.abort();
+          const post = request.method() === "POST";
+          if (post) posts++;
+          // Lever redirects; the answer moves itself, since a redirect hop isn't routed here.
+          const body = post
+            ? `<script>history.replaceState({}, "", "/globex/00000000-0000-4000-8000-000000000011${path}")</script>${NOTICE}${shown}`
+            : HTML.split("<script>")[0] + NOTICE;
+          return route.fulfill({ status: 200, contentType: "text/html", body });
+        });
+        const page = await context.newPage();
+        const driver = createGenericDriver({
+          page: page as unknown as DriverPage,
+          context: context as unknown as GuardContext,
+          host,
+          checks: {
+            isPublicAddress: () => true,
+            resolvesPublic: async () => true,
+            prohibited: () => false,
+          },
+          stepTimeoutMs: 15_000,
+          onClose: async () => {},
+        });
+        expect((await driver.open(`${posting}/apply`)).kind).toBe("form");
+        const after = await driver.fillAndSubmit(submitted, []);
+        expect(posts).toBe(1);
+        expect(isGenericConfirmation(`${posting}/apply`, after)).toBe(sent);
+      } finally {
+        await context.close();
+      }
+    },
+    30_000,
   );
 
   it("selects and verifies the last of 249 countries before submitting", async () => {

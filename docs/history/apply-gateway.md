@@ -328,8 +328,21 @@ application page and filled only with his own `this_application` answer, never a
 one, and the drafter is never offered it. Its list of up to 100 choices reaches him whole or not
 at all (ADR-0079). The Gate checks both again, and both always get his package review.
 
+NS-521: Lever's receipt page (the posting's `/thanks`) says only "Application submitted!", so a sent
+Lever application would end with no clear receipt. `isGenericConfirmation` takes those words on
+`jobs.lever.co` only, under every existing rule; the page is public, so the form's POST must still
+have gone out first. Never take the short words on another site. The page's cookie notice buttons
+(`cc-btn`) no longer count as a submit button left over, on that host only.
+
 NS-498: a "check all that apply" group on a general filler page could be answered by nobody, since
 one answer picked one option. Paul now ticks the boxes on the application page. The answer is his
 labels, one per line, bound to the whole list (`genericSelectionId`); the package carries their
 places (`optionIndexes`), and the driver ticks exactly those, clears the rest and reads them back.
 Groups of 2 to 50 clear, distinct labels qualify; only his own answer ever ticks several.
+
+NS-520: the general filler's reader listed an optional field inside a hidden section (Lever's
+disability signature), mapped its "Name" to the candidate's full name, and the browser waited its
+whole limit to type there. `collectGenericPage` now leaves out an optional text or dropdown field
+the page doesn't draw, by the browser's layout and never by an ancestor's `aria-hidden`. Required
+fields, box groups and uploads are read as before. An answer that brings such a section up still
+stops before the press: nobody approved its fields.

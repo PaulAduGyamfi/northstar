@@ -1033,7 +1033,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   job's first source is the provider's (where its text came from). Never hard-delete a provider job
   or weaken a trigger to erase a copy. `job.provider_removed` carries ids, the reason and an erased
   flag only.
-  Since NS-528 (migration 0187) URL uniqueness on `job_source` is per kind: one employer source
+  Since NS-528 (migration 0188) URL uniqueness on `job_source` is per kind: one employer source
   (any method but `provider`) and one provider source per candidate and URL. An employer save whose
   only match is a provider's source joins the caller's `mergeInto`, else that provider job when the
   board names the same role (`sameRole`: title and company), else gets its own job; never let a URL

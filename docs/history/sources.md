@@ -317,3 +317,10 @@ Where the two disagree, AGENTS.md and the code win.
   only in its header, no redirects, `JOB_DATA_TIMEOUT_MS`, `JOB_DATA_MAX_BYTES`. Postings are
   Zod-normalized (`parseJobs`): no `ai_*` or `org_*` field, only `source_type` "ats", https and not
   prohibited. No caller yet.
+- The job-data provider's poll (NS-527): `providerQuery` (`jobdata/query.ts`) builds one
+  `active-ats` request a pass from Paul's stored preferences: `time_frame=24h`, `limit=100`,
+  plain text, his titles (and places, unless he wants remote work) as the provider's quoted
+  `OR` phrases (at most 10 of 80 characters, cleaned to the allowlist's `PHRASES`, which now
+  admits `title` and `location`); no title, no request. `providerPass` (`jobdata/pass.ts`) saves
+  each posting through `storeProviderPosting` (dedupe against stored jobs and the batch, never
+  discovery) with only the posting's own fields, and answers counts and codes.

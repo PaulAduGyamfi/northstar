@@ -14,7 +14,7 @@ provider source by URL and stores nothing. The job stays provider-only, so:
   still be live.
 
 ## Behavior
-- **Uniqueness per kind.** URL uniqueness on `job_source` becomes per kind (migration 0187):
+- **Uniqueness per kind.** URL uniqueness on `job_source` becomes per kind (migration 0188):
   - one employer source (any method but `provider`) per candidate and URL;
   - one provider source per candidate and URL.
 

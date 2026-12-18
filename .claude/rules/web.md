@@ -477,6 +477,11 @@ are CSS variables in `apps/web/app/globals.css`.
 - Pipeline metrics (NS-208, `/pipeline/metrics`, `src/metrics.ts`): every rate shows its count,
   and one with too few data points reads "3 of 5, too few yet for a percentage", never a
   percentage (DX-003, NS-312).
+  Since NS-509 it also has "Where your search loses people" (`diagnostics-section.tsx`, words in
+  `src/search-diagnostics.ts`), read apart from `GET /pipeline/diagnostics` so it fails alone. It
+  words every code itself and leaves an unknown one out. A thin step reads "Too few yet", and the
+  screening-filter note shows only when the API's `knockout` says so; never a threshold of the
+  page's own. Its lines are built from numbers, so its test runs `tooHard` over every one.
 - Growth plan under Career DNA (NS-214, `/grow`, `src/grow.ts`) shows each track's figures through `trackCard`
   and a review through `reviewLines`, every status in words and no guilt copy (UX-032: never
   "missed", "behind" or a broken streak). A check-in form keeps one idempotency key until a save
