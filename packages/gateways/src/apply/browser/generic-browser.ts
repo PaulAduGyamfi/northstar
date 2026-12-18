@@ -1442,7 +1442,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         // sends it once its invisible check has answered (NS-529). The page was already quiet, so
         // "networkidle" alone returns at once, and closing then would stop the form from going out.
         // Only watch here, never press: until the page moves on (a refused send moves it to the
-        // browser's own error page), a check is shown, or the step's time is spent.
+        // browser's own error page), a check is shown before the form went out, or the time is spent.
         if (hosted) {
           let until = Date.now() + timeout;
           const deadline = Date.now() + LIVE_CHECK_MS;
@@ -1568,8 +1568,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       guard();
       if (!onHosts([host], page.url())) throw new DriverError("the page left the apply host");
       const after = challengeOf(checkCollected(await page.evaluate(collectPage, "facts")).signals);
-      // A check shown after the form's one POST left says nothing about whether the site took it.
       if (after === "captcha") privateVerification = true;
+      // A check shown after the form's one POST left says nothing about whether the site took it.
       if (after !== null && !(hosted && posted)) return { kind: "challenge", challenge: after };
       // A script can show a success screen after preventing the POST, or
       // even after a blocked request. A hosted form has exactly one send.

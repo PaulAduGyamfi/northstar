@@ -425,7 +425,8 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     // How long a passed puzzle stays, and whether the site answers the form with no new page and
     // another puzzle.
     // `quiet`: the first check passes by itself, so the press sends the form with no puzzle first.
-    // `slow`: the site answers the form after 3 s, with a puzzle shown meanwhile.
+    // `slow`: the site answers with no new page, shows a puzzle, and says it took the form 3 s
+    // later on the same page (a made-up page: Lever's own answer is a new page).
     { stays = 0, again = false, quiet = false, slow = false } = {},
   ) {
     const host = "jobs.lever.co";
@@ -456,6 +457,10 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
           else {
             document.getElementById("application").submit();
             if (${again || slow}) setTimeout(() => { box.style.visibility = "visible"; }, 500);
+            if (${slow}) setTimeout(() => {
+              history.replaceState({}, "", "${path}/thanks");
+              document.body.innerHTML = "<h3>Application submitted!</h3>";
+            }, 3000);
           }
         }, ${stays} + 1000);
       };
@@ -464,7 +469,7 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     let posts = 0;
     let presses = 0;
     try {
-      await context.route("**/*", async (route) => {
+      await context.route("**/*", (route) => {
         const request = route.request();
         const url = request.url();
         if (url.startsWith(puzzle))
@@ -475,8 +480,7 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
         if (url !== apply) return route.abort();
         const post = request.method() === "POST";
         if (post) posts++;
-        if (post && again) return route.fulfill({ status: 204 });
-        if (post && slow) await new Promise((resolve) => setTimeout(resolve, 3000));
+        if (post && (again || slow)) return route.fulfill({ status: 204 });
         const body = post
           ? `<script>history.replaceState({}, "", "${path}/thanks")</script><h3>Application submitted!</h3><p>Private words</p>`
           : lever;
@@ -593,15 +597,14 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     );
   }, 30_000);
 
-  it("still waits for a slow receipt when a puzzle shows after the form went out", async () => {
+  it("still waits for the receipt when a puzzle shows after the form went out", async () => {
     const verify = vi.fn(async () => {});
     await leverPuzzle(
       1,
       () => verify,
       (_after, seen) => {
         expect(verify).not.toHaveBeenCalled();
-        // The page can't be read until the site answers, so the receipt is all the driver sees.
-        expect(seen).toMatchObject({ posts: 1, presses: 1, receipt: true });
+        expect(seen).toEqual({ posts: 1, presses: 1, picture: null, receipt: true });
       },
       undefined,
       { slow: true, quiet: true },

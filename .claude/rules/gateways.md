@@ -531,8 +531,8 @@ check there.
 
 NS-529: on a hosted form site the form may be sent by the site's own script, seconds after the press
 (Lever's, once its invisible check answers). After the press the driver watches until the page moves
-on (a refused send moves it too), a check shows (on Lever, a person may pass it in the app first,
-NS-533) or the step's time is spent. It only watches:
+on (a refused send moves it too), a check shows before the form's POST left (on Lever, a person may
+pass it in the app first, NS-533) or the step's time is spent. It only watches:
 never press again there, and never go back to "networkidle" alone, which returns at once on a quiet
 page. `northstar.apply.form_posted` false is never a reason to apply again by itself.
 

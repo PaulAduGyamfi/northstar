@@ -28,7 +28,8 @@ signed-in person in the app for up to two minutes.
 
 - Only clicks are relayed. A puzzle that asks to drag a piece can't be passed in the app: it times
   out and the application waits for a person, as before.
-- Only Ashby and Lever. Another site's check still stops the run at once.
+- Only Ashby and Lever. Another site's check, shown before the form went out, still
+  stops the run at once.
 - Nobody at the screen within two minutes: the run stops. Nothing is sent unless the puzzle was
   passed in its last moments. If the puzzle closes itself, the stop says "no clear receipt".
 - Lever's live puzzle was not seen before this was built: Northstar keeps no picture of a check.
@@ -38,5 +39,5 @@ signed-in person in the app for up to two minutes.
 In a real Chromium, on a synthetic Lever page: one and two puzzles passed send the form once from
 one press, with the receipt known and only its words kept; a puzzle nobody passes sends nothing and
 is offered once; a passed puzzle that stays a moment still sends; one shown after the send is
-not offered; a signed-in person's click through the real relay reaches the puzzle's frame, with
+not offered, leaves no picture and doesn't end the wait for the receipt; a signed-in person's click through the real relay reaches the puzzle's frame, with
 hCaptcha's hidden frame beside it. The app names the site in its messages.
