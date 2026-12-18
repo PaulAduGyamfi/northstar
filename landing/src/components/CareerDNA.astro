@@ -1,0 +1,40 @@
+---
+import { evidence } from '../examples.js';
+---
+
+<section id="dna">
+  <div class="glimmer"></div>
+  <div class="section-head">
+    <div class="eyebrow">
+      <span>✦</span> CAREER DNA
+    </div>
+    <h2>
+      See your <i>strengths.</i>
+    </h2>
+    <p>Explore the skills behind your work. See which projects prove them and where you can grow.</p>
+  </div>
+  <div class="strands">
+    <canvas id="helix" aria-hidden="true"></canvas>
+  </div>
+  <div class="dna-tabs">
+    <button data-skill="0" aria-pressed="true">
+      Design systems
+    </button>
+    <button data-skill="1">Research</button>
+    <button data-skill="2">Prototyping</button>
+  </div>
+  <p id="example" aria-live="polite">
+    {evidence[0]}
+  </p>
+  <button class="cta light" data-panel="join">
+    Join the waitlist{' '}
+    <svg>
+      <use href="#arr" />
+    </svg>
+  </button>
+  <button class="motion" aria-label="Pause animations">
+    <svg>
+      <use href="#pause" />
+    </svg>
+  </button>
+</section>
