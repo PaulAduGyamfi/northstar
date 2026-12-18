@@ -24,6 +24,11 @@ export class EndpointNotAllowed extends Error {
 const WHOLE = /^(0|[1-9]\d{0,9})$/;
 const LIMIT = /^([1-9]\d{0,2}|1000)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?Z?)?$/;
+// The provider's documented search syntax for `title` and `location` (NS-527): quoted phrases
+// joined by " OR ", at most 10, each 1-80 letters, digits, spaces or `.,'&+#/()-`. The quotes
+// keep a phrase literal; nothing else (no operator, quote or control character) can be sent.
+const PHRASE = '"[\\p{L}\\p{N} .,\'&+#/()-]{1,80}"';
+export const PHRASES = new RegExp(`^${PHRASE}(?: OR ${PHRASE}){0,9}$`, "u");
 const QUERY: Record<JobDataEndpoint, Record<string, RegExp>> = {
   "active-ats": {
     time_frame: /^(1h|24h|7d|6m)$/,
@@ -33,6 +38,8 @@ const QUERY: Record<JobDataEndpoint, Record<string, RegExp>> = {
     // Plain text only: the provider warns raw HTML "can contain malicious code" (terms §8.2).
     description_format: /^text$/,
     date_posted_gte: DATE,
+    title: PHRASES,
+    location: PHRASES,
   },
   "expired-ats": { time_frame: /^(1h|1d|1m|6m)$/ },
   "modified-ats": {
