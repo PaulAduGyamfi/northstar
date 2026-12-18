@@ -334,6 +334,12 @@ Lever application would end with no clear receipt. `isGenericConfirmation` takes
 have gone out first. Never take the short words on another site. The page's cookie notice buttons
 (`cc-btn`) no longer count as a submit button left over, on that host only.
 
+NS-529: Lever's script sends the form only after its invisible check answers, but the driver read the
+page right after the press and ended the run, which refuses a late send and shows "no clear receipt".
+This was reproduced in a local Chromium, not seen live, so whether earlier stopped applications went
+out is unknown. On hosted form sites the driver now watches after the press until the page moves on
+(a refused send moves it too), a check shows or the step's time is spent. It never presses again.
+
 NS-498: a "check all that apply" group on a general filler page could be answered by nobody, since
 one answer picked one option. Paul now ticks the boxes on the application page. The answer is his
 labels, one per line, bound to the whole list (`genericSelectionId`); the package carries their

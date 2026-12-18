@@ -522,6 +522,12 @@ Lever's host alone, and only after the form's POST went out, since anyone can op
 cookie notice's untyped Dismiss, Accept and Deny buttons alone are left out of the "form is gone"
 check there.
 
+NS-529: on a hosted form site the form may be sent by the site's own script, seconds after the press
+(Lever's, once its invisible check answers). After the press the driver watches until the page moves
+on (a refused send moves it too), a check shows or the step's time is spent. It only watches:
+never press again there, and never go back to "networkidle" alone, which returns at once on a quiet
+page. `northstar.apply.form_posted` false is never a reason to apply again by itself.
+
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one
 over more than one control, or one the field's own label contradicts), and leaves out, never fills,
