@@ -5,7 +5,7 @@ import {
   mergeAiProjectFrames,
   saveProjectSnapshot,
 } from "./ai-project.js";
-import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
+import { extensionKeys, readSettings } from "./key-store.js";
 import {
   isUdemyCourseUrl,
   type UdemySnapshot,
@@ -29,13 +29,8 @@ type BackgroundMessage = {
   frame?: unknown;
 };
 
-async function readSavedSettings() {
-  const stored = await chrome.storage.local.get(["apiOrigin", "token"]);
-  return checkSettings({
-    apiOrigin: String(stored.apiOrigin ?? DEFAULT_API_ORIGIN),
-    token: String(stored.token ?? ""),
-  });
-}
+// The key comes from the extension's own store (NS-532), never chrome.storage.local.
+const readSavedSettings = () => readSettings(chrome.storage.local, extensionKeys());
 
 async function handleUdemyProgress(snapshot: UdemySnapshot): Promise<void> {
   const fp = udemyFingerprint(snapshot);

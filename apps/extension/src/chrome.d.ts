@@ -6,6 +6,7 @@ declare namespace chrome {
     const local: {
       get(keys: string[]): Promise<Record<string, unknown>>;
       set(items: Record<string, string>): Promise<void>;
+      remove(keys: string[]): Promise<void>;
     };
   }
   namespace tabs {
