@@ -1,0 +1,28 @@
+---
+const { score, hero = false } = Astro.props;
+---
+
+<span class="score" role="img" aria-label={score + ' out of 100 match'}>
+  <svg viewBox="0 0 50 50">
+    {hero && (
+      <defs>
+        <linearGradient id="scorecolor" x1=".1" y1="1" x2=".9" y2="0">
+          <stop stop-color="#009c78" />
+          <stop offset=".5" stop-color="#1fdaad" />
+          <stop offset="1" stop-color="#8bec86" />
+        </linearGradient>
+      </defs>
+    )}
+    <circle cx="25" cy="25" r="21" stroke="#cae8e9" />
+    <circle
+      id={hero ? 'mark' : undefined}
+      stroke="url(#scorecolor)"
+      cx="25"
+      cy="25"
+      r="21"
+      pathLength="100"
+      stroke-dasharray={score + ' 100'}
+    />
+  </svg>
+  <b>{score}</b>
+</span>
