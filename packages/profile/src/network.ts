@@ -85,8 +85,12 @@ export function connectedDate(raw: string): string | null | "bad" {
 export function workDomain(raw: string): string | null {
   const first = raw.split(":::")[0]?.trim() ?? "";
   const at = first.lastIndexOf("@");
-  if (at < 1) return null;
-  const domain = normalizeDomain(first.slice(at + 1));
+  return at < 1 ? null : keptDomain(first.slice(at + 1));
+}
+
+// A domain worth keeping: a plain domain that isn't freemail or shared by many companies.
+export function keptDomain(raw: string): string | null {
+  const domain = normalizeDomain(raw);
   return domain === null || isSharedDomain(domain) ? null : domain;
 }
 

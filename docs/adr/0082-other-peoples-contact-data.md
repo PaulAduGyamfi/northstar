@@ -47,8 +47,9 @@ someone else's name and employer, or how it lets Paul remove them.
 
 ## Consequences
 - The import is all or nothing and safe to repeat (the same SHA-256 stores nothing).
-- A forgotten person comes back if Paul imports the same file again; the page says so. Keeping a
-  "never again" list would mean storing who was forgotten.
+- The same file again changes nothing, so a forgotten person stays forgotten. A newer file that
+  still lists them brings them back; the page says so. Keeping a "never again" list would mean
+  storing who was forgotten. Never "fix" the unchanged answer into restoring people Paul deleted.
 - Watched boards can't be matched by name (`company_watch` has no company), so job pages match
   any job's company instead.
 - A later outreach ticket must add any new field through this record, not around it.

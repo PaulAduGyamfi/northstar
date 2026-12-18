@@ -34,7 +34,8 @@ export function parseCsvRows(
         i++;
       } else if (c === '"') quoted = false;
       else {
-        if (c === "\n") line++;
+        // A line end inside quotes: LF, CRLF (counted at its LF) or a lone CR.
+        if (c === "\n" || (c === "\r" && src[i + 1] !== "\n")) line++;
         field += c;
       }
     } else if (c === '"' && field === "") quoted = true;

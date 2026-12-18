@@ -12,7 +12,8 @@ export const NETWORK_INTRO =
 export const NETWORK_KEEPS =
   "It keeps each person's name, company, job title and when you connected. It never keeps an email address, a phone number or a profile link.";
 export const NETWORK_SENDS = "Northstar never contacts anyone on this list.";
-export const COME_BACK = "People you forget come back if you add the same file again.";
+export const COME_BACK =
+  "Someone you forget stays forgotten until you add a newer file that lists them.";
 export const LINKEDIN_HOW =
   "On LinkedIn, ask for a copy of your data and pick Connections. You get a file named Connections.csv.";
 export const CONTACTS_HOW = "From Google Contacts or Outlook, export your contacts as a CSV file.";

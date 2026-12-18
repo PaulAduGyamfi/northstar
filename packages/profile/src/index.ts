@@ -189,6 +189,7 @@ export {
 // The people Paul knows, from his own LinkedIn or contacts export (NS-531, OUT-003).
 export {
   connectedDate,
+  keptDomain,
   MAX_NETWORK_ROWS,
   NETWORK_CODES,
   NETWORK_KINDS,

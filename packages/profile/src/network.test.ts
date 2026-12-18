@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   connectedDate,
+  keptDomain,
   MAX_NETWORK_ROWS,
   networkCompanyKey,
   parseNetwork,
@@ -20,8 +21,8 @@ const LINKEDIN = [
 
 const CONTACTS = [
   "Name,Given Name,Family Name,E-mail 1 - Value,Organization 1 - Name,Organization 1 - Title,Phone 1 - Value",
-  "Dee Park,Dee,Park,dee@umbrella.example ::: dee.park@gmail.com,Umbrella,Designer,555-0100",
-  "Eli Moss,Eli,Moss,eli@gmail.com,,,555-0101",
+  "Dee Park,Dee,Park,dee@umbrella.example ::: dee.park@home.example,Umbrella,Designer,555-0100",
+  "Eli Moss,Eli,Moss,,,,555-0101",
 ].join("\n");
 
 describe("parseNetwork (NS-531)", () => {
@@ -57,7 +58,7 @@ describe("parseNetwork (NS-531)", () => {
       kept.includes("linkedin.com"),
       kept.includes("@"),
       kept.includes("555-01"),
-      kept.includes("gmail.com"),
+      kept.includes("home.example"),
     ]).toEqual([false, false, false, false]);
   });
 
@@ -97,6 +98,14 @@ describe("parseNetwork (NS-531)", () => {
 
   it("counts lines inside a quoted field, so the line named is the line in the file", () => {
     const text = 'Name,Company,Job Title\n"Ana Ruiz","Initech","Lead\nEngineer"\n,Globex,PM\n';
+    expect(parseNetwork(text)).toEqual({
+      ok: false,
+      problems: [{ line: 4, code: "no_name", column: "name" }],
+    });
+  });
+
+  it("counts an old-style line end inside a quoted field too", () => {
+    const text = 'Name,Company,Job Title\n"Ana Ruiz","Initech","Lead\rEngineer"\n,Globex,PM\n';
     expect(parseNetwork(text)).toEqual({
       ok: false,
       problems: [{ line: 4, code: "no_name", column: "name" }],
@@ -146,13 +155,18 @@ describe("the pieces of a row (NS-531)", () => {
     ]);
   });
 
-  it("keeps only a work email's domain and drops a shared one", () => {
-    expect(["a@initech.example", "a@gmail.com", "not an email", ""].map(workDomain)).toEqual([
-      "initech.example",
-      null,
-      null,
-      null,
-    ]);
+  it("keeps only the domain of an email's first address", () => {
+    expect(
+      ["a@initech.example", "a@initech.example ::: b@home.example", "not an email", ""].map(
+        workDomain,
+      ),
+    ).toEqual(["initech.example", "initech.example", null, null]);
+  });
+
+  it("drops a freemail or shared domain, which says nothing about where someone works", () => {
+    expect(["initech.example", "gmail.com", "outlook.com", "not a domain"].map(keptDomain)).toEqual(
+      ["initech.example", null, null, null],
+    );
   });
 
   it("matches company names the way the employment check does", () => {
