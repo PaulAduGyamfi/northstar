@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { memorySettings } from "../test/settings-files.js";
 import { FIRST_RUN_WORDS } from "./first-run.js";
-import { lineSplitter, shownLine } from "./output.js";
+import { lineSplitter, REPEAT_MS, serviceLines, shownLine } from "./output.js";
 import {
   APP_LINK,
   type Child,
@@ -26,6 +26,8 @@ function fakes(options: {
   occupied?: boolean;
   exitImmediately?: string;
   silent?: string[];
+  // Lines the worker prints once it has started.
+  workerSays?: string[];
   // Children that ignore a polite stop (they end only when forced).
   stubborn?: string[];
   // The short wait after an app's exit (by default it passes at once).
@@ -80,6 +82,7 @@ function fakes(options: {
             : JSON.stringify({ msg: name === "apps/api" ? "api listening" : "worker started" }),
         );
       }
+      if (name === "apps/worker") for (const line of options.workerSays ?? []) onLine(line);
       if (name === options.exitImmediately) child.exit({ code: 1, signal: null });
       children.push(child);
       return child;
@@ -219,6 +222,16 @@ describe("pnpm start (NS-295 slice 2)", () => {
     expect(f.printed.some((p) => p.includes("listening"))).toBe(false);
   });
 
+  it("prints a problem the worker repeats only once (NS-534)", async () => {
+    const problem = '{"level":"warn","msg":"heartbeat failed"}';
+    const f = fakes({ workerSays: [problem, problem] });
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    expect(f.printed.filter((p) => p.includes("heartbeat"))).toEqual(["[worker] heartbeat failed"]);
+  });
+
   it("starts nothing more when the settings check finds a problem (it printed the fix)", async () => {
     const f = fakes({ results: { "--settings": { code: 1 } } });
     expect([await launch(f.ports), f.ran.length, f.children.length]).toEqual([1, 1, 0]);
@@ -331,6 +344,70 @@ describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
 
   it("keeps the same words from another app", () => {
     expect(shownLine("worker", "- Local: x")).toBe("[worker] - Local: x");
+  });
+
+  it("leaves out Node's notices about a library's own code (NS-534)", () => {
+    const notices = [
+      "(node:12) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead",
+      "(Use `node --trace-deprecation ...` to show where the warning was created)",
+      "(node:12) Warning: something to know",
+    ];
+    expect(notices.map((line) => shownLine("worker", line))).toEqual([
+      null,
+      null,
+      "[worker] (node:12) Warning: something to know",
+    ]);
+  });
+
+  it("says a repeated problem once an hour, with how many were left out (NS-534)", () => {
+    let now = 0;
+    const show = serviceLines("worker", () => now);
+    const problem = '{"level":"warn","msg":"heartbeat failed"}';
+    const other = '{"level":"warn","msg":"loop state not recorded"}';
+    expect([problem, problem, other, problem].map(show)).toEqual([
+      "[worker] heartbeat failed",
+      null,
+      "[worker] loop state not recorded",
+      null,
+    ]);
+    now = REPEAT_MS;
+    expect(show(problem)).toBe("[worker] heartbeat failed (and 2 more since it was last shown)");
+  });
+
+  it("shows the same task failing for another cause or another application at once (NS-534)", () => {
+    const show = serviceLines("worker", () => 0);
+    const failed = (errorClass: string, workflowId: string) =>
+      show(JSON.stringify({ level: "warn", msg: "a task failed", errorClass, workflowId }));
+    expect([
+      failed("A", "one"),
+      failed("B", "one"),
+      failed("A", "two"),
+      failed("A", "one"),
+    ]).toEqual([
+      "[worker] a task failed",
+      "[worker] a task failed",
+      "[worker] a task failed",
+      null,
+    ]);
+  });
+
+  it("says in one line that the server didn't answer the web app (NS-534)", () => {
+    const show = serviceLines("app", () => 0);
+    const dump = ["    at ignore-listed frames {", "  errno: -111,", "  code: 'ECONNREFUSED'", "}"];
+    const lines = [
+      "Failed to proxy http://127.0.0.1:8787/verification Error: connect ECONNREFUSED 127.0.0.1:8787",
+      ...dump,
+      "",
+      "Error: connect ECONNREFUSED 127.0.0.1:8787",
+      ...dump,
+      "something else broke",
+      "  with its own detail",
+    ];
+    expect(lines.map(show).filter((shown) => shown !== null)).toEqual([
+      "[app] the server didn't answer (normal while Northstar starts)",
+      "[app] something else broke",
+      "[app]   with its own detail",
+    ]);
   });
 
   it("leaves out blank lines", () => {

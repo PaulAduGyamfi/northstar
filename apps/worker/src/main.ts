@@ -19,6 +19,7 @@ import { browserReadiness, startHeartbeats } from "./heartbeat.js";
 import { workerOptions } from "./pools.js";
 import { APPLY_BROWSER_QUEUE, PIPELINE_QUEUE } from "./queues.js";
 import { runPools, stopPools } from "./run-pools.js";
+import { installTemporalLog } from "./temporal-log.js";
 import { workerActivities } from "./wiring.js";
 
 // The worker process (NS-225, ADR-0001): connects to Temporal and runs one Worker per domain
@@ -71,6 +72,8 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
       // A close error never hides a start's own failure.
       await clientConnection.close().catch(() => {});
     }
+    // Not sooner: from here Temporal's runtime handles Ctrl-C, and nothing before this uses it.
+    installTemporalLog();
     const connection = await NativeConnection.connect({ address: config.temporalAddress });
     // Each Worker holds the connection until it has run and stopped, so the connection closes
     // only after every pool is down; a close error never hides the pools' own failure.

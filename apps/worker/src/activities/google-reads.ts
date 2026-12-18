@@ -1,5 +1,6 @@
 import type { recordDeadLetter } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
+import { FunnelConfigError } from "@northstar/funnel";
 import type { GoogleReadToken, ReadAccess } from "@northstar/gateways";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
@@ -147,11 +148,15 @@ const errorName = (error: unknown): string =>
 // A failed step as Temporal sees it: tried once when Google refused the read (NS-357), else
 // retried with backoff. Only Google's refusal here: the letter this becomes says Google said no,
 // so another kind of permanent error (a Claude refusal) stays retryable until it has its own words.
-// The class name only, as before.
+// The class name only, as before. A wrong setting keeps its fixed words, which name the setting and
+// never its value, so the log can say which one to fix (NS-534).
 const failure = (error: unknown): ApplicationFailure =>
   permanentReason(error) === "google_refused"
     ? ApplicationFailure.nonRetryable(errorName(error), PERMANENT)
-    : ApplicationFailure.retryable(errorName(error), "GoogleReadFailed");
+    : ApplicationFailure.retryable(
+        error instanceof FunnelConfigError ? error.message : errorName(error),
+        "GoogleReadFailed",
+      );
 
 export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
   // Passes running in this worker process, by candidate and kind: a pass that outlives its
