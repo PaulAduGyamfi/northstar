@@ -309,3 +309,13 @@ passes, so the route runs on `small` with Haiku's real fixtures and a 4/6 baseli
 hand-written 6/6 is gone). The recordings spent about $0.019 in all. Every miss on both models was a
 skill name the case's `allowed` list lacks ("EXPLAIN Plans", "Merge Conflict Resolution"); neither
 listed the skills a planted lecture title asked for. Widening those lists is Paul's call.
+
+## NS-502 a tripwire for ungoverned LLM routes
+
+`evals/src/route-governance.ts` scans `packages/*/src` and `apps/*/src` (tests, `test/` folders,
+`dist` and symlinks skipped) for route definitions and lists each problem with its file and route: an
+inline prompt instead of `loadPrompt("<route>", …)`, no `packages/prompts/prompts/<route>/`, no
+`evals/<route>/cases.jsonl`, no entry in `evals/src/routes.ts`, or no pin in
+`evals/src/tier-pins.ts`. It also names any registered eval whose route the scan didn't find, so
+the check can't pass on nothing. The tier pins moved from `tiers.test.ts` to `tier-pins.ts`
+unchanged, and the tier test reads them from there.
