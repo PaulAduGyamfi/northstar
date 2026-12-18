@@ -12,9 +12,9 @@ mark them" (0068–0070).
 
 ## Behavior
 Docs only.
-- The label-fill ADR is renumbered to ADR-0084 (0082 is skipped, since ADR-0083 quotes it), and
-  every reference that meant it now says 0084.
-- ADR-0079 and ADR-0084 read Accepted.
+- The label-fill ADR is renumbered to ADR-0086 (0082 is skipped, since ADR-0083 quotes it; 0084 and 0085 are
+  reserved for other ADRs), and every reference that meant it now says 0086.
+- ADR-0079 and ADR-0086 read Accepted.
 - 0068 reads Superseded by 0077; 0069 and 0070 read partly superseded.
 - The batch record and runbook step 8 match. ADR-0008 stays Proposed.
 

@@ -1,6 +1,6 @@
-# ADR-0084 — The label fill may tick a box, pick a dropdown row and fill job dates
+# ADR-0086 — The label fill may tick a box, pick a dropdown row and fill job dates
 
-**Status:** Accepted by Paul on 2026-12-18 ("Yes, accept both", in the agent's session; NS-539, #1361). Proposed as ADR-0080; renumbered to 0084 because ADR-0080 is the one-click fill · **Date:** 2026-12-18 · **Amends:** ADR-0048 (what the by-hand read gives,
+**Status:** Accepted by Paul on 2026-12-18 ("Yes, accept both", in the agent's session; NS-539, #1361). Proposed as ADR-0080; renumbered to 0086 because ADR-0080 is the one-click fill and 0084 and 0085 were reserved · **Date:** 2026-12-18 · **Amends:** ADR-0048 (what the by-hand read gives,
 and "it never clicks") and ADR-0051 (the labelled handoff fill follows ADR-0048's fill rules)
 
 ## Context

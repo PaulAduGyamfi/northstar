@@ -33,7 +33,7 @@ Where the two disagree, AGENTS.md and the code win.
   (never fetched, one model call a card); a `HeldBack` stops the list, no new card starts after
   4 minutes (the popup waits 10), and one scoring pass runs at the end. It answers counts only (saved, already saved,
   left out, not jobs, failed, not tried, why it stopped), worded by `listMessage`.
-  Since NS-512 (ADR-0084, then numbered 0080 and proposed) the label fill also ticks a checkbox only with a sent answer
+  Since NS-512 (ADR-0086, then numbered 0080 and proposed) the label fill also ticks a checkbox only with a sent answer
   (clicking that box, never unticking), picks the one equal row of a text-box dropdown's own listbox
   (never Enter or the highlighted row, never a row inside a link or button, 5 s in all), and fills
   date, month and split Month/Year controls from `positions` (the official employment record's

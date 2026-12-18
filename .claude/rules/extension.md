@@ -112,7 +112,7 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
     word list: robot, CAPTCHA, verification or one-time code, MFA), whatever was sent.
   - presses no dropdown row inside a link, button or label, waits at most 5 s in all, and fills
     no date in a section holding a school box or when more employer boxes are filled than jobs
-    stored. ADR-0084 (accepted) amends ADR-0048 and ADR-0051 for these fills.
+    stored. ADR-0086 (accepted) amends ADR-0048 and ADR-0051 for these fills.
 
   The popup lists `needsClick` (at most 10 labels of 80 characters) as text.
   Since NS-411 (ADR-0051) the handoff read may answer `fill: "by_label"` for a general filler

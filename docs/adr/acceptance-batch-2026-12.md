@@ -63,7 +63,7 @@ Paul's approval covered these as the list proposed: 0045 superseded, 0008 left a
 - 0079 and the label-fill ADR were written after this batch was prepared. Paul confirmed in the
   agent's session that his yes covers them ("Yes, accept both"), and NS-539 marked both Accepted.
 - Two files shared number 0080. NS-539 renumbered the label-fill one to
-  `0084-label-fill-ticks-picks-and-fills-job-dates.md`; `0080-one-click-extension-fill.md` keeps
+  `0086-label-fill-ticks-picks-and-fills-job-dates.md` (first 0084, moved to 0086 because 0084 and 0085 were reserved for other ADRs); `0080-one-click-extension-fill.md` keeps
   0080. There is no 0082: it was renumbered to 0083, and 0083's own text quotes that number.
 - Two files share number 0072 (`0072-calendar-and-press-evidence.md` and
   `0072a-web-browser-tests.md`). Both are Accepted.
