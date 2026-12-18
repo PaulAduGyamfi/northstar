@@ -1,6 +1,6 @@
 # ADR-0061 — Human verification in the active Ashby session
 
-Status — Proposed · NS-121 follow-up · APPLY-006, RES-006, NFR-TOS-002
+Status — Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed · NS-121 follow-up · APPLY-006, RES-006, NFR-TOS-002
 
 ## Context
 
@@ -14,6 +14,13 @@ The signed-in API lists pending checks and relays only a view request, a point o
 provider frame or a numeric code for a dedicated email dialog. Tickets are single use and
 bound to the web session. Recheck the page, frame image or formless dialog before acting.
 The user completes each check. The gateway still requires Ashby's receipt (ADR-0059).
+
+## Amendment (NS-533, proposed)
+
+The same applies on a hosted Lever posting, for the puzzle hCaptcha shows after the one press. Only
+the one visible frame that hCaptcha itself names as its challenge is relayed, never its hidden
+ones, and there is no email code there. The site's own script then sends the form from that press.
+The send still counts only on Lever's receipt page after the form's POST.
 
 ## Consequences
 

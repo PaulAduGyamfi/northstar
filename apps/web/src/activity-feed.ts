@@ -3,7 +3,7 @@ import { blockerSummary, isTemporaryHold, remainingBlocker } from "./auto-submit
 import { failureReasonWords } from "./dead-letters";
 import { type HandoffKind, stopReasonSummary } from "./handoffs";
 import { freshMatch, type JobView } from "./jobs";
-import { type ApplicationView, STATUS_WORDS } from "./pipeline";
+import { type ApplicationView, approvalPendingSince, STATUS_WORDS } from "./pipeline";
 import { progressLine, stepLabel } from "./progress";
 import type { Tone } from "./ui";
 
@@ -110,7 +110,7 @@ export function rowDetail(app: ApplicationView): string | null {
   if (app.status === "withdrawn" && app.skipReason === "captcha") {
     return "Skipped because the job site asked for a CAPTCHA.";
   }
-  if (app.openFailure) {
+  if (app.openFailure && !approvalPendingSince(app)) {
     const why = failureReasonWords(app.openFailure.reasonCode);
     return `Stopped: ${why}.`;
   }

@@ -1,0 +1,161 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    15px Inter,
+    sans-serif;
+  letter-spacing: -0.02em;
+  color: #141934;
+  background:
+    radial-gradient(ellipse at 80% 0, #e9e3ff, transparent 50%), linear-gradient(#eff7ff, #fafaff);
+  min-height: 100vh;
+}
+main {
+  width: min(92%, 960px);
+  margin: auto;
+  padding: 44px 0;
+}
+header,
+h2,
+.brand {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+header,
+h2 {
+  justify-content: space-between;
+}
+.brand {
+  font-weight: 690;
+  font-size: 22px;
+  letter-spacing: -0.05em;
+}
+h1 {
+  font-size: clamp(36px, 6vw, 60px);
+  letter-spacing: -0.065em;
+  margin: 46px 0 24px;
+}
+section,
+article {
+  background: #ffffffed;
+  border: 1px solid #fff;
+  border-radius: 22px;
+  padding: clamp(14px, 3vw, 26px);
+  box-shadow: 0 8px 28px #22396a09;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+span,
+p,
+time {
+  color: #505b76;
+  font-size: 14px;
+}
+strong {
+  display: block;
+  font-size: 38px;
+  letter-spacing: -0.05em;
+  margin-top: 8px;
+}
+article:first-child strong {
+  color: #3256e4;
+}
+section {
+  margin: 18px 0;
+}
+h2 {
+  margin: 0 0 20px;
+  font-size: 22px;
+  letter-spacing: -0.04em;
+}
+h2 span {
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+ol {
+  display: flex;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  justify-content: space-between;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+li {
+  flex: 1;
+  text-align: center;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  align-items: center;
+  height: 200px;
+}
+i {
+  width: min(76%, 36px);
+  min-height: 3px;
+  margin: 7px 0 12px;
+  border-radius: 9px;
+  background: linear-gradient(155deg, #83cfff, #4764fb);
+}
+li:nth-child(-n + 7) i {
+  background: #b2bff7;
+}
+li.zero i {
+  background: #dae0f4;
+}
+small {
+  font-size: 12px;
+  color: #53627b;
+}
+p {
+  line-height: 1.55;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  text-align: right;
+  border-collapse: collapse;
+}
+td,
+th {
+  padding: 10px 4px;
+  border-bottom: 1px solid #e3e7f6;
+}
+th:first-child {
+  text-align: left;
+}
+@media (max-width: 670px) {
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  article span {
+    font-size: 12px;
+  }
+  li {
+    font-size: 11px;
+    min-width: 16px;
+  }
+  ol {
+    gap: 1px;
+    overflow: auto;
+  }
+  small {
+    font-size: 10px;
+  }
+  main {
+    padding: 22px 0;
+  }
+  table {
+    font-size: 12px;
+  }
+}

@@ -5,7 +5,7 @@ import {
   mergeAiProjectFrames,
   saveProjectSnapshot,
 } from "./ai-project.js";
-import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
+import { extensionKeys, moveOldKey, readSettings } from "./key-store.js";
 import {
   isUdemyCourseUrl,
   type UdemySnapshot,
@@ -29,13 +29,18 @@ type BackgroundMessage = {
   frame?: unknown;
 };
 
-async function readSavedSettings() {
-  const stored = await chrome.storage.local.get(["apiOrigin", "token"]);
-  return checkSettings({
-    apiOrigin: String(stored.apiOrigin ?? DEFAULT_API_ORIGIN),
-    token: String(stored.token ?? ""),
+// The key comes from the extension's own store (NS-532), never chrome.storage.local.
+const readSavedSettings = () => readSettings(chrome.storage.local, extensionKeys());
+
+// Move a key an older version left in chrome.storage.local as soon as the extension updates or
+// the browser starts, not only on the first use, so it never sits where content scripts read.
+const moveNow = () => {
+  void moveOldKey(chrome.storage.local, extensionKeys()).catch(() => {
+    // Left in place; the next start or the next use tries again.
   });
-}
+};
+chrome.runtime.onInstalled.addListener(moveNow);
+chrome.runtime.onStartup.addListener(moveNow);
 
 async function handleUdemyProgress(snapshot: UdemySnapshot): Promise<void> {
   const fp = udemyFingerprint(snapshot);

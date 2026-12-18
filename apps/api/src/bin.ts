@@ -33,6 +33,7 @@ import {
   fileTypedAnswer,
   fillDraftJob,
   finishAccountHandoff,
+  forgetNetwork,
   hasTenantSecret,
   isSubsystemOn,
   latestFactsCheck,
@@ -69,6 +70,7 @@ import {
   readApplicationHistories,
   readApplicationPickups,
   readApplicationProgress,
+  readApplicationResume,
   readApplicationResumePdf,
   readApplicationSkipReasons,
   readApplicationStops,
@@ -126,6 +128,7 @@ import {
   readLlmSpendByRoute,
   readLoopPasses,
   readManualRows,
+  readNetworkLists,
   readNewestBankAnswers,
   readNewestVoice,
   readOpenApplicationDeadLetters,
@@ -138,6 +141,8 @@ import {
   readPackageInputs,
   readPackageResume,
   readPasskey,
+  readPeopleAtCompanies,
+  readPeopleAtJob,
   readPlainEmail,
   readPreferences,
   readPrepPlanView,
@@ -235,6 +240,7 @@ import {
   setKept,
   setKillSwitch,
   setManualRows,
+  setNetworkImport,
   setOriginalOnly,
   setPlainEmail,
   setProfileSetting,
@@ -348,6 +354,8 @@ import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
 import { careerDnaEndpoints } from "./career-dna.js";
 import { careerDnaGrowthEndpoints } from "./career-dna-growth.js";
+import { cardPublishEndpoints } from "./career-dna-publish.js";
+import { cardPublishPorts, publicCardPorts } from "./career-dna-publish-ports.js";
 import { careerDnaWording } from "./career-dna-wording.js";
 import { careerOverlookedEndpoints } from "./career-overlooked.js";
 import { commonAnswerEndpoints, commonAnswerPorts } from "./common-answers.js";
@@ -398,6 +406,7 @@ import { recoverLinkedInJobs } from "./linkedin-recovery.js";
 import { logoEndpoints } from "./logos.js";
 import { loopsEndpoints } from "./loops.js";
 import { createManualScan, manualScanEndpoints } from "./manual-scan.js";
+import { networkEndpoints, networkReads } from "./network.js";
 import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
@@ -406,6 +415,7 @@ import { plainEmailEndpoints } from "./plain-email.js";
 import { createPrefillGrants, type PrefillPorts, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
+import { publicCardEndpoints } from "./public-card.js";
 import { pushEndpoints } from "./push.js";
 import { createReadMarks } from "./read-marks.js";
 import { resumeChoicesEndpoints } from "./resume-choices.js";
@@ -725,6 +735,21 @@ try {
     byHand: byHandFillPorts,
     // Off until Paul turns it on (`OFF_UNTIL_TURNED_ON`); a failed read counts as off there.
     switchOn: async () => isSubsystemOn(db, await candidateId(), ONE_CLICK_SWITCH),
+    // NS-523 (ADR-0083): the armed application's own files, read by hash and hashed again there.
+    files: {
+      read: async (sha256) => readStoredFile(db, await candidateId(), sha256),
+      byHandResume: async (applicationId) => {
+        const owner = await candidateId();
+        const [resume, contact] = await Promise.all([
+          readApplicationResume(db, owner, applicationId),
+          readContact(db, owner),
+        ]);
+        if (resume === null || contact === null) return null;
+        // Named as the by-hand download names it (`resumeFileName`), with the hash its tailored
+        // version names, so the bytes are checked against it.
+        return { bytes: resume.bytes, sha256: resume.pdfSha256, fileName: resumeFileName(contact) };
+      },
+    },
     recordArmed: async (applicationId, armKey) =>
       (
         await recordExtensionFillEvent(db, await candidateId(), {
@@ -750,6 +775,7 @@ try {
         idempotencyKey: `extension.fill:${applicationId}:arm_reused:${armKey}`,
       });
     },
+    webOrigin: config.webOrigin,
     about: async (applicationId) => {
       const names = await readFeedNames(db, await candidateId(), [`application:${applicationId}`]);
       const found = names.get(`application:${applicationId}`);
@@ -1154,6 +1180,29 @@ try {
     rows: async () => (await readManualRows(db, await candidateId())).length,
     save: async (input) => setManualRows(db, { candidateId: await candidateId(), ...input }),
   });
+  // "People you know" (NS-531, ADR-0082): Paul's own connections export, matched by plain code
+  // to his applications' companies and his past employers. Only network-write.ts writes them.
+  const network = networkEndpoints({
+    lists: async () => readNetworkLists(db, await candidateId()),
+    save: async (input) => setNetworkImport(db, { candidateId: await candidateId(), ...input }),
+    forget: async (what) => forgetNetwork(db, await candidateId(), what),
+    ...networkReads({
+      jobCompany: async (jobId) => {
+        const detail = await readJobDetail(db, await candidateId(), jobId);
+        return { found: detail !== null, company: detail?.company ?? null };
+      },
+      peopleAtJob: async (jobId, companyKey, limit) =>
+        readPeopleAtJob(db, { candidateId: await candidateId(), jobId, companyKey, limit }),
+      peopleAtCompanies: async (keys, limit) =>
+        readPeopleAtCompanies(db, { candidateId: await candidateId(), keys, limit }),
+      // Past employers only: people at Paul's current job are his coworkers now.
+      employers: async () =>
+        (await readEmploymentFacts(db, await candidateId()))
+          .filter((p) => !p.current)
+          .map((p) => p.employer),
+      applications: async () => listApplications(db, await candidateId()),
+    }),
+  });
   const pipeline = pipelineEndpoints({
     wake: wakeApplicationNow,
     list: async (filter) => listApplications(db, await candidateId(), filter),
@@ -1519,6 +1568,11 @@ try {
     history: async () => readCareerDnaHistory(db, await candidateId()),
     ...wording,
   });
+  // The share card (NS-525, ADR-0081): Paul's session endpoints over the Publish Gateway's write
+  // path, and the one public read, by token hash only. While share_card is off (its default) the
+  // public page is a 404 and filing or publishing answers "off"; revoking and the status read work.
+  const cardPublish = cardPublishEndpoints(cardPublishPorts(db, candidateId));
+  const publicCard = publicCardEndpoints(publicCardPorts(db));
   // Directions and evidence gaps on the same page (NS-130 slice 9): the Fit Score's readers plus
   // confirmed Grow evidence, the newest report's dimensions, and Paul's growth tracks. Read-only.
   const careerDirections = careerDirectionsEndpoints({
@@ -1892,6 +1946,7 @@ try {
       ...prepPlan,
       ...pipeline,
       ...tracker,
+      ...network,
       ...backfillEndpoints(backfill),
       ...inbox,
       ...growth,
@@ -1937,6 +1992,8 @@ try {
       ...storyHelper,
       ...voice,
       ...careerDna,
+      ...cardPublish,
+      ...publicCard,
       ...careerDnaGrowth,
       ...careerDirections,
       ...careerOverlooked,

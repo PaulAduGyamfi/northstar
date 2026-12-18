@@ -275,8 +275,53 @@ describe("readHandoffFill for a general filler handoff", () => {
             { label: "Are you authorized to work here?", value: "Yes" },
             { label: "Willing to relocate?", value: "No" },
           ],
+          files: {
+            resume: { fileName: "Ada-Example-resume.pdf", sha256: "a".repeat(64) },
+            coverLetter: null,
+          },
         },
       },
+    });
+  });
+
+  it("names the cover letter Paul approved with the package by its hash (NS-523)", async () => {
+    const letter = { fileName: "Ada-Example-cover-letter.pdf", sha256: "c".repeat(64) };
+    const base = genericPackage();
+    // A first-page field takes the letter, as a package with one must have.
+    const withLetter: GenericApplicationPackage = {
+      ...base,
+      coverLetter: letter,
+      firstPage: {
+        page: {
+          ...base.firstPage.page,
+          fields: [
+            ...base.firstPage.page.fields,
+            {
+              locator: "letter",
+              kind: "file",
+              required: false,
+              label: "Cover letter",
+              options: [],
+              maxLength: null,
+            },
+          ],
+        },
+        fields: [
+          ...base.firstPage.fields,
+          {
+            locator: "letter",
+            key: { source: "file", file: "cover_letter" },
+            optionIndex: null,
+            value: letter.fileName,
+          },
+        ],
+      },
+    };
+    const handoffId = await handoffFor(withLetter);
+    const read = await readHandoffFill(db, candidateId, handoffId);
+    expect(read.ok && read.value.kind === "by_label" ? read.value.fill.files : null).toEqual({
+      resume: { fileName: "Ada-Example-resume.pdf", sha256: "a".repeat(64) },
+      coverLetter: letter,
     });
   });
 

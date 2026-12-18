@@ -1,0 +1,50 @@
+---
+const { inDialog = false } = Astro.props;
+const policies = [
+  ['Privacy policy', '/privacy/'],
+  ['Terms of service', '/terms/'],
+];
+---
+
+<div class:list={['policy-links', { compact: inDialog }]}>
+  <slot />
+  {policies.map(([name, path]) => (
+    <a
+      href={path}
+      target={inDialog ? '_blank' : undefined}
+      rel={inDialog ? 'noopener' : undefined}
+      aria-label={inDialog ? name + ' (opens in a new tab)' : undefined}
+    >
+      {name}
+    </a>
+  ))}
+</div>
+
+<style>
+  .policy-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 clamp(14px, 2vw, 28px);
+    font-size: 14px;
+    letter-spacing: -0.02em;
+  }
+  .policy-links :global(a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .compact {
+    margin-top: 8px;
+    color: #46547a;
+    font-size: 13px;
+  }
+  .compact a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .compact a:hover {
+    color: var(--blue);
+  }
+</style>

@@ -105,21 +105,27 @@ export function siteLines(site: {
 // What Paul reads before he approves (ADR-0034 item 5): the site that gets his details on its own
 // line and what approving means, any account step, each first-page box in the form's order (the
 // site's own label in quotes, so its words never read as Northstar's), then what later pages may use.
+export function genericPreview(body: GenericPackageBody) {
+  const intro = siteLines(body);
+  if (!body.fields.length) intro.push("It fills nothing on the form's first page.");
+  const fields = body.fields.map((f) => ({
+    label: f.label === null ? "A box with no label" : `"${f.label}"`,
+    value: fillWords(f.fill),
+  }));
+  const later = body.laterPages.map((v) => {
+    const times = v.maxUses === 1 ? "once" : `up to ${v.maxUses} times`;
+    return `${fillWords(v.fill)} (${times})`;
+  });
+  return { intro, fields, later };
+}
+
 export function genericLines(body: GenericPackageBody): string[] {
-  const lines = siteLines(body);
-  if (body.fields.length === 0) lines.push("It fills nothing on the form's first page.");
-  for (const f of body.fields) {
-    const label = f.label === null ? "A box with no label" : `"${f.label}"`;
-    lines.push(`${label}: ${fillWords(f.fill)}`);
-  }
-  if (body.laterPages.length > 0) {
-    lines.push("May also be used on later pages:");
-    for (const v of body.laterPages) {
-      const times = v.maxUses === 1 ? "once" : `up to ${v.maxUses} times`;
-      lines.push(`${fillWords(v.fill)} (${times})`);
-    }
-  }
-  return lines;
+  const { intro, fields, later } = genericPreview(body);
+  return [
+    ...intro,
+    ...fields.map(({ label, value }) => `${label}: ${value}`),
+    ...(later.length ? ["May also be used on later pages:", ...later] : []),
+  ];
 }
 
 // An Oracle site's e-signature in words (NS-391 slice 4b, Paul's decision 2 on #817): the last

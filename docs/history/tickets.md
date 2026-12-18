@@ -273,6 +273,22 @@ whose ids change on every load as one `checkbox_group` with locator `path:<field
 (`readPathCheckboxes`), under the recorded shape only. `ashbyChoose` and `ashbyValueOf` find its
 boxes by place in that question's one checkbox fieldset.
 
+## NS-532 Ashby radio questions found by their path
+
+Ashby names a question's radios `<random id>_<field path>`, new on every load, so an answer saved for
+one never matched the next read. `collectAshbyPage` now gives such a question the locator
+`path:<field path>` (`pathOf`, shared with NS-466's checkboxes), and `ashbyChoose` and `ashbyValueOf`
+find its radios by place in that question's one fieldset.
+Before the press, a question found by its path that the fill doesn't answer must read back as blank,
+so a choice the page ticked by itself is never sent unseen.
+
+## NS-533 Lever's puzzle, passed in the app
+
+Lever can show an hCaptcha puzzle after the one press, and the run used to end there. The driver now
+offers it to the signed-in person, as Ashby's is (ADR-0061): `liveVerification` takes the site's
+host and finds its puzzle frame through `LIVE_CHECKS`. After it goes, the driver keeps watching for
+the site's own send. The pending check carries the site's name for the app to show.
+
 ## NS-467 Lever's invisible hCaptcha and its Submit button
 
 `collectPage` reads hCaptcha as a challenge only when one of its frames is shown, or the widget has
@@ -323,3 +339,21 @@ inline prompt instead of `loadPrompt("<route>", …)`, no `packages/prompts/prom
 `evals/src/tier-pins.ts`. It also names any registered eval whose route the scan didn't find, so
 the check can't pass on nothing. The tier pins moved from `tiers.test.ts` to `tier-pins.ts`
 unchanged, and the tier test reads them from there.
+
+## NS-523 the extension attaches the approved resume and cover letter (ADR-0083)
+
+Slice 1 (server): an armed one-click match (`POST /extension/handoff-match`) now also carries the
+armed application's files: a handoff's approved resume and cover letter (`HandoffFill`'s new
+`files`, by hash), or a by-hand or Copilot application's usable tailored resume. Each is read by
+its stored hash with `readStoredFile`, hashed again and typed by its first bytes (PDF or DOCX),
+all or none; the fields are served either way. `handoff.prefilled` and `by_hand.prefilled` record
+each served file's role, hash and size (`FillFileMetas`), never its name or bytes, before
+anything leaves. The pasted-code reads never carry a file.
+
+Slice 2 (extension): on the same press, after the fill, the popup reads the tab again, holds it to
+the fill's page rule (`attachTarget`) and injects `attachFiles` (`apps/extension/src/attach.ts`)
+into the main frame. A file goes only into the one visible, enabled, empty file input labelled for
+its role (resume or CV; cover letter; or a field name the ATS adapter lists), whose `accept` allows
+it, through a DataTransfer, and is read back by name and size. Whatever wasn't attached the popup
+offers as "Download your resume for this job" (or cover letter), from its own memory, with no new
+permission. Real-Chromium tests: `attach-files.test.ts`.

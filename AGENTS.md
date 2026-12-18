@@ -148,8 +148,8 @@ Held by tests, hooks or triggers. Never route around one.
   fresh passkey assertion for that tenant.
 - The read and write Google grants never mix: separate clients, seals, tables, switches and files.
   Tokens never leave their writer's module; no fetch-shaped port in those folders.
-- Every API endpoint that acts for Paul or reads his data uses `auth: "session"`; the
-  extension's token never opens one.
+- Every API endpoint that acts for Paul or reads his data uses `auth: "session"` (one public
+  exception: `.claude/rules/api.md`); the extension's token never opens one.
 - The apps connect as `northstar_app` and never see the owner's credentials (`loadDbConfig`
   refuses them). Append-only tables are guarded by triggers; never weaken one.
 - Nothing personal in events, spans, logs or Temporal history: never a code, link, password,
@@ -166,7 +166,7 @@ for any code under `apps/` or `packages/`) and, in full, in `docs/history/`.
 - **LinkedIn (ADR-0063, ADR-0069, ADR-0070, NS-476).** Never follow a URL from email. Nothing
   loads LinkedIn in the background; Save this job reads only the open tab after the click.
   Employer reads: no redirects, cookies, page scripts, model calls or applications.
-- **Live Ashby handoff (NS-121, NS-436).** Never log or save a code or puzzle image. Never infer
+- **Live Ashby and Lever handoff (NS-121, NS-436, NS-533).** Never log or save a code or puzzle image. Never infer
   submission from a network success. On timeout, check the handoff before any retry.
 - **No blind retries (NS-446, NS-452, NS-453).** An ambiguous submission, a missed response, a
   refusal, a pause or an uncertain write never retries, resends or reports success by itself.

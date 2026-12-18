@@ -1,4 +1,5 @@
 import { sendConfirmation } from "../../email/send.js";
+import { count, studyArm } from "../../study/counters.js";
 
 const MAX_BYTES = 1024;
 
@@ -62,6 +63,8 @@ export async function onRequest({ request, env, waitUntil }) {
     return reply(503);
   }
   if (!result.success) return reply(503);
+  const arm = studyArm(env, request);
+  if (result.meta.changes === 1 && arm) waitUntil(count(env, arm, "signup"));
   // Only the winning insert can send. Local runs and preview hosts stay offline.
   if (
     result.meta.changes === 1 &&

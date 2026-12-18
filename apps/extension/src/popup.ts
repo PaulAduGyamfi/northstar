@@ -6,6 +6,7 @@ import {
   projectRecoveryLink,
   saveProjectSnapshot,
 } from "./ai-project.js";
+import { type AttachResult, attachFiles, downloadLabel, type FillFile } from "./attach.js";
 import { fillByLabel, type LabelFillResult } from "./by-hand.js";
 import { captureRequest, captureTab, type Page, resultMessage } from "./capture.js";
 import {
@@ -22,10 +23,19 @@ import {
 } from "./cards.js";
 import { currentPage } from "./current-page.js";
 import { githubProjectRequest, githubProjectResult } from "./github-project.js";
-import { runOneClick } from "./one-click.js";
+import { extensionKeys, readSettings as readSavedSettings } from "./key-store.js";
+import { type OneClickPorts, runOneClick, type TallyStore } from "./one-click.js";
+import {
+  markSubmitted,
+  nextPage,
+  OPEN_FAILED,
+  readTally,
+  type TallyActionPorts,
+  tallyFor,
+  tallyLines,
+} from "./page-tally.js";
 import { type FillResult, fillForm } from "./prefill.js";
 import { type PrefillPorts, runPrefill } from "./prefill-run.js";
-import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
 import {
   isUdemyCourseUrl,
   type UdemySnapshot,
@@ -42,13 +52,8 @@ const show = (message: string) => {
   status.textContent = message;
 };
 
-async function readSettings() {
-  const stored = await chrome.storage.local.get(["apiOrigin", "token"]);
-  return checkSettings({
-    apiOrigin: String(stored.apiOrigin ?? DEFAULT_API_ORIGIN),
-    token: String(stored.token ?? ""),
-  });
-}
+// The key comes from the extension's own store (NS-532), never chrome.storage.local.
+const readSettings = () => readSavedSettings(chrome.storage.local, extensionKeys());
 
 async function save(): Promise<void> {
   const checked = await readSettings();
@@ -136,20 +141,138 @@ fillButton.addEventListener("click", () => {
 const oneClickButton = document.getElementById("fill-one-click") as HTMLButtonElement;
 const oneClickStatus = document.getElementById("one-click-status") as HTMLParagraphElement;
 
+const oneClickDownloads = document.getElementById("one-click-downloads") as HTMLDivElement;
+
+// The one-click ports: the fill's, plus the files' attach (NS-523, ADR-0083), main frame only.
+const oneClickPorts: OneClickPorts = {
+  ...fillPorts,
+  injectFiles: async (tabId, files, at, names) => {
+    const [injected] = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] },
+      // The extension's own isolated world: the page's scripts never see the arguments, so a file
+      // no input took never reaches the page.
+      world: "ISOLATED",
+      func: attachFiles,
+      args: [files, at, names],
+    });
+    return (injected?.result as AttachResult | undefined) ?? null;
+  },
+};
+
+// A button per file the page didn't take: saves it under its own name through a link to the bytes
+// in this popup's memory. Nothing is stored; the buttons go when the popup closes. No `downloads`
+// permission is needed.
+function offerDownloads(files: FillFile[]): void {
+  oneClickDownloads.replaceChildren();
+  for (const file of files) {
+    const button = document.createElement("button");
+    button.textContent = downloadLabel(file);
+    button.addEventListener("click", () => {
+      const binary = atob(file.base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([bytes], { type: file.contentType }));
+      link.download = file.fileName;
+      link.click();
+      // Let go once the download has started (Chrome may cancel one whose link is revoked at once).
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    });
+    oneClickDownloads.append(button);
+  }
+}
+
+// The page tally on a multi-page form (NS-524), in this browser session's memory: counts and the
+// application's page in Northstar only. Read again (and checked) every time it is used.
+const TALLY_KEY = "pageTally";
+const tallyStore: TallyStore = {
+  read: async () =>
+    readTally((await chrome.storage.session.get([TALLY_KEY]))[TALLY_KEY], Date.now()),
+  write: async (tally) => {
+    await chrome.storage.session.set({ [TALLY_KEY]: JSON.stringify(tally) });
+  },
+  now: () => Date.now(),
+};
+const tallyBox = document.getElementById("tally") as HTMLDivElement;
+const tallyPages = document.getElementById("tally-pages") as HTMLUListElement;
+const nextPageButton = document.getElementById("next-page") as HTMLButtonElement;
+const markButton = document.getElementById("mark-submitted") as HTMLButtonElement;
+const tallyStatus = document.getElementById("tally-status") as HTMLParagraphElement;
+
+// The two buttons' Chrome side: the tally, its removal, the active tab, and a new tab behind the
+// popup (so the popup stays open to show the next step).
+const tallyActions: TallyActionPorts = {
+  read: tallyStore.read,
+  remove: async () => {
+    await chrome.storage.session.remove([TALLY_KEY]);
+  },
+  open: async (url) => {
+    await chrome.tabs.create({ url, active: false });
+  },
+  activeTabId: async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id,
+};
+
+// Shows every page filled so far in this tab, with the two buttons, or nothing when this tab has
+// no fresh tally.
+async function showTally(): Promise<void> {
+  const tab = await tallyActions.activeTabId().catch(() => undefined);
+  const tally = tallyFor(await tallyStore.read().catch(() => null), tab);
+  tallyBox.hidden = tally === null;
+  tallyPages.replaceChildren(
+    ...(tally === null ? [] : tallyLines(tally)).map((line) => {
+      const item = document.createElement("li");
+      item.textContent = line;
+      return item;
+    }),
+  );
+}
+
 oneClickButton.addEventListener("click", () => {
   oneClickButton.disabled = true;
   oneClickStatus.textContent = "Filling…";
-  void runOneClick(fillPorts)
-    .then((message) => {
+  oneClickDownloads.replaceChildren();
+  tallyStatus.textContent = "";
+  void runOneClick(oneClickPorts, tallyStore)
+    .then(({ message, downloads }) => {
       oneClickStatus.textContent = message;
+      offerDownloads(downloads);
     })
     .catch(() => {
       oneClickStatus.textContent = "Northstar couldn't fill this form.";
     })
     .finally(() => {
       oneClickButton.disabled = false;
+      void showTally();
     });
 });
+
+// "Get the next page ready": ADR-0080 gives one page per go-ahead, so Paul gives the next one in
+// Northstar. This only opens that page; the arm is his click there.
+nextPageButton.addEventListener("click", () => {
+  void nextPage(tallyActions)
+    .then((message) => {
+      tallyStatus.textContent = message;
+    })
+    .catch(() => {
+      tallyStatus.textContent = OPEN_FAILED;
+    });
+});
+
+// "Mark as submitted": clears the tally, then opens the application in Northstar, where Paul's own
+// "I applied" or "I submitted it" moves it. The extension never changes the status or presses
+// Submit.
+markButton.addEventListener("click", () => {
+  void markSubmitted(tallyActions)
+    .then(async (message) => {
+      oneClickStatus.textContent = message;
+      await showTally();
+    })
+    .catch(() => {
+      tallyStatus.textContent = OPEN_FAILED;
+    });
+});
+
+void showTally();
 
 // "Save every job on this page" (NS-329). The first click reads the page in Paul's tab once, as
 // it is, and shows how many jobs it found; the second click saves those. The cards live only in

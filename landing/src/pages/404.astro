@@ -1,0 +1,41 @@
+---
+import Meta from '../components/Meta.astro';
+import '../styles/home.css';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <Meta
+      title="Page not found — Northstar"
+      description="Return to Northstar to try the demo or join the waitlist."
+      noindex
+    />
+  </head>
+  <body>
+    <main>
+      <img src="/assets/northstar.svg" width="80" height="80" alt="Northstar" />
+      <h1>
+        Page <i>not found.</i>
+      </h1>
+      <a href="/" class="cta primary">
+        Back to Northstar
+      </a>
+    </main>
+  </body>
+</html>
+<style>
+  main {
+    min-height: 100svh;
+    display: grid;
+    place-content: center;
+    gap: 32px;
+    justify-items: center;
+    background: linear-gradient(#fff 30%, #d6e7ff 70%, #f5deff);
+    padding: 24px;
+    text-align: center;
+  }
+  h1 {
+    font-size: clamp(40px, 8vw, 92px);
+  }
+</style>

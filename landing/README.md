@@ -1,6 +1,8 @@
 # Northstar landing page
 
-The [public site](https://northstar-landing-5mc.pages.dev/) lives in `landing/` with its own npm lockfile. It runs independently of the pnpm workspace, `apps/web`, Postgres, Temporal and the job API. Astro builds static pages. A Cloudflare Pages Function saves signups in D1 and optionally sends a confirmation through Brevo.
+The [public site](https://meetnorthstar.app/) lives in `landing/` with its own npm lockfile. It runs independently of the pnpm workspace, `apps/web`, Postgres, Temporal and the job API. Astro builds static pages. A Cloudflare Pages Function saves signups in D1 and optionally sends a confirmation through Brevo.
+
+See [todo.md](todo.md) for release status, [launch.md](launch.md) for campaign drafts and the [private dashboard](#private-dashboard) for signup counts.
 
 ## Run locally
 
@@ -17,7 +19,7 @@ Open the address printed by Wrangler. This builds Astro, applies the migration t
 
 ## Production on Cloudflare Pages
 
-[Northstar](https://northstar-landing-5mc.pages.dev/) is hosted by the Cloudflare Pages project `northstar-landing`. Its signup endpoint uses the `WAITLIST` binding for the D1 database `northstar-waitlist`. This project uses direct uploads. A local Git commit does not publish changes.
+[Northstar](https://meetnorthstar.app/) is hosted by the Cloudflare Pages project `northstar-landing`. Its signup endpoint uses the `WAITLIST` binding for the D1 database `northstar-waitlist`. This project uses direct uploads. A local Git commit does not publish changes.
 
 ### Publish an update
 
@@ -25,7 +27,7 @@ After installing dependencies, sign in to the same Cloudflare account with Pages
 
 ```sh
 npx wrangler login
-npm run deploy -- https://northstar-landing-5mc.pages.dev
+npm run deploy -- https://meetnorthstar.app
 ```
 
 For sign-in from a remote terminal, use `npx wrangler login --device --browser=false` in place of the first command. Only sign in on Cloudflare’s own dashboard. Never commit credentials, local database files or signup data.
@@ -42,7 +44,7 @@ npx wrangler d1 execute northstar-waitlist --remote --command "SELECT COUNT(*) A
 
 ### What gets saved
 
-Only an email address and UTC signup time go into D1. The server validates requests, rejects cross-origin writes, limits body size and handles duplicate emails with the same response. The form reports success only after the database confirms the write. Limit database access to the people handling early access.
+The waitlist table stores an email address and UTC signup time. The optional study uses a separate table of aggregate counts. The server validates requests, rejects cross-origin writes, limits body size and handles duplicate emails with the same response. The form reports success only after the database confirms the write. Limit database access to the people handling early access.
 
 ### Turn on waitlist confirmations
 
@@ -67,10 +69,73 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to use a system Chromium binary. The tests use local storage and a simulated mail service. They cover duplicate signups, validation, email layout with and without images, provider failures, the timed and manual tour, mobile menus, motion preferences and the WebGL fallback.
+Set `CHROMIUM_PATH` to use a system Chromium binary. The tests use local storage and a simulated mail service. A local Workers test checks the real mail request against the deployment compatibility flags. Keep `fetch_redirect_error` enabled for the pinned compatibility date so requests can reject redirects. They cover duplicate signups, validation, email layout with and without images, provider failures, the timed and manual tour, mobile menus, motion preferences and the WebGL fallback.
 
-## Measurement
+## Private dashboard
 
-Version A is fixed for everyone. No tracking service or split test runs by default. The browser emits local `northstar:goal` events with just a name and headline label. Goals include `demo_open`, `demo_review`, `demo_brief`, `waitlist_open` and `waitlist_confirmed`. A confirmed response can be a repeat submission. Use distinct confirmed signups when measuring conversion.
+From this directory, run `npm run dashboard` with Wrangler signed into the waitlist account.
+The script runs a read-only query on the production database. It groups rows in D1 by UTC signup
+date and writes a self-contained HTML snapshot under `~/.northstar/landing-reports/`. Open the
+printed path locally. No email addresses are returned. No dashboard or read API is deployed.
 
-For a future headline test, keep the art, call to action and tour constant. Predefine the traffic split, minimum detectable change, sample size and test duration. Keep each returning visitor on the same variant, exclude internal previews, and check allocation, form errors and mobile performance before interpreting the results.
+The two seven-day periods count retained unique addresses and include the partial UTC day.
+Manual removals change historical totals. Refresh by rerunning the command. Keep the report
+off the public site and out of Git.
+
+## Domain and search checks
+
+1. In Cloudflare for `meetnorthstar.app`, add a [Single Redirect](https://developers.cloudflare.com/rules/url-forwarding/examples/redirect-www-to-root/)
+   matching only `www.meetnorthstar.app`. Use the [rule definition](cloudflare/www-redirect.json)
+   for the dynamic destination, 301 status and query preservation. This is one rule, never a
+   replacement for the zone's ruleset. Pages ignores hostnames in redirect sources.
+2. Check for conflicting DNS and follow the [Cloudflare www instructions](https://developers.cloudflare.com/pages/how-to/www-redirect/).
+   If www is unused, create a proxied A record named `www` pointing to `192.0.2.1`, TTL Auto.
+   The edge handles this redirect before fetching the placeholder address. Keep the apex and mail
+   records untouched. Wait for HTTPS and run `npm run check:live` to verify the root and a nested URL.
+   This command only reads public pages. Failure on www means the redirect still needs attention.
+3. In [Search Console](https://search.google.com/search-console/), use the Domain property
+   `meetnorthstar.app`. If needed, verify with Google's exact TXT value in Cloudflare DNS.
+   Keep the verification record. Submit `https://meetnorthstar.app/sitemap.xml` under Sitemaps
+   and inspect the canonical home URL. Check indexing separately after Google crawls it.
+
+## Optional headline study
+
+The standard build serves version A. The demo and signup still emit local `northstar:goal`
+events. No request to the study endpoint is made on the normal homepage. A local
+`waitlist_confirmed` event can be a duplicate. Only a new D1 signup counts as a conversion.
+
+The optional invitation at `/study/` asks permission before assignment. A participant sees
+either “Your job search, on autopilot.” or “Your job search, on your terms.” with equal
+probability. Everything else is held constant. The choice and event flags last for the tab.
+Skipping or leaving clears them. Blocked storage falls back to the public page. Study pages
+are excluded from the sitemap and marked noindex. No third-party analytics service is required.
+
+- **Primary measure** is new signup addresses divided by enrolled tab visits. Demo and form opens
+  help diagnose where visitors stop. Each of these client events counts once per enrolled tab.
+  Repeats from new tabs, missed network events, multiple addresses and automated requests can
+  skew results. Only the eight aggregate counters persist. There is no visitor ID or link to a
+  waitlist record in the study table.
+- **Before starting**, agree on a baseline, meaningful lift, required sample per arm, fixed end
+  date and error guardrails. For example, detecting a change from 10% to 15% at 80% power and
+  two-sided 5% significance takes about 690 independent observations per arm. This example is
+  illustrative. Use the same invitation channels for both groups. Test only on local data.
+- **During the study**, check the traffic split, form availability, mobile performance and
+  `headline_counter_unavailable` errors. The write endpoint accepts only same-origin POSTs for a
+  fixed set of goals. Client-supplied counts are best-effort. Monitor D1 usage and consider a
+  rate limit before wide distribution. Measurement failures do not interrupt signup or email.
+- **At the end**, report both sample sizes and uncertainty. Retain A when evidence is weak or
+  counts are unreliable. Participants are volunteers, so outcomes may differ for other visitors.
+
+### Enabling a reviewed study
+
+The study schema is separate from normal migrations. After approval, initialize the counter
+table once using `npx wrangler d1 execute northstar-waitlist --remote --file scripts/study.sql`.
+Check that prior results have not been mixed into this run. On a POSIX shell, deploy with
+`HEADLINE_STUDY=1 npm run deploy -- https://meetnorthstar.app`. The flag controls both the Astro
+routes and the Pages function. Share only the invitation URL. Run
+`npm run dashboard -- --study` to include the comparison. To stop collection, unset the flag
+and redeploy normally. Existing signup rows and prior counts remain intact.
+
+`npm test` uses Astro's test mode so it can exercise the study without changing the public
+build. Use the regular deploy command to build fresh production assets. The local tests use
+synthetic addresses and simulated email.

@@ -901,6 +901,21 @@ describe("estimated worker pickup on the application list and timeline", () => {
     expect((await timelineRow()).pickup).toEqual(pickup);
   });
 
+  it("dates a pending approval from its current request on the list and timeline", async () => {
+    ports.blockers = async () =>
+      new Map([
+        [A1, { stage: "needs_approval", reasons: ["new_form"], retryAt: null, pendingSince: at }],
+      ]);
+    for (const item of [await listRow(), await timelineRow()]) {
+      expect(item.pendingSince).toBe(at.toISOString());
+      expect(item.updatedAt).toBe(T.toISOString());
+      expect(item).not.toHaveProperty("readySince");
+      expect(item).not.toHaveProperty("pickup");
+    }
+    ports.blockers = async () => new Map();
+    expect(await listRow()).not.toHaveProperty("pendingSince");
+  });
+
   it("keeps the ready time when there is no forecast, then reports actual pickup separately", async () => {
     const previews: unknown[] = [];
     ports.pickups = async (eligible) => {

@@ -12,7 +12,13 @@ import {
   startCheckingProxy,
 } from "./checking-proxy.js";
 import { createPlaywrightDriver, type DriverPage, type DriverRoute } from "./driver.js";
-import { type AddressChecks, createGenericDriver, type GuardContext } from "./generic-browser.js";
+import {
+  type AddressChecks,
+  createGenericDriver,
+  type GuardContext,
+  isHcaptchaService,
+  LEVER_HOST,
+} from "./generic-browser.js";
 
 // Starts one browser for one submission (NS-142, ADR-0028): headless Chromium through
 // playwright-core, which downloads no browser of its own, so the worker gives it the installed
@@ -608,9 +614,14 @@ export async function launchGenericDriver(
       accountPage: session.page,
       oraclePage: session.page as unknown as OraclePage,
       ...(observesRequests && {
-        ...(options.verification && {
-          verifyChallenge: ashbyVerification(session.page as Page, options.verification),
-        }),
+        ...(options.verification &&
+          Object.hasOwn(LIVE_CHECKS, options.host) && {
+            verifyChallenge: liveVerification(
+              session.page as Page,
+              options.verification,
+              options.host as LiveCheckHost,
+            ),
+          }),
         observeAshbyPosts: () => observeAshbyPosts(session.page as Page),
         waitForAshbyAttachment: (timeout) => waitForAshbyAttachment(session.page as Page, timeout),
       }),
@@ -622,30 +633,53 @@ export async function launchGenericDriver(
   }
 }
 
+// The sites whose check a person can pass in the app, and which frame is that check's puzzle.
+// hCaptcha keeps other, hidden frames on the page: only the one named as its challenge counts.
+const LIVE_CHECKS = {
+  "jobs.ashbyhq.com": {
+    site: "Ashby",
+    emailCode: true,
+    isPuzzle: (url: string) =>
+      /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api2|enterprise)\/bframe(?:[/?#]|$)/.test(
+        url,
+      ),
+  },
+  [LEVER_HOST]: {
+    site: "Lever",
+    emailCode: false,
+    isPuzzle: (url: string) =>
+      isHcaptchaService(url) &&
+      new URLSearchParams(new URL(url).hash.slice(1)).get("frame") === "challenge",
+  },
+} as const;
+type LiveCheckHost = keyof typeof LIVE_CHECKS;
+
 // APPLY-006. A user can point at the current challenge only. Never inspect the
 // answer, follow a supplied URL or fall back to clicks on the application page.
-export function ashbyVerification(
+export function liveVerification(
   page: Page,
   binding: NonNullable<GenericLaunchOptions["verification"]>,
+  host: LiveCheckHost,
   duration = 120000,
 ) {
+  const check = LIVE_CHECKS[host];
   return async (active: () => boolean, kind: "captcha" | "mfa", deadline: number) => {
     const expiresAt = Math.min(deadline, Date.now() + duration);
     const live = () =>
       active() &&
       !page.isClosed() &&
       Date.now() < expiresAt &&
-      new URL(page.url()).origin === "https://jobs.ashbyhq.com";
-    if (kind === "mfa") return emailVerification(page, binding, live, expiresAt);
+      new URL(page.url()).origin === `https://${host}`;
+    if (kind === "mfa") {
+      return check.emailCode ? emailVerification(page, binding, live, expiresAt) : undefined;
+    }
     const frames = () =>
       page.frames().filter((frame) => {
         if (frame.parentFrame() !== page.mainFrame()) return false;
-        return /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api2|enterprise)\/bframe(?:[/?#]|$)/.test(
-          frame.url(),
-        );
+        return check.isPuzzle(frame.url());
       });
     // The provider can mount its frame and fade the overlay in after the first signal.
-    const readyBy = Math.min(expiresAt, Date.now() + 1800);
+    const readyBy = Math.min(expiresAt, Date.now() + 5000);
     while (live() && !frames().length && Date.now() < readyBy) await page.waitForTimeout(100);
     const candidates = frames();
     const frame = candidates[0];
@@ -736,7 +770,7 @@ export function ashbyVerification(
       if (!(await visible())) return;
       close = await offerVerification(
         binding.candidateId,
-        { kind: "captcha", applicationId: binding.applicationId, expiresAt },
+        { kind: "captcha", applicationId: binding.applicationId, expiresAt, site: check.site },
         async () => {
           const bytes = await picture();
           if (!bytes) return null;
@@ -821,7 +855,7 @@ async function emailVerification(
   try {
     close = await offerVerification(
       binding.candidateId,
-      { kind: "code", applicationId: binding.applicationId, expiresAt },
+      { kind: "code", applicationId: binding.applicationId, expiresAt, site: "Ashby" },
       async () => {
         if (entering || !(await current())) return null;
         return {

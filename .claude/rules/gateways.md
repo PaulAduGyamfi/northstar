@@ -304,7 +304,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   press, the signed-in user can act on the visible reCAPTCHA or a dedicated email check
   for up to two minutes total. Bind the action to the original page and session. Require
   formless email controls. Never persist codes or puzzle images. Suppress the screenshot
-  and keep only the receipt excerpt after live verification. Unresolved challenges
+  and keep only the receipt excerpt after live verification. The same holds on a hosted Lever
+  posting for the one visible hCaptcha frame named `frame=challenge` (NS-533, `LIVE_CHECKS`): no
+  email code there, and the site's script sends the form from that one press. Unresolved challenges
   return `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
   `unmapped_required` (NS-361), passing the missing fields' names only, never a value, and since
@@ -511,6 +513,11 @@ NS-466: an Ashby checkbox question whose boxes are named by their options' words
 holder of that path, nothing else to answer in it, the title's `for` naming it, one own label per
 box equal to its name, no repeated option. The filler finds its boxes by place in that holder's one
 checkbox fieldset. Never locate such a box by its id, which changes on every load.
+NS-532: a radio question whose radios are named `<random id>_<field path>` is found by that path too
+(`pathOf`), Ashby's system questions included but never the location box: the name is new on every
+load, so an answer saved under it is lost. Any other radio group keeps its own name. Before the
+press, every choice question found by its path that the fill doesn't answer must be blank: a choice
+the page ticked by itself presses nothing.
 
 NS-467: Lever's invisible hCaptcha is no challenge while its frames stay hidden; a shown frame is.
 Only on `jobs.lever.co`, and only for the recorded shape (one hidden CAPTCHA submit, exactly one
@@ -524,7 +531,8 @@ check there.
 
 NS-529: on a hosted form site the form may be sent by the site's own script, seconds after the press
 (Lever's, once its invisible check answers). After the press the driver watches until the page moves
-on (a refused send moves it too), a check shows or the step's time is spent. It only watches:
+on (a refused send moves it too), a check shows before the form's POST left (on Lever, a person may
+pass it in the app first, NS-533) or the step's time is spent. It only watches:
 never press again there, and never go back to "networkidle" alone, which returns at once on a quiet
 page. `northstar.apply.form_posted` false is never a reason to apply again by itself.
 

@@ -150,6 +150,12 @@ describe("summarizeOutcomes", () => {
       ]),
     ).toBe("Turned down 1.");
   });
+
+  it("sends a Career DNA card back to its own card (NS-525)", () => {
+    expect(summarizeOutcomes([{ requestId: "a", outcome: "approve_alone_card" }])).toBe(
+      "Your Career DNA card is approved only on its own card: open it and approve it there.",
+    );
+  });
 });
 
 describe("reply drafts (NS-237)", () => {

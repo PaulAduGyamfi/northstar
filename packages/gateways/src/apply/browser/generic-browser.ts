@@ -28,7 +28,7 @@ import {
 } from "../accounts/workday-site.js";
 import { shownText } from "../adapters/adapter.js";
 import { ASHBY_CONFIRMATION_WORDS } from "../ashby-confirmation.js";
-import { hasApplicationReceipt } from "../generic-confirmation.js";
+import { hasApplicationReceipt, receiptWords } from "../generic-confirmation.js";
 import type {
   GenericFill,
   GenericFormDriver,
@@ -112,7 +112,7 @@ const FORMS = "xpath=//form";
 const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not([type])';
 // Lever's host and its shown "Submit application" button (NS-467): pressed instead of the form's
 // hidden hCaptcha submit, which Lever's own script presses after its invisible check.
-const LEVER_HOST = "jobs.lever.co";
+export const LEVER_HOST = "jobs.lever.co";
 // Lever's cookie notice (NS-521, its public receipt pages) has untyped "Dismiss", "Accept" and
 // "Deny" buttons that stay on the receipt page. They are no form's submit button, so on Lever alone
 // they don't keep a sent form from counting as gone. Any other button, or any <form>, still does.
@@ -128,6 +128,11 @@ const ASHBY_RENDER_WAIT_MS = 5_000;
 // A cleared check can start a slow submission request. This is read-only time:
 // it grants neither another press nor extra time to interact with a challenge.
 const ASHBY_RECEIPT_WAIT_MS = 30_000;
+// How long after the one press a person may work on the site's check in the app (ADR-0061).
+const LIVE_CHECK_MS = 120_000;
+// How long the site's script then has to send the form. The check, this and the page settling fit
+// in the gateway's submit step with room for the filling before them (`SUBMIT_TIMEOUT_MS`).
+const AFTER_CHECK_SEND_MS = 30_000;
 const ASHBY_RENDER_POLL_MS = 250;
 const ENTRY_HOPS = 2;
 const ENTRY_POLLS = 24;
@@ -1283,6 +1288,26 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
           }
         }
+        // An Ashby question found by its path that this fill doesn't answer must be blank (NS-532):
+        // a choice the page made by itself would go out under a person's name unseen.
+        if (opened.index === NO_FORM) {
+          const answered = new Set(fills.map((fill) => fill.locator));
+          for (const field of opened.page.fields) {
+            const choice = field.kind === "radio_group" || field.kind === "checkbox_group";
+            if (!choice || !field.locator.startsWith("path:") || answered.has(field.locator)) {
+              continue;
+            }
+            detail = field.kind;
+            const now = await currentValue(opened.index, field.locator);
+            // Options that can't all be found again are not known to be blank.
+            if (now.count !== field.options?.length) {
+              throw new DriverError(`${shown(field.locator)} can't be read back`);
+            }
+            if (now.chosen.length > 0) {
+              throw new DriverError(`${shown(field.locator)} holds a choice nobody approved`);
+            }
+          }
+        }
         if (opened.index === WORKDAY_STEP) {
           for (const file of uploads) {
             if ((await currentValue(opened.index, file.locator)).text !== file.fileName)
@@ -1417,17 +1442,48 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         // sends it once its invisible check has answered (NS-529). The page was already quiet, so
         // "networkidle" alone returns at once, and closing then would stop the form from going out.
         // Only watch here, never press: until the page moves on (a refused send moves it to the
-        // browser's own error page), a check is shown, or the step's time is spent.
+        // browser's own error page), a check is shown before the form went out, or the time is spent.
         if (hosted) {
-          const until = Date.now() + timeout;
+          let until = Date.now() + timeout;
+          const deadline = Date.now() + LIVE_CHECK_MS;
+          // The check on the page now was already offered: offer again only once it has gone.
+          let offered = false;
+          // A solved puzzle takes a moment to go (its answer is checked first): time for that.
+          let clearBy = 0;
           while (page.url() === clickedAt && Date.now() < until) {
             guard();
             // A read that meets the page leaving fails; the next turn sees the new address.
             const shown = await page
               .evaluate(collectPage, "facts")
               .then((read) => challengeOf(checkCollected(read).signals))
-              .catch(() => null);
-            if (shown !== null) break;
+              .catch(() => "unread" as const);
+            // Once a puzzle has shown no picture is kept: it could show the puzzle.
+            if (shown === "captcha") privateVerification = true;
+            if (shown === null) offered = false;
+            // After the form's one POST left there is only the site's answer to wait for: a check
+            // shown then is never offered, and never ends the wait.
+            else if (shown !== "unread" && !posted && (!offered || Date.now() >= clearBy)) {
+              // A puzzle is a person's (NS-533): they pass it in the app on this same page, and
+              // the site's script then sends the form from the one press. Never press again.
+              if (
+                shown !== "captcha" ||
+                offered ||
+                !options.verifyChallenge ||
+                Date.now() >= deadline
+              )
+                break;
+              offered = true;
+              await options
+                .verifyChallenge(
+                  () => !closed && !stopped && page.url() === clickedAt && Date.now() < deadline,
+                  shown,
+                  deadline,
+                )
+                .catch(() => {});
+              clearBy = Date.now() + ASHBY_RENDER_WAIT_MS;
+              until = Date.now() + Math.min(timeout, AFTER_CHECK_SEND_MS);
+              continue;
+            }
             await page.waitForTimeout(HOSTED_SEND_POLL_MS);
           }
         }
@@ -1456,7 +1512,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           let until = Date.now() + ASHBY_RENDER_WAIT_MS;
           const offered = new Set<string>();
           let waitingForClear = false;
-          const deadline = Date.now() + 120000;
+          const deadline = Date.now() + LIVE_CHECK_MS;
           while (page.url() === clickedAt) {
             guard();
             const words = shownWords(await page.evaluate(readShownWords, null));
@@ -1512,7 +1568,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       guard();
       if (!onHosts([host], page.url())) throw new DriverError("the page left the apply host");
       const after = challengeOf(checkCollected(await page.evaluate(collectPage, "facts")).signals);
-      if (after !== null) return { kind: "challenge", challenge: after };
+      if (after === "captcha") privateVerification = true;
+      // A check shown after the form's one POST left says nothing about whether the site took it.
+      if (after !== null && !(hosted && posted)) return { kind: "challenge", challenge: after };
       // A script can show a success screen after preventing the POST, or
       // even after a blocked request. A hosted form has exactly one send.
       if (hosted && (!posted || !entry || !hostedReceiptPath(entry, page.url()))) {
@@ -1570,9 +1628,11 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         if (entry && new URL(clickedAt).pathname === new URL(shownAt).pathname)
           return { kind: "page", url: shownAt };
         guard();
-        const html = await page.content();
+        const content = privateVerification ? null : await page.content();
         guard();
         const visibleText = shownWords(await page.evaluate(readShownWords, null));
+        // After a person's check keep only the receipt words, as on Ashby.
+        const html = content ?? receiptWords(host, visibleText) ?? "";
         guard();
         const formGone =
           (!workdaySubmitted || !(await page.locator(WORKDAY_NEXT).count())) &&

@@ -47,7 +47,7 @@ const words = (s: string) =>
 
 // "Globex, Inc." and "Globex" are the same employer: a trailing legal suffix isn't a different name.
 const SUFFIXES = new Set(["inc", "incorporated", "llc", "ltd", "corp", "corporation", "co", "plc"]);
-function employerKey(s: string): string {
+export function employerKey(s: string): string {
   const w = words(s);
   while (w.length > 1 && SUFFIXES.has(w.at(-1) ?? "")) w.pop();
   return w.join(" ");

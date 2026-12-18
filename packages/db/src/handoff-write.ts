@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import {
   type CandidateId,
   err,
+  type FillFileMeta,
+  FillFileMetas,
   type NeedsHumanReason,
   ok,
   parseDomainEvent,
@@ -475,6 +477,8 @@ export async function recordHandoffPrefill(
     // Nothing proves Paul made that request, so its actor is the extension's, never `user`, and
     // `grantKey` is the arm's key.
     via?: "match";
+    // NS-523 (ADR-0083): the files served with an armed fill, by role, hash and size only.
+    files?: FillFileMeta[];
   },
 ): Promise<Result<{ recorded: true }, { kind: "NotFound" } | { kind: "InvalidInput" }>> {
   return inSpan("db.apply.handoff_prefilled", { "northstar.handoff.ats": input.ats }, (span) =>
@@ -483,6 +487,10 @@ export async function recordHandoffPrefill(
         return err({ kind: "InvalidInput" as const });
       }
       if (input.fieldCount < 0 || input.fieldCount > 200) {
+        return err({ kind: "InvalidInput" as const });
+      }
+      // Role, hash and size only, at most one file of each role (ADR-0083).
+      if (input.files !== undefined && !FillFileMetas.safeParse(input.files).success) {
         return err({ kind: "InvalidInput" as const });
       }
       // The candidate's own handoff, for this very application (through its submission), so the
@@ -510,6 +518,7 @@ export async function recordHandoffPrefill(
           ats: input.ats,
           fieldCount: input.fieldCount,
           ...(input.via === "match" ? { method: "match" } : {}),
+          ...(input.files === undefined || input.files.length === 0 ? {} : { files: input.files }),
         },
         await gateNow(tx),
         `:${input.grantKey}`,

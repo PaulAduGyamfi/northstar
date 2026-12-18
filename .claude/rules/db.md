@@ -186,7 +186,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
   job only) and read by `readJobsAddedByUser` (newest first, at most 50, ids and times).
   The by-hand fill (NS-402, ADR-0048) has no table either: one `by_hand.prefilled` event per grant
-  on `application:<id>` (by `user`, the application id, an answer count and a contact flag, keyed
+  on `application:<id>` (by `user`, the application id, an answer count, a contact flag and, since
+  NS-523 for an armed fill, each served file's role, SHA-256 and size (`FillFileMetas`; never a name
+  or byte; `handoff.prefilled` the same), keyed
   `application:<id>:by_hand_prefilled:<grant key>`; never `application.*`, which progress and
   the feed read as a status move), written only through `recordByHandPrefill`
   (`by-hand-fill-write.ts`). `readByHandTarget` and `readNewestBankAnswers` there are read-only.
@@ -750,6 +752,22 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   when the snapshot's SHA-256 differs from the newest). A row is a snapshot of scores and cited atom
   and story ids, checked by `CareerDnaSnapshot`: never atom or story text or the report's
   sentences. `career_dna.saved` carries the row id, version and a dimension count only.
+- The Career DNA share card (NS-525, ADR-0081, migration 0189) is `career_dna_publish_request`
+  (append-only, one per `career_dna_publish` request: the allow-listed view Paul approves),
+  `career_dna_link` (the frozen view and only its token's SHA-256; a guard trigger allows one
+  revoke and nothing else, and an insert check needs Paul's own live approval of exactly that view,
+  locking the request and decision first) and `career_dna_link_views` (a count only, from 0 up).
+  Written only through `career-dna-publish-write.ts` (a boundary test): `requestCardPublish` files
+  through `requestCardApproval` (as `user`, one request per click key), `publishCard` rebuilds the
+  view from storage and calls `verifyApproval` before minting a token (returned once, never stored
+  or logged, never in an event, span or error), at most `MAX_PUBLISHES_PER_DAY` by the Gate's clock,
+  and `revokeCardLink` is never refused. Turning `share_card` off revokes in `setFeatureSetting`'s
+  own transaction. `requestApproval` refuses the kind, `decideApprovals` refuses it in a batch
+  (`NotAlone`), and the approval pushes leave it out. Events carry ids, the report version, the
+  choices and a reason only.
+  `readCardStatus` (the share panel: the live link's time, views and whether it is out of date;
+  an approval ready to publish; a waiting request) and `readCardRequestView` (To approve's preview
+  of one of the candidate's own requests, parsed strictly) are read-only.
 - Company snapshots (NS-283 slice 2, CAL-005, migrations 0116–0117) are `company_snapshot`, one
   row per version per company (the highest is current), append-only (a trigger), written only
   through `company-snapshot-write.ts`. `saveCompanySnapshot` locks the company row, reads the
@@ -1020,6 +1038,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   certifications. Use changeResumeTrack under the candidate lock with the expected
   active source. Never reactivate an unnamed or removed file.
 
+- The people Paul knows (NS-531, ADR-0082) are `network_import` (one current list per candidate
+  and kind, `linkedin` or `contacts`, with the file's SHA-256: the same file stores nothing) and
+  `network_contact` (a same-candidate composite foreign key to its list, `ON DELETE CASCADE`),
+  written only through `network-write.ts`. They are other people's data, so they are not history:
+  insert and delete are the only writes (`network_refuse_update` refuses UPDATE and TRUNCATE and
+  is deliberately not `*_reject_change`, so the app role keeps DELETE), and `forgetNetwork`
+  deletes one person, one list or everyone for real. A row keeps a name, company, title,
+  LinkedIn's connected date and a work email's domain only; never an address, URL or phone.
+  `network.imported` and `network.forgotten` carry the kind, scope and counts, never a name,
+  company, title or domain, and nothing about these people goes in a span or log.
 - Migration 0186 (NS-515) stores a job-data provider's postings: `job_source.provider` and
   `provider_posting_id` (both or neither, only with method `provider`; one source per candidate,
   provider and posting id) and append-only `provider_posting_removal` (one row per posting and
@@ -1041,7 +1069,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   closed by a takedown. A provider save that matches anything stores nothing. A reader that matches
   sources by URL must give one row per job (`employerSourceJobs` uses `DISTINCT ON`).
 
-- Profile scans (NS-530 slice 5, migrations 0189–0190) are `profile_scan` (one row per scanner
+- Profile scans (NS-530 slice 5, migrations 0191–0192) are `profile_scan` (one row per scanner
   run and source: `ok` or the reader's refusal code, and a finding count that is 0 unless `ok`)
   and `profile_finding` (its fixed codes, cleaned subjects of at most 100 characters and, on a
   consistency or keyword finding, the profile), append-only (`approval_reject_change` triggers),

@@ -3,6 +3,7 @@ import type { HandoffFill, HandoffPackageError } from "@northstar/db";
 import {
   ApplicationPackage,
   ContactDetails,
+  type FillFileMeta,
   type Result,
   type SubmissionAts,
 } from "@northstar/domain";
@@ -83,6 +84,8 @@ export type PrefillPorts = {
     grantKey: string;
     // NS-522: served by the one-click match (ADR-0080), recorded as the extension's.
     via?: "match";
+    // NS-523 (ADR-0083): the files served with an armed fill, by role, hash and size only.
+    files?: FillFileMeta[];
   }) => Promise<boolean>;
   grants: PrefillGrants;
   // NS-522: a pasted-code grant for a handoff ends any one-click arm for its application.
@@ -138,6 +141,8 @@ export async function servePrefill(
   grantKey: string,
   span: { setAttribute: (key: string, value: string) => unknown },
   via?: "match",
+  // NS-523: the files an armed fill serves beside the values, recorded with them.
+  files?: FillFileMeta[],
 ): Promise<
   | { ok: true; body: z.infer<typeof PrefillPackage> | z.infer<typeof LabelFill> }
   | { ok: false; status: 503; error: string }
@@ -156,6 +161,7 @@ export async function servePrefill(
           : read.fill.entries.length,
       grantKey,
       ...(via === undefined ? {} : { via }),
+      ...(files === undefined || files.length === 0 ? {} : { files }),
     })
     .catch((error: unknown) => {
       span.setAttribute(RECORD_ERROR, errorClassOf(error));

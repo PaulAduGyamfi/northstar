@@ -62,6 +62,16 @@ export async function readApplicationResumePdf(
   candidateId: CandidateId,
   applicationId: string,
 ): Promise<Uint8Array | null> {
+  return (await readApplicationResume(db, candidateId, applicationId))?.bytes ?? null;
+}
+
+// The same PDF with the hash its tailored version names (NS-523, ADR-0083), so a caller can hash
+// the bytes again against it. Read-only; null as above.
+export async function readApplicationResume(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<{ bytes: Uint8Array; pdfSha256: string } | null> {
   if (!UUID.test(applicationId)) return null;
   const [app] = await db
     .select({ jobId: application.jobId })
@@ -71,5 +81,6 @@ export async function readApplicationResumePdf(
   // Only a usable version (NS-403): never one that failed its check or came from an old import.
   const usable = await readUsableTailoredResume(db, candidateId, app.jobId);
   if (usable.kind !== "usable") return null;
-  return readStoredFile(db, candidateId, usable.pdfSha256);
+  const bytes = await readStoredFile(db, candidateId, usable.pdfSha256);
+  return bytes === null ? null : { bytes, pdfSha256: usable.pdfSha256 };
 }

@@ -181,6 +181,45 @@ describe("recordByHandPrefill", () => {
     ]);
   });
 
+  it("records a served file by role, hash and size only (NS-523)", async () => {
+    const file = { role: "resume" as const, sha256: "b".repeat(64), byteSize: 2048 };
+    await recordByHandPrefill(db, {
+      candidateId,
+      applicationId,
+      answerCount: 2,
+      contact: true,
+      grantKey: "000000000000000a",
+      via: "match",
+      files: [file],
+    });
+    const rows = await db
+      .select({ payload: domainEvent.payload })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "by_hand.prefilled"));
+    expect(rows).toEqual([
+      { payload: { applicationId, answers: 2, contact: true, method: "match", files: [file] } },
+    ]);
+  });
+
+  it("refuses a file entry that carries a name, and writes nothing (NS-523)", async () => {
+    const r = await recordByHandPrefill(db, {
+      candidateId,
+      applicationId,
+      answerCount: 2,
+      contact: true,
+      grantKey: "000000000000000b",
+      via: "match",
+      files: [
+        { role: "resume", sha256: "b".repeat(64), byteSize: 2048, fileName: "resume.pdf" },
+      ] as never,
+    });
+    const rows = await db
+      .select({ id: domainEvent.id })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "by_hand.prefilled"));
+    expect({ r, rows }).toEqual({ r: { ok: false, error: { kind: "InvalidInput" } }, rows: [] });
+  });
+
   it("leaves the apply_by_hand stop in place after a fill", async () => {
     await stop({ apply_by_hand: 1 });
     await prefill();

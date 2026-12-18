@@ -266,9 +266,29 @@ export {
   type AppliedByHandRefusal,
   appliedByHandKey,
   markAppliedByHand,
+  readApplicationResume,
   readApplicationResumePdf,
 } from "./by-hand-write.js";
 export { soleCandidate } from "./candidate.js";
+// The Career DNA share card's Publish Gateway (NS-525, ADR-0081): its only write path, and the
+// public read for apps/api's public-card.ts.
+export {
+  type CardRequestError,
+  type CardStatus,
+  cardRequests,
+  cardServing,
+  countCardView,
+  MAX_PUBLISHES_PER_DAY,
+  type PublishError,
+  type PublishResult,
+  publishCard,
+  readCardRequestView,
+  readCardStatus,
+  readLiveCardView,
+  requestCardPublish,
+  revokeCardLink,
+  tokenSha256 as cardTokenSha256,
+} from "./career-dna-publish-write.js";
 export * as careerDnaSchema from "./career-dna-schema.js";
 // Career DNA report history (NS-130 slice 4, DNA-008).
 export {
@@ -808,6 +828,18 @@ export {
 } from "./mail-status-write.js";
 // Whether the database's updates are applied (NS-295, beta:check).
 export { type MigrationState, readMigrationState, updatesWaiting } from "./migration-state.js";
+// The people Paul knows (NS-531, ADR-0082): their only writer and readers.
+export {
+  type ForgetScope,
+  forgetNetwork,
+  type KnownPerson,
+  type NetworkKindDb,
+  type NetworkPersonInput,
+  readNetworkLists,
+  readPeopleAtCompanies,
+  readPeopleAtJob,
+  setNetworkImport,
+} from "./network-write.js";
 // Which applications are due a follow-up nudge (NS-237 slice 3).
 export { readNudgeCandidates } from "./nudge-read.js";
 // Application origin and the credit report (NS-188, INB-007, INB-010).

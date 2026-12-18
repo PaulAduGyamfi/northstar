@@ -11,8 +11,9 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // What it reads, bound to storage by the write path's part (NS-525 part 2).
 export type PublicCardPorts = {
-  // False while the `share_card` setting is off or the `publish` switch is paused.
-  serving: () => Promise<boolean>;
+  // False while the link's candidate has `share_card` off or `publish` paused, or the hash names
+  // no live link.
+  serving: (tokenSha256: string) => Promise<boolean>;
   // The live link's stored view for this token hash, or null (unknown or revoked).
   readView: (tokenSha256: string) => Promise<unknown | null>;
   // Adds 1 to the link's view count (ADR-0081 item 8). Best effort: a failure never hides the page.
@@ -62,7 +63,7 @@ export function publicCardEndpoints(
   ): Promise<{ ok: true; view: CardView; hash: string } | { ok: false; status: 404 | 429 }> {
     const hash = cardTokenSha256(token);
     if (!allow(hash)) return { ok: false, status: 429 };
-    if (!(await ports.serving())) return { ok: false, status: 404 };
+    if (!(await ports.serving(hash))) return { ok: false, status: 404 };
     // Parsed strictly again: a stored view outside the allow-list is never shown.
     const view = parseCardView(await ports.readView(hash));
     return view === null ? { ok: false, status: 404 } : { ok: true, view, hash };

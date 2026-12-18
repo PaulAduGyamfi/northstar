@@ -1,8 +1,12 @@
 ---
-const title = 'Northstar — Your AI job search assistant';
-const description =
-  'Find jobs that fit, tailor your resume and apply under your rules. Northstar tracks recruiter replies and helps you prepare for interviews.';
-const site = Astro.site;
+const {
+  noindex = false,
+  title = 'Northstar — Your AI job search assistant',
+  description = 'Find jobs that fit, tailor your resume and apply under your rules. Northstar tracks recruiter replies and helps you prepare for interviews.',
+} = Astro.props;
+const site = noindex || Astro.url.pathname.startsWith('/study/') ? undefined : Astro.site;
+const home = Astro.url.pathname === '/';
+const canonical = site && new URL(Astro.url.pathname, site).href;
 ---
 
 <meta charset="utf-8" />
@@ -10,7 +14,7 @@ const site = Astro.site;
 <title>{title}</title>
 <meta name="description" content={description} />
 <meta name="theme-color" content="#fafbff" />
-{site ? <link rel="canonical" href={site.href} /> : <meta name="robots" content="noindex,nofollow" />}
+{site ? <link rel="canonical" href={canonical} /> : <meta name="robots" content="noindex,nofollow" />}
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Northstar" />
 <meta property="og:title" content={title} />
@@ -18,7 +22,7 @@ const site = Astro.site;
 <meta name="twitter:card" content="summary_large_image" />
 {site && (
   <>
-    <meta property="og:url" content={site.href} />
+    <meta property="og:url" content={canonical} />
     <meta property="og:image" content={new URL('/assets/northstar-social.jpg', site).href} />
     <meta property="og:image:alt" content="Northstar finds a sample design job and tailors a resume." />
     <meta property="og:image:width" content="1200" />
@@ -28,4 +32,4 @@ const site = Astro.site;
 <link rel="icon" href="/assets/northstar.svg" />
 <link rel="preload" href="/assets/inter.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
 <link rel="preload" href="/assets/serif.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-<link rel="preload" href="/assets/horizon.webp" as="image" />
+{home && <link rel="preload" href="/assets/horizon.webp" as="image" />}

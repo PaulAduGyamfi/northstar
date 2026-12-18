@@ -1,6 +1,6 @@
 # ADR-0060 — Record employer and feed observations separately from links
 
-Status: proposed for SRC-005, SRC-006 and SRC-010
+Status: Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed for SRC-005, SRC-006 and SRC-010
 
 A job can appear in an employer listing and a feed with exactly the same URL.
 The existing unique URL and posting ID constraints correctly save it once. Counting

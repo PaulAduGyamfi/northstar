@@ -1,6 +1,6 @@
 # NS-525: Share a Career DNA card through the Publish Gateway
 
-Status: part 1 merged (#1318); part 4a in review
+Status: parts 1 (#1318), 4a (#1322), 2a (#1339) and 2b (#1347) merged; part 4b in review
 Issue: #1315 · Parent: #1257 · Requirement: DNA-007 · ADR: ADR-0081 (amends ADR-0002 items 3, 4)
 
 ## Why
@@ -71,6 +71,55 @@ only with an approval, revocable, with a view count as the only analytics. ADR-0
 Out of scope for 4a: `bin.ts` wiring, `career-dna-publish.ts`, and the `"public"` exception's
 rule line. AGENTS.md is being shortened (NS-471), so that rule goes in `.claude/rules/api.md`
 with the wiring in 4b, when the endpoint first serves anything.
+
+## Part 2a: migration 0189 (no write path yet)
+- `career_dna_publish_request` (append-only): one per `career_dna_publish` request, the stored
+  view, choices and pinned report version; its foreign key names the request's id, candidate,
+  kind and hash.
+- `career_dna_link`: the frozen approved view and its token's SHA-256. A guard trigger allows only
+  setting `revoked_at` and its reason once, and refuses a delete or truncate. An insert check
+  requires Paul's own live approval of this request, past its undo window by the Gate's clock, not
+  undone or withdrawn, with the same view, choices and report version. One live link per
+  candidate, one per decision, unique token hash.
+- `career_dna_link_views`: one row per link, the candidate's own, a count that only goes up.
+- The `career_dna_publish` kind, the `share_card` feature key (default off) and the `publish`
+  kill switch (pattern, part name, "not built yet" until 4b). No rule may approve the kind (0138's
+  guard already refuses it); a push never names it (`PUSH_REQUEST_KINDS`).
+- Part 2b (no migration): `career-dna-publish-write.ts` (`requestCardPublish`, `publishCard`,
+  `revokeCardLink`, the view counter, the daily publish limit, events).
+
+## Acceptance criteria (part 2a)
+- [x] A link needs a live approval of exactly the stored view, past the undo window.
+- [x] An undone approval, another view, a second live link or a second link per approval is
+  refused.
+- [x] A link can be revoked once and is then frozen; its token, view and hash never change and it
+  is never deleted.
+- [x] A publish request's view never changes; the view count only goes up.
+- [x] `share_card` and `publish` are stored; `share_card` defaults off.
+
+## Acceptance criteria (part 2b)
+- [x] `requestApproval` refuses `career_dna_publish`; only `requestCardPublish` (through
+  `requestCardApproval`, filed as `user`) files it, with its view built from storage, one request
+  per click key.
+- [x] The decide path refuses the kind in a batch of more than one (`NotAlone`, the API's
+  `approve_alone_card`); approval pushes and claims leave it out.
+- [x] `publishCard` rebuilds the view from the pinned report, stored choices and current locked
+  roles, refuses a changed card, calls `verifyApproval`, keeps at most 10 a UTC day, replaces the
+  live link, returns the token once and stores only its SHA-256; a replay makes no second link.
+- [x] `revokeCardLink` is never refused while a link is live; turning `share_card` off revokes in
+  the same transaction.
+- [x] Events carry ids, the report version, the choices and the reason, never the token or hash.
+- [x] Only the schema and the write path name the link tables (a boundary test).
+
+## Acceptance criteria (part 4b)
+- [x] `public-card.ts` is bound to storage by token hash only (`publicCardPorts`); serving asks the
+  link's own candidate's `share_card` and `publish`.
+- [x] `GET /career-dna/share` says where the card stands (live link with views and out-of-date,
+  an approval ready to publish with its time, a request waiting); never a token.
+- [x] `POST /career-dna/share/request`, `/publish` and `/revoke` need the session and the web's
+  Origin; publish gives the token once (no-store); refusals are fixed codes.
+- [x] `GET /approvals/career-dna` gives To approve exactly the stored view, parsed strictly.
+- [x] The `"public"` exception's rule is in `.claude/rules/api.md`.
 
 ## Out of scope
 Hosting (Q-10), a PNG image (needs a dependency), introductions (DNA-009).

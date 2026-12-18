@@ -1,5 +1,5 @@
 {
-  "id": "7a5e9920-9fd4-412c-b389-2ccedc0e15c0",
+  "id": "0a72842c-5c2b-4238-b4e8-d9b4b9092e4b",
   "prevId": "d788343c-05ef-4fd4-bd8f-cd0f5c5c46b8",
   "version": "7",
   "dialect": "postgresql",
@@ -4222,7 +4222,7 @@
       "checkConstraints": {
         "approval_request_kind_valid": {
           "name": "approval_request_kind_valid",
-          "value": "\"approval_request\".\"kind\" in ('application_package', 'answer', 'email_reply', 'outreach', 'profile_fix', 'growth_plan', 'prep_plan', 'vault_reveal')"
+          "value": "\"approval_request\".\"kind\" in ('application_package', 'answer', 'email_reply', 'outreach', 'profile_fix', 'growth_plan', 'prep_plan', 'vault_reveal', 'career_dna_publish')"
         },
         "approval_request_content_sha256_format": {
           "name": "approval_request_content_sha256_format",
@@ -5228,7 +5228,7 @@
       "checkConstraints": {
         "kill_switch_subsystem_valid": {
           "name": "kill_switch_subsystem_valid",
-          "value": "\"kill_switch\".\"subsystem\" ~ '^(auto_apply|outreach_send|inbox_auto_label|vault|push|google_reads|google_writes|gmail_drafts|calendar_writes|account_create|(source|adapter|agent):[a-z0-9]+([_.-][a-z0-9]+)*)$'"
+          "value": "\"kill_switch\".\"subsystem\" ~ '^(auto_apply|outreach_send|inbox_auto_label|vault|push|google_reads|google_writes|gmail_drafts|calendar_writes|account_create|publish|(source|adapter|agent):[a-z0-9]+([_.-][a-z0-9]+)*)$'"
         },
         "kill_switch_actor_valid": {
           "name": "kill_switch_actor_valid",
@@ -11605,6 +11605,406 @@
       },
       "isRLSEnabled": false
     },
+    "public.career_dna_link": {
+      "name": "career_dna_link",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "candidate_id": {
+          "name": "candidate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decision_id": {
+          "name": "decision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_sha256": {
+          "name": "token_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "report_version": {
+          "name": "report_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "choices": {
+          "name": "choices",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view": {
+          "name": "view",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_sha256": {
+          "name": "content_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoke_reason": {
+          "name": "revoke_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "career_dna_link_one_live": {
+          "name": "career_dna_link_one_live",
+          "columns": [
+            {
+              "expression": "candidate_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"career_dna_link\".\"revoked_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "career_dna_link_candidate_id_candidate_id_fk": {
+          "name": "career_dna_link_candidate_id_candidate_id_fk",
+          "tableFrom": "career_dna_link",
+          "tableTo": "candidate",
+          "columnsFrom": [
+            "candidate_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "career_dna_link_decision_same_candidate_fk": {
+          "name": "career_dna_link_decision_same_candidate_fk",
+          "tableFrom": "career_dna_link",
+          "tableTo": "approval_decision",
+          "columnsFrom": [
+            "decision_id",
+            "candidate_id"
+          ],
+          "columnsTo": [
+            "id",
+            "candidate_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "career_dna_link_request_hash_fk": {
+          "name": "career_dna_link_request_hash_fk",
+          "tableFrom": "career_dna_link",
+          "tableTo": "career_dna_publish_request",
+          "columnsFrom": [
+            "request_id",
+            "content_sha256"
+          ],
+          "columnsTo": [
+            "request_id",
+            "content_sha256"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "career_dna_link_id_candidate_unique": {
+          "name": "career_dna_link_id_candidate_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "candidate_id"
+          ]
+        },
+        "career_dna_link_token_unique": {
+          "name": "career_dna_link_token_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_sha256"
+          ]
+        },
+        "career_dna_link_decision_unique": {
+          "name": "career_dna_link_decision_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "decision_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "career_dna_link_token_shape": {
+          "name": "career_dna_link_token_shape",
+          "value": "\"career_dna_link\".\"token_sha256\" ~ '^[0-9a-f]{64}$'"
+        },
+        "career_dna_link_sha256_shape": {
+          "name": "career_dna_link_sha256_shape",
+          "value": "\"career_dna_link\".\"content_sha256\" ~ '^[0-9a-f]{64}$'"
+        },
+        "career_dna_link_version_positive": {
+          "name": "career_dna_link_version_positive",
+          "value": "\"career_dna_link\".\"report_version\" >= 1"
+        },
+        "career_dna_link_revoke_pair": {
+          "name": "career_dna_link_revoke_pair",
+          "value": "(\"career_dna_link\".\"revoked_at\" is null) = (\"career_dna_link\".\"revoke_reason\" is null)"
+        },
+        "career_dna_link_revoke_reason_valid": {
+          "name": "career_dna_link_revoke_reason_valid",
+          "value": "\"career_dna_link\".\"revoke_reason\" is null or \"career_dna_link\".\"revoke_reason\" in ('by_you', 'replaced', 'feature_off')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.career_dna_link_views": {
+      "name": "career_dna_link_views",
+      "schema": "",
+      "columns": {
+        "link_id": {
+          "name": "link_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "candidate_id": {
+          "name": "candidate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "views": {
+          "name": "views",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "career_dna_link_views_candidate_id_candidate_id_fk": {
+          "name": "career_dna_link_views_candidate_id_candidate_id_fk",
+          "tableFrom": "career_dna_link_views",
+          "tableTo": "candidate",
+          "columnsFrom": [
+            "candidate_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "career_dna_link_views_link_same_candidate_fk": {
+          "name": "career_dna_link_views_link_same_candidate_fk",
+          "tableFrom": "career_dna_link_views",
+          "tableTo": "career_dna_link",
+          "columnsFrom": [
+            "link_id",
+            "candidate_id"
+          ],
+          "columnsTo": [
+            "id",
+            "candidate_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "career_dna_link_views_nonnegative": {
+          "name": "career_dna_link_views_nonnegative",
+          "value": "\"career_dna_link_views\".\"views\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.career_dna_publish_request": {
+      "name": "career_dna_publish_request",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "candidate_id": {
+          "name": "candidate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_kind": {
+          "name": "request_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'career_dna_publish'"
+        },
+        "report_id": {
+          "name": "report_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "report_version": {
+          "name": "report_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "choices": {
+          "name": "choices",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view": {
+          "name": "view",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_sha256": {
+          "name": "content_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "career_dna_publish_request_candidate_id_candidate_id_fk": {
+          "name": "career_dna_publish_request_candidate_id_candidate_id_fk",
+          "tableFrom": "career_dna_publish_request",
+          "tableTo": "candidate",
+          "columnsFrom": [
+            "candidate_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "career_dna_publish_request_same_candidate_fk": {
+          "name": "career_dna_publish_request_same_candidate_fk",
+          "tableFrom": "career_dna_publish_request",
+          "tableTo": "approval_request",
+          "columnsFrom": [
+            "request_id",
+            "candidate_id",
+            "request_kind",
+            "content_sha256"
+          ],
+          "columnsTo": [
+            "id",
+            "candidate_id",
+            "kind",
+            "content_sha256"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "career_dna_publish_request_unique": {
+          "name": "career_dna_publish_request_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "request_id"
+          ]
+        },
+        "career_dna_publish_request_hash_unique": {
+          "name": "career_dna_publish_request_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "request_id",
+            "content_sha256"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "career_dna_publish_request_kind": {
+          "name": "career_dna_publish_request_kind",
+          "value": "\"career_dna_publish_request\".\"request_kind\" = 'career_dna_publish'"
+        },
+        "career_dna_publish_request_sha256_shape": {
+          "name": "career_dna_publish_request_sha256_shape",
+          "value": "\"career_dna_publish_request\".\"content_sha256\" ~ '^[0-9a-f]{64}$'"
+        },
+        "career_dna_publish_request_version_positive": {
+          "name": "career_dna_publish_request_version_positive",
+          "value": "\"career_dna_publish_request\".\"report_version\" >= 1"
+        },
+        "career_dna_publish_request_json_shape": {
+          "name": "career_dna_publish_request_json_shape",
+          "value": "jsonb_typeof(\"career_dna_publish_request\".\"view\") = 'object' and jsonb_typeof(\"career_dna_publish_request\".\"choices\") = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.application_package": {
       "name": "application_package",
       "schema": "",
@@ -11946,7 +12346,7 @@
       "checkConstraints": {
         "feature_setting_key_known": {
           "name": "feature_setting_key_known",
-          "value": "\"feature_setting\".\"key\" IN ('job_pipeline', 'queue_daily_cap', 'apply_browser', 'answer_drafts',\n        'recruiter_extract', 'recruiter_replies', 'follow_up_nudges', 'job_embeddings',\n        'duplicate_threshold', 'board_poll', 'discovery_seed', 'cover_letters')"
+          "value": "\"feature_setting\".\"key\" IN ('job_pipeline', 'queue_daily_cap', 'apply_browser', 'answer_drafts',\n        'recruiter_extract', 'recruiter_replies', 'follow_up_nudges', 'job_embeddings',\n        'duplicate_threshold', 'board_poll', 'discovery_seed', 'cover_letters', 'share_card')"
         },
         "feature_setting_value_shape": {
           "name": "feature_setting_value_shape",
@@ -16124,232 +16524,6 @@
         "provider_posting_removal_provider_valid": {
           "name": "provider_posting_removal_provider_valid",
           "value": "\"provider_posting_removal\".\"provider\" in ('fantastic_jobs')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.profile_finding": {
-      "name": "profile_finding",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "candidate_id": {
-          "name": "candidate_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scan_id": {
-          "name": "scan_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subject": {
-          "name": "subject",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "profile": {
-          "name": "profile",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "profile_finding_candidate_id_candidate_id_fk": {
-          "name": "profile_finding_candidate_id_candidate_id_fk",
-          "tableFrom": "profile_finding",
-          "tableTo": "candidate",
-          "columnsFrom": [
-            "candidate_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "profile_finding_scan_same_candidate_fk": {
-          "name": "profile_finding_scan_same_candidate_fk",
-          "tableFrom": "profile_finding",
-          "tableTo": "profile_scan",
-          "columnsFrom": [
-            "scan_id",
-            "candidate_id"
-          ],
-          "columnsTo": [
-            "id",
-            "candidate_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "profile_finding_scan_position_unique": {
-          "name": "profile_finding_scan_position_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "scan_id",
-            "position"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "profile_finding_code_shape": {
-          "name": "profile_finding_code_shape",
-          "value": "\"profile_finding\".\"code\" ~ '^[a-z][a-z_]{0,39}$'"
-        },
-        "profile_finding_subject_shape": {
-          "name": "profile_finding_subject_shape",
-          "value": "\"profile_finding\".\"subject\" is null or char_length(\"profile_finding\".\"subject\") between 1 and 100"
-        },
-        "profile_finding_profile_shape": {
-          "name": "profile_finding_profile_shape",
-          "value": "\"profile_finding\".\"profile\" is null or \"profile_finding\".\"profile\" in ('resume', 'linkedin', 'site', 'github')"
-        },
-        "profile_finding_position_shape": {
-          "name": "profile_finding_position_shape",
-          "value": "\"profile_finding\".\"position\" between 0 and 499"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.profile_scan": {
-      "name": "profile_scan",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "candidate_id": {
-          "name": "candidate_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "finding_count": {
-          "name": "finding_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "profile_scan_candidate_source_idx": {
-          "name": "profile_scan_candidate_source_idx",
-          "columns": [
-            {
-              "expression": "candidate_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "source",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "profile_scan_candidate_id_candidate_id_fk": {
-          "name": "profile_scan_candidate_id_candidate_id_fk",
-          "tableFrom": "profile_scan",
-          "tableTo": "candidate",
-          "columnsFrom": [
-            "candidate_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "profile_scan_id_candidate_unique": {
-          "name": "profile_scan_id_candidate_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "candidate_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "profile_scan_source_shape": {
-          "name": "profile_scan_source_shape",
-          "value": "\"profile_scan\".\"source\" in ('site', 'github', 'linkedin', 'consistency', 'keywords')"
-        },
-        "profile_scan_outcome_shape": {
-          "name": "profile_scan_outcome_shape",
-          "value": "\"profile_scan\".\"outcome\" ~ '^[a-z][a-z_]{0,39}$'"
-        },
-        "profile_scan_count_shape": {
-          "name": "profile_scan_count_shape",
-          "value": "\"profile_scan\".\"finding_count\" between 0 and 500 and (\"profile_scan\".\"outcome\" = 'ok' or \"profile_scan\".\"finding_count\" = 0)"
         }
       },
       "isRLSEnabled": false

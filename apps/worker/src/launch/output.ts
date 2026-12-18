@@ -9,7 +9,17 @@ const SETTING = /^[A-Z][A-Z0-9_]{2,}\b/;
 
 // Next.js's start-up banner: its own address (127.0.0.1) would mislead, since sign-in works only
 // at northstar.localhost, which the launcher prints itself.
-const WEB_BANNER = [/^▲ /, /^- (Local|Network):/, /^✓ (Starting|Ready)/];
+const WEB_BANNER = [/^▲ /, /^- (Local|Network):/, /^✓ (Starting|Ready|Running next\.config)/];
+
+// Node's notice about a library's own code, and its hint: nothing for Paul to do.
+const DEPRECATION = [/^\(node:\d+\) \[DEP\d+\] DeprecationWarning:/, /^\(Use `node --trace-/];
+
+// Next.js's report that the server didn't answer a request it passed on.
+const NO_SERVER = /^(Failed to proxy \S+ )?Error: connect ECONNREFUSED\b/;
+const NO_SERVER_WORDS = "[app] the server didn't answer (normal while Northstar starts)";
+
+// The same problem is said at most once in this long; the next one says how many were left out.
+export const REPEAT_MS = 60 * 60_000;
 
 // One output line of a service to the line to print, or null to leave it out. Structured JSON
 // lines are kept only at warn or error, as their message. Their reason is the raw error message,
@@ -31,7 +41,47 @@ export function shownLine(service: ServiceName, line: string): string | null {
     }
   }
   if (service === "app" && WEB_BANNER.some((p) => p.test(text.trim()))) return null;
+  if (DEPRECATION.some((p) => p.test(text))) return null;
   return `[${service}] ${text}`;
+}
+
+// One service's lines in order (NS-534): `shownLine`, with a repeated problem counted instead of
+// printed again, and the web app's "server didn't answer" dump said in one line.
+export function serviceLines(
+  service: ServiceName,
+  now: () => number,
+): (line: string) => string | null {
+  const said = new Map<string, { at: number; hidden: number }>();
+  let inDump = false;
+  // The same problem: the same words about the same task, for the same cause.
+  const once = (shown: string, about: Record<string, unknown> = {}): string | null => {
+    const key = JSON.stringify([shown, about.errorClass, about.reason, about.workflowId]);
+    const last = said.get(key);
+    if (last !== undefined && now() - last.at < REPEAT_MS) {
+      last.hidden += 1;
+      return null;
+    }
+    said.set(key, { at: now(), hidden: 0 });
+    return last === undefined || last.hidden === 0
+      ? shown
+      : `${shown} (and ${last.hidden} more since it was last shown)`;
+  };
+  return (line) => {
+    if (service === "app" && NO_SERVER.test(line.trim())) {
+      inDump = true;
+      return once(NO_SERVER_WORDS);
+    }
+    if (inDump) {
+      // The dump under it is indented and closed by a brace; any other line is shown as usual.
+      if (/^\s+\S/.test(line)) return null;
+      inDump = false;
+      if (line.trimEnd() === "}") return null;
+    }
+    const shown = shownLine(service, line);
+    // Only a structured line is a whole problem; a plain one may be part of a longer message.
+    const problem = line.startsWith("{") ? parseJson(line) : null;
+    return shown !== null && problem !== null ? once(shown, problem) : shown;
+  };
 }
 
 function parseJson(text: string): Record<string, unknown> | null {

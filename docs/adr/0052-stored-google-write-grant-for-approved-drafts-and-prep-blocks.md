@@ -1,6 +1,6 @@
 # ADR-0052 — A stored Google write grant puts approved drafts and prep blocks in place
 
-**Status:** Proposed (decided by Paul on 2026-12-10, relayed by the orchestrator; awaiting his
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed (decided by Paul on 2026-12-10, relayed by the orchestrator; awaiting his
 accept on the PR) · **Date:** 2026-12-10
 
 Amends ADR-0040 (its "writes stay per run" line and the "one grant for reads and writes"

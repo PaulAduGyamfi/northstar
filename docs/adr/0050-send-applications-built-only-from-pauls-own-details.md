@@ -1,6 +1,6 @@
 # ADR-0050 — Send applications built only from Paul's own details without asking
 
-**Status:** Proposed (decided by Paul, 2026-12-10, relayed by the orchestrator) · **Date:** 2026-12-10
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed (decided by Paul, 2026-12-10, relayed by the orchestrator) · **Date:** 2026-12-10
 
 ## Context
 Today every application package waits in To approve unless Paul has saved a "Send applications

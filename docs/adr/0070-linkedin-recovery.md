@@ -1,6 +1,6 @@
 # ADR-0070 — Recover details for existing LinkedIn imports
 
-Proposed for SRC-002, SRC-005, SRC-006 and UX-014. Extends
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed for SRC-002, SRC-005, SRC-006 and UX-014. Extends
 [ADR-0068](0068-linkedin-company-links.md) and
 [ADR-0069](0069-linkedin-job-details.md) for manual checks.
 

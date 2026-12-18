@@ -5,7 +5,7 @@ import {
   type FirstRunPorts,
   prepareSettings,
 } from "./first-run.js";
-import { type ServiceName, shownLine } from "./output.js";
+import { type ServiceName, serviceLines } from "./output.js";
 
 // `pnpm start` (NS-295 slice 2): the whole of Northstar in one command and one terminal. In order:
 // the settings check, the database and services (the one allowed compose form), the database
@@ -215,9 +215,10 @@ async function runServices(ports: LaunchPorts, signinKeyMade: boolean): Promise<
   let childEnded = false;
   const running = (Object.entries(services(ports.node)) as [ServiceName, Command][]).map(
     ([name, command]) => {
+      const show = serviceLines(name, () => performance.now());
       const child = ports.spawn(command, (line) => {
         if (readyLine(name, line)) readyNames.add(name);
-        const shown = shownLine(name, line);
+        const shown = show(line);
         if (shown !== null) ports.print(shown);
       });
       return {

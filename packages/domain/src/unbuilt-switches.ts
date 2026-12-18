@@ -7,6 +7,8 @@ export const NOT_BUILT_SWITCHES: readonly string[] = [
   "outreach_send",
   "inbox_auto_label",
   "gmail_labels",
+  // NS-525: the Career DNA card's publish switch, until its page is wired and has a public origin.
+  "publish",
 ];
 
 // Whether a switch belongs on a list of what can be paused: its feature is built, or it is still
