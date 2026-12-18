@@ -192,6 +192,14 @@ export {
   type LinkedinProfileFiles,
   parseLinkedinProfile,
 } from "./linkedin.js";
+// Consistency and keywords (NS-530 slice 4, PRF-004, PRF-005): mismatches and target keywords.
+export {
+  consistencyFindings,
+  keywordFindings,
+  MAX_TARGET_KEYWORDS,
+  type ProfileText,
+  targetKeywords,
+} from "./profile-scan/compare.js";
 export { auditLinkedin, type LinkedinCheckFacts, MIN_SKILLS } from "./profile-scan/linkedin.js";
 export {
   CANONICAL_QUESTIONS,
