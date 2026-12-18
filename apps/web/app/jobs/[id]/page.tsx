@@ -18,6 +18,7 @@ import {
   SEE_APPLICATION,
 } from "../../../src/job-page";
 import { fitNote } from "../../../src/jobs";
+import { WarmPaths } from "../../../src/network";
 import { PickupTime } from "../../../src/pickup-time";
 import { TimelineBody, watchPickup } from "../../../src/pipeline";
 import { isWorking } from "../../../src/progress";
@@ -58,11 +59,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
   // Only a uuid is ever put into the API path.
-  const [found, health] = await Promise.all([
+  const [found, health, warm] = await Promise.all([
     UUID.test(id)
       ? readApi(deps, `/jobs/detail?id=${id}`, JobDetailBody)
       : Promise.resolve({ kind: "error" as const, status: 404 }),
     readApi(deps, "/system/health", HealthBody),
+    // Who Paul knows at the company (NS-531); read apart, so it can fail alone.
+    UUID.test(id)
+      ? readApi(deps, `/network/job?id=${id}`, WarmPaths)
+      : Promise.resolve({ kind: "error" as const, status: 404 }),
   ]);
   if (found.kind === "signed_out") redirect("/sign-in");
   const job = found.kind === "ok" ? jobPageView(found.body) : null;
@@ -194,7 +199,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             {job.notQueued === null ? null : <p className="muted">{job.notQueued}</p>}
             {job.pressSubmit === null ? null : <p className="muted">{job.pressSubmit}</p>}
             {/* NS-531: who Paul knows at this company. */}
-            <WarmPathsCard jobId={id} company={jobCompany} />
+            <WarmPathsCard view={warm.kind === "ok" ? warm.body : null} company={jobCompany} />
             {/* NS-413: the resume this job sends now, where each line came from, and Paul's choices. */}
             <section className="detail-section" aria-labelledby="resume-for-job">
               <h2 id="resume-for-job" className="visually-hidden">

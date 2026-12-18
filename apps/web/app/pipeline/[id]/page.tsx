@@ -24,6 +24,7 @@ import { letterLine } from "../../../src/dead-letters";
 import { HandoffsBody, handoffCards, safeHref, stopReasonSummary } from "../../../src/handoffs";
 import { JobGrade } from "../../../src/job-grade";
 import { jobPage, PRESS_SUBMIT } from "../../../src/jobs";
+import { WarmPaths } from "../../../src/network";
 import {
   detailAction,
   latestStopLine,
@@ -113,6 +114,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   const retryLine = retryInWords(blocker?.retryAt, now.getTime());
   const handoffs =
     application?.status === "needs_human" ? await readApi(deps, "/handoffs", HandoffsBody) : null;
+  // Who Paul knows at the company (NS-531), while the application hasn't ended; read apart, so
+  // it can fail alone.
+  const warm =
+    application?.jobId && !ENDED.has(application.status)
+      ? await readApi(deps, `/network/job?id=${encodeURIComponent(application.jobId)}`, WarmPaths)
+      : null;
   const cards =
     handoffs?.kind === "ok"
       ? handoffCards(
@@ -247,12 +254,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <RefreshWhileWorking />
             ) : null}
             {/* NS-531: who Paul knows at this company, while the application hasn't ended. */}
-            {found.body.application.jobId && !ENDED.has(found.body.application.status) ? (
-              <WarmPathsCard
-                jobId={found.body.application.jobId}
-                company={found.body.application.company}
-              />
-            ) : null}
+            <WarmPathsCard
+              view={warm?.kind === "ok" ? warm.body : null}
+              company={found.body.application.company}
+            />
             {!handoffs &&
             !canRetry &&
             !found.body.application.pickup &&
