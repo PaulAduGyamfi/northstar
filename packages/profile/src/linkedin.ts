@@ -247,3 +247,25 @@ export function describeLinkedinProblem(p: LinkedinProblem): string {
       return "Positions.csv has no positions";
   }
 }
+
+// The export's own profile files for the profile check (NS-530 slice 3, PRF-002): Profile.csv's
+// headline and summary, and how many skills Skills.csv lists. The texts are handed to the check in
+// memory only; the check keeps whether each is there, never the words.
+export type LinkedinProfileFiles = { profile: string; skills?: string };
+export type LinkedinProfileFacts = { headline: string; summary: string; skillCount: number };
+
+export function parseLinkedinProfile(
+  files: LinkedinProfileFiles,
+): Result<LinkedinProfileFacts, LinkedinProblem> {
+  const profile = table("Profile.csv", files.profile, ["Headline", "Summary"]);
+  if (!profile.ok) return profile;
+  // The export has one row: the account's own profile.
+  const row = profile.value[0] ?? {};
+  let skillCount = 0;
+  if (files.skills !== undefined) {
+    const skills = table("Skills.csv", files.skills, ["Name"]);
+    if (!skills.ok) return skills;
+    skillCount = skills.value.filter((s) => (s.Name ?? "") !== "").length;
+  }
+  return ok({ headline: row.Headline ?? "", summary: row.Summary ?? "", skillCount });
+}
