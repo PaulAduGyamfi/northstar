@@ -1,0 +1,43 @@
+---
+import PolicyPage from '../components/PolicyPage.astro';
+---
+
+<PolicyPage
+  title="Privacy policy"
+  description="You can explore the Northstar demo without signing up. If you join the waitlist, we use your email to confirm your place and contact you about early access."
+  contactPrompt="For privacy questions or requests, email"
+>
+  <h2>Joining the waitlist</h2>
+  <p>
+    We store your email address and signup time in Cloudflare D1. We use your address to avoid duplicate
+    entries. The list has no automatic expiry date. You can ask us to remove your entry at any time.
+  </p>
+
+  <h2>Sending and receiving email</h2>
+  <p>
+    Brevo sends confirmations and may record delivery, opens and clicks. Cloudflare Email Routing
+    forwards messages you send us to our Gmail inbox. We use your address and the contents of your
+    message to respond. Please keep passwords and sensitive documents out of email.
+  </p>
+
+  <h2>Site visits and the demo</h2>
+  <p>
+    Cloudflare hosts and protects this site. It processes technical details such as your IP address and
+    browser information. Cloudflare Web Analytics can report page views and loading times. The demo uses
+    sample data and has no access to your inbox, calendar or resume.
+  </p>
+
+  <h2>Optional headline tests</h2>
+  <p>
+    If you choose to participate in a test, your browser remembers the headline version for the current
+    tab. We count visits, demo interactions, waitlist activity and new signups by version. These totals
+    contain no email addresses or visitor IDs. You can skip the test and still use the demo and waitlist.
+  </p>
+
+  <h2>Your choices</h2>
+  <p>
+    You can ask to see, correct or delete your information or to stop receiving waitlist emails. Please
+    write from the address you used to sign up so we can identify your entry. You may have additional
+    rights under the laws where you live.
+  </p>
+</PolicyPage>

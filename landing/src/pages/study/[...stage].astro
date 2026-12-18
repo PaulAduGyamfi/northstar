@@ -1,0 +1,76 @@
+---
+import Landing from '../index.astro';
+import Meta from '../../components/Meta.astro';
+import '../../styles/home.css';
+
+export function getStaticPaths() {
+  if (import.meta.env.MODE !== 'test' && process.env.HEADLINE_STUDY !== '1') return [];
+  return [undefined, 'a', 'b'].map((stage) => ({ params: { stage } }));
+}
+const variant = Astro.params.stage?.toUpperCase();
+---
+
+{variant ? (
+  <Landing variant={variant} />
+) : (
+  <html lang="en">
+    <head>
+      <Meta title="Help test Northstar" description="An optional study of Northstar’s homepage." />
+    </head>
+    <body>
+      <main class="study">
+        <img width="55" height="55" src="/assets/northstar.svg" alt="Northstar" />
+        <h1>
+          Help test <i>Northstar</i>
+        </h1>
+        <p>
+          We’re comparing two headlines. If you take part, this tab remembers a randomly chosen version.
+          We count visits, demo opens, waitlist opens and new signups by version.
+        </p>
+        <p>
+          The counts contain no email addresses or visitor IDs. You can leave from the footer at any
+          time. <a href="/privacy/">Privacy policy</a>
+        </p>
+        <div>
+          <button class="cta primary" id="enroll">
+            Take part
+          </button>
+          <a id="leave-study" href="/">
+            Skip the study
+          </a>
+        </div>
+      </main>
+      <script is:inline type="module" src="/study-controls.js"></script>
+    </body>
+  </html>
+)}
+
+<style>
+  .study {
+    max-width: 38rem;
+    margin: 10vh auto;
+    padding: 0 24px;
+  }
+  .study h1 {
+    font-size: clamp(42px, 7vw, 68px);
+    margin: 24px 0;
+    line-height: 1.1;
+  }
+  .study p {
+    font-size: 17px;
+    line-height: 1.6;
+    margin-bottom: 20px;
+    color: #414963;
+  }
+  .study a {
+    color: #2648be;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .study div {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+</style>

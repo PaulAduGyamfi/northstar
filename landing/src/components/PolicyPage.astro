@@ -1,0 +1,86 @@
+---
+import '../styles/home.css';
+import Meta from './Meta.astro';
+const { title, description, contactPrompt } = Astro.props;
+const [first, ...rest] = title.split(' ');
+// Only a configured public site has a working inbox. Previews use a sample address.
+const email = `hello@${Astro.site?.hostname ?? 'example.com'}`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <Meta title={title + ' — Northstar'} description={description} />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">
+        <img src="/assets/northstar.svg" width="36" height="36" alt="" />
+        Northstar
+      </a>
+      <a href="/">Back to home</a>
+    </header>
+    <main>
+      <h1>
+        {first} <i>{rest.join(' ')}</i>
+      </h1>
+      <p class="intro">{description}</p>
+      <slot />
+      <h2>Contact Northstar</h2>
+      <p>
+        {contactPrompt} <a href={'mailto:' + email}>{email}</a>.
+      </p>
+    </main>
+  </body>
+</html>
+
+<style>
+  body {
+    background:
+      radial-gradient(ellipse 70% 260px at 10% 0%, #deefff, transparent),
+      radial-gradient(ellipse 75% 360px at 86% 0%, #eee4ff, transparent);
+  }
+  header a:last-child {
+    font-size: 14px;
+    color: #244acc;
+    padding-block: 14px;
+  }
+  header a:last-child:hover {
+    text-decoration: underline;
+  }
+  main {
+    margin: clamp(28px, 6vw, 72px) auto 80px;
+    width: min(88%, 42rem);
+    color: #3b455f;
+    font-size: 1.025rem;
+    letter-spacing: -0.016em;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+  }
+  h1 {
+    font-size: clamp(2.45rem, 9.4vw, 4.5rem);
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  h1 i {
+    background-image: linear-gradient(110deg, #165edf, #6c39cb 75%, #bb3d99);
+  }
+  .intro {
+    font-size: clamp(1.1rem, 2.8vw, 1.3rem);
+    letter-spacing: -0.03em;
+    margin-top: 18px;
+    padding-bottom: 30px;
+    border-bottom: 1px solid #dfe4ef;
+  }
+  main :global(h2) {
+    font-size: 1.4rem;
+    line-height: 1.22;
+    letter-spacing: -0.035em;
+    margin: 32px 0 8px;
+  }
+  main :global(a) {
+    color: #244acc;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+</style>
