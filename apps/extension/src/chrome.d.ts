@@ -5,7 +5,9 @@ declare namespace chrome {
   namespace storage {
     const local: {
       get(keys: string[]): Promise<Record<string, unknown>>;
-      set(items: Record<string, string>): Promise<void>;
+      // Never the extension key (NS-532): it lives in key-store.ts, out of content scripts' reach.
+      set(items: Record<string, string> & { token?: never }): Promise<void>;
+      remove(keys: string[]): Promise<void>;
     };
   }
   namespace tabs {
@@ -36,6 +38,8 @@ declare namespace chrome {
     }
     function connect(options: { name: string }): Port;
     const onConnect: { addListener(fn: (port: Port) => void): void };
+    const onInstalled: { addListener(fn: () => void): void };
+    const onStartup: { addListener(fn: () => void): void };
     function openOptionsPage(): Promise<void>;
     const id: string;
     type MessageSender = {
