@@ -2,6 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
+import {
+  ARM_WORDS,
+  ArmBody,
+  ArmState,
+  type ArmStateView,
+  armMessage,
+  isOff,
+  PAUSE_HREF,
+} from "../src/fill-arm";
 import { countdown, GrantBody, grantMessage, prefillCode, secondsLeft } from "../src/handoffs";
 import { REACH_FAILED } from "../src/plain-words";
 
@@ -10,7 +19,11 @@ import { REACH_FAILED } from "../src/plain-words";
 // a Copy button and a countdown. The code lives in this component's state only (never storage, a
 // cookie or the URL) and is cleared when the grant expires.
 export function PrefillCode({ handoffId }: { handoffId: string }) {
-  return <OneTimeCode id={handoffId} grantPath="/api/handoffs/prefill-grant" field="handoffId" />;
+  return (
+    <ArmFill target={{ handoffId }}>
+      <OneTimeCode id={handoffId} grantPath="/api/handoffs/prefill-grant" field="handoffId" />
+    </ArmFill>
+  );
 }
 
 // The same code for a job Paul applies to himself (NS-402, ADR-0048): a by-hand grant for one
@@ -18,12 +31,130 @@ export function PrefillCode({ handoffId }: { handoffId: string }) {
 // takes it for a handoff's, nor a handoff's for it.
 export function ByHandCode({ applicationId }: { applicationId: string }) {
   return (
-    <OneTimeCode
-      id={applicationId}
-      grantPath="/api/applications/by-hand-grant"
-      field="applicationId"
-      button="Fill the form with the extension"
-    />
+    <ArmFill target={{ applicationId }}>
+      <OneTimeCode
+        id={applicationId}
+        grantPath="/api/applications/by-hand-grant"
+        field="applicationId"
+        button="Get a code"
+      />
+    </ArmFill>
+  );
+}
+
+// "Fill with the extension" (NS-522, ADR-0080 option 1): Paul's click arms this one application
+// for 10 minutes, and the extension's "Fill this application" fills it on the job's page. The arm
+// lives on the server; this only shows its state, read again every few seconds while it waits.
+// The one-time code stays underneath as the fallback.
+function ArmFill({
+  target,
+  children,
+}: {
+  target: { handoffId: string } | { applicationId: string };
+  children: React.ReactNode;
+}) {
+  const known = "applicationId" in target ? target.applicationId : null;
+  const [applicationId, setApplicationId] = useState<string | null>(known);
+  const [state, setState] = useState<ArmStateView | null>(null);
+  const [left, setLeft] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [off, setOff] = useState(false);
+
+  // The state as the server has it: on load (when the application is known) and while armed.
+  useEffect(() => {
+    if (applicationId === null) return;
+    let stopped = false;
+    const read = async () => {
+      if (document.visibilityState === "hidden") return;
+      try {
+        const res = await apiFetch(`/api/applications/fill-arm?applicationId=${applicationId}`);
+        const parsed = ArmState.safeParse(await res.json().catch(() => null));
+        if (!stopped && res.ok && parsed.success) setState(parsed.data);
+      } catch {
+        // A failed read keeps what the page showed; the next one tries again.
+      }
+    };
+    void read();
+    const timer = setInterval(() => void read(), 5000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [applicationId]);
+
+  // The countdown while armed, from the server's own end time.
+  useEffect(() => {
+    if (state?.state !== "armed" || state.at === undefined) return;
+    const until = state.at;
+    const tick = () => setLeft(secondsLeft(until, Date.now()));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [state]);
+
+  async function arm() {
+    setBusy(true);
+    setNote(null);
+    setOff(false);
+    try {
+      const res = await apiFetch("/api/applications/fill-arm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(target),
+      });
+      const body: unknown = await res.json().catch(() => null);
+      if (!res.ok) {
+        const error =
+          body !== null && typeof body === "object" && "error" in body ? String(body.error) : null;
+        setOff(isOff(error));
+        setNote(armMessage(res.status, error));
+        return;
+      }
+      const parsed = ArmBody.safeParse(body);
+      if (!parsed.success) {
+        setNote(armMessage(res.status, null));
+        return;
+      }
+      setApplicationId(parsed.data.applicationId);
+      setState({ state: "armed", at: parsed.data.expiresAt });
+    } catch (error) {
+      setNote(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const armed = state?.state === "armed" && left > 0;
+  const line = armed
+    ? ARM_WORDS.ready(countdown(left))
+    : state?.state === "used"
+      ? ARM_WORDS.used
+      : state?.state === "expired" || (state?.state === "armed" && left === 0)
+        ? ARM_WORDS.expired
+        : note;
+  return (
+    <span className="prefill">
+      <button type="button" className="secondary" disabled={busy} onClick={() => void arm()}>
+        {ARM_WORDS.button}
+      </button>
+      {line ? (
+        <span className="muted" role="status">
+          {" "}
+          {line}
+        </span>
+      ) : null}
+      {off || state?.state === "used" ? (
+        <>
+          {" "}
+          <a href={PAUSE_HREF}>{ARM_WORDS.pauseLink}</a>
+        </>
+      ) : null}
+      <details>
+        <summary>{ARM_WORDS.codeInstead}</summary>
+        {children}
+      </details>
+    </span>
   );
 }
 

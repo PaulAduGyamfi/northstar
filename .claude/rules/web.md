@@ -247,6 +247,12 @@ are CSS variables in `apps/web/app/globals.css`.
 - A handoff for required fields (NS-361) lists the form's questions as plain text from the API's
   `missing` (the employer's words, already cleaned by `postingText`) and links to "Answers for
   application forms"; never a field name or a value.
+- "Fill with the extension" (NS-522, ADR-0080 option 1, `ArmFill` in `app/prefill-code.tsx`,
+  words in `src/fill-arm.ts`) arms one application only through `POST /applications/fill-arm` on
+  Paul's click, shows the arm's state from `GET /applications/fill-arm` (read every 5 s while the
+  tab is visible), counts down from the server's end time, and keeps the one-time code under "Use
+  a one-time code instead". A refusal is worded by `armMessage`; while one-click filling is off it
+  says so and links to Status's Pause or resume. Never arm on load.
 - "My account is ready" (NS-322 slice 3d-2d) shows only on an account step's card (the API's
   `stage: "account"`: nothing was sent), goes only through `POST /handoffs/account-done`, and words
   each refusal with `accountDoneMessage`. The password is shown only through Account → How Northstar works → Job site

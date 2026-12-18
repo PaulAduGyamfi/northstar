@@ -139,7 +139,13 @@ export type FillMatchPorts = {
   recordArmed: (applicationId: string, armKey: string) => Promise<boolean>;
   recordReused: (applicationId: string, armKey: string) => Promise<void>;
   recordThrottled: (lockoutKey: string, misses: number) => Promise<void>;
+  // The armed application's job title and company (readFeedNames), so the popup can say what it
+  // filled (NS-522 slice 2). Read after the fill is served; a failed read leaves it out.
+  about?: (applicationId: string) => Promise<{ jobTitle: string | null; company: string | null }>;
 };
+
+// The job a fill is for, as the popup shows it: the candidate's own title and company, or nulls.
+const About = z.object({ jobTitle: z.string().nullable(), company: z.string().nullable() });
 
 type Span = { setAttribute: (key: string, value: string) => unknown };
 
@@ -194,6 +200,12 @@ const ArmInput = z.union([
 ]);
 
 export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
+  // The job's title and company for a fill already served, or nothing when they can't be read.
+  const aboutOf = async (applicationId: string) => {
+    const read = await ports.about?.(applicationId).catch(() => null);
+    return read ? { about: { jobTitle: read.jobTitle, company: read.company } } : {};
+  };
+
   // Paul's click on "Fill with the extension": arms one application for 10 minutes, after the same
   // checks a pasted-code grant gets.
   const arm = endpoint({
@@ -284,9 +296,9 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
     maxBodyBytes: MATCH_MAX_BODY,
     input: z.object({ url: z.string().min(1).max(2048) }),
     output: z.union([
-      PrefillPackage.extend({ fill: z.literal("package") }),
-      LabelFill,
-      Values.extend({ fill: z.literal("by_hand") }),
+      PrefillPackage.extend({ fill: z.literal("package"), about: About.optional() }),
+      LabelFill.extend({ about: About.optional() }),
+      Values.extend({ fill: z.literal("by_hand"), about: About.optional() }),
     ]),
     handler: async ({ url }, { span }) => {
       // Every miss below answers the same `no_match`; the reason is the span's outcome only.
@@ -353,7 +365,7 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
           if (!served.ok) return NO_MATCH;
           const body =
             "fill" in served.body ? served.body : { fill: "package" as const, ...served.body };
-          return { ok: true, body };
+          return { ok: true, body: { ...body, ...(await aboutOf(current.applicationId)) } };
         }
         const served = await serveByHandValues(
           ports.byHand,
@@ -364,7 +376,14 @@ export function fillMatchEndpoints(ports: FillMatchPorts): AnyEndpoint[] {
           "match",
         );
         if (!served.ok) return NO_MATCH;
-        return { ok: true, body: { fill: "by_hand" as const, ...served.body } };
+        return {
+          ok: true,
+          body: {
+            fill: "by_hand" as const,
+            ...served.body,
+            ...(await aboutOf(current.applicationId)),
+          },
+        };
       } catch {
         // A read that failed after the arm was used is still the one answer for every miss.
         span.setAttribute(OUTCOME, "serve_failed");
