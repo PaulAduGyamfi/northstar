@@ -54,10 +54,13 @@ function pushedMs(repo: GitHubRepoFacts): number | null {
 
 // The user's own work: not forks, not archived, newest push first, at most MAX_AUDITED_REPOS.
 function ownRepos(repos: readonly GitHubRepoFacts[]): GitHubRepoFacts[] {
+  // Each push date is parsed once, not on every comparison.
   return repos
     .filter((r) => !r.fork && !r.archived)
-    .sort((a, b) => (pushedMs(b) ?? 0) - (pushedMs(a) ?? 0))
-    .slice(0, MAX_AUDITED_REPOS);
+    .map((repo) => ({ repo, at: pushedMs(repo) ?? 0 }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, MAX_AUDITED_REPOS)
+    .map((r) => r.repo);
 }
 
 // The findings for a profile and its public repos at `now`.
