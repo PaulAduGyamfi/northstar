@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { CARD_CHOICES_OFF, CandidateId, type CardChoices } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { decideApprovals, undoDecision } from "./approval-write.js";
+import { decideApprovals, undoDecision, withdrawApproval } from "./approval-write.js";
 import {
   careerDnaLink,
   careerDnaLinkViews,
@@ -14,6 +14,8 @@ import {
   MAX_PUBLISHES_PER_DAY,
   PUBLISHED,
   publishCard,
+  readCardRequestView,
+  readCardStatus,
   readLiveCardView,
   requestCardPublish,
   revokeCardLink,
@@ -456,5 +458,123 @@ describe("serving and counting (NS-525)", () => {
       await cardServing(db, sha("unknown")),
       await readLiveCardView(db, sha("unknown")),
     ]).toEqual([false, null]);
+  });
+});
+
+describe("the share panel's status (NS-525)", () => {
+  it("names a request still waiting for Paul", async () => {
+    const filed = await request();
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await readCardStatus(db, candidateId)).toEqual({
+      live: null,
+      ready: null,
+      waiting: { requestId: filed.value.requestId },
+    });
+  });
+
+  it("names an approval ready to publish, with when it can be", async () => {
+    const decisionId = await approved();
+    const status = await readCardStatus(db, candidateId);
+    expect(status.ready).toEqual({
+      decisionId,
+      effectiveAt: new Date("2026-12-18T12:02:00Z"),
+    });
+  });
+
+  it("puts an undone approval's request back to waiting, with nothing ready", async () => {
+    const filed = await request();
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    const decisionId =
+      decided.ok && decided.value[0]?.result.ok ? decided.value[0].result.value.decisionId : "";
+    await undoDecision(db, { candidateId, decisionId });
+    expect(await readCardStatus(db, candidateId)).toEqual({
+      live: null,
+      ready: null,
+      waiting: { requestId: filed.value.requestId },
+    });
+  });
+
+  it("names nothing for a withdrawn request", async () => {
+    const filed = await request();
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const closed = await withdrawApproval(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      by: "user",
+    });
+    if (!closed.ok) throw new Error(closed.error.kind);
+    expect(await readCardStatus(db, candidateId)).toEqual({
+      live: null,
+      ready: null,
+      waiting: null,
+    });
+  });
+
+  it("names no approval ready once it has published", async () => {
+    await published();
+    expect(await readCardStatus(db, candidateId)).toEqual({
+      live: { publishedAt: AFTER_UNDO, views: 0, outOfDate: false },
+      ready: null,
+      waiting: null,
+    });
+  });
+
+  it("shows the live link's views and that it is current", async () => {
+    const { token } = await published();
+    await countCardView(db, sha(token));
+    expect((await readCardStatus(db, candidateId)).live).toEqual({
+      publishedAt: AFTER_UNDO,
+      views: 1,
+      outOfDate: false,
+    });
+  });
+
+  it("says the live card is out of date once the report changes", async () => {
+    await published();
+    await db.insert(careerDnaReport).values({
+      candidateId,
+      version: 2,
+      rubricVersion: 1,
+      family: "software_engineering",
+      dimensions: [
+        {
+          key: "engineering",
+          band: "medium",
+          points: 20,
+          evidenceCount: 5,
+          atomIds: [],
+          storyIds: [],
+        },
+      ],
+      archetypeLabel: "The Builder",
+      archetypeDimensions: ["engineering"],
+      contentSha256: "d".repeat(64),
+    });
+    expect((await readCardStatus(db, candidateId)).live?.outOfDate).toBe(true);
+  });
+});
+
+describe("To approve's card preview (NS-525)", () => {
+  it("gives exactly the stored view of Paul's own request", async () => {
+    const filed = await request(EMPLOYERS);
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect((await readCardRequestView(db, candidateId, filed.value.requestId))?.roles).toEqual([
+      { employer: "Globex" },
+    ]);
+  });
+
+  it("gives nothing for another candidate's request", async () => {
+    const filed = await request();
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const [c] = await db.insert(candidate).values({ displayName: "Test Candidate" }).returning();
+    if (!c) throw new Error("no candidate");
+    expect(await readCardRequestView(db, CandidateId.parse(c.id), filed.value.requestId)).toBe(
+      null,
+    );
   });
 });

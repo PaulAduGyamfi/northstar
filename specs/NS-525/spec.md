@@ -1,6 +1,6 @@
 # NS-525: Share a Career DNA card through the Publish Gateway
 
-Status: parts 1 (#1318), 4a (#1322) and 2a (#1339) merged; part 2b in review
+Status: parts 1 (#1318), 4a (#1322), 2a (#1339) and 2b (#1347) merged; part 4b in review
 Issue: #1315 · Parent: #1257 · Requirement: DNA-007 · ADR: ADR-0081 (amends ADR-0002 items 3, 4)
 
 ## Why
@@ -110,6 +110,16 @@ with the wiring in 4b, when the endpoint first serves anything.
   the same transaction.
 - [x] Events carry ids, the report version, the choices and the reason, never the token or hash.
 - [x] Only the schema and the write path name the link tables (a boundary test).
+
+## Acceptance criteria (part 4b)
+- [x] `public-card.ts` is bound to storage by token hash only (`publicCardPorts`); serving asks the
+  link's own candidate's `share_card` and `publish`.
+- [x] `GET /career-dna/share` says where the card stands (live link with views and out-of-date,
+  an approval ready to publish with its time, a request waiting); never a token.
+- [x] `POST /career-dna/share/request`, `/publish` and `/revoke` need the session and the web's
+  Origin; publish gives the token once (no-store); refusals are fixed codes.
+- [x] `GET /approvals/career-dna` gives To approve exactly the stored view, parsed strictly.
+- [x] The `"public"` exception's rule is in `.claude/rules/api.md`.
 
 ## Out of scope
 Hosting (Q-10), a PNG image (needs a dependency), introductions (DNA-009).

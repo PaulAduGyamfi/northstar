@@ -349,6 +349,8 @@ import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
 import { careerDnaEndpoints } from "./career-dna.js";
 import { careerDnaGrowthEndpoints } from "./career-dna-growth.js";
+import { cardPublishEndpoints } from "./career-dna-publish.js";
+import { cardPublishPorts, publicCardPorts } from "./career-dna-publish-ports.js";
 import { careerDnaWording } from "./career-dna-wording.js";
 import { careerOverlookedEndpoints } from "./career-overlooked.js";
 import { commonAnswerEndpoints, commonAnswerPorts } from "./common-answers.js";
@@ -407,6 +409,7 @@ import { plainEmailEndpoints } from "./plain-email.js";
 import { createPrefillGrants, type PrefillPorts, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
+import { publicCardEndpoints } from "./public-card.js";
 import { pushEndpoints } from "./push.js";
 import { createReadMarks } from "./read-marks.js";
 import { resumeChoicesEndpoints } from "./resume-choices.js";
@@ -1536,6 +1539,11 @@ try {
     history: async () => readCareerDnaHistory(db, await candidateId()),
     ...wording,
   });
+  // The share card (NS-525, ADR-0081): Paul's session endpoints over the Publish Gateway's write
+  // path, and the one public read, by token hash only. While share_card is off (its default) the
+  // public page is a 404 and filing or publishing answers "off"; revoking and the status read work.
+  const cardPublish = cardPublishEndpoints(cardPublishPorts(db, candidateId));
+  const publicCard = publicCardEndpoints(publicCardPorts(db));
   // Directions and evidence gaps on the same page (NS-130 slice 9): the Fit Score's readers plus
   // confirmed Grow evidence, the newest report's dimensions, and Paul's growth tracks. Read-only.
   const careerDirections = careerDirectionsEndpoints({
@@ -1954,6 +1962,8 @@ try {
       ...storyHelper,
       ...voice,
       ...careerDna,
+      ...cardPublish,
+      ...publicCard,
       ...careerDnaGrowth,
       ...careerDirections,
       ...careerOverlooked,

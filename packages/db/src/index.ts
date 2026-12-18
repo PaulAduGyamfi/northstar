@@ -274,6 +274,7 @@ export { soleCandidate } from "./candidate.js";
 // public read for apps/api's public-card.ts.
 export {
   type CardRequestError,
+  type CardStatus,
   cardRequests,
   cardServing,
   countCardView,
@@ -281,6 +282,8 @@ export {
   type PublishError,
   type PublishResult,
   publishCard,
+  readCardRequestView,
+  readCardStatus,
   readLiveCardView,
   requestCardPublish,
   revokeCardLink,
