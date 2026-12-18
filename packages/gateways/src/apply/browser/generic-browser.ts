@@ -101,6 +101,8 @@ import {
 // slice. Every value is read back before the click, and the form is read again right before it.
 
 const FORM_PROBLEM = "northstar.apply.form_problem";
+// How many optional fields the page keeps hidden were left out of the form (NS-520): a count only.
+const UNDRAWN_FIELDS = "northstar.apply.undrawn_fields";
 // Ashby's application page has no <form> (NS-373): on its host the page is read with
 // `collectAshbyPage`, fields are found page-wide (the reader checked each locator names exactly its
 // own control in the application container), and the one submit button is Ashby's own class.
@@ -602,6 +604,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         page: GenericFormPage;
         getMethod: boolean;
         leverPress?: boolean;
+        undrawn?: number;
       }
     | { kind: "other"; ashbyProblem?: string; genericProblem?: string }
   > {
@@ -632,6 +635,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       if (!quiet) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, generic.problem);
       return { kind: "other", genericProblem: generic.problem };
     }
+    if (!quiet && generic.undrawn !== undefined)
+      trace.getActiveSpan()?.setAttribute(UNDRAWN_FIELDS, generic.undrawn);
     const facts = collected.facts[generic.formIndex];
     // Both readers walk the page's forms in the same order, in two separate reads: a different
     // count means a script changed the page between them, and nothing is judged on a mix.
@@ -674,6 +679,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       page: generic.page,
       getMethod: facts.getMethod,
       leverPress,
+      undrawn: generic.undrawn,
     };
   }
 
@@ -1069,6 +1075,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         lastProblem = problem ?? null;
         return { kind: "page", url: page.url() };
       }
+      // Reads while opening are quiet, so the count is set here, once, for the form Paul is shown.
+      if (now.undrawn !== undefined)
+        trace.getActiveSpan()?.setAttribute(UNDRAWN_FIELDS, now.undrawn);
       approvedPage = formUrl;
       form = {
         index: now.index,
