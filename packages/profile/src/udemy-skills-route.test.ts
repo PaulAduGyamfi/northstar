@@ -31,6 +31,16 @@ describe("udemySectionSkillsRoute", () => {
     });
     expect(volatile).toContain("- Lecture 40");
     expect(volatile).not.toContain("- Lecture 41");
-    expect(volatile.startsWith("<untrusted_data")).toBe(true);
+    expect(volatile.startsWith('<untrusted_data kind="course_section"')).toBe(true);
+  });
+
+  it("keeps the route's effort, priority, token cap and timeout from its inline version", () => {
+    expect(udemySectionSkillsRoute()).toMatchObject({
+      name: "udemy-section-skills",
+      effort: "low",
+      priority: "low",
+      maxTokens: 256,
+      timeoutMs: 15_000,
+    });
   });
 });

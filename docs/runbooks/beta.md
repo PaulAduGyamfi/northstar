@@ -601,8 +601,9 @@ is sent. They need your Claude key in `.env.app`.
    `funnel inbox` and `funnel interviews` yourself. Follow step 5 of "Turning things on": the read
    sign-in in `.env.app`, then **Account** → **Connections** → **Gmail and Calendar** →
    **Connect Gmail and Calendar**. Check the connection with `pnpm beta:check`. Allow 20 minutes.
-4. **Re-record each AI helper once, so its cost is watched (#724).** Three helpers still run on
-   hand-written examples: `cover-letter`, `form-map` and `interview-brief-summary`. Record them too.
+4. **Re-record each AI helper once, so its cost is watched (#724).** Four helpers still run on
+   hand-written examples: `cover-letter`, `form-map`, `interview-brief-summary` and
+   `udemy-section-skills`. Record them too.
    And no saved baseline has its cost yet, so CI can't catch a helper that
    suddenly costs much more. For each helper, run one command, then hand the changed files
    (`evals/<name>/`) to an agent for a pull request (`main` takes changes only through one):
@@ -610,8 +611,8 @@ is sent. They need your Claude key in `.env.app`.
    Use one run, not a recording and then a separate live run: a second run can cost a little
    differently, and CI compares against this one. The names are `answer-draft`, `job-extract`,
    `job-match`, `mail-classify`, `positioning-thesis`, `profile-extract`, `question-confirm`,
-   `recruiter-extract`, `reply-draft`, `resume-tailor`, `story-draft` and
-   `verification-extract`. Do `profile-extract` after step 5. If a helper passes fewer cases than
+   `recruiter-extract`, `reply-draft`, `resume-tailor`, `story-draft`, `udemy-section-skills`
+   and `verification-extract`. Do `profile-extract` after step 5. If a helper passes fewer cases than
    its old `baseline.json` says, keep its old files and say so on #724. About 5 minutes and a few
    cents each.
 5. **Fix the two-column resume case (#133).** Paste the text from the issue into the

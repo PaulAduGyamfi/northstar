@@ -1,6 +1,6 @@
 # NS-501: Move the Udemy skills prompt into the prompt store and give it an eval set
 
-Status: draft
+Status: built
 Requirements: GRW-005 (growth progress evidence); parent #1257
 Rules that apply: ADR-0006, ADR-0013 (prompts and evals), ADR-0016 item 8 (hand-written
 fixtures), ADR-0076 (tiers), `.claude/rules/llm.md`
@@ -18,8 +18,8 @@ Every other route has both.
   `apps/api` keeps `extractSectionSkills` and imports the route from there.
 - The request is unchanged, apart from the prompt file's trailing newline. That includes the
   prompt also being sent as the stable block.
-- `evals/udemy-section-skills/` has synthetic cases and hand-written fixtures, with a
-  provisional baseline marked `handWritten` until Paul records real ones.
+- `evals/udemy-section-skills/` has synthetic cases and hand-written fixtures (each marked
+  `handWritten`), with a provisional baseline until Paul records real ones.
 - The route stays on the default tier, and the tier test pins it to `claude-opus-5-5`.
 
 ## Acceptance criteria

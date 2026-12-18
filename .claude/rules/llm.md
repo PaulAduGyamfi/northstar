@@ -74,6 +74,12 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   `INTERVIEW_BRIEF_SUMMARY=on`, on Paul's press only. Show each kept sentence only with the brief
   lines it cites beside it: the check proves names and numbers, not meaning. Its fixtures are
   real recordings since NS-480, on the mid tier.
+- The `udemy-section-skills` route (NS-501) lives in `packages/profile/src/udemy-skills-route.ts`,
+  its prompt in `prompts/udemy-section-skills/`. Call it only through `extractSectionSkills`
+  (`apps/api/src/udemy-skills.ts`), which runs the plain rules first, adds the model's names
+  through the same normalizing and cap, and falls back to the rules on any failure. Course and
+  lecture titles stay inside its `untrustedBlock`. Its fixtures are hand-written until Paul
+  records real ones, and it stays on the top tier until that recording earns a move (ADR-0076).
 - The `cover-letter` route (NS-390) lives in `packages/profile/src/cover-letter/`. Call it only
   through `draftCoverLetter`, and use only a body `validateCoverLetter` passed, inside the frame
   `coverLetterParagraphs` builds in plain code. Never give the route the company, the role or
