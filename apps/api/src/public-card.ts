@@ -74,10 +74,13 @@ export function publicCardEndpoints(
     auth: "public",
     input: Token,
     output: Page,
-    handler: async ({ token }) => {
+    handler: async ({ token }, { span }) => {
       const found = await viewFor(token);
       if (!found.ok) return { ok: false, status: found.status, error: "not_found" };
-      await ports.countView(found.hash).catch(() => undefined);
+      // Best effort, but never silent: a failed count is a fixed word on the span.
+      await ports.countView(found.hash).catch(() => {
+        span.setAttribute("northstar.card.view_count", "failed");
+      });
       return { ok: true, body: { text: cardPageHtml(found.view) } };
     },
     page: (body) => ({ contentType: "text/html; charset=utf-8", text: body.text }),

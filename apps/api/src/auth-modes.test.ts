@@ -16,9 +16,11 @@ const SRC = new URL(".", import.meta.url);
 // Each non-test source file's count of `auth: "<mode>"`.
 function filesUsing(mode: string): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const file of readdirSync(SRC)) {
-    // endpoint.ts defines the modes; it names every one in its type.
+  // Every folder under src/, so a file in a subfolder can't slip past either.
+  for (const file of readdirSync(SRC, { recursive: true }).map(String)) {
+    // endpoint.ts defines the modes; it names every one in its type. Test helpers serve nothing.
     if (!file.endsWith(".ts") || file.endsWith(".test.ts") || file === "endpoint.ts") continue;
+    if (file.startsWith("test/")) continue;
     const text = readFileSync(new URL(file, SRC), "utf8");
     // Any spacing and either quote, so a reformatted line can't slip past.
     const n = text.match(new RegExp(`auth:\\s*["']${mode}["']`, "g"))?.length ?? 0;
@@ -58,6 +60,26 @@ describe("the server's public routes (NS-525)", () => {
     expect(build(endpoint({ ...page, method: "GET", path: "/p/:token", auth: "session" }))).toThrow(
       "public routes are templates only",
     );
+  });
+
+  it("refuses a route template on an endpoint open without a session", () => {
+    expect(build(endpoint({ ...page, method: "GET", path: "/p/:token", auth: "none" }))).toThrow(
+      "public routes are templates only",
+    );
+  });
+
+  it("refuses a page on an endpoint that isn't public", () => {
+    expect(
+      build(
+        endpoint({
+          ...page,
+          method: "GET",
+          path: "/card",
+          auth: "session",
+          page: () => ({ contentType: "image/svg+xml", text: "" }),
+        }),
+      ),
+    ).toThrow("only a public endpoint is a page");
   });
 
   it("refuses a public endpoint that isn't a GET page", () => {

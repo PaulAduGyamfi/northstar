@@ -1,7 +1,15 @@
 import { createServer, type Server } from "node:http";
 import { buildCardView, CARD_CHOICES_OFF, PUBLIC_CARD_HEADERS } from "@northstar/domain";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import type { ApiConfig } from "./config.js";
+import { endpoint } from "./endpoint.js";
 import {
   cardTokenSha256,
   type PublicCardPorts,
@@ -20,7 +28,8 @@ import { portOf, type Sent, send } from "./test/http.js";
 const HASH = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef"; // sha256("test-key")
 const WEB = "http://northstar.localhost:3100";
 const LIVE = "A".repeat(43);
-const REVOKED = "B".repeat(43);
+const UNKNOWN = "B".repeat(43);
+const REVOKED = "C".repeat(43);
 
 const built = buildCardView(
   {
@@ -44,18 +53,27 @@ beforeEach(async () => {
   serving = true;
   counted = [];
   stored = new Map([[cardTokenSha256(LIVE), VIEW]]);
-  const ports: PublicCardPorts = {
-    serving: async () => serving,
-    readView: async (hash) => stored.get(hash) ?? null,
-    countView: async (hash) => {
-      counted.push(hash);
-    },
-  };
   server = createServer();
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const config: ApiConfig = { signinKeySha256: HASH, port: portOf(server), webOrigin: WEB };
   const sessions = createSessions(() => 0);
-  server.on("request", createApi({ config, sessions, extra: publicCardEndpoints(ports) }));
+  server.on("request", createApi({ config, sessions, extra: publicCardEndpoints(ports()) }));
+});
+
+// Fake storage over this test's `serving`, `stored` and `counted`.
+const ports = (): PublicCardPorts => ({
+  serving: async () => serving,
+  readView: async (hash) => stored.get(hash) ?? null,
+  countView: async (hash) => {
+    counted.push(hash);
+  },
+});
+
+const exporter = new InMemorySpanExporter();
+beforeAll(() => {
+  trace.setGlobalTracerProvider(
+    new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+  );
 });
 
 afterEach(async () => {
@@ -66,13 +84,10 @@ const get = (path: string, headers: Record<string, string> = {}) =>
   send(server, { method: "GET", path, headers });
 
 // Everything a visitor could tell a refusal apart by.
-const shape = (r: Sent) => ({
-  status: r.status,
-  body: r.body,
-  type: r.headers["content-type"],
-  cookie: r.headers["set-cookie"],
-  csp: r.headers["content-security-policy"],
-});
+const shape = (r: Sent) => {
+  const { date: _date, ...headers } = r.headers;
+  return { status: r.status, body: r.body, headers };
+};
 
 describe("the public card (NS-525)", () => {
   it("serves a live link's page with the public headers and no cookie", async () => {
@@ -108,14 +123,22 @@ describe("the public card (NS-525)", () => {
   });
 
   it("answers an unknown token, a malformed one, a revoked link and a paused feature alike", async () => {
-    const unknown = shape(await get(`/p/${REVOKED}`));
+    const unknown = shape(await get(`/p/${UNKNOWN}`));
+    // A link that served, then was revoked: storage no longer finds it.
+    stored.set(cardTokenSha256(REVOKED), VIEW);
+    const before = (await get(`/p/${REVOKED}`)).status;
+    stored.delete(cardTokenSha256(REVOKED));
+    const revoked = shape(await get(`/p/${REVOKED}`));
     const malformed = shape(await get("/p/short"));
     const dotted = shape(await get("/p/a.b"));
     const deeper = shape(await get(`/p/${LIVE}/other`));
-    const image = shape(await get(`/p/${REVOKED}/card.svg`));
+    const image = shape(await get(`/p/${UNKNOWN}/card.svg`));
     serving = false;
     const off = shape(await get(`/p/${LIVE}`));
-    expect([unknown, malformed, dotted, deeper, image, off]).toEqual(Array(6).fill(unknown));
+    expect([before, [revoked, malformed, dotted, deeper, image, off]]).toEqual([
+      200,
+      Array(6).fill(unknown),
+    ]);
   });
 
   it("refuses a stored view outside the allow-list with the same 404", async () => {
@@ -146,9 +169,64 @@ describe("the public card (NS-525)", () => {
     ]);
   });
 
-  it("never reads the session cookie or opens a session endpoint", async () => {
-    const r = await get(`/p/${LIVE}`, { cookie: "ns_session=not-a-session" });
-    expect(r.status).toBe(200);
+  it("never asks whether a session cookie is live", async () => {
+    const real = createSessions(() => 0);
+    const cookieValue = real.open().token;
+    let asked = 0;
+    const sessions = {
+      ...real,
+      isLive: (token: string) => {
+        asked += 1;
+        return real.isLive(token);
+      },
+    };
+    const local = createServer();
+    await new Promise<void>((done) => local.listen(0, "127.0.0.1", done));
+    const config: ApiConfig = { signinKeySha256: HASH, port: portOf(local), webOrigin: WEB };
+    local.on("request", createApi({ config, sessions, extra: publicCardEndpoints(ports()) }));
+    await send(local, {
+      method: "GET",
+      path: `/p/${LIVE}`,
+      headers: { cookie: `ns_session=${cookieValue}` },
+    });
+    await new Promise<void>((done) => local.close(() => done()));
+    expect(asked).toBe(0);
+  });
+
+  it("records the route template, never the token, on its span", async () => {
+    exporter.reset();
+    await get(`/p/${LIVE}`);
+    const span = exporter.getFinishedSpans().find((x) => x.name === "api.request");
+    const values = Object.values(span?.attributes ?? {}).map(String);
+    expect([
+      span?.attributes["http.route"],
+      values.some((v) => v.includes(LIVE) || v.includes(cardTokenSha256(LIVE))),
+    ]).toEqual(["/p/:token", false]);
+  });
+
+  it("leaves a fixed route at a path a template would fit to its own endpoint", async () => {
+    const fixed = endpoint({
+      method: "GET",
+      path: `/p/${UNKNOWN}`,
+      auth: "session",
+      input: z.object({}),
+      output: z.object({ fixed: z.boolean() }),
+      handler: async () => ({ ok: true, body: { fixed: true } }),
+    });
+    const local = createServer();
+    await new Promise<void>((done) => local.listen(0, "127.0.0.1", done));
+    const config: ApiConfig = { signinKeySha256: HASH, port: portOf(local), webOrigin: WEB };
+    local.on(
+      "request",
+      createApi({
+        config,
+        sessions: createSessions(() => 0),
+        extra: [fixed, ...publicCardEndpoints(ports())],
+      }),
+    );
+    const r = await send(local, { method: "GET", path: `/p/${UNKNOWN}` });
+    await new Promise<void>((done) => local.close(() => done()));
+    expect([r.status, r.body]).toEqual([401, '{"error":"unauthenticated"}']);
   });
 
   it("refuses a POST to the page with the same public 404", async () => {

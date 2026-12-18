@@ -73,6 +73,9 @@ function checkPublic(ep: AnyEndpoint): void {
   if (ep.auth === "public" && (ep.method !== "GET" || ep.page === undefined)) {
     throw new Error("a public endpoint is a GET page");
   }
+  // A page answers without the JSON checks, so only a public endpoint may have one.
+  if (ep.page !== undefined && ep.auth !== "public")
+    throw new Error("only a public endpoint is a page");
 }
 
 export function createApi(deps: {
