@@ -1,0 +1,360 @@
+#demo .section-head p {
+  max-width: 29em;
+}
+#demo .studio {
+  margin-top: 26px;
+}
+#demo .stage {
+  min-height: 490px;
+  padding-block: 38px 54px;
+}
+.demo-card {
+  overflow: hidden;
+}
+.demo-card [hidden] {
+  display: none !important;
+}
+.demo-card .jobcopy {
+  min-height: 185px;
+  margin: 18px 0 12px;
+  padding-top: 18px;
+}
+.jobcopy p b {
+  font-weight: 595;
+  color: #141932;
+}
+.jobcopy .context {
+  font-size: 13px;
+  color: #5b6278;
+  margin-top: 12px;
+  line-height: 1.45;
+}
+.jobcopy .quotation {
+  font-size: 16px;
+  padding-left: 14px;
+  border-left: 3px solid #9baafc;
+}
+.tour-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: #137058;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+  margin-bottom: 12px;
+}
+.tour-status:before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #16bd8d;
+  box-shadow: 0 0 0 4px #10ba7521;
+}
+.tour-status.waiting {
+  color: #9e460f;
+}
+.waiting:before {
+  background: #ff8a20;
+  box-shadow: 0 0 0 4px #ff8a201f;
+}
+.tour-status.working {
+  color: #2c51cc;
+}
+.working:before {
+  background: #476df8;
+  box-shadow: 0 0 0 4px #3866ff20;
+}
+.source-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #636b84;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  margin-bottom: 12px;
+}
+.source-row .tour-status {
+  margin-bottom: 0;
+}
+.inspect {
+  display: flex;
+  gap: 18px;
+}
+.inspect button,
+.tour-link {
+  font-size: 14px;
+  letter-spacing: -0.026em;
+  font-weight: 560;
+  color: #2950d0;
+  padding: 12px 0;
+}
+.inspect button[aria-expanded="true"],
+.inspect button:hover,
+.tour-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.inspect ~ p {
+  border-radius: 12px;
+  background: #eef2ffbb;
+  padding: 10px 14px;
+  line-height: 1.45;
+  font-size: 14px;
+}
+.demo-card .demofoot {
+  gap: 12px;
+}
+.demofoot .cta {
+  margin-left: auto;
+}
+.demofoot .cta svg {
+  width: 19px;
+}
+.tour-pause {
+  color: #2d416c;
+  border: 1px solid #d9dfef;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+}
+.tour-pause svg {
+  width: 14px;
+}
+.tour-pause:hover {
+  background: #ebf1ff;
+}
+.playhead {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  height: 4px;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: linear-gradient(90deg, #40c5ff, #4959ff, #ca69f2, #ff8971);
+}
+[data-view="scan"] {
+  text-align: center;
+}
+.demo-card [data-view="scan"] {
+  border: 0;
+  padding: 0;
+  margin: 0 auto 22px;
+  max-width: 405px;
+}
+.demo-card [data-view="scan"] strong {
+  font-size: 21px;
+}
+.scan-art {
+  width: 150px;
+  height: 150px;
+  border: 1px solid #98beff80;
+  background:
+    repeating-radial-gradient(circle, transparent 0 23px, #769dfa30 24px 25px),
+    radial-gradient(circle, #aaacff99, #d5e7ff4d);
+  border-radius: 50%;
+  margin: 3px auto 18px;
+  position: relative;
+  box-shadow: 0 0 40px #adaaff49;
+}
+.sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from -90deg, transparent 70%, #7fb1ff22 85%, #7460ff80 99%, #6975ff);
+  animation: working 3.1s linear infinite;
+}
+.scan-star {
+  position: absolute;
+  width: 56%;
+  inset: 22%;
+  filter: drop-shadow(0 4px 12px #5b5dff88);
+  animation: float 1.7s ease-in-out alternate infinite;
+}
+@keyframes float {
+  to {
+    transform: translateY(-5px) rotate(-7deg);
+  }
+}
+.signal {
+  position: absolute;
+  width: 26px;
+  border-radius: 8px;
+  box-shadow:
+    0 3px 12px #383bb638,
+    0 0 0 3px #fff;
+  animation: scan-signal 3.1s infinite;
+}
+.signal:nth-of-type(2) {
+  left: 12%;
+  top: 7%;
+  animation-delay: -0.25s;
+}
+.signal:nth-of-type(3) {
+  right: -5%;
+  top: 33%;
+  animation-delay: 0.58s;
+}
+.signal:nth-of-type(4) {
+  left: 11%;
+  bottom: 5%;
+  animation-delay: 1.93s;
+}
+.signal:nth-of-type(5) {
+  right: 12%;
+  bottom: 7%;
+  animation-delay: 1.42s;
+}
+@keyframes scan-signal {
+  0%,
+  100% {
+    transform: scale(0.86);
+    opacity: 0.66;
+  }
+  20%,
+  46% {
+    transform: scale(1.09);
+    opacity: 1;
+  }
+}
+.demo-card:not(.playing) .scan-art * {
+  animation-play-state: paused;
+}
+@media (max-width: 760px) {
+  #demo .studio {
+    margin-top: 22px;
+  }
+  #demo .stage {
+    min-height: 456px;
+    padding-block: 28px 44px;
+  }
+  .switch {
+    gap: clamp(11px, 4.2vw, 23px);
+  }
+  .switch button {
+    gap: 6px;
+    flex-direction: column;
+    font-size: 13px;
+    min-width: 35px;
+  }
+  .switch button span {
+    display: grid;
+    width: 26px;
+    height: 26px;
+  }
+  #demo .section-head p {
+    max-width: 21em;
+  }
+  .demo-card .jobcopy {
+    min-height: 193px;
+  }
+  .source-row {
+    font-size: 11.5px;
+  }
+  .tour-status {
+    font-size: 12px;
+  }
+  .jobcopy .item {
+    font-size: 14px;
+    line-height: 1.36;
+    padding: 4px 0;
+  }
+  .item svg {
+    flex: none;
+  }
+  .jobcopy .quotation {
+    font-size: 15px;
+  }
+  .inspect button,
+  .tour-link {
+    font-size: 13px;
+  }
+  .inspect {
+    gap: 13px;
+  }
+  .demo-card .demofoot {
+    gap: 8px;
+  }
+  .demofoot .cta {
+    padding-inline: 13px;
+    font-size: 13px;
+  }
+  .demofoot .cta svg {
+    width: 17px;
+  }
+  .tour-pause {
+    width: 34px;
+    height: 34px;
+  }
+}
+@media (max-width: 355px) {
+  .switch {
+    gap: 10px;
+  }
+  .switch button {
+    font-size: 12px;
+  }
+  .inspect {
+    gap: 8px;
+  }
+  .inspect button {
+    font-size: 11.5px;
+  }
+  .demo-card .jobcopy {
+    min-height: 212px;
+  }
+  .source-row {
+    font-size: 10px;
+  }
+  .demofoot .cta {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+}
+@media (max-height: 760px) {
+  #demo {
+    padding-top: 48px;
+  }
+  #demo .studio {
+    margin-top: 12px;
+  }
+  #demo .stage {
+    padding-top: 20px;
+    min-height: 0;
+  }
+}
+@media (max-width: 760px) and (max-height: 665px) {
+  #demo {
+    padding-top: 24px;
+  }
+  #demo .section-head p {
+    font-size: 14px;
+    margin-top: 12px;
+  }
+  #demo .studio {
+    margin-top: 4px;
+  }
+  #demo .stage {
+    padding-top: 10px;
+  }
+  .scan-art {
+    width: 120px;
+    height: 120px;
+  }
+  .demo-card .jobcopy {
+    padding-top: 12px;
+    margin-top: 12px;
+  }
+  .demo-card [data-view="scan"] {
+    margin-top: 0;
+  }
+  .demo-card .jobcopy p {
+    font-size: 14px;
+  }
+  .demo-card {
+    padding-block: 17px;
+  }
+}

@@ -1,0 +1,65 @@
+---
+import { faq } from '../examples.js';
+import Navigation from './Navigation.astro';
+---
+
+<dialog>
+  <button class="dismiss" aria-label="Close">
+    <svg>
+      <use href="#cross" />
+    </svg>
+  </button>
+  <article class="links" hidden>
+    <h2 id="menu-title">Northstar</h2>
+    <Navigation />
+  </article>
+  <article class="faq" hidden>
+    <h2 id="faq-title">Common questions</h2>
+    {faq.map(([question, answer]) => (
+      <details>
+        <summary>{question}</summary>
+        <p>{answer}</p>
+      </details>
+    ))}
+  </article>
+  <article class="join" hidden>
+    <img alt="" src="/assets/star.webp" />
+    <h2 id="join-title">Get early access</h2>
+    <form data-preview={!Astro.site ? 'true' : 'false'} method="post" action="/api/waitlist">
+      <p>
+        {Astro.site
+          ? 'Join the waitlist and we’ll email you when Northstar is ready for you.'
+          : 'Local preview. Use a sample email to try the waitlist.'}
+      </p>
+      <label class="visually-hidden" for="email">
+        Email address
+      </label>
+      <input
+        id="email"
+        name="email"
+        autocomplete="email"
+        type="email"
+        placeholder="you@example.com"
+        maxlength="254"
+        required
+      />
+      <label class="visually-hidden" aria-hidden="true">
+        Website
+        <input autocomplete="off" tabindex="-1" name="website" />
+      </label>
+      <button class="cta primary" type="submit">
+        <span>Join the waitlist</span>
+        <svg>
+          <use href="#arr" />
+        </svg>
+      </button>
+    </form>
+    <p role="status" aria-live="polite" class="notice"></p>
+    <button class="explore" data-show="0">
+      <svg>
+        <use href="#play" />
+      </svg>
+      Explore the demo
+    </button>
+  </article>
+</dialog>

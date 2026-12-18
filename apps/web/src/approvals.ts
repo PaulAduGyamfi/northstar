@@ -463,14 +463,19 @@ export const MAX_ANSWER = 10_000;
 // A choice field's answer, which the Edit view leaves alone.
 const NOT_EDITABLE = " (picked from a list, so it can't be changed here)";
 
+export function packageNote(answers: PackageAnswer[], edited: boolean): string | null {
+  if (!answers.length) return "This application fills no questions.";
+  return edited ? "Edited by you: you changed these answers after they were filled." : null;
+}
+
 export function packageLines(answers: PackageAnswer[], edited = false): string[] {
-  if (answers.length === 0) return ["This application fills no questions."];
+  const note = packageNote(answers, edited);
   // A label that already ends in its own mark ("Relocate?") takes no colon after it.
   const lines = answers.map(
     (a) =>
       `${a.label}${/[?:.!]$/.test(a.label.trim()) ? "" : ":"} ${a.value}${a.editable ? "" : NOT_EDITABLE}`,
   );
-  if (edited) lines.push("Edited by you: you changed these answers after they were filled.");
+  if (note) lines.push(note);
   return lines;
 }
 

@@ -166,3 +166,28 @@ export const pathCheckboxes = (
       );
     })
     .join("")}</fieldset></div>`;
+
+// A radio question shaped like the 2026-12-18 look at two public pages (NS-532): the same holder,
+// its radios sharing one name of a random id, new on every load, and the question's field path.
+export const pathRadios = (
+  path: string,
+  label: string,
+  options: string[],
+  shape: { load?: string; required?: boolean; titleFor?: string; named?: string } = {},
+) => {
+  const random = `${(shape.load ?? "a").repeat(8)}-0000-4000-8000-000000000001`;
+  const name = `${random}_${shape.named ?? path}`;
+  return (
+    `<div data-field-path="${path}" data-field-entry-id="${random}_${path}">` +
+    `<fieldset class="_container_x1 _fieldEntry_x2 ashby-application-form-input-radio-group">` +
+    `${title(label, shape.required ?? true, shape.titleFor ?? path)}${options
+      .map(
+        (o, i) =>
+          `<div class="ashby-application-form-input-radio-group-option"><span>` +
+          `<input type="radio" id="${name}-labeled-radio-${i}" name="${name}" ` +
+          `class="ashby-application-form-input-radio-group-option-radio"></span>` +
+          `<label for="${name}-labeled-radio-${i}">${o}</label></div>`,
+      )
+      .join("")}</fieldset></div>`
+  );
+};

@@ -1,0 +1,182 @@
+.panel {
+  --inset: var(--space-4);
+  container-type: inline-size;
+  margin-block: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font: 650 var(--text-md) / 1.4 var(--font-display);
+}
+
+.title svg,
+.title span {
+  color: var(--sky);
+}
+.title span {
+  font: 600 var(--text-sm) / 1.4 var(--font-body);
+  border-radius: var(--radius-tile);
+  padding: 2px var(--space-2);
+  background: var(--sky-wash);
+}
+
+.bar,
+.panel > .title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--inset);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--surface-2);
+}
+
+.panel > .title {
+  padding-block: var(--space-4);
+  justify-content: flex-start;
+}
+.note,
+.notice,
+.footer {
+  margin: 0;
+  padding: var(--space-3) var(--inset);
+}
+.panel .list {
+  margin: 0;
+  padding: 0 var(--inset);
+}
+.list > div {
+  padding-block: var(--space-4);
+}
+.batch > div {
+  margin: 0;
+  gap: var(--space-1) var(--space-3);
+}
+.batch span {
+  flex: 1 1 240px;
+}
+.list > div + div,
+.list + .notice,
+.notice + .notice,
+.notice + .list {
+  border-top: 1px solid var(--hairline);
+}
+.list dt,
+.editor {
+  white-space: pre-wrap;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.list dd {
+  margin: var(--space-1) 0 0;
+}
+.answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+.value {
+  max-width: 74ch;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.note,
+.choice,
+.batch,
+.notice p {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.panel .bar > div,
+.panel .footer > div {
+  margin: 0;
+}
+.panel button,
+.editor textarea {
+  scroll-margin-block: 100px;
+}
+
+.panel .bar button,
+.panel .batch button {
+  font-size: var(--text-sm);
+  padding-inline: var(--space-3);
+}
+.bar button svg {
+  margin-inline-end: var(--space-1);
+}
+.notice h4,
+.notice p {
+  margin: 0 0 var(--space-1);
+}
+.notice li,
+.notice p {
+  white-space: pre-wrap;
+}
+.notice ul {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+.editor {
+  display: block;
+  margin-inline: var(--inset);
+  margin-bottom: var(--space-3);
+}
+.editor textarea {
+  display: block;
+  margin-top: var(--space-2);
+  font-weight: 400;
+  resize: vertical;
+  max-width: 100%;
+  field-sizing: content;
+  min-height: calc(2lh + var(--space-6));
+  max-height: min(60dvh, 16lh);
+}
+.notice .option {
+  display: flex;
+  align-items: flex-start;
+  padding-block: var(--space-2);
+  width: 100%;
+}
+.option input {
+  flex: none;
+  margin: 0;
+}
+.option strong {
+  display: block;
+}
+@container (max-width: 470px) {
+  .extra {
+    display: none;
+  }
+  .panel .bar button {
+    min-width: var(--tap);
+    padding-inline: var(--space-2);
+  }
+}
+@container (max-width: 330px) {
+  .title svg,
+  .bar button svg {
+    display: none;
+  }
+  .bar,
+  .notice,
+  .footer {
+    padding-inline: var(--space-3);
+  }
+  .panel .list {
+    padding-inline: var(--space-3);
+  }
+  .notice button {
+    width: 100%;
+  }
+}

@@ -273,6 +273,15 @@ whose ids change on every load as one `checkbox_group` with locator `path:<field
 (`readPathCheckboxes`), under the recorded shape only. `ashbyChoose` and `ashbyValueOf` find its
 boxes by place in that question's one checkbox fieldset.
 
+## NS-532 Ashby radio questions found by their path
+
+Ashby names a question's radios `<random id>_<field path>`, new on every load, so an answer saved for
+one never matched the next read. `collectAshbyPage` now gives such a question the locator
+`path:<field path>` (`pathOf`, shared with NS-466's checkboxes), and `ashbyChoose` and `ashbyValueOf`
+find its radios by place in that question's one fieldset.
+Before the press, a question found by its path that the fill doesn't answer must read back as blank,
+so a choice the page ticked by itself is never sent unseen.
+
 ## NS-467 Lever's invisible hCaptcha and its Submit button
 
 `collectPage` reads hCaptcha as a challenge only when one of its frames is shown, or the widget has

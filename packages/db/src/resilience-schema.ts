@@ -32,7 +32,7 @@ export const NAME_PATTERN = "^[a-z0-9]+([_.:-][a-z0-9]+)*$";
 // ADR-0052) and the two writers' own switches, `gmail_drafts` (ADR-0025) and `calendar_writes`
 // (ADR-0031), which their code already named but the pattern left out, so neither could be asked.
 export const SUBSYSTEM_PATTERN =
-  "^(auto_apply|outreach_send|inbox_auto_label|vault|push|google_reads|google_writes|gmail_drafts|calendar_writes|account_create|(source|adapter|agent):[a-z0-9]+([_.-][a-z0-9]+)*)$";
+  "^(auto_apply|outreach_send|inbox_auto_label|vault|push|google_reads|google_writes|gmail_drafts|calendar_writes|account_create|publish|(source|adapter|agent):[a-z0-9]+([_.-][a-z0-9]+)*)$";
 
 // One circuit breaker per candidate and dependency (RES-002). The state machine is in
 // packages/domain (breaker.ts); this row is its stored state, locked while it changes.
