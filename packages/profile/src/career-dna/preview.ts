@@ -1,6 +1,6 @@
 import { buildPreviewView, type PreviewView } from "@northstar/domain";
 import type { ProfileExtract } from "../schema.js";
-import { validateProvenance } from "../validate.js";
+import { normalize, validateProvenance } from "../validate.js";
 import { buildCareerDna } from "./report.js";
 
 // The public Career DNA preview (NS-540, ADR-0086): a stranger's resume, held only in memory,
@@ -25,24 +25,36 @@ export type PreviewResult =
   // No atom survived the provenance check, or the rubric's answer isn't one the view can show.
   | { ok: false; reason: "no_evidence" | "cant_show" };
 
-// ADR-0086 item 4: every atom's quote must appear word for word in the text (ADR-0004's check,
-// `validateProvenance`); an atom that fails any check is dropped before the rubric runs, so the
-// model can't invent the evidence behind a band. Stories are Paul's approved ones only: none here.
-export function previewFromExtract(extract: ProfileExtract, text: string): PreviewResult {
+// The fewest words a quote may have to count: a single word ("the", a name) proves nothing.
+export const PREVIEW_MIN_QUOTE_WORDS = 4;
+
+// ADR-0086 item 4: an extraction is model output, so nothing in it counts on the model's word.
+// - Every atom must pass `validateProvenance` (ADR-0004) against the text the model saw.
+// - It is scored from its quote alone: `what` is the model's own wording, so a rubric term there
+//   counts only if the quote has it too. `how` already must be in the quote.
+// - Each quote counts once, however often the model repeats it, and must have 4+ words.
+// Stories are Paul's approved ones only: none here.
+export function previewFromExtract(extract: ProfileExtract, resumeText: string): PreviewResult {
+  // The same cap the caller sent to the model, so provenance is checked against that text.
+  const text = capPreviewText(resumeText);
   const checked = validateProvenance(extract, text);
   const failed = new Set(
     checked.ok ? [] : checked.failures.filter((f) => f.item === "atom").map((f) => f.index),
   );
-  const atoms = extract.atoms
-    .map((a, i) => ({ a, i }))
-    .filter(({ i }) => !failed.has(i))
+  const seen = new Set<string>();
+  const atoms: { id: string; what: string; how: string[]; sourceQuote: string }[] = [];
+  let dropped = 0;
+  extract.atoms.forEach((a, i) => {
+    const key = normalize(a.sourceQuote).toLowerCase();
+    const words = key.split(/\s+/).filter(Boolean).length;
+    if (failed.has(i) || words < PREVIEW_MIN_QUOTE_WORDS || seen.has(key)) {
+      dropped += 1;
+      return;
+    }
+    seen.add(key);
     // Synthetic ids: nothing is stored, and the report never shows them.
-    .map(({ a, i }) => ({
-      id: `preview-${i}`,
-      what: a.what,
-      how: a.how,
-      sourceQuote: a.sourceQuote,
-    }));
+    atoms.push({ id: `preview-${i}`, what: "", how: a.how, sourceQuote: a.sourceQuote });
+  });
   if (atoms.length === 0) return { ok: false, reason: "no_evidence" };
   const report = buildCareerDna({ atoms, stories: [] });
   const view = buildPreviewView({
@@ -50,5 +62,5 @@ export function previewFromExtract(extract: ProfileExtract, text: string): Previ
     dimensions: report.dimensions.map((d) => ({ key: d.key, band: d.band })),
   });
   if (view === null) return { ok: false, reason: "cant_show" };
-  return { ok: true, view, atomsUsed: atoms.length, atomsDropped: failed.size };
+  return { ok: true, view, atomsUsed: atoms.length, atomsDropped: dropped };
 }

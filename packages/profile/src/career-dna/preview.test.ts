@@ -18,20 +18,56 @@ describe("the public Career DNA preview (NS-540)", () => {
     ]);
   });
 
-  it("gives the same bands the rubric gives for those atoms", () => {
+  it("gives the bands the rubric gives for the atoms' quotes alone", () => {
     const x = sampleExtract();
     const result = previewFromExtract(x, SAMPLE_RESUME);
     if (!result.ok) throw new Error(result.reason);
     const report = buildCareerDna({
       atoms: x.atoms.map((a, i) => ({
         id: `${i}`,
-        what: a.what,
+        what: "",
         how: a.how,
         sourceQuote: a.sourceQuote,
       })),
       stories: [],
     });
     expect(result.view.dimensions.map((d) => d.band)).toEqual(report.dimensions.map((d) => d.band));
+  });
+
+  it("never counts a rubric term the model put in `what` that its quote doesn't have", () => {
+    const honest = previewFromExtract(sampleExtract(), SAMPLE_RESUME);
+    const x = sampleExtract();
+    for (const a of x.atoms)
+      a.what = "led architecture leadership mentoring communication infrastructure kubernetes";
+    const padded = previewFromExtract(x, SAMPLE_RESUME);
+    expect(padded).toEqual(honest);
+  });
+
+  it("counts a quote once however often the model repeats it", () => {
+    const x = sampleExtract();
+    const first = x.atoms[0];
+    if (!first) throw new Error("no atom");
+    x.atoms.push(...Array.from({ length: 20 }, () => ({ ...first })));
+    const result = previewFromExtract(x, SAMPLE_RESUME);
+    if (!result.ok) throw new Error(result.reason);
+    expect([result.atomsUsed, result.atomsDropped]).toEqual([sampleExtract().atoms.length, 20]);
+  });
+
+  it("drops a quote of fewer than four words", () => {
+    const x = sampleExtract();
+    const first = x.atoms[0];
+    if (!first) throw new Error("no atom");
+    x.atoms.push({
+      ...first,
+      what: "x",
+      how: [],
+      impact: null,
+      scope: null,
+      sourceQuote: "EXPERIENCE",
+    });
+    const result = previewFromExtract(x, SAMPLE_RESUME);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.atomsDropped).toBe(1);
   });
 
   it("drops an atom whose quote isn't in the text before the rubric counts it", () => {

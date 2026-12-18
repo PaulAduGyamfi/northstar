@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CARD_ARCHETYPE_LABELS, CARD_DIMENSION_NAMES } from "./career-dna-card.js";
+import { CARD_ARCHETYPE_LABELS, CARD_BANDS, CARD_DIMENSION_NAMES } from "./career-dna-card.js";
 
 // The public Career DNA preview's view (NS-540, ADR-0086 item 7): what a stranger sees after
 // uploading a resume. Like the share card's view (ADR-0081 items 4 and 5) it holds only fixed
@@ -8,8 +8,6 @@ import { CARD_ARCHETYPE_LABELS, CARD_DIMENSION_NAMES } from "./career-dna-card.j
 
 // Its own footer: the share card's says "this person's profile", which a preview doesn't have.
 export const PREVIEW_FOOTER = "Built from one resume, scored by a fixed rubric. Nothing was saved.";
-
-const PREVIEW_BANDS = ["not_enough", "low", "medium", "high"] as const;
 
 export const PreviewView = z
   .object({
@@ -22,7 +20,7 @@ export const PreviewView = z
         z
           .object({
             name: z.enum(Object.values(CARD_DIMENSION_NAMES) as [string, ...string[]]),
-            band: z.enum(PREVIEW_BANDS),
+            band: z.enum(CARD_BANDS),
           })
           .strict(),
       )
@@ -41,12 +39,11 @@ export type PreviewSource = {
 
 // The view, or null when a key or label isn't one the public names know (never shown raw).
 export function buildPreviewView(source: PreviewSource): PreviewView | null {
+  // Own keys only, as buildCardView reads them: never a name off the prototype chain.
+  if (!source.dimensions.every((d) => Object.hasOwn(CARD_DIMENSION_NAMES, d.key))) return null;
   const parsed = PreviewView.safeParse({
     archetype: source.archetypeLabel,
-    dimensions: source.dimensions.map((d) => ({
-      name: CARD_DIMENSION_NAMES[d.key] ?? d.key,
-      band: d.band,
-    })),
+    dimensions: source.dimensions.map((d) => ({ name: CARD_DIMENSION_NAMES[d.key], band: d.band })),
     footer: PREVIEW_FOOTER,
   });
   return parsed.success ? parsed.data : null;
