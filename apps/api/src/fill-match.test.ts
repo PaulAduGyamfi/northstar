@@ -119,6 +119,10 @@ beforeEach(async () => {
       recordReused: async () => {
         events.push("reused");
       },
+      about: async (id) =>
+        id === APP
+          ? { jobTitle: "Platform Engineer", company: "Acme" }
+          : { jobTitle: null, company: null },
       recordThrottled: async (_key, misses) => {
         events.push(`throttled:${misses}`);
       },
@@ -225,6 +229,12 @@ describe("the extension's one-click match (NS-522)", () => {
       1,
     ]);
     expect(prefills[0]?.via).toBe("match");
+  });
+
+  it("names the job it filled, so the popup can say so (NS-522 slice 2)", async () => {
+    await arm({ applicationId: APP });
+    const body = JSON.parse((await match(GOOGLE_PAGE)).body);
+    expect(body.about).toEqual({ jobTitle: "Platform Engineer", company: "Acme" });
   });
 
   it("serves an armed handoff's package only on exactly its apply page", async () => {

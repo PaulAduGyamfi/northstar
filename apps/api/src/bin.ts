@@ -750,6 +750,11 @@ try {
         idempotencyKey: `extension.fill:${applicationId}:arm_reused:${armKey}`,
       });
     },
+    about: async (applicationId) => {
+      const names = await readFeedNames(db, await candidateId(), [`application:${applicationId}`]);
+      const found = names.get(`application:${applicationId}`);
+      return { jobTitle: found?.jobTitle ?? null, company: found?.company ?? null };
+    },
     recordThrottled: async (lockoutKey, misses) => {
       await recordExtensionFillEvent(db, await candidateId(), {
         type: "extension.match_throttled",

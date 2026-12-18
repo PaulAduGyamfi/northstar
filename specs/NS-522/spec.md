@@ -1,6 +1,6 @@
 # NS-522: Arm one application for the extension and fill it in one click
 
-Status: slice 1 done (server); slice 2 (clients) next
+Status: slice 1 merged (#1324); slice 2 (clients) done
 Requirements: APPLY-006, ACC-007, NFR-SEC-004, OBS-001, RES-005
 Rules that apply: ADR-0080 (Accepted, option 1: the armed window), ADR-0019, ADR-0029, ADR-0030,
 ADR-0048, ADR-0051, ADR-0078, `.claude/rules/extension.md`, `.claude/rules/gateways.md`
@@ -46,15 +46,24 @@ the arm's state; the popup's primary "Fill this application" tries the match, th
 under More actions; `.claude/rules/extension.md` is rewritten for ADR-0080.
 
 ## Acceptance criteria
-- [ ] Domain: the page rule and its parity with the extension's `prefillPlan`/`fillTarget`,
+- [x] Domain: the page rule and its parity with the extension's `prefillPlan`/`fillTarget`,
   `labelFillTarget` and `byHandSite`; the switch reads off with no row and isn't a problem.
-- [ ] API: arm refuses without a session, when the switch is off and when the checks fail; one arm
+- [x] API: arm refuses without a session, when the switch is off and when the checks fail; one arm
   at a time; the match serves only the armed application on a fitting page, once; every miss is
   `no_match`; limits and lockout; reuse writes the event and the letter; the event is written
   before anything is served and a failed write serves nothing; "I applied" and a pasted-code grant
   end the arm.
-- [ ] Web: Status lists the switch with its real state (parity with the domain copy).
-- [ ] `/verify` passes in every package touched.
+- [x] Web: Status lists the switch with its real state (parity with the domain copy).
+- [x] `/verify` passes in every package touched (slice 1; browser tests need Chromium, run in CI).
+- [x] Slice 2, web: "Fill with the extension" arms on the click only, shows the arm's state from
+  the server (polled only while armed) and counts down from its end time; a refusal is never hidden;
+  the one-time code stays under "Use a one-time code instead" (`fill-arm.test.ts`).
+- [x] Slice 2, extension: "Fill this application" sends the tab's address only from the popup's
+  click handler, with a time limit, and fills through the pasted code's own steps; the code stays
+  under More actions; no new permission (`one-click.test.ts`, `manifest.test.ts`,
+  `no-background-linkedin.test.ts`).
+- [x] Slice 2, API: the match answer names the armed job (title and company), read after the fill
+  was served, within 2 s, or left out (`fill-match.test.ts`).
 
 ## Failure modes
 - Database down at arm time: the arm is refused (503), nothing armed.
@@ -78,6 +87,12 @@ Multi-page fill and "Mark as submitted" (#1313, #1314).
 - ADR-0080 says the switch's name needs a migration; `agent:` names already pass the CHECK, so
   "starts paused" is done in code with no schema change.
 - Split into two PRs on this ticket (server, then clients).
+- Slice 2: the popup's "Fill this application" is a plain button, not the `.primary` the issue
+  asks for: ADR-0080 sends no request before the click, so the popup can't know the tab matches,
+  and "Save this job" stays the main button on job pages. The web's code button reads "Get a code".
+- Slice 2 adds `about` (the armed job's title and company) to the match answer, beyond "exactly
+  what the pasted-code reads serve": read only after the fill was served, so whoever holds the arm
+  already has far more; `.claude/rules/extension.md` says so.
 - Slice 1 runs well over ~300 lines (about 460 changed and 1,200 new, most of it tests): the
   arm, the match, its limits and its audit can't be shipped apart without an endpoint that serves
   with only part of ADR-0080's rules.
