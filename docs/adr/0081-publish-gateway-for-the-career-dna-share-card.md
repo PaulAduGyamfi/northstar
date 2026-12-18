@@ -1,6 +1,6 @@
 # ADR-0081 — A Publish Gateway for the Career DNA share card
 
-**Status:** Proposed · **Date:** 2026-12-18 · **Amends:** ADR-0002
+**Status:** Proposed · **Date:** 2026-12-18 · **Amends:** ADR-0002 (items 3 and 4)
 
 ## Context
 DNA-007 (deferred, P3) asks for a Career DNA share card: an image plus a public page that the
@@ -31,32 +31,41 @@ there is anywhere public to serve it.
 ## Decision
 1. **A fifth gateway, in two named files.**
    - `packages/db/src/career-dna-publish-write.ts` is the only code that makes, changes or revokes
-     a link. It is called only by the API's session endpoints (`apps/api/src/career-dna-publish.ts`).
+     a link. It is called only by the API's session endpoints (`apps/api/src/career-dna-publish.ts`)
+     and, for item 7's revoke, by the feature-setting write.
    - `apps/api/src/public-card.ts` is the only code that reads a published card without a
      session.
    - Neither imports `@northstar/gateways`, so the `vault-reveal.ts` import boundary is unchanged.
    - A boundary test fails if any other file writes the link tables or reads them without a
      session. Agents never call either file.
 2. **Publishing needs an explicit approval, checked by the gateway itself.**
-   - `career_dna_publish` is a new approval kind, filed by the user's own click.
+   - `career_dna_publish` is a new approval kind, filed by the user's own click through
+     `requestCardPublish` (in the write path's file), which files as `user` like
+     `requestTypedAnswer`. When it files, it builds the view from storage, hashes it, and stores
+     that view in `career_dna_publish_request`. That row is keyed on the request's id, kind and
+     hash, like `reply_draft`, and To approve's preview reads exactly that row.
    - Its content hash covers the exact public view: the pinned report version, the field choices
      (item 4) and the view's rendered text.
    - **The hash comes from storage, never the client.** `publishCard` rebuilds the allow-listed
      view from the pinned `career_dna_report` version, the stored choices and the locked roles,
      hashes it, and calls `verifyApproval` with that hash.
-   - **Timing.** It publishes only once the approval is past its 2-minute undo window (before
-     then, `verifyApproval` answers `UndoWindowOpen`).
+   - **Timing.** The user presses Publish in a session request once the approval is past its
+     2-minute undo window. The page says when the button can be pressed. Before then,
+     `verifyApproval` answers `UndoWindowOpen`.
    - **No policy approves it.** It gets no `KindRule` and no built-in rule. Migration 0138's
      decision trigger already refuses a policy decision on any kind outside its list, and it must
      stay out of that list.
    - **Alone and in the app.** It is approved only on its own card in To approve, after a preview
      of exactly the stored view. `career_dna_publish` is left out of batch approve, out of
      `readApprovalsToNotify` and every push claim, and out of the notification's Approve page.
-     Tests hold each of these, as `vault_reveal`'s exclusions are held today.
+     Each exclusion names the kind, as `vault_reveal`'s do today (`approval-write.ts`,
+     `push-approval-write.ts`, `push-payload.ts`), because a new kind is included by default. The
+     shared decide path refuses this kind inside a batch of more than one. Tests hold each
+     exclusion. This amends ADR-0002 item 4 (one-click batch approve) for this kind.
 3. **Idempotent, pinned and served from storage.**
    - The publish call carries the key `career_dna:<candidate>:publish:<decision id>`, so a retry
-     makes no second link. A replay answers "published", but the link can't be shown again,
-     because only its hash is stored. The page then shows that a link is live, with Revoke and
+     makes no second link. A replay answers "published" ("revoked" once the link is revoked), but
+     the link can't be shown again, because only its hash is stored. The page then shows that a link is live, with Revoke and
      Publish again.
    - The link row stores the approved view and its hash. `/p/<token>` serves only that stored
      view and never re-renders from live data. A later report version, a locked-role edit or a
@@ -66,8 +75,10 @@ there is anywhere public to serve it.
      transaction and emits `career_dna.revoked` for it, with the reason `replaced` and the key
      `career_dna:<candidate>:revoke:<old link id>`.
 4. **Private by default, per field.**
-   - **Always shown:** the archetype label, each dimension's name and confidence band (the
-     snapshot's `band`), the date the report was built, and the fixed footer.
+   - **Always shown:** the archetype label and each dimension's name, both mapped through the code
+     tables (an unknown stored label is refused, never echoed). Also each dimension's confidence
+     band (the snapshot's `band`), the date the report was built (which says nothing about the
+     user's history), and the fixed footer.
    - **Off until the user turns them on, one switch each:**
      - `employers`: employer names from the locked roles;
      - `role_years`: the start and end years of each role, from the locked roles;
@@ -93,19 +104,33 @@ there is anywhere public to serve it.
      either. The API's span records the route template `/p/:token`, and nothing logs the path.
    - **The one auth exception.** `public-card.ts` is the only endpoint with a new `auth: "public"`
      mode: no session, read-only, one stored view by token hash. It is the named exception to
-     "every endpoint that reads Paul's data uses `auth: "session"`". The auth boundary test lists
-     it and fails on any other.
+     "every endpoint that reads Paul's data uses `auth: "session"`". AGENTS.md's Boundaries line
+     gains the exception when the code lands.
+   - **A new auth test.** It pins both lists: `"public"` on `public-card.ts` alone, and today's
+     `"none"` endpoints (sign-in, passkeys and the Google callbacks) by name, so no new `"none"`
+     endpoint can read the user's data either.
+   - **Changes to the API's request handler** (`server.ts`), reviewed as such:
+     - a path-template matcher for `/p/:token`, with the template, never the path, as the span's
+       `http.route`;
+     - HTML and `image/svg+xml` response kinds;
+     - a way to set the headers in item 8 on the page and the image alike (SVG is active content,
+       so the image gets the CSP and `nosniff` too).
+   - **Who serves it.** The API serves `/p/`. No proxy in front of it may log the path.
    - **404 everywhere.** For an unknown token, a revoked link, and while the feature or its kill
      switch is off, the page and its image answer the same 404. Nothing in the body or headers
      tells these cases apart.
 7. **Revoking is always allowed.**
    - Revoke is the one Publish Gateway call that carries no `approvalId`, an exception to ADR-0002
      item 3. It only reduces exposure, and DNA-007 asks for no approval there.
-   - It needs the user's session; the cookie is `SameSite=Strict`, so another site can't trigger
-     it. It is idempotent (`career_dna:<candidate>:revoke:<link id>`).
+   - It needs the user's session. The cookie is `SameSite=Strict` and the server checks a POST's
+     `Origin`, so another site can't trigger it. It is idempotent
+     (`career_dna:<candidate>:revoke:<link id>`).
    - It is never refused while a live link exists: no rate limit, no feature setting or kill switch
-     stops it. Turning `share_card` off also revokes the live link, so turning it on again never
-     brings an old link back.
+     stops it. Turning `share_card` off also revokes the live link: the feature-setting write calls
+     the write path's revoke in the same transaction, so turning it on again never brings an old
+     link back.
+   - The `publish` kill switch only pauses serving (404) and doesn't revoke. That asymmetry is on
+     purpose: a switch is an emergency stop that must be cheap to undo.
 8. **A view counter only.**
    - **Storage.** `career_dna_link_views` is a state table: one row per link, updated in place
      with no change trigger, like `worker_heartbeat`. It is not an append-only log.
@@ -117,14 +142,23 @@ there is anywhere public to serve it.
      `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`, with a strict CSP and no script.
    - **What revoking can't reach.** Copies that chat apps' link previews already took live outside
      Northstar. The publish preview says so.
-9. **Events.**
+9. **The database guards the links.** A code boundary alone isn't enough, because revoke updates
+   the row:
+   - **Frozen fields.** A trigger refuses any change to a link's token hash, stored view, content
+     hash or decision id, and refuses clearing its revoke time.
+   - **One live link.** A partial unique index allows one live link per candidate.
+   - **One link per approval.** A unique index on the decision id.
+   - **Only a live approval publishes.** An insert-time check, in the style of migration 0138's
+     decision trigger: the decision is a live `career_dna_publish` approval, and its request's
+     hash equals the row's.
+10. **Events.**
    - `career_dna.published` and `career_dna.revoked` are domain events by `user`, holding the link
      id, the report version, the field choices and, for a revoke, its reason (`by_you`,
      `replaced`, `feature_off`).
    - Each has a fixed-word feed line ("You published your Career DNA card", "You revoked your
      Career DNA card's link").
    - The counter emits no event: views aren't agent actions.
-10. **Rate limits.**
+11. **Rate limits.**
     - **Publishing:** at most 10 per candidate per UTC day, refused with a fixed code over the
       limit.
     - **Reads:** at most 60 a minute per presented token and 600 a minute in all, answered with
@@ -132,12 +166,12 @@ there is anywhere public to serve it.
       lookup, so a known token counts like an unknown one. The map has a size cap.
     - **The trade-off.** Anyone can use up the global cap and stop all views for a minute. That is
       acceptable for this feature.
-11. **Off by default, and what is new.**
+12. **Off by default, and what is new.**
     - The `share_card` feature setting (ADR-0035) defaults **off**, unlike the AI steps (NS-398).
       A new `publish` kill switch pauses it at once.
     - Each needs a migration: the feature key, the kill switch in `kill_switch_subsystem_valid`
-      (as migration 0157 added `google_writes`), the new approval kind, and the link and counter
-      tables. These go through the migrations lane one at a time.
+      (as migration 0157 added `google_writes`), the new approval kind, the request, link and
+      counter tables, and item 9's guards. These go through the migrations lane one at a time.
     - In the local beta it stays off. No public origin exists until Q-10 is decided, and a hosted
       deployment needs its own ADR for the public origin before this is turned on anywhere.
     - Every table and query is scoped by `candidate_id`. The token is the only way in without a
@@ -178,7 +212,9 @@ there is anywhere public to serve it.
 - − In-memory rate limits reset on restart and aren't shared between processes. That is enough
   for one process now, but a hosted deployment must revisit it.
 - We must keep:
-  - the two-file boundary and its tests, with `auth: "public"` on one endpoint only;
+  - the two-file boundary and its tests, with `auth: "public"` on one endpoint only and the
+    `"none"` list pinned;
+  - the link table's database guards;
   - the allow-listed stored view and its test;
   - hash-only tokens that are never logged;
   - no visitor data;
