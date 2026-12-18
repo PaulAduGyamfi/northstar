@@ -36,5 +36,8 @@ form.addEventListener("submit", (event) => {
     token.value = "";
     token.placeholder = "Saved. Paste a new one to replace it.";
     status.textContent = "Saved.";
-  })();
+  })().catch(() => {
+    // The store refused: nothing is said to be saved.
+    status.textContent = "Couldn't save your extension key. Try again.";
+  });
 });

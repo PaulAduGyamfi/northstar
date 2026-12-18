@@ -11,6 +11,9 @@ import { checkSettings, DEFAULT_API_ORIGIN, type Settings } from "./settings.js"
 export type KeyBackend = {
   get: () => Promise<string | null>;
   set: (token: string) => Promise<void>;
+  // Stores the key only when none is stored, in one step, so a key saved meanwhile always wins.
+  // Answers whether it stored this one.
+  setIfEmpty: (token: string) => Promise<boolean>;
 };
 
 // chrome.storage.local, as far as the one-time move needs it.
@@ -27,6 +30,13 @@ const request = <T>(r: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
+  });
+
+const done = (tx: IDBTransaction): Promise<void> =>
+  new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
 
 function open(idb: IDBFactory): Promise<IDBDatabase> {
@@ -54,11 +64,26 @@ export function indexedDbBackend(idb: IDBFactory): KeyBackend {
       try {
         const tx = db.transaction(STORE, "readwrite");
         tx.objectStore(STORE).put(token, KEY);
-        await new Promise<void>((resolve, reject) => {
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error);
-        });
+        await done(tx);
+      } finally {
+        db.close();
+      }
+    },
+    setIfEmpty: async (token) => {
+      const db = await open(idb);
+      try {
+        const tx = db.transaction(STORE, "readwrite");
+        // add() refuses a name already stored: the check and the write are one transaction.
+        const r = tx.objectStore(STORE).add(token, KEY);
+        let stored = true;
+        r.onerror = (event) => {
+          if (r.error?.name !== "ConstraintError") return;
+          // A key is already there: keep it, and let the transaction finish.
+          stored = false;
+          event.preventDefault();
+        };
+        await done(tx);
+        return stored;
       } finally {
         db.close();
       }
@@ -76,18 +101,28 @@ export async function moveOldKey(local: LocalArea, keys: KeyBackend): Promise<vo
     if (old !== undefined) await local.remove(["token"]);
     return;
   }
-  if ((await keys.get()) === null) await keys.set(old.trim());
+  await keys.setIfEmpty(old.trim());
   await local.remove(["token"]);
 }
 
-// The saved settings, checked: the address from chrome.storage.local, the key from the store.
-export async function readSettings(local: LocalArea, keys: KeyBackend) {
-  await moveOldKey(local, keys);
-  const stored = await local.get(["apiOrigin"]);
-  return checkSettings({
-    apiOrigin: String(stored.apiOrigin ?? DEFAULT_API_ORIGIN),
-    token: (await keys.get()) ?? "",
-  });
+export const KEY_UNREADABLE = "Couldn't read your extension key. Try again.";
+
+// The saved settings, checked: the address from chrome.storage.local, the key from the store. A
+// store that can't be read is a message, never a thrown error left on screen as "Saving…".
+export async function readSettings(
+  local: LocalArea,
+  keys: KeyBackend,
+): Promise<ReturnType<typeof checkSettings>> {
+  try {
+    await moveOldKey(local, keys);
+    const stored = await local.get(["apiOrigin"]);
+    return checkSettings({
+      apiOrigin: String(stored.apiOrigin ?? DEFAULT_API_ORIGIN),
+      token: (await keys.get()) ?? "",
+    });
+  } catch {
+    return { ok: false, message: KEY_UNREADABLE };
+  }
 }
 
 // Whether a key is saved, for the options page's placeholder. Never the key itself.

@@ -23,6 +23,12 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
 - Never store third-party passwords. The handoff opens a pre-filled form in Paul's own session.
 - Send the scoped token (`auth: "extension"`, ADR-0019) only to the Northstar API on
   127.0.0.1. Never include it in LinkedIn requests. Treat page content as untrusted data.
+- The extension key lives only in `src/key-store.ts`, the extension's own IndexedDB (NS-532,
+  ADR-0080): never in `chrome.storage.local`, which every content script can read, and never
+  reached from a content script or anything it imports. An older version's copy is moved once
+  (`moveOldKey`: on update, browser start or first use; kept until stored; a newer key wins).
+  Northstar's address and the GitHub name stay in `storage.local`. `key-store.test.ts` and the
+  `chrome.d.ts` type of `storage.local.set` hold both.
 - Plain logic (what is captured, the request, the messages) lives in modules with tests;
   `popup.ts` and `options.ts` only wire it to the browser.
 - The handoff pre-fill (NS-192) follows ADR-0029 option 2 (Accepted): the extension may read one
