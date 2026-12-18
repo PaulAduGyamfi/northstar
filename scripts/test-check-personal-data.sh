@@ -53,6 +53,31 @@ expect 1 "a zero-width space or fullwidth letter doesn't hide a word" "$work/hid
 printf 'Caf\xe9 owner, then ZORBLAX.\n' >"$work/latin1.txt"
 expect 1 "a text file that isn't UTF-8 is still checked" "$work/latin1.txt"
 
+# Public diagnostics must not connect applications to real employers (NS-506).
+mkdir -p "$work/docs" "$work/specs/NS-000"
+example="$work/specs/NS-000/spec.md"
+printf "One test.\nZyfax’s Ashby\nform timed out.\n" >"$example"
+expect 1 "a named form across lines fails" "$example"
+if result=$(bash "$work/check-personal-data.sh" "$example" 2>&1) ||
+    [[ $result != "$example:2:"* || $result == *Zyfax* ]]; then
+  echo "FAIL: expected a file and line without the employer"; failed=1
+fi
+for phrase in "In the fill-only run (Zyfax, West Harbor)." "after 61.1 s (Zyfax)." \
+    "on every load (Zyfax)" "Zyfax's university question" "I applied to Zyfax." \
+    "Paul applied at West Harbor." "Paul (2026-01-01) wants to apply to Zyfax." "See /careers/Login?jobId=123456"; do
+  printf '%s\n' "$phrase" >"$work/docs/note.md"
+  expect 1 "an attributed diagnostic or a posting ID fails" "$work/docs/note.md"
+done
+printf "%s\n" "Ashby's job page, Lever's university question and an Oracle form." \
+    'A fill-only run (Lever, Ashby).' \
+    'Match careers.example.com. Login?jobId=<id>. 20 s (RES-005).' \
+    'A Lever form with a company field. The first form’s university question.' >"$example"
+expect 0 "vendors, technical references and anonymous diagnostics pass" "$example"
+printf 'One fill-only run (Lever,\nZyfax).\n' >"$example"
+expect 1 "a vendor does not hide a second name on the next line" "$example"
+printf "Zyfax's Ashby form.\n" >"$work/test.ts"
+expect 0 "the application check is limited to public docs and specs" "$work/test.ts"
+
 printf '# only a comment\n' >"$work/personal-denylist.sha256"
 expect 1 "an empty denylist fails instead of passing everything" "$work/clean.md"
 
