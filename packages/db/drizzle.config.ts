@@ -61,6 +61,12 @@ export default defineConfig({
     "./src/generic-package-schema.ts",
     "./src/submission-run-start-schema.ts",
     "./src/cover-letter-schema.ts",
+    // NS-503: tables migrations 0165–0176 created that drizzle-kit didn't describe.
+    "./src/udemy-schema.ts",
+    "./src/ai-project-schema.ts",
+    "./src/application-answer-schema.ts",
+    "./src/github-project-schema.ts",
+    "./src/work-sample-schema.ts",
   ],
   out: "./migrations",
 });
