@@ -1,6 +1,5 @@
 # NS-506 (#1273): Try cover-letter v2 on the mid tier
 
-
 Issue #1273 shares the number NS-506 with #1268, whose spec is `spec.md` in this folder.
 Status: done (Paul recorded 2026-12-18: 6/6 on Sonnet, $0.019811; moved to mid)
 Parent: #1257 (workstream 2, wave 2) · Issue: #1273 · Requirements: none new (NS-390's route)
