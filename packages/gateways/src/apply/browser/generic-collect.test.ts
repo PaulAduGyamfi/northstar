@@ -283,6 +283,15 @@ describe("collectGenericPage and checkGenericCollected", () => {
       "cv",
       "behind",
     ]);
+    expect(result.ok && result.undrawn).toBe(2);
+    // A kind the filler can't fill still refuses the form, hidden section or not.
+    const several = inside({ hidden: "" }, el("select", { name: "langs", multiple: "" }));
+    expect(read([[el("input", { name: "a" }), several]])).toEqual({
+      ok: false,
+      problem: "unreachable_field",
+    });
+    const onlyHidden = inside({ hidden: "" }, el("input", { name: "x" }));
+    expect(read([[onlyHidden]])).toEqual({ ok: false, problem: "no_form" });
   });
 
   it("takes a group's label from its radiogroup and a member's own aria-label as its option", () => {

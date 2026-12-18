@@ -42,6 +42,8 @@ export type GenericRawForm = {
   // Answerable controls the filler can't name or fill: a radio or checkbox with no name, a
   // multi-select, an input of a kind it doesn't type into.
   unreachable: number;
+  // Optional fields left out because the page doesn't draw them (NS-520): a count, never a name.
+  undrawn?: number;
 };
 export type GenericCollected = { forms: GenericRawForm[] };
 
@@ -66,15 +68,18 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
   // Whether the page draws the control at all (NS-520): a section around it may be what is hidden,
   // by an attribute or a stylesheet. The browser's own layout decides. A marker on an ancestor does
   // not: an open dialog puts `aria-hidden` on a form that still shows. A stand-in with no layout
-  // counts as drawn unless an ancestor has `hidden` or an inline `display:none`.
+  // counts as drawn unless it or an ancestor has `hidden` or an inline `display:none`.
   const isDrawn = (el: DomElement): boolean => {
     if (typeof el.getBoundingClientRect === "function") {
       const box = el.getBoundingClientRect();
       const view = globalThis as { getComputedStyle?: (node: unknown) => { visibility?: string } };
+      // A closed <details> keeps its fields' sizes, so the browser is asked that too.
+      const { checkVisibility } = el as { checkVisibility?: () => boolean };
+      if (checkVisibility?.call(el) === false) return false;
       const visibility = view.getComputedStyle?.(el).visibility ?? "visible";
       return box.width > 0 && box.height > 0 && visibility === "visible";
     }
-    for (let up = el.parentElement ?? null; up; up = up.parentElement ?? null) {
+    for (let up: DomElement | null = el; up; up = up.parentElement ?? null) {
       const style = clean(up.getAttribute("style")).toLowerCase().replace(/\s/g, "");
       if (up.hasAttribute("hidden") || style.includes("display:none")) return false;
     }
@@ -205,6 +210,7 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
     // name such as "__proto__" is just a name.
     const groups = new Map<string, GenericRawControl>();
     let unreachable = 0;
+    let undrawn = 0;
     // How many elements of the form carry each name and each id, and the kinds of control each
     // name is on: a locator is used only when it finds exactly the control it was read from.
     const nameCount = new Map<string, number>();
@@ -252,11 +258,6 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
         if (required || group) unreachable++;
         continue;
       }
-      // An optional field inside a hidden section (NS-520: Lever's disability signature) is left
-      // out too: nobody is asked it, and the browser would wait its whole limit to type there.
-      // Only a field typed or picked in: a file input is often hidden behind its own button, and
-      // a box group is clicked by script. A required one stays, so the form never reads complete.
-      if (!required && !group && type !== "file" && !isDrawn(el)) continue;
       const name = el.getAttribute("name");
       if (group) {
         // A group is tied together only by its name, and every element with that name must be
@@ -306,6 +307,19 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
       else kind = TEXT_TYPES.includes(type) ? "text" : "";
       if (kind === "") {
         unreachable++;
+        continue;
+      }
+      // An optional field in a hidden section (NS-520: Lever's disability signature) is left out
+      // and counted: the browser would wait its whole limit to type there. A select is left out
+      // only with what is around it, since a page may draw its own list over a hidden one. A
+      // required field stays, and so does a file input, often hidden behind its own button.
+      if (
+        !required &&
+        kind !== "file" &&
+        !isDrawn(el) &&
+        !(kind === "select" && el.parentElement && isDrawn(el.parentElement))
+      ) {
+        undrawn++;
         continue;
       }
       // By name when that name is this element's alone; else by id when that id is one element's
@@ -360,6 +374,7 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
       method: form.getAttribute?.("method") ?? null,
       controls,
       unreachable,
+      undrawn,
     });
   }
   return { forms };
@@ -383,7 +398,8 @@ export type GenericReadProblem = (typeof GENERIC_READ_PROBLEMS)[number];
 
 export type GenericRead =
   // `formCount`: how many forms the reader saw, so the driver can check `collectPage` saw the same.
-  | { ok: true; formIndex: number; formCount: number; page: GenericFormPage }
+  // `undrawn`: how many optional fields the page doesn't draw were left out, when any were.
+  | { ok: true; formIndex: number; formCount: number; page: GenericFormPage; undrawn?: number }
   | { ok: false; problem: GenericReadProblem };
 
 // The page reported something outside the shape `collectGenericPage` can produce.
@@ -417,14 +433,13 @@ function checkShape(value: unknown, kinds: readonly string[]): GenericCollected 
     Array.isArray(v) && v.length <= max ? v : fail("a bad list");
   const forms = list(obj(value).forms, GENERIC_COLLECT_LIMITS.forms).map((raw) => {
     const form = obj(raw);
-    const unreachable = form.unreachable;
-    if (typeof unreachable !== "number" || !Number.isInteger(unreachable) || unreachable < 0) {
-      fail("a bad count");
-    }
+    const count = (v: unknown): number =>
+      typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : fail("a bad count");
     return {
       action: strOrNull(form.action),
       method: strOrNull(form.method),
-      unreachable: unreachable as number,
+      unreachable: count(form.unreachable),
+      undrawn: count(form.undrawn ?? 0),
       controls: list(form.controls, GENERIC_COLLECT_LIMITS.controls).map((c) => {
         const control = obj(c);
         const kind = str(control.kind);
@@ -507,11 +522,12 @@ export function checkGenericCollected(
   const collected = checkShape(value, [...KINDS, ...extraKinds]);
   if (!withinBudget(collected)) return { ok: false, problem: "too_large" };
   const { forms } = collected;
-  // The largest form by every answerable control it has, unreachable ones included, so an
+  // The largest form by every answerable control it has, unreachable and undrawn ones included, so an
   // application form with a field the filler can't fill is refused rather than passed over for a
   // smaller one. On a tie the first wins. The driver (7b) then judges this same form index with
   // collectPage's facts and never picks a form of its own.
-  const size = (form: GenericRawForm): number => form.controls.length + form.unreachable;
+  const size = (form: GenericRawForm): number =>
+    form.controls.length + form.unreachable + (form.undrawn ?? 0);
   let best = -1;
   for (const [index, form] of forms.entries()) {
     if (size(form) > 0 && (best === -1 || size(form) > size(forms[best] as GenericRawForm))) {
@@ -521,6 +537,7 @@ export function checkGenericCollected(
   const form = forms[best];
   if (!form) return { ok: false, problem: "no_form" };
   if (form.unreachable > 0) return { ok: false, problem: "unreachable_field" };
+  if (form.controls.length === 0) return { ok: false, problem: "no_form" };
   if (form.controls.length > MAX_GENERIC_FIELDS) return { ok: false, problem: "too_many_fields" };
   const locators = form.controls.map((c) => c.locator);
   if (new Set(locators).size !== locators.length) {
@@ -574,5 +591,11 @@ export function checkGenericCollected(
   const parsed = GenericFormPage.safeParse({ actionHost, method, fields });
   // The domain's own schema has the last word on anything this check let through.
   if (!parsed.success) return { ok: false, problem: "unreadable_form" };
-  return { ok: true, formIndex: best, formCount: forms.length, page: parsed.data };
+  return {
+    ok: true,
+    formIndex: best,
+    formCount: forms.length,
+    page: parsed.data,
+    ...(form.undrawn ? { undrawn: form.undrawn } : {}),
+  };
 }

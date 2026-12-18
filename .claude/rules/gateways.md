@@ -510,3 +510,8 @@ NS-480: on `jobs.lever.co` only, while the session is open, the guard lets non-n
 to hCaptcha's own service (`isHcaptchaService`: https, default port, hcaptcha.com or a subdomain)
 through, so Lever's invisible check can run; they are never the form's one POST. Never widen it to
 another host or service.
+
+NS-520: the general reader leaves out an optional text, textarea or single select the page doesn't
+draw (the browser's own layout, never an ancestor's `aria-hidden`) and puts only their count on the
+span (`northstar.apply.undrawn_fields`). A select goes only when what is around it isn't drawn
+either. Never leave out a required field, a box group, an upload or a kind the filler can't fill.
