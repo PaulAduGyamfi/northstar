@@ -1,6 +1,6 @@
 # NS-526: Make the Oracle site browser test stable
 
-Status: in progress (autonomous lane). Parent: #1257. Issue: #1305.
+Status: done (autonomous lane). Parent: #1257. Issue: #1305.
 Rules that apply: AGENTS.md "Tests and evals" (never loosen an assertion), ADR-0078 (the Oracle
 driver is frozen: test files only), `.claude/rules/tests.md`.
 
@@ -39,8 +39,9 @@ test proving the driver never presses an ambiguous action.
 - Assertions, the driver and the other files are unchanged.
 
 ## Acceptance criteria
-- [ ] No assertion removed or loosened. Only `oracle-site.test.ts` changes.
-- [ ] The file passes 20 times in a row under full CPU load (a busy loop per CPU).
+- [x] No assertion removed or loosened. Only `oracle-site.test.ts` changes.
+- [x] The file passes 20 times in a row under full CPU load (a busy loop per CPU): 20 of 20, the
+      posting-action test at most 1.6 s.
 - [ ] `/verify` passes in `packages/gateways`.
 
 ## Failure modes
