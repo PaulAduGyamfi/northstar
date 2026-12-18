@@ -114,6 +114,13 @@ describe("auditSiteHtml (NS-530, PRF-003)", () => {
     }
   });
 
+  it("reads a page of tags full of spaces ending in a stray quote in linear time", () => {
+    const html = `<meta${" ".repeat(8_000)}"><a${" ".repeat(8_000)}=>`.repeat(120);
+    const started = Date.now();
+    auditSiteHtml(URL_, html);
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
   it("still reads a meta tag whose attributes are unquoted or out of order", () => {
     const html = FULL.replace(
       '<meta name="description" content="Backend engineer who builds payment systems.">',

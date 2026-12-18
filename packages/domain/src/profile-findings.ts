@@ -50,8 +50,9 @@ export type ProfileFindingCode = (typeof PROFILE_FINDING_CODES)[ProfileScanSourc
 
 // Characters a subject may never hold: controls, formatting and bidi marks, line separators,
 // surrogates, private-use and unassigned code points, and blanks that draw nothing (Hangul
-// fillers, the braille blank).
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\u2028\u2029\u115F\u1160\u3164\uFFA0\u2800]/u;
+// fillers, the braille blank, the combining grapheme joiner and variation selectors).
+const HIDDEN =
+  /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\u2028\u2029\u115F\u1160\u3164\uFFA0\u2800\u034F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
 const HIDDEN_ALL = new RegExp(HIDDEN.source, "gu");
 
 // A subject is a short public name: trimmed, none of those characters, at most 100 code points.
@@ -61,7 +62,8 @@ const Subject = z
   .min(1)
   .refine((s) => Array.from(s).length <= MAX_FINDING_SUBJECT, "too long")
   .refine((s) => !HIDDEN.test(s), "plain text only")
-  .refine((s) => s === s.trim(), "trimmed");
+  .refine((s) => s === s.trim() && !/\s{2,}|[^\S ]/.test(s), "trimmed, single spaces")
+  .refine((s) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(s), "something visible");
 
 // One finding: its source, a code of that source and an optional subject.
 export const ProfileFinding = z
@@ -87,5 +89,5 @@ export type ProfileFinding = {
 export function findingSubject(raw: string): string | null {
   const plain = raw.replace(HIDDEN_ALL, " ").replace(/\s+/g, " ").trim();
   const cut = Array.from(plain).slice(0, MAX_FINDING_SUBJECT).join("").trim();
-  return cut === "" ? null : cut;
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(cut) ? cut : null;
 }

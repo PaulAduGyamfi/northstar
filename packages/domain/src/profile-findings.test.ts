@@ -49,6 +49,7 @@ describe("profile findings (NS-530)", () => {
 
   it("reads a name of invisible blanks as null and never cuts a surrogate pair in half", () => {
     expect(findingSubject("\u3164\u2800\uFFA0")).toBeNull();
+    expect(findingSubject("\u034F\uFE0F\u0300")).toBeNull();
     const cut = findingSubject(`${"x".repeat(99)}\u{1F600}y`);
     expect(cut).toBe(`${"x".repeat(99)}\u{1F600}`);
     expect(
@@ -59,7 +60,15 @@ describe("profile findings (NS-530)", () => {
 
   it("refuses a subject with a lone surrogate, an invisible blank or untrimmed spaces", () => {
     const base = { source: "keywords", code: "missing_keyword" } as const;
-    for (const subject of ["a\uD83D", "\u3164", " Kafka"]) {
+    for (const subject of [
+      "a\uD83D",
+      "\u3164",
+      " Kafka",
+      "Ka\tfka",
+      "Ka  fka",
+      "\u0300",
+      "\uFE0F",
+    ]) {
       expect(ProfileFinding.safeParse({ ...base, subject }).success).toBe(false);
     }
   });

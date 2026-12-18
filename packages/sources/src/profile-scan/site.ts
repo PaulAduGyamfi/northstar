@@ -22,9 +22,13 @@ const MAX_TAG = 8_192;
 function attrsOf(rawTag: string): Attrs {
   const out: Attrs = Object.create(null);
   const tag = rawTag.slice(0, MAX_TAG);
-  const attr = /\s*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`=]+)))?/y;
+  const attr = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`=]+)))?/y;
   let at = 0;
   while (at < tag.length) {
+    // Spaces are skipped here, never by the pattern: a pattern starting with them would give a
+    // long run back one space at a time each time a stray character follows it.
+    while (at < tag.length && /\s/.test(tag[at] ?? "")) at += 1;
+    if (at >= tag.length) break;
     attr.lastIndex = at;
     const m = attr.exec(tag);
     if (!m || m[0].length === 0) {
