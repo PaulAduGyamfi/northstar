@@ -779,6 +779,50 @@ describe("the time-left estimate on GET /applications (NS-337 slice 2)", () => {
   const STARTED = new Date("2026-12-01T10:00:00.000Z");
   const progressOf = async () => JSON.parse((await get("/applications")).body).items[0].progress;
 
+  it("times each preparation step on the list and timeline even without a usual duration", async () => {
+    row = { ...ROW, status: "queued" };
+    ports.timeline = async () => ({ application: row, items: [] });
+    starts = new Map([[A1, STARTED]]);
+    usual = "throw";
+    const tailoredAt = new Date(STARTED.getTime() + 90_000);
+    for (const [step, at] of [
+      ["tailoring", STARTED],
+      ["filling", tailoredAt],
+    ] as const) {
+      facts = new Map([
+        [
+          A1,
+          step === "tailoring"
+            ? { tailored: false, needs: null }
+            : { tailored: true, tailoredAt, needs: null },
+        ],
+      ]);
+      const expected = { step, needs: null, stepStartedAt: at.toISOString() };
+      expect(await progressOf()).toEqual(expected);
+      const timeline = JSON.parse((await get(`/applications/timeline?id=${A1}`)).body);
+      expect(timeline.application.progress).toEqual(expected);
+    }
+  });
+
+  it("keeps the whole preparation estimate and never counts filling before a retry", async () => {
+    row = { ...ROW, status: "queued" };
+    starts = new Map([[A1, STARTED]]);
+    facts = new Map([
+      [A1, { tailored: true, tailoredAt: new Date(STARTED.getTime() - 60_000), needs: null }],
+    ]);
+    expect(await progressOf()).toMatchObject({
+      step: "filling",
+      stepStartedAt: STARTED.toISOString(),
+      estimate: { startedAt: STARTED.toISOString(), usualMinutes: 6 },
+    });
+    row = { ...row, status: "package_ready" };
+    expect(await progressOf()).toEqual({
+      step: "filling",
+      needs: null,
+      stepStartedAt: STARTED.toISOString(),
+    });
+  });
+
   it("gives a queued application being prepared its start and the usual preparing time", async () => {
     row = { ...ROW, status: "queued" };
     facts = new Map([[A1, { tailored: true, needs: null }]]);

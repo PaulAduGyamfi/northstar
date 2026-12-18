@@ -25,6 +25,7 @@ import { asksQuestions, nextAfterSent, peekActions } from "../src/peek";
 import {
   type ApplicationView,
   type OpenFailureView,
+  preparationStart,
   TimelineBody,
   type TimelineView,
   watchPickup,
@@ -137,7 +138,13 @@ export function PeekDrawer({
         const app = result.application;
         if (result.questions?.length || result.openFailures.length || result.turnedDown) return;
         const until = undoDeadline(app.blocker);
-        if (!until && !result.waitingForAnswers && !watchPickup(app) && app.status !== "submitting")
+        if (
+          !until &&
+          !result.waitingForAnswers &&
+          !watchPickup(app) &&
+          preparationStart(app) === null &&
+          app.status !== "submitting"
+        )
           return;
         if (until) delay = Math.max(1000, Date.parse(until) - Date.now() + 250);
       } else if (initial) return;

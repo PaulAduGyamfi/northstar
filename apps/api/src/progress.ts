@@ -84,6 +84,8 @@ export type EstimateView = z.infer<typeof Estimate>;
 
 export const Progress = z.object({
   step: z.enum(PROGRESS_STEPS),
+  // The displayed preparation step has its own clock, separate from the overall estimate.
+  stepStartedAt: z.iso.datetime().optional(),
   // Only while Northstar itself is working on the application and the times could be read.
   estimate: Estimate.optional(),
   // What the package step needs from Paul, by code and count; null unless the step is needs_you
@@ -150,9 +152,20 @@ export function progressOf(
   }
 }
 
-// The stretch a working step belongs to, or null. A queued application's stretch began with the
-// move into `queued`, so its start is the newest move; at `package_ready` the newest move is the
-// middle of the stretch, so it gets no estimate rather than a wrong one.
+// A retry may reuse a saved resume. Its form clock cannot predate the new
+// queue entry. Filing a ready package is still displayed as the same form step.
+export function preparationStart(
+  step: ProgressStep,
+  enteredAt: Date | undefined,
+  tailoredAt: Date | undefined,
+): Date | undefined {
+  if (!enteredAt || step === "tailoring") return enteredAt;
+  if (step !== "filling" || !tailoredAt) return undefined;
+  return enteredAt > tailoredAt ? enteredAt : tailoredAt;
+}
+
+// Keep time-left estimates limited to queued preparation and active sending.
+// The final handoff at package_ready has no separate estimate.
 function stretchOf(step: ProgressStep, status: ApplicationStatus): StepStretch | null {
   if ((step === "tailoring" || step === "filling") && status === "queued") return "prepare";
   if (step === "sending" && status === "submitting") return "send";

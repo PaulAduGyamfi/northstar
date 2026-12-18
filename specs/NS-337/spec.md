@@ -45,8 +45,8 @@ NS-318 gives each application a step (`progress`) and Today's "Working on now" a
   tailoring and filling) and "send" (the move into `submitting` to the next move).
   `usualStepMinutes` (`packages/domain`, `step-timing.ts`) takes the median of the newest 20 runs
   (at least 3; runs over 6 hours dropped; at least 1 minute), else 5 and 3 minutes.
-  `readStepStartedAt` (`packages/db`) gives each application's newest status move, else its
-  creation. The API caches the usual minutes for 10 minutes (`cachedFor`), since they read every
+  `readStepStartedAt` (`packages/db`) gives each application's newest step-changing move or
+  creation. The handoff to `package_ready` continues the preparation stretch. The API caches the usual minutes for 10 minutes (`cachedFor`), since they read every
   application's moves and the page asks every 5 seconds, and sends `estimate: { startedAt,
   usualMinutes }` on a queued application being tailored or filled and on one being sent. A
   `package_ready` application gets none: its newest move is the middle of the stretch. The words
@@ -57,7 +57,17 @@ NS-318 gives each application a step (`progress`) and Today's "Working on now" a
   The runs come from `readApplicationHistories`, which reads the oldest 5,000 applications: past
   that many, "newest 20" would be from older ones (far off at 25 a day).
 
+## Elapsed time for preparation (UX-015, UX-019, DSH-006)
+
+The list and timeline return `progress.stepStartedAt` independently of the estimate.
+Tailoring starts at the latest queue entry. Filling starts when the tailored resume is
+saved, bounded by the latest queue entry when a retry reuses a saved version. This is
+wall time in the displayed phase, which can include a wait for the worker.
+A pending pickup, a stop or an unknown start has no running timer.
+
 ## Acceptance criteria
+- [x] Visible preparation timers use a shared clock, resume from their recorded timestamps,
+      reset at the form step and disappear on a stop. Cover retries and phone widths.
 - [ ] `progressPercent` gives each step's share and null for closed or unknown (test).
 - [ ] The bar renders with its words and an accessible value; a working step shows the spinner and
       "Working…", a stop doesn't (test).

@@ -170,6 +170,23 @@ const Application = z.object({
 });
 export type ApplicationView = z.infer<typeof Application>;
 
+// An overall estimate can include both phases. Only time an actual step
+// with its own recorded start, never a pickup, hold or stopped application.
+export function preparationStart(app: ApplicationView): number | null {
+  const progress = app.progress;
+  if (
+    app.pickup ||
+    app.openFailure ||
+    app.blocker ||
+    (app.status !== "queued" && app.status !== "package_ready") ||
+    (progress?.step !== "tailoring" && progress?.step !== "filling") ||
+    !progress.stepStartedAt
+  )
+    return null;
+  const start = Date.parse(progress.stepStartedAt);
+  return Number.isFinite(start) ? start : null;
+}
+
 // Keep watching between the end of undo and a confirmed pickup, even if the next
 // queue check is unknown. A form, failure or setting that needs attention stops polling.
 export function watchPickup(app: ApplicationView): boolean {

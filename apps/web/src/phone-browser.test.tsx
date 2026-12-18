@@ -61,12 +61,10 @@ it("keeps every Applications switch inside the phone without sideways scrolling"
   }
 }, 30000);
 
-it("stars, cancels removal, removes and restores one queue item", async () => {
+async function browserBundle(contents: string) {
   const bundle = await build({
     stdin: {
-      contents: `import {createRoot} from "react-dom/client";
-        import {QueueActions} from "./app/queue-actions";
-        createRoot(document.body).render(<QueueActions applicationId="test" kept={false} canStar />);`,
+      contents,
       loader: "tsx",
       resolveDir: resolve(import.meta.dirname, ".."),
     },
@@ -77,17 +75,82 @@ it("stars, cancels removal, removes and restores one queue item", async () => {
       {
         name: "offline-router",
         setup(builder) {
-          builder.onResolve({ filter: /^next\/navigation$/ }, () => ({
+          builder.onResolve({ filter: /^next\/(navigation|link)$/ }, () => ({
             path: "router",
             namespace: "mock",
           }));
           builder.onLoad({ filter: /.*/, namespace: "mock" }, () => ({
-            contents: "export const useRouter=()=>({refresh(){}})",
+            contents: 'export const useRouter=()=>({refresh(){}}); export default "a";',
           }));
         },
       },
     ],
   });
+  return bundle.outputFiles[0]?.text;
+}
+
+it("times each active application step from its saved start and stops when help is needed", async () => {
+  const styles = await webStyles();
+  const content = await browserBundle(`
+    import {createRoot} from "react-dom/client";
+    import {flushSync} from "react-dom";
+    import {ApplicationRow} from "./src/application-row";
+    const root = createRoot(document.querySelector("main"));
+    const app = {applicationId:"test", jobTitle:"Designer", company:"Example Studio",
+      status:"queued", fitScore:86, fitBand:"queue", updatedAt:"2026-12-11T15:00:00Z"};
+    window.addEventListener("test-step", ({detail}) => {
+      flushSync(() => root.render(<ApplicationRow app={{...app, progress:detail}} now={Date.now()} />));
+    });
+  `);
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
+  try {
+    const page = await browser.newPage({ offline: true, viewport: { width: 320, height: 840 } });
+    page.setDefaultTimeout(3000);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.clock.install({ time: new Date("2026-12-11T15:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-12-11T15:01:00Z"));
+    await page.setContent(
+      `<!doctype html><style>${styles}</style><main style="padding:16px"></main>`,
+    );
+    await page.addScriptTag({ content });
+    const show = (step: string, stepStartedAt?: string) =>
+      page.evaluate((detail) => window.dispatchEvent(new CustomEvent("test-step", { detail })), {
+        step,
+        stepStartedAt,
+        needs: null,
+      });
+    const timer = page.getByRole("timer");
+    const elapsed = (text: string) => timer.locator("time").filter({ hasText: text }).waitFor();
+    const started = "2026-12-11T15:00:02Z";
+    await show("tailoring", started);
+    await page.getByText("Tailoring your resume").waitFor();
+    await elapsed("00:58");
+    expect(await timer.getAttribute("aria-live")).toBe("off");
+    await page.clock.runFor(2000);
+    await elapsed("01:00");
+    await show("tailoring", started);
+    await page.clock.runFor(1000);
+    await elapsed("01:01");
+    await show("filling", "2026-12-11T15:01:02Z");
+    await elapsed("00:01");
+    await page.clock.fastForward(3_600_000);
+    await elapsed("01:00:01");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    await show("needs_you");
+    expect(await timer.count()).toBe(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await browser.close();
+  }
+}, 30000);
+
+it("stars, cancels removal, removes and restores one queue item", async () => {
+  const content = await browserBundle(`import {createRoot} from "react-dom/client";
+    import {QueueActions} from "./app/queue-actions";
+    createRoot(document.body).render(<QueueActions applicationId="test" kept={false} canStar />);`);
   const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
   try {
     const page = await browser.newPage({ offline: true });
@@ -105,7 +168,7 @@ it("stars, cancels removal, removes and restores one queue item", async () => {
         );
       };
     });
-    await page.addScriptTag({ content: bundle.outputFiles[0]?.text });
+    await page.addScriptTag({ content });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await button("Star it").click();
     expect(await button("Take the star off").getAttribute("aria-pressed")).toBe("true");

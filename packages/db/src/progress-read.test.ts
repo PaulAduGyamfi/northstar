@@ -44,7 +44,11 @@ describe("readApplicationProgress", () => {
   it("says an application whose job has a tailored resume is tailored", async () => {
     const fixture = await packageFixture(db, candidateId);
     const facts = await readApplicationProgress(db, candidateId, [fixture.applicationId]);
-    expect(facts.get(fixture.applicationId)).toEqual({ tailored: true, needs: null });
+    expect(facts.get(fixture.applicationId)).toEqual({
+      tailored: true,
+      tailoredAt: expect.any(Date),
+      needs: null,
+    });
   });
 
   it("doesn't count a resume tailored for another of the candidate's jobs", async () => {
@@ -61,6 +65,7 @@ describe("readApplicationProgress", () => {
       .where(eq(application.id, fixture.applicationId));
     const facts = await readApplicationProgress(db, candidateId, [fixture.applicationId]);
     expect(facts.get(fixture.applicationId)?.tailored).toBe(false);
+    expect(facts.get(fixture.applicationId)?.tailoredAt).toBeUndefined();
   });
 
   it("gives the package step's stop with its reason codes and counts", async () => {
@@ -150,6 +155,13 @@ describe("readStepStartedAt", () => {
       .where(eq(application.id, applicationId));
     const started = await readStepStartedAt(db, candidateId, [applicationId]);
     expect(started.get(applicationId)).toEqual(row?.createdAt);
+  });
+
+  it("keeps the queue entry through filing while the displayed step is still filling", async () => {
+    const before = await readStepStartedAt(db, candidateId, [applicationId]);
+    await move("package_ready", "queued");
+    const after = await readStepStartedAt(db, candidateId, [applicationId]);
+    expect(after.get(applicationId)).toEqual(before.get(applicationId));
   });
 
   it("gives the time of the newest status move", async () => {

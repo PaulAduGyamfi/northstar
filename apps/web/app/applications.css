@@ -394,6 +394,7 @@
   margin-left: auto;
   font-size: var(--text-xs);
 }
+.step-elapsed,
 .pickup-time {
   color: var(--waiting-ink);
   display: inline-flex;
@@ -401,6 +402,19 @@
   gap: 5px;
   font-size: var(--text-sm);
   font-weight: 500;
+}
+.step-elapsed {
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.step-elapsed :is(svg, time) {
+  color: var(--preparing-ink);
+}
+.step-elapsed time {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .pickup-time svg {
   flex: none;
@@ -411,7 +425,7 @@
   white-space: nowrap;
 }
 @media (min-width: 641px) {
-  .stack-table :is(.pickup-time, .pickup-unknown) {
+  .stack-table :is(.step-elapsed, .pickup-time, .pickup-unknown) {
     display: flex;
     margin-top: var(--space-1);
   }
