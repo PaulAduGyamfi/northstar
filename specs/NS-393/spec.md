@@ -1,4 +1,4 @@
-# NS-393: Jobs Paul applies to himself: Google careers and Deloitte
+# NS-393: Prepare applications for sites that require manual submission
 
 Status: slice 1 merged (#850); slice 2 built; slice 3 is NS-402 (agent 9)
 Requirements: APPLY-006 (human handoff), SRC-001, TLR-001
@@ -10,12 +10,10 @@ Issue: #819 (agent-filed, `Parent: #794`)
 
 ## Why
 
-Paul (2026-12-10) wants to apply to Google careers jobs, such as
-`https://www.google.com/about/careers/applications/jobs/results/<id>-<slug>/`. Applying there needs
-his Google sign-in, and Northstar never signs in to his Google account. Paul chose "Prepare, you
-click": Northstar prepares everything, and Paul signs in and presses Submit himself. Deloitte
-(`apply.deloitte.com`, Avature) refuses automated browsers with a 406, so Paul chose the same for
-it. Goal: about a minute of Paul's time per job.
+Two kinds of careers pages require a manual step. One requires a personal sign-in,
+which Northstar never performs. An Avature site refuses automated browsers with a 406.
+The decision on 2026-12-10 was "Prepare, you click". Northstar prepares the materials,
+and the applicant signs in and presses Submit. The goal is about a minute per job.
 
 Today such a job reads as an ordinary careers page (`termsFor`: `careers-page`), so
 `preparableKind` calls it `generic`. The queue spends a day's slot on it, and the pipeline opens it
@@ -27,8 +25,8 @@ The work comes in slices.
 
 ### Slice 1: never open these sites; prepare and say so (this PR)
 
-- **`byHandSite(url)`** (`packages/domain`, plain code, no I/O) names a site Paul applies to
-  himself (`BY_HAND_REASON` is its stop code): `google` for Google careers postings (`www.google.com` or `google.com` under
+- **`byHandSite(url)`** (`packages/domain`, plain code, no I/O) identifies a by-hand site
+  (`BY_HAND_REASON` is its stop code): `google` for Google careers postings (`www.google.com` or `google.com` under
   `/about/careers/applications/`, plus `careers.google.com`), and `deloitte` for
   `apply.deloitte.com`. Hosts are matched exactly (https, default port, no credentials, a
   trailing dot read away), never by a substring.

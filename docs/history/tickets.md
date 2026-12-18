@@ -267,7 +267,7 @@ the cut text is what is stored as the description and checked for provenance.
 ## NS-466 Ashby checkbox questions found by their path
 
 `collectAshbyPage` reads a checkbox question whose boxes are named by their option's words and
-whose ids change on every load (Plaid) as one `checkbox_group` with locator `path:<field path>`
+whose ids change on every load as one `checkbox_group` with locator `path:<field path>`
 (`readPathCheckboxes`), under the recorded shape only. `ashbyChoose` and `ashbyValueOf` find its
 boxes by place in that question's one checkbox fieldset.
 

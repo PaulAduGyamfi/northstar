@@ -9,10 +9,10 @@ Issue: #853 (agent-filed, `Parent: #819`), slice 3 of NS-393
 
 ## Why
 
-Some job sites need Paul to apply himself: Google careers (his Google sign-in) and
-`apply.deloitte.com` (it refuses automated browsers). NS-393 slice 1 makes such an application stop
-with `apply_by_hand` once its resume is ready. Paul then signs in and fills the form himself. He
-wants that to take about a minute. The extension's "Fill this form" could type most of it, but
+Some sites require a personal sign-in or refuse automated browsers. NS-393 slice 1 stops
+these applications at `apply_by_hand` once the resume is ready. The applicant signs in and
+fills the form. The goal is to keep that step to about a minute. The extension's
+"Fill this form" could type most of it, but
 today's code only reads an open handoff's approved package. A by-hand job has neither. ADR-0048
 adds a second grant for these jobs.
 
