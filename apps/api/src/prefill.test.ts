@@ -31,7 +31,11 @@ const PACKAGE: HandoffPackage = {
   ats: "greenhouse",
   applyUrl: "https://boards.greenhouse.io/example/jobs/123",
   contact: { firstName: "Jo", lastName: "Example", email: "jo@example.com", phone: null },
-  fields: { question_1: "Yes", question_2: ["Remote"] },
+  fields: { question_1: "Yes", question_2: ["Remote"] }, // The package's files by hash (NS-523): never served by the pasted code's read.
+  files: {
+    resume: { fileName: "Jo-Example-resume.pdf", sha256: "a".repeat(64) },
+    coverLetter: null,
+  },
 };
 
 // A general filler handoff's labelled values (NS-411, ADR-0051).
@@ -43,7 +47,11 @@ const LABEL_FILL: HandoffLabelFill = {
   entries: [
     { label: "First name", value: "Jo" },
     { label: "Why this role?", value: "I build tools." },
-  ],
+  ], // The package's files by hash (NS-523): never served by the pasted code's read.
+  files: {
+    resume: { fileName: "Jo-Example-resume.pdf", sha256: "a".repeat(64) },
+    coverLetter: null,
+  },
 };
 
 let server: Server;
@@ -183,7 +191,9 @@ describe("POST /handoffs/package", () => {
     reads.length = 0;
     const res = await readPackage({ handoffId: HANDOFF, grant });
     expect(res.status).toBe(200);
-    expect(JSON.parse(res.body)).toEqual(PACKAGE);
+    // The package's files never leave through the pasted code's read (NS-523, ADR-0083).
+    const { files: _files, ...served } = PACKAGE;
+    expect(JSON.parse(res.body)).toEqual(served);
     expect(reads).toEqual([HANDOFF]);
   });
 

@@ -725,6 +725,21 @@ try {
     byHand: byHandFillPorts,
     // Off until Paul turns it on (`OFF_UNTIL_TURNED_ON`); a failed read counts as off there.
     switchOn: async () => isSubsystemOn(db, await candidateId(), ONE_CLICK_SWITCH),
+    // NS-523 (ADR-0083): the armed application's own files, read by hash and hashed again there.
+    files: {
+      read: async (sha256) => readStoredFile(db, await candidateId(), sha256),
+      byHandResume: async (applicationId) => {
+        const owner = await candidateId();
+        const [bytes, contact] = await Promise.all([
+          readApplicationResumePdf(db, owner, applicationId),
+          readContact(db, owner),
+        ]);
+        if (bytes === null || contact === null) return null;
+        // Named as the by-hand download names it: a DOCX (a zip, "PK") keeps its own extension.
+        const docx = bytes[0] === 0x50 && bytes[1] === 0x4b;
+        return { bytes, fileName: resumeFileName(contact, docx ? "docx" : "pdf") };
+      },
+    },
     recordArmed: async (applicationId, armKey) =>
       (
         await recordExtensionFillEvent(db, await candidateId(), {

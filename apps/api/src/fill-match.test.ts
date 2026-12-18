@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { HandoffFill } from "@northstar/db";
 import { ARM_TTL_MS, type ContactDetails } from "@northstar/domain";
@@ -30,6 +31,15 @@ const CONTACT: ContactDetails = {
   phone: null,
 };
 
+// Synthetic file bytes, PDF-shaped, named by their own hashes as stored files are.
+const RESUME_BYTES = new TextEncoder().encode("%PDF-1.7 synthetic resume");
+const LETTER_BYTES = new TextEncoder().encode("%PDF-1.7 synthetic letter");
+const BY_HAND_BYTES = new TextEncoder().encode("%PDF-1.7 synthetic tailored resume");
+const hashOf = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+const RESUME = { fileName: "Jo-Example-resume.pdf", sha256: hashOf(RESUME_BYTES) };
+const LETTER = { fileName: "Jo-Example-cover-letter.pdf", sha256: hashOf(LETTER_BYTES) };
+const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
+
 const PACKAGE: HandoffFill = {
   kind: "package",
   package: {
@@ -39,6 +49,7 @@ const PACKAGE: HandoffFill = {
     applyUrl: GH_PAGE,
     contact: CONTACT,
     fields: { question_1: "Yes" },
+    files: { resume: RESUME, coverLetter: LETTER },
   },
 };
 
@@ -48,7 +59,9 @@ let clock: number;
 let switchOn: boolean;
 let recordWorks: boolean;
 let target: ByHandTarget | null;
-let prefills: { via?: string; grantKey: string }[];
+let prefills: { via?: string; grantKey: string; files?: unknown }[];
+// The stored files by hash (NS-523); a test may swap a file's bytes.
+let stored: Map<string, Uint8Array>;
 let events: string[];
 // The application a handoff's package names now (normally the one that was armed).
 let packageApp: string;
@@ -61,6 +74,10 @@ beforeEach(async () => {
   prefills = [];
   events = [];
   packageApp = HANDOFF_APP;
+  stored = new Map([
+    [RESUME.sha256, RESUME_BYTES],
+    [LETTER.sha256, LETTER_BYTES],
+  ]);
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
   const arms = createFillArms(() => clock);
@@ -71,9 +88,13 @@ beforeEach(async () => {
       settings: [{ field: "needs_sponsorship", qualifier: "", value: "no" }],
       bank: [],
     }),
-    recordPrefill: async (input: { grantKey: string; via?: "match" }) => {
+    recordPrefill: async (input: { grantKey: string; via?: "match"; files?: unknown }) => {
       if (!recordWorks) return false;
-      prefills.push({ grantKey: input.grantKey, ...(input.via ? { via: input.via } : {}) });
+      prefills.push({
+        grantKey: input.grantKey,
+        ...(input.via ? { via: input.via } : {}),
+        ...(input.files ? { files: input.files } : {}),
+      });
       return true;
     },
     grants: createByHandGrants(() => clock),
@@ -87,13 +108,20 @@ beforeEach(async () => {
             ok: true,
             value: {
               ...PACKAGE,
-              package: { ...PACKAGE.package, applicationId: packageApp },
+              package: {
+                ...(PACKAGE.kind === "package" ? PACKAGE.package : ({} as never)),
+                applicationId: packageApp,
+              },
             } as HandoffFill,
           } as const)
         : ({ ok: false, error: { kind: "NotFound" } } as const),
-    recordPrefill: async (input: { grantKey: string; via?: "match" }) => {
+    recordPrefill: async (input: { grantKey: string; via?: "match"; files?: unknown }) => {
       if (!recordWorks) return false;
-      prefills.push({ grantKey: input.grantKey, ...(input.via ? { via: input.via } : {}) });
+      prefills.push({
+        grantKey: input.grantKey,
+        ...(input.via ? { via: input.via } : {}),
+        ...(input.files ? { files: input.files } : {}),
+      });
       return true;
     },
     grants: createPrefillGrants(() => clock),
@@ -111,6 +139,11 @@ beforeEach(async () => {
       handoff: handoffPorts,
       byHand: byHandPorts,
       switchOn: async () => switchOn,
+      files: {
+        read: async (sha) => stored.get(sha) ?? null,
+        byHandResume: async (id) =>
+          id === APP ? { bytes: BY_HAND_BYTES, fileName: "Jo-Example-resume.pdf" } : null,
+      },
       recordArmed: async () => {
         if (!recordWorks) return false;
         events.push("armed");
@@ -394,5 +427,93 @@ describe("the match's limits (NS-522, ADR-0080)", () => {
     await arm({ applicationId: APP });
     clock += 61_000;
     expect([served.every((s) => s === 200), await status(match(GOOGLE_PAGE))]).toEqual([true, 404]);
+  });
+});
+describe("the approved files on an armed fill (NS-523, ADR-0083)", () => {
+  it("serves an armed handoff's approved resume and cover letter, recording role, hash and size only", async () => {
+    await arm({ handoffId: HANDOFF });
+    const body = JSON.parse((await match(GH_PAGE)).body);
+    expect([body.files, prefills.map((p) => p.files)]).toEqual([
+      [
+        {
+          role: "resume",
+          fileName: RESUME.fileName,
+          sha256: RESUME.sha256,
+          byteSize: RESUME_BYTES.length,
+          contentType: "application/pdf",
+          base64: b64(RESUME_BYTES),
+        },
+        {
+          role: "cover_letter",
+          fileName: LETTER.fileName,
+          sha256: LETTER.sha256,
+          byteSize: LETTER_BYTES.length,
+          contentType: "application/pdf",
+          base64: b64(LETTER_BYTES),
+        },
+      ],
+      [
+        [
+          { role: "resume", sha256: RESUME.sha256, byteSize: RESUME_BYTES.length },
+          { role: "cover_letter", sha256: LETTER.sha256, byteSize: LETTER_BYTES.length },
+        ],
+      ],
+    ]);
+  });
+
+  it("serves no file when a stored file no longer hashes to the package's, and still fills the fields", async () => {
+    stored.set(LETTER.sha256, new TextEncoder().encode("%PDF-1.7 something else"));
+    await arm({ handoffId: HANDOFF });
+    const res = await match(GH_PAGE);
+    const body = JSON.parse(res.body);
+    expect([res.status, body.fields, body.files, prefills.map((p) => p.files)]).toEqual([
+      200,
+      { question_1: "Yes" },
+      undefined,
+      [undefined],
+    ]);
+  });
+
+  it("serves no file when a stored file is missing", async () => {
+    stored.delete(RESUME.sha256);
+    await arm({ handoffId: HANDOFF });
+    expect(JSON.parse((await match(GH_PAGE)).body).files).toBeUndefined();
+  });
+
+  it("serves a by-hand application's usable tailored resume, and no cover letter", async () => {
+    await arm({ applicationId: APP });
+    const body = JSON.parse((await match(GOOGLE_PAGE)).body);
+    expect(body.files).toEqual([
+      {
+        role: "resume",
+        fileName: "Jo-Example-resume.pdf",
+        sha256: hashOf(BY_HAND_BYTES),
+        byteSize: BY_HAND_BYTES.length,
+        contentType: "application/pdf",
+        base64: b64(BY_HAND_BYTES),
+      },
+    ]);
+  });
+
+  it("never serves a file to the pasted code's read", async () => {
+    const grant = JSON.parse(
+      (await sessionPost("/handoffs/prefill-grant", { handoffId: HANDOFF })).body,
+    ).grant;
+    const res = await send(server, {
+      method: "POST",
+      path: "/handoffs/package",
+      headers: {
+        "content-type": "application/json",
+        origin: EXT_ORIGIN,
+        authorization: `Bearer ${EXT_TOKEN}`,
+      },
+      body: JSON.stringify({ handoffId: HANDOFF, grant }),
+    });
+    const body = JSON.parse(res.body);
+    expect([res.status, "files" in body, prefills.map((p) => p.files)]).toEqual([
+      200,
+      false,
+      [undefined],
+    ]);
   });
 });

@@ -500,6 +500,46 @@ describe("recordHandoffPrefill", () => {
     ]);
   });
 
+  it("records the served files by role, hash and size only (NS-523)", async () => {
+    const { handoffId, applicationId } = await openOne();
+    const files = [
+      { role: "resume" as const, sha256: "b".repeat(64), byteSize: 2048 },
+      { role: "cover_letter" as const, sha256: "c".repeat(64), byteSize: 1024 },
+    ];
+    await recordHandoffPrefill(db, {
+      candidateId,
+      handoffId,
+      applicationId,
+      ats: "greenhouse",
+      fieldCount: 3,
+      grantKey: SAMPLE_GRANT,
+      via: "match",
+      files,
+    });
+    expect((await prefilledEvents()).map((e) => e.payload)).toEqual([
+      { applicationId, ats: "greenhouse", fieldCount: 3, method: "match", files },
+    ]);
+  });
+
+  it("refuses two files of one role, and writes nothing (NS-523)", async () => {
+    const { handoffId, applicationId } = await openOne();
+    const resume = { role: "resume" as const, sha256: "b".repeat(64), byteSize: 2048 };
+    const r = await recordHandoffPrefill(db, {
+      candidateId,
+      handoffId,
+      applicationId,
+      ats: "greenhouse",
+      fieldCount: 3,
+      grantKey: SAMPLE_GRANT,
+      via: "match",
+      files: [resume, { ...resume, sha256: "d".repeat(64) }],
+    });
+    expect({ r, events: await prefilledEvents() }).toEqual({
+      r: { ok: false, error: { kind: "InvalidInput" } },
+      events: [],
+    });
+  });
+
   it("writes handoff.prefilled by Paul with ids, the ATS and a count, and no value", async () => {
     const { handoffId, applicationId } = await openOne();
     const r = await recordHandoffPrefill(db, {

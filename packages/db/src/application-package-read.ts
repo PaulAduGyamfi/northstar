@@ -39,6 +39,15 @@ export type HandoffPackage = {
   applyUrl: string;
   contact: ApplicationPackage["contact"];
   fields: ApplicationPackage["fields"];
+  // The files Paul approved with the package (NS-523, ADR-0083): named by hash, read by the caller
+  // only for an armed fill and hashed again there.
+  files: HandoffFiles;
+};
+
+// A handoff's approved files by hash: the resume, and the cover letter when the package has one.
+export type HandoffFiles = {
+  resume: { fileName: string; sha256: string };
+  coverLetter: { fileName: string; sha256: string } | null;
 };
 
 export type HandoffPackageError =
@@ -178,6 +187,13 @@ async function readDeterministicFor(
     applyUrl: h.applyUrl,
     contact: pkg.contact,
     fields: pkg.fields,
+    files: {
+      resume: { fileName: pkg.resume.fileName, sha256: pkg.resume.sha256 },
+      coverLetter:
+        pkg.coverLetter === null
+          ? null
+          : { fileName: pkg.coverLetter.fileName, sha256: pkg.coverLetter.sha256 },
+    },
   });
 }
 
@@ -193,6 +209,8 @@ export type HandoffLabelFill = {
   contact: GenericApplicationPackage["contact"];
   // Each labelled first-page value Paul approved, by the label the page showed him.
   entries: { label: string; value: string }[];
+  // The files Paul approved with the package (NS-523, ADR-0083).
+  files: HandoffFiles;
 };
 
 export type HandoffFill =
@@ -311,6 +329,13 @@ async function readGenericFor(
     fillAt,
     contact: pkg.contact,
     entries,
+    files: {
+      resume: { fileName: pkg.resume.fileName, sha256: pkg.resume.sha256 },
+      coverLetter:
+        pkg.coverLetter === undefined || pkg.coverLetter === null
+          ? null
+          : { fileName: pkg.coverLetter.fileName, sha256: pkg.coverLetter.sha256 },
+    },
   });
 }
 

@@ -323,3 +323,13 @@ inline prompt instead of `loadPrompt("<route>", …)`, no `packages/prompts/prom
 `evals/src/tier-pins.ts`. It also names any registered eval whose route the scan didn't find, so
 the check can't pass on nothing. The tier pins moved from `tiers.test.ts` to `tier-pins.ts`
 unchanged, and the tier test reads them from there.
+
+## NS-523 the extension attaches the approved resume and cover letter (ADR-0083)
+
+Slice 1 (server): an armed one-click match (`POST /extension/handoff-match`) now also carries the
+armed application's files: a handoff's approved resume and cover letter (`HandoffFill`'s new
+`files`, by hash), or a by-hand or Copilot application's usable tailored resume. Each is read by
+its stored hash with `readStoredFile`, hashed again and typed by its first bytes (PDF or DOCX),
+all or none; the fields are served either way. `handoff.prefilled` and `by_hand.prefilled` record
+each served file's role, hash and size (`FillFileMetas`), never its name or bytes, before
+anything leaves. The pasted-code reads never carry a file.

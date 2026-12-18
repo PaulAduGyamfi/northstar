@@ -37,7 +37,11 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   answer, the `agent:one-click-fill` switch (off until Paul turns it on) and the extension actor
   on its events are ADR-0080's; never loosen one, and never serve through it what the pasted-code
   reads wouldn't (`servePrefill`, `serveByHandValues`), but for the armed job's own title and
-  company (`about`), read only after the fill was served. The popup's "Fill this application"
+  company (`about`), read only after the fill was served, and (NS-523, ADR-0083) the armed
+  application's own files (`files`: a handoff's approved resume and cover letter, or a by-hand or
+  Copilot application's usable tailored resume), read by their stored hash and hashed again,
+  all or none, recorded by role, hash and size on the `*.prefilled` event before they leave.
+  The pasted-code reads never carry a file. The popup's "Fill this application"
   (`one-click.ts`, NS-522 slice 2) sends the tab's address only from its own click handler, never
   from the service worker or a content script's message, with a time limit, and fills through the
   pasted code's own steps (`fillPackage`, `fillByLabels`, `fillValues`), which read the tab again
