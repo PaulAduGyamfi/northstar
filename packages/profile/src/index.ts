@@ -349,6 +349,12 @@ export {
   type HeadlineResult,
   thesisHeadline,
 } from "./thesis-headline.js";
+export {
+  type SectionSkillInput,
+  SkillExtractionOutput,
+  UDEMY_SECTION_SKILLS_VERSION,
+  udemySectionSkillsRoute,
+} from "./udemy-skills-route.js";
 export { normalize, type ProvenanceFailure, validateProvenance } from "./validate.js";
 export {
   AVOID_AFTER,
