@@ -148,8 +148,8 @@ Held by tests, hooks or triggers. Never route around one.
   fresh passkey assertion for that tenant.
 - The read and write Google grants never mix: separate clients, seals, tables, switches and files.
   Tokens never leave their writer's module; no fetch-shaped port in those folders.
-- Every API endpoint that acts for Paul or reads his data uses `auth: "session"`; the
-  extension's token never opens one.
+- Every API endpoint that acts for Paul or reads his data uses `auth: "session"` (one public
+  exception: `.claude/rules/api.md`); the extension's token never opens one.
 - The apps connect as `northstar_app` and never see the owner's credentials (`loadDbConfig`
   refuses them). Append-only tables are guarded by triggers; never weaken one.
 - Nothing personal in events, spans, logs or Temporal history: never a code, link, password,

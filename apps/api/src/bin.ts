@@ -1524,8 +1524,8 @@ try {
     ...wording,
   });
   // The share card (NS-525, ADR-0081): Paul's session endpoints over the Publish Gateway's write
-  // path, and the one public read, by token hash only. Both answer 404 or "off" while share_card
-  // is off, its default.
+  // path, and the one public read, by token hash only. While share_card is off (its default) the
+  // public page is a 404 and filing or publishing answers "off"; revoking and the status read work.
   const cardPublish = cardPublishEndpoints(cardPublishPorts(db, candidateId));
   const publicCard = publicCardEndpoints(publicCardPorts(db));
   // Directions and evidence gaps on the same page (NS-130 slice 9): the Fit Score's readers plus

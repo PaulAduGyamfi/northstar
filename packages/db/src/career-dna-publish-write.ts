@@ -545,8 +545,8 @@ export async function readCardStatus(db: Db, candidateId: CandidateId): Promise<
   });
 }
 
-// To approve's preview (ADR-0081 item 2): exactly the stored view of a waiting or decided
-// `career_dna_publish` request, the candidate's own, parsed strictly. Null for anything else.
+// To approve's preview (ADR-0081 item 2): exactly the stored view of one of the candidate's own
+// `career_dna_publish` requests (any state), parsed strictly. Null for anything else.
 export async function readCardRequestView(
   db: Db,
   candidateId: CandidateId,

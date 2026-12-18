@@ -763,6 +763,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   own transaction. `requestApproval` refuses the kind, `decideApprovals` refuses it in a batch
   (`NotAlone`), and the approval pushes leave it out. Events carry ids, the report version, the
   choices and a reason only.
+  `readCardStatus` (the share panel: the live link's time, views and whether it is out of date;
+  an approval ready to publish; a waiting request) and `readCardRequestView` (To approve's preview
+  of one of the candidate's own requests, parsed strictly) are read-only.
 - Company snapshots (NS-283 slice 2, CAL-005, migrations 0116–0117) are `company_snapshot`, one
   row per version per company (the highest is current), append-only (a trigger), written only
   through `company-snapshot-write.ts`. `saveCompanySnapshot` locks the company row, reads the

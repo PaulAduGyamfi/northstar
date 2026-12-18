@@ -32,6 +32,17 @@ const PUBLISH_CODE: Record<string, string> = {
   Changed: "changed",
 };
 
+// A filing refusal's fixed code; anything not listed (BadClick) reads as `refused`.
+export const requestCode = (kind: string): string => REQUEST_CODE[kind] ?? "refused";
+
+// A publish refusal's fixed code. Inside the approval's undo window it is `wait`: the page reads
+// when Publish opens from GET /career-dna/share's `ready.effectiveAt`.
+export function publishCode(error: { kind: string; reason?: string }): string {
+  if (error.kind === "NotApproved")
+    return error.reason === "UndoWindowOpen" ? "wait" : "not_approved";
+  return PUBLISH_CODE[error.kind] ?? "refused";
+}
+
 export function cardPublishPorts(
   db: Db,
   candidateId: () => Promise<CandidateId>,
@@ -46,18 +57,12 @@ export function cardPublishPorts(
       });
       return filed.ok
         ? { ok: true, requestId: filed.value.requestId }
-        : { ok: false, code: REQUEST_CODE[filed.error.kind] ?? "refused" };
+        : { ok: false, code: requestCode(filed.error.kind) };
     },
     publish: async (decisionId) => {
       const done = await publishCard(db, { candidateId: await candidateId(), decisionId });
       if (done.ok) return { ok: true, ...done.value };
-      if (done.error.kind === "NotApproved") {
-        // Inside the approval's undo window: the page says when Publish can be pressed.
-        return done.error.reason === "UndoWindowOpen" && done.error.retryAt
-          ? { ok: false, code: "wait", retryAt: done.error.retryAt }
-          : { ok: false, code: "not_approved" };
-      }
-      return { ok: false, code: PUBLISH_CODE[done.error.kind] ?? "refused" };
+      return { ok: false, code: publishCode(done.error) };
     },
     revoke: async () => revokeCardLink(db, { candidateId: await candidateId(), reason: "by_you" }),
     requestView: async (requestId) => readCardRequestView(db, await candidateId(), requestId),

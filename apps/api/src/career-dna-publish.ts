@@ -27,7 +27,7 @@ export type CardPublishPorts = {
   ) => Promise<
     | { ok: true; kind: "published"; token: string }
     | { ok: true; kind: "already"; state: "published" | "revoked" }
-    | { ok: false; code: string; retryAt?: Date }
+    | { ok: false; code: string }
   >;
   revoke: () => Promise<{ revoked: boolean }>;
   // To approve's preview: the stored view of the candidate's own request, or null.
@@ -46,7 +46,8 @@ const PUBLISH_CODES = [
   "changed",
 ] as const;
 
-const Uuid = z.uuid();
+// Lowercase, as crypto.randomUUID writes them and the write path checks them.
+const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 const ChoicesInput = z
   .object({ employers: z.boolean(), role_years: z.boolean(), figures: z.boolean() })
   .strict();

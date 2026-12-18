@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import { buildCardView, CARD_CHOICES_OFF } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type CardPublishPorts, cardPublishEndpoints } from "./career-dna-publish.js";
+import { publishCode, requestCode } from "./career-dna-publish-ports.js";
 import type { ApiConfig } from "./config.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
@@ -103,18 +104,30 @@ describe("the share card's endpoints (NS-525)", () => {
       post("/career-dna/share/request", { choices: CARD_CHOICES_OFF, clickKey: CLICK }, false),
       post("/career-dna/share/publish", { decisionId: DECISION }, false),
       post("/career-dna/share/revoke", {}, false),
+      send(server, { method: "GET", path: `/approvals/career-dna?requestId=${REQUEST}` }),
     ]);
-    expect([answers.map((a) => a.status), calls]).toEqual([[401, 401, 401, 401], []]);
+    expect([answers.map((a) => a.status), calls]).toEqual([[401, 401, 401, 401, 401], []]);
   });
 
   it("refuses a POST from another site", async () => {
-    const r = await send(server, {
-      method: "POST",
-      path: "/career-dna/share/revoke",
-      headers: { origin: "https://evil.example.com", "content-type": "application/json", cookie },
-      body: "{}",
-    });
-    expect([r.status, calls]).toEqual([403, []]);
+    const answers = await Promise.all(
+      [
+        ["/career-dna/share/revoke", {}],
+        ["/career-dna/share/publish", { decisionId: DECISION }],
+      ].map(([path, body]) =>
+        send(server, {
+          method: "POST",
+          path: String(path),
+          headers: {
+            origin: "https://evil.example.com",
+            "content-type": "application/json",
+            cookie,
+          },
+          body: JSON.stringify(body),
+        }),
+      ),
+    );
+    expect([answers.map((a) => a.status), calls]).toEqual([[403, 403], []]);
   });
 
   it("says where the share card stands, with times as ISO text", async () => {
@@ -168,11 +181,7 @@ describe("the share card's endpoints (NS-525)", () => {
   });
 
   it("asks Paul to wait while the approval's undo window is open", async () => {
-    ports.publish = async () => ({
-      ok: false,
-      code: "wait",
-      retryAt: new Date("2026-12-18T12:02:00Z"),
-    });
+    ports.publish = async () => ({ ok: false, code: "wait" });
     const r = await post("/career-dna/share/publish", { decisionId: DECISION });
     expect([r.status, JSON.parse(r.body)]).toEqual([409, { error: "wait" }]);
   });
@@ -197,5 +206,42 @@ describe("the share card's endpoints (NS-525)", () => {
     ports.requestView = async () => ({ ...VIEW, email: "someone@example.com" });
     const r = await get(`/approvals/career-dna?requestId=${REQUEST}`);
     expect(r.status).toBe(404);
+  });
+});
+
+describe("how the ports word a refusal (NS-525)", () => {
+  it("gives each filing refusal its fixed code, and anything else refused", () => {
+    const kinds = ["Off", "Paused", "NoReport", "CantShow", "AlreadyWaiting", "BadClick"];
+    expect(kinds.map(requestCode)).toEqual([
+      "off",
+      "paused",
+      "no_report",
+      "cant_show",
+      "already_waiting",
+      "refused",
+    ]);
+  });
+
+  it("gives each publish refusal its fixed code, with wait only inside the undo window", () => {
+    const errors = [
+      { kind: "NotApproved", reason: "UndoWindowOpen" },
+      { kind: "NotApproved", reason: "Undone" },
+      { kind: "Off" },
+      { kind: "Paused" },
+      { kind: "DailyLimit" },
+      { kind: "NotFound" },
+      { kind: "Changed" },
+      { kind: "Failed" },
+    ];
+    expect(errors.map(publishCode)).toEqual([
+      "wait",
+      "not_approved",
+      "off",
+      "paused",
+      "daily_limit",
+      "not_found",
+      "changed",
+      "refused",
+    ]);
   });
 });

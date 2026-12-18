@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { CARD_CHOICES_OFF, CandidateId, type CardChoices } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { decideApprovals, undoDecision } from "./approval-write.js";
+import { decideApprovals, undoDecision, withdrawApproval } from "./approval-write.js";
 import {
   careerDnaLink,
   careerDnaLinkViews,
@@ -478,6 +478,49 @@ describe("the share panel's status (NS-525)", () => {
     expect(status.ready).toEqual({
       decisionId,
       effectiveAt: new Date("2026-12-18T12:02:00Z"),
+    });
+  });
+
+  it("puts an undone approval's request back to waiting, with nothing ready", async () => {
+    const filed = await request();
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    const decisionId =
+      decided.ok && decided.value[0]?.result.ok ? decided.value[0].result.value.decisionId : "";
+    await undoDecision(db, { candidateId, decisionId });
+    expect(await readCardStatus(db, candidateId)).toEqual({
+      live: null,
+      ready: null,
+      waiting: { requestId: filed.value.requestId },
+    });
+  });
+
+  it("names nothing for a withdrawn request", async () => {
+    const filed = await request();
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const closed = await withdrawApproval(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      by: "user",
+    });
+    if (!closed.ok) throw new Error(closed.error.kind);
+    expect(await readCardStatus(db, candidateId)).toEqual({
+      live: null,
+      ready: null,
+      waiting: null,
+    });
+  });
+
+  it("names no approval ready once it has published", async () => {
+    await published();
+    expect(await readCardStatus(db, candidateId)).toEqual({
+      live: { publishedAt: AFTER_UNDO, views: 0, outOfDate: false },
+      ready: null,
+      waiting: null,
     });
   });
 
