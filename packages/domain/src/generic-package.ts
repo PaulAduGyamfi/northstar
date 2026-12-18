@@ -7,7 +7,7 @@ import type { Setting } from "./factual-answer.js";
 import { isBrandedGreenhouseSource } from "./greenhouse-careers.js";
 import { isOracleCareersHost } from "./oracle-tenant.js";
 import { PackageAccount } from "./package-account.js";
-import { POSTAL_ADDRESS_FIELDS, postalAddressFieldOf } from "./postal-address.js";
+import { POSTAL_ADDRESS_FIELDS } from "./postal-address.js";
 import { CANONICAL_QUESTIONS, FACTUAL_FIELDS, KNOWN_WORDING_FIELDS } from "./question-canon.js";
 import { err, ok, type Result } from "./result.js";
 
@@ -85,15 +85,15 @@ const CHOICE_KINDS: ReadonlySet<string> = new Set([
   "combobox",
 ]);
 
-// Country dropdowns commonly list all 249 ISO territories. Only a select with an exact
-// country label can exceed the usual cap, with the same total option budget per page.
+// A dropdown may list thousands of choices (NS-496): every country, or every university. It is
+// picked by place, and Paul answers one he must from a dropdown too, so it may hold up to 5,000
+// (the page reader keeps one more, so a longer list it cut is never taken as whole), within the
+// page's total of 20,000. A radio or checkbox group is laid out on the page: 100 is plenty there.
 export const MAX_GENERIC_FIELDS = 200;
 export const MAX_GENERIC_OPTIONS = 100;
-const MAX_COUNTRY_OPTIONS = 300;
-export function genericOptionLimit(kind: string, label: string | null): number {
-  return kind === "select" && label !== null && postalAddressFieldOf(label) === "country"
-    ? MAX_COUNTRY_OPTIONS
-    : MAX_GENERIC_OPTIONS;
+export const MAX_SELECT_OPTIONS = 5000;
+export function genericOptionLimit(kind: string): number {
+  return kind === "select" ? MAX_SELECT_OPTIONS : MAX_GENERIC_OPTIONS;
 }
 export const MAX_LABEL_CHARS = 200;
 // A field's label (its question) may be longer than an option (NS-490): consent and legal
@@ -133,11 +133,11 @@ export const GenericField = z
     kind: GenericFieldKind,
     required: z.boolean(),
     label: shownText(MAX_QUESTION_LABEL_CHARS).nullable(),
-    options: z.array(shownText(MAX_LABEL_CHARS)).max(MAX_COUNTRY_OPTIONS),
+    options: z.array(shownText(MAX_LABEL_CHARS)).max(MAX_SELECT_OPTIONS),
     maxLength: z.number().int().positive().max(1_000_000).nullable(),
   })
   .strict()
-  .refine((field) => field.options.length <= genericOptionLimit(field.kind, field.label), {
+  .refine((field) => field.options.length <= genericOptionLimit(field.kind), {
     message: "too many options",
     path: ["options"],
   });

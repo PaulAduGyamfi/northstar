@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { CandidateId, PreparableSource } from "@northstar/domain";
+import { type CandidateId, MAX_SELECT_OPTIONS, type PreparableSource } from "@northstar/domain";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { type JobFormQuestion, jobForm } from "./job-form-schema.js";
@@ -13,6 +13,9 @@ import { job, jobSource } from "./schema.js";
 const MAX_FIELDS = 200;
 const MAX_TEXT_CHARS = 1000;
 const MAX_CHOICES = 500;
+// A general filler's dropdown may list thousands (NS-496: every university), as its reader allows.
+const choiceLimit = (q: JobFormQuestion) =>
+  q.genericKind === "select" ? MAX_SELECT_OPTIONS : MAX_CHOICES;
 
 export type SaveJobFormResult =
   | { status: "stored" | "unchanged"; questions: number }
@@ -44,7 +47,7 @@ function refusal(questions: readonly JobFormQuestion[]): SaveJobFormResult | nul
   if (texts.some((t) => t.length > MAX_TEXT_CHARS)) {
     return { status: "refused", reason: "text_too_long" };
   }
-  if (questions.some((q) => (q.choices?.length ?? 0) > MAX_CHOICES)) {
+  if (questions.some((q) => (q.choices?.length ?? 0) > choiceLimit(q))) {
     return { status: "refused", reason: "too_many_choices" };
   }
   return null;

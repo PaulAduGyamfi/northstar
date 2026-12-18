@@ -206,15 +206,21 @@ export async function prepareGenericPackage(
   pageSha = fieldListSha256(read.page);
   // The page is kept with the job (NS-374 item 10), so the draft step and the typed-answer page,
   // which open no browser, find the questions it leaves for Paul. The same page stores nothing. A
-  // read page fits the store's bounds (up to 200 fields, 200 characters per label or option,
-  // and 300 choices for a country select, 100 otherwise).
-  if (!workday && !portal)
-    await saveJobForm(db, {
+  // read page fits the store's bounds (up to 200 fields, 200 characters per label or option, and
+  // 5,000 choices for a dropdown, 100 otherwise, NS-496); one it refuses anyway stops here for
+  // Paul, never going on as if the page were kept (its questions would never reach him).
+  if (!workday && !portal) {
+    const saved = await saveJobForm(db, {
       candidateId: input.candidateId,
       jobId: inputs.application.jobId,
       ats: GENERIC_FORM_ATS,
       questions: pageQuestions(read.page),
     });
+    if (saved.status === "refused") {
+      add("no_form");
+      return needsYou();
+    }
+  }
 
   // The application's tagged address, kept for good once assigned, so a rerun builds the same
   // package (NS-248), as the deterministic producer does.

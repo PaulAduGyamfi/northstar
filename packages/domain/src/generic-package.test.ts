@@ -232,20 +232,19 @@ describe("parseGenericPackage", () => {
 });
 
 describe("GenericFormPage", () => {
-  it("allows full country selects without expanding the page budget or other lists", () => {
-    const options = Array.from({ length: 300 }, (_, i) => `Place ${i}`);
-    const country = { ...authorized, label: "Country / region", options };
+  it("allows a dropdown of up to 5,000 choices, any question, but not a radio group or past the page budget (NS-496)", () => {
+    const options = Array.from({ length: 5000 }, (_, i) => `Place ${i}`);
+    const long = { ...authorized, label: "Which university did you last attend?", options };
     const valid = (...fields: GenericField[]) =>
       GenericFormPageSchema.safeParse({ ...page, fields }).success;
-    expect(valid(country)).toBe(true);
-    expect(valid({ ...country, options: [...options, "Another place"] })).toBe(false);
-    expect(valid({ ...country, kind: "radio_group" })).toBe(false);
-    expect(valid({ ...country, label: "Country of citizenship" })).toBe(false);
-    expect(valid({ ...country, label: null })).toBe(false);
-    const oversized = Array.from({ length: 67 }, (_, i) => ({
-      ...country,
-      locator: `country${i}`,
-    }));
+    expect(valid(long)).toBe(true);
+    expect(valid({ ...long, label: null })).toBe(true);
+    expect(valid({ ...long, options: [...options, "Another place"] })).toBe(false);
+    expect(valid({ ...long, kind: "radio_group" })).toBe(false);
+    expect(valid({ ...long, kind: "radio_group", options: options.slice(0, 100) })).toBe(true);
+    expect(valid({ ...long, kind: "radio_group", options: options.slice(0, 101) })).toBe(false);
+    const oversized = Array.from({ length: 5 }, (_, i) => ({ ...long, locator: `school${i}` }));
+    expect(valid(...oversized.slice(0, 4))).toBe(true);
     expect(valid(...oversized)).toBe(false);
   });
 

@@ -302,10 +302,10 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
         for (let o = 0; o < el.options.length; o++) {
           const opt = el.options[o] as { text: string; value: string; disabled?: boolean };
           if (opt && opt.value !== "" && opt.disabled !== true) options.push(clean(opt.text));
-          // The answer's own bound (GENERIC_COLLECT_LIMITS.options): a longer list is still too
-          // long for any field, and the check says so (`too_many_options`) instead of refusing the
-          // whole answer.
-          if (options.length >= 500) break;
+          // The answer's own bound (GENERIC_COLLECT_LIMITS.options), one past the longest list a
+          // field may hold (NS-496): a longer list is kept cut at that, so the check says it has
+          // too many options (`too_many_options`) instead of refusing the whole answer.
+          if (options.length >= 5001) break;
         }
       }
       const max = clean(el.getAttribute("maxlength"));
@@ -371,11 +371,12 @@ export class GenericCollectedError extends Error {
 
 // Limits on what the page may send back: the most forms and controls a page may report, and the
 // longest string (the in-page function cuts to it).
-export const GENERIC_COLLECT_LIMITS = { forms: 50, controls: 500, options: 500, chars: 1000 };
+export const GENERIC_COLLECT_LIMITS = { forms: 50, controls: 500, options: 5001, chars: 1000 };
 // The most the whole answer may hold across its forms: a page can't make Node keep more than this
 // (the answer is deserialized before this check runs, so this bounds what is kept, not what the
 // page sends; the step's time limit bounds that).
-export const GENERIC_COLLECT_BUDGET = { controls: 1000, options: 5000, chars: 2_000_000 };
+// Options: a page's own total (MAX_GENERIC_FIELDS × MAX_GENERIC_OPTIONS), NS-496.
+export const GENERIC_COLLECT_BUDGET = { controls: 1000, options: 20_000, chars: 2_000_000 };
 const KINDS = ["text", "textarea", "select", "radio_group", "checkbox_group", "file"];
 
 // The shape, checked field by field: anything else is the page lying about itself, and throws.
@@ -528,7 +529,7 @@ export function checkGenericCollected(
   const fields = [];
   for (const control of form.controls) {
     const label = shownLabel(control.label);
-    if (control.options.length > genericOptionLimit(control.kind, label)) {
+    if (control.options.length > genericOptionLimit(control.kind)) {
       return { ok: false, problem: "too_many_options" };
     }
     // An option is picked by its index, so a dropped, cut or blanked one would shift or blur the

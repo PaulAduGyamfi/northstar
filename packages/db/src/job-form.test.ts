@@ -108,6 +108,28 @@ describe("saveJobForm and readJobForm", () => {
     ]);
   });
 
+  it("keeps a general filler's dropdown of thousands of choices, up to 5,000, and no more (NS-496)", async () => {
+    const choices = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ label: `University ${i}`, value: `University ${i}` }));
+    const school = (n: number, genericKind: string) => [
+      Q({ fieldName: "school", kind: "select", choices: choices(n), genericKind }),
+    ];
+    const results = [
+      await save(school(5001, "select")),
+      await save(school(501, "radio_group")),
+      await save(school(3302, "select")),
+    ];
+    const [kept] = await db.select().from(jobForm);
+    expect([results, kept?.questions[0]?.choices?.length]).toEqual([
+      [
+        { status: "refused", reason: "too_many_choices" },
+        { status: "refused", reason: "too_many_choices" },
+        { status: "stored", questions: 1 },
+      ],
+      3302,
+    ]);
+  });
+
   it("refuses changing, deleting or truncating a stored form", async () => {
     await save(FORM);
     expect([

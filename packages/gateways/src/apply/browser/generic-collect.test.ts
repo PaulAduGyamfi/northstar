@@ -169,14 +169,11 @@ describe("collectGenericPage and checkGenericCollected", () => {
       ok: false,
       problem: "unreadable_option",
     });
-    expect(select("Country", [...choices, ...choices])).toEqual({
-      ok: false,
-      problem: "too_many_options",
-    });
-    expect(select("Preferred country", choices)).toEqual({
-      ok: false,
-      problem: "too_many_options",
-    });
+    // Any dropdown may hold the whole list (NS-496), not only one labelled "Country".
+    const preferred = select("Preferred country", choices);
+    expect(preferred.ok && preferred.page.fields[0]?.options).toEqual(choices);
+    const many = Array.from({ length: 5001 }, (_, i) => `Place ${i}`);
+    expect(select("Country", many)).toEqual({ ok: false, problem: "too_many_options" });
   });
 
   it("refuses a form with an option it can't show, since options are picked by place", () => {
@@ -655,9 +652,9 @@ describe("Lever's question blocks", () => {
   });
 
   it("keeps every list's choice limit below the reader's own bound, so a cut list never passes as whole", () => {
-    expect(
-      Math.max(genericOptionLimit("select", "Country"), genericOptionLimit("select", "School")),
-    ).toBeLessThan(GENERIC_COLLECT_LIMITS.options);
+    expect(Math.max(genericOptionLimit("select"), genericOptionLimit("radio_group"))).toBeLessThan(
+      GENERIC_COLLECT_LIMITS.options,
+    );
   });
 
   it("leaves alone an optional box sharing its name with a hidden input, but refuses a required one", () => {
@@ -676,14 +673,33 @@ describe("Lever's question blocks", () => {
     );
   });
 
-  it("says a list of thousands of choices has too many options, rather than refusing the whole answer", () => {
+  it("says a list longer than any dropdown may hold has too many options, rather than refusing the whole answer", () => {
     const options: [string, string][] = [["", "Select..."]];
-    for (let i = 0; i < 3302; i++) options.push([`u${i}`, `University ${i}`]);
+    // One past what the reader keeps: the page's own cut and the shape check agree.
+    for (let i = 0; i <= GENERIC_COLLECT_LIMITS.options; i++)
+      options.push([`u${i}`, `University ${i}`]);
     expect(
       read([[el("select", { name: "school", required: "" }, { options, label: "School" })]]),
     ).toEqual({
       ok: false,
       problem: "too_many_options",
     });
+  });
+
+  it("reads a dropdown of thousands of choices whole, in order (NS-496)", () => {
+    const options: [string, string][] = [["", "Select..."]];
+    for (let i = 0; i < 3302; i++) options.push([`u${i}`, `University ${i}`]);
+    const answer = read([
+      [el("select", { name: "school", required: "" }, { options, label: "School" })],
+    ]);
+    expect(answer.ok && answer.page.fields[0]?.options.length).toBe(3302);
+    expect(answer.ok && answer.page.fields[0]?.options[3301]).toBe("University 3301");
+  });
+
+  it("still holds a radio group to 100 choices (NS-496)", () => {
+    const radios = Array.from({ length: 101 }, (_, i) =>
+      el("input", { type: "radio", name: "pick", value: `v${i}` }, { label: `Choice ${i}` }),
+    );
+    expect(read([radios])).toEqual({ ok: false, problem: "too_many_options" });
   });
 });
