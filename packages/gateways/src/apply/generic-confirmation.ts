@@ -14,6 +14,12 @@ import type { GenericPageState } from "./generic-driver.js";
 const RECEIPT =
   /\b(?:thank you for applying|thanks for applying|we (?:have )?received your application|your application (?:was|has been) (?:successfully )?(?:received|submitted))\b/;
 
+// Lever's receipt page says only "Application submitted!" (NS-521, read from its public receipt
+// pages on 2026-12-18). Anyone can open that page, so the words count only on Lever's host, where
+// the driver shows a page to this check only after the form's one POST went out.
+const LEVER_HOST = "jobs.lever.co";
+const LEVER_RECEIPT = /\bapplication submitted!/;
+
 export function hasApplicationReceipt(text: string): boolean {
   return RECEIPT.test(shownText(text));
 }
@@ -42,8 +48,7 @@ export function isGenericConfirmation(applyUrl: string, after: GenericPageState)
   if (workdayApplication(applyUrl)) {
     if (!after.shown.workdaySubmitted || !sameWorkdayJob(applyUrl, after.url)) return false;
   } else if (before.pathname === now.pathname) return false;
-  return (
-    hasApplicationReceipt(after.shown.visibleText) &&
-    !hasApplicationReceipt(after.shown.wordsBefore)
-  );
+  const receipt = (text: string): boolean =>
+    hasApplicationReceipt(text) || (host === LEVER_HOST && LEVER_RECEIPT.test(shownText(text)));
+  return receipt(after.shown.visibleText) && !receipt(after.shown.wordsBefore);
 }
