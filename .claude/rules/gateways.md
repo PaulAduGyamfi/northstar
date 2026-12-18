@@ -250,7 +250,10 @@ and never hand its `gmail.modify` token to code that reads mail.
   header, `redirect: "error"`, `JOB_DATA_MAX_BYTES`, behind `JOB_DATA`, the daily and monthly
   caps, and the `source:jobdata` switch and breaker. Keep only `parseJobs`' normalized fields,
   never an `ai_*` or `org_*` field or the raw answer, never feed what it returns into `boardsIn`
-  or the watchlist (§9.7), and never name the provider in the UI.
+  or the watchlist (§9.7), and never name the provider in the UI. Since NS-527 `active-ats` also
+  takes `title` and `location`, only as `PHRASES` (quoted phrases joined by " OR ", each 1-80
+  letters, digits, spaces or `.,'&+#/()-`), built by `providerQuery` from Paul's preferences;
+  never widen that pattern to the provider's operators, and never ask without a title.
   A company's own site (NS-283, `research/site.ts`) is read only through `readCompanySite`: a
   domain Paul entered, `companySiteTerms` declared first, `robots.txt` asked first, the home page
   only, through `safeFetch`, and dropped unless it ends on that domain or its `www.` name (whose own

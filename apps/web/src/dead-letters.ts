@@ -396,6 +396,8 @@ const REASONS: Record<string, string> = {
   poll_pass_failed: "none of the tries at checking your job boards worked",
   discover_pass_failed: "none of the tries at finding new companies worked",
   check_pass_failed: "none of the tries at checking saved job postings worked",
+  // NS-527: the search for new jobs at more companies. Never names where they come from.
+  provider_pass_failed: "none of the tries at finding new jobs at more companies worked",
   // #794 audit M2: the hourly check couldn't withdraw some applications whose job closed. One a day.
   withdraw_failed: "taking applications for closed jobs out of your queue failed",
   // NS-374 item 25: a step after scoring that threw. One a step a day; the next check tries again.

@@ -5,6 +5,7 @@ import {
   type ApprovedReply,
   acquireCall,
   bankApprovedAnswer,
+  countJobDataRequests,
   countRouteCallsToday,
   type Db,
   dbSpendMeter,
@@ -66,6 +67,7 @@ import {
   recordDraftExtract,
   recordFreshAlert,
   recordJobChannel,
+  recordJobDataRequest,
   recordLoopPass,
   recordPostingCheck,
   recordRedrive,
@@ -188,9 +190,11 @@ import {
   freshSince,
   greenhouseFormTarget,
   isPublicAddress,
+  type JobDataConfig,
   jobExtractRoute,
   LISTING_CLOSED_GAP_MS,
   pollDue,
+  providerPass,
   readGreenhouseFormResult,
   SEED_DAILY_CAP,
   scorePending,
@@ -255,6 +259,11 @@ import {
   type PrepPlanPorts,
   prepPlanLetter,
 } from "./activities/prep-plan.js";
+import {
+  createProviderPollActivities,
+  type ProviderPollPorts,
+  providerPollLetter,
+} from "./activities/provider-poll.js";
 import { createRelayActivities, dbReadSignals } from "./activities/relay.js";
 import {
   createStarterActivities,
@@ -299,6 +308,7 @@ export type PoolActivities = {
     ReturnType<typeof createBoardPollActivities> &
     ReturnType<typeof createDiscoverySeedActivities> &
     ReturnType<typeof createPostingCheckActivities> &
+    ReturnType<typeof createProviderPollActivities> &
     ReturnType<typeof createGoogleReadsActivities> &
     ReturnType<typeof createGoogleWritesActivities> &
     ReturnType<typeof createPrepPlanActivities>;
@@ -327,6 +337,7 @@ export function workerActivities(
         | "googleWrites"
         | "embedding"
         | "prep"
+        | "jobData"
       >
     >,
   launch: typeof launchFormDriver = launchFormDriver,
@@ -405,6 +416,9 @@ export function workerActivities(
       // Hourly posting liveness (#794 item 31): registered always; each job site's
       // `source:<ats>` switch and breaker hold its postings back.
       ...createPostingCheckActivities(postingCheckPorts(db)),
+      // The job-data provider's poll (NS-527): registered always; started only while JOB_DATA is
+      // on with a real key, and each request still passes the client's switch, breaker and caps.
+      ...createProviderPollActivities(providerPollPorts(db, config.jobData ?? null)),
       // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
       // does nothing until the reads client and vault key are set and Paul connects.
       ...createGoogleReadsActivities(google),
@@ -1731,19 +1745,7 @@ export function boardPollPorts(
         },
         new Date(),
       ),
-    score: async (candidateId) => {
-      await suggestLocalReposts(db, candidateId).catch(() =>
-        console.warn("Local repost check unavailable"),
-      );
-      return scorePending({
-        preferences: () => readPreferences(db, candidateId),
-        profile: () => readScoringProfile(db, candidateId),
-        jobs: () => readScorableJobs(db, candidateId),
-        keys: (preferenceId, profileSourceId) =>
-          readScoreKeys(db, { candidateId, preferenceId, profileSourceId }),
-        save: (input) => saveFitScore(db, { ...input, candidateId, now: new Date() }),
-      });
-    },
+    score: (candidateId) => scoreSavedJobs(db, candidateId),
     alertPass: (candidateId, defaults) => {
       // One clock for the pass: the read's window and every decision use the same now.
       const now = new Date();
@@ -1811,6 +1813,63 @@ export function discoverySeedPorts(
     beat: () => Context.current().heartbeat(),
     recordLetter: ({ candidateId, key }) =>
       recordDeadLetter(db, discoverySeedLetter(candidateId, key)),
+  };
+}
+
+// The scoring step after saving jobs: local reposts suggested, then fit scores. Shared by the board
+// poll and the job-data provider's poll (NS-527), so both reach the queue the same way.
+async function scoreSavedJobs(db: Db, candidateId: CandidateId) {
+  await suggestLocalReposts(db, candidateId).catch(() =>
+    console.warn("Local repost check unavailable"),
+  );
+  return scorePending({
+    preferences: () => readPreferences(db, candidateId),
+    profile: () => readScoringProfile(db, candidateId),
+    jobs: () => readScorableJobs(db, candidateId),
+    keys: (preferenceId, profileSourceId) =>
+      readScoreKeys(db, { candidateId, preferenceId, profileSourceId }),
+    save: (input) => saveFitScore(db, { ...input, candidateId, now: new Date() }),
+  });
+}
+
+// The job-data provider's poll ports (NS-527). A pass holds the board poll's database lease, so
+// one sourcing pass runs at a time per candidate across processes (the board poll, `jobs run`
+// and this) and two can never both get under the client's caps. The client reads only the
+// settings file's config, the `source:jobdata` switch and breaker, and the request count kept as
+// events; nothing it returns ever reaches discovery or the watchlist (terms §9.7).
+export function providerPollPorts(db: Db, jobData: JobDataConfig | null): ProviderPollPorts {
+  return {
+    pass: async (candidateId) => {
+      const holder = `provider-poll:${randomUUID()}`;
+      if (!(await takePollLease(db, candidateId, holder))) return { status: "busy" };
+      try {
+        return await providerPass({
+          client: {
+            // Never null in practice: ensureLoops starts the loop only with a config that is on.
+            config: jobData ?? { on: false, apiKey: null, dailyRequests: 0, monthlyRequests: 0 },
+            guard: dbPollGuard(db, candidateId),
+            requests: {
+              count: () => countJobDataRequests(db, candidateId),
+              record: (endpoint) => recordJobDataRequest(db, { candidateId, endpoint }),
+            },
+            fetch: (url, init) => fetch(url, init),
+          },
+          preferences: () => readPreferences(db, candidateId),
+          existing: () => readDedupeCandidates(db, candidateId),
+          store: { save: (input) => saveIngestedJob(db, { candidateId, ...input }) },
+        });
+      } finally {
+        await releasePollLease(db, candidateId, holder);
+      }
+    },
+    score: (candidateId) => scoreSavedJobs(db, candidateId),
+    beat: () => Context.current().heartbeat(),
+    recordLetter: ({ candidateId, key }) =>
+      recordDeadLetter(db, providerPollLetter(candidateId, key)),
+    onScoreError: (errorClass) =>
+      console.error(
+        JSON.stringify({ level: "warn", msg: "provider poll scoring failed", errorClass }),
+      ),
   };
 }
 

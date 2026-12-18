@@ -338,3 +338,11 @@ Where the two disagree, AGENTS.md and the code win.
     `source:discovery` switch not paused) as somewhere to find jobs, as the web's `companySource`
     does, and a refused database login points to `pnpm start`.
   No secret is printed but the sign-in key, and none is logged.
+- The job-data provider's poll (NS-527, `src/workflows/provider-poll.ts`,
+  `src/activities/provider-poll.ts`, `providerPollPorts` in `wiring.ts`): one pass every
+  `providerPollMinutes(JOB_DATA_DAILY_REQUESTS)` (6 hours at the default 4) on `pipeline`, started
+  by `ensureLoops` only while `JOB_DATA=on` with a real key (else `loopsNotStarted` records it
+  off). A pass holds the board poll's database lease (busy: again in 5 minutes), runs
+  `providerPass`, and scores after any save (`scoreSavedJobs`, shared with the board poll). Three
+  failed attempts are one `jobs.poll` letter a pass (`provider_pass_failed`). Status lists it as
+  `provider_poll` (migration 0187 widens the loop table's CHECK).
