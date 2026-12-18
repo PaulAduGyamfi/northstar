@@ -1,6 +1,6 @@
 # NS-528: Let a board poll add its ATS source to a provider-first job
 
-Status: draft
+Status: built
 Issue: #1300 (Parent: #1289)
 Requirements: SRC-006 (sources), SRC-010 (liveness); the job-data provider's terms §9.7 and §9.8
 Rules that apply: ADR-0012 (append-only), `.claude/rules/db.md`, `.claude/rules/gateways.md`
@@ -43,14 +43,14 @@ provider source by URL and stores nothing. The job stays provider-only, so:
   that isn't `ats_api`. The liveness check covers a joined job.
 
 ## Acceptance criteria
-- [ ] A board poll's save of a URL stored only as a provider source adds an `ats_api` source to that
+- [x] A board poll's save of a URL stored only as a provider source adds an `ats_api` source to that
   job and answers `merged`.
-- [ ] That job is then read by the liveness check, never pruned, and stays open after a takedown.
-- [ ] A provider save of a URL an employer source holds stores nothing (`unchanged`).
-- [ ] Two employer sources, or two provider sources, with one URL are still refused by the database.
-- [ ] `employerSourceJobs` gives one hit for a job holding both sources.
-- [ ] A board naming another role gets its own job; a caller's `mergeInto` wins over the provider's job.
-- [ ] `packages/db` and `packages/sources` checks pass; `db:generate` reports no changes.
+- [x] That job is then read by the liveness check, never pruned, and stays open after a takedown.
+- [x] A provider save of a URL an employer source holds stores nothing (`unchanged`).
+- [x] Two employer sources, or two provider sources, with one URL are still refused by the database.
+- [x] `employerSourceJobs` gives one hit for a job holding both sources.
+- [x] A board naming another role gets its own job; a caller's `mergeInto` wins over the provider's job.
+- [x] `packages/db` and `packages/sources` checks pass; `db:generate` reports no changes.
 
 ## Failure modes
 A database refusal surfaces to the caller as before. The board poll counts a failed save
