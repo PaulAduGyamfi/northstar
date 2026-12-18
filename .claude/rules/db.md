@@ -1041,6 +1041,17 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   closed by a takedown. A provider save that matches anything stores nothing. A reader that matches
   sources by URL must give one row per job (`employerSourceJobs` uses `DISTINCT ON`).
 
+- Profile scans (NS-530 slice 5, migrations 0189–0190) are `profile_scan` (one row per scanner
+  run and source: `ok` or the reader's refusal code, and a finding count that is 0 unless `ok`)
+  and `profile_finding` (its fixed codes, cleaned subjects of at most 100 characters and, on a
+  consistency or keyword finding, the profile), append-only (`approval_reject_change` triggers),
+  the scan the finding's candidate's own (a composite foreign key), written only through
+  `saveProfileScan` (`profile-scan-write.ts`), which checks each finding with the domain's
+  `ProfileFinding` first. Never page text, a README, a headline or About text. `profile.scanned`
+  and the `profile.scan` span carry the source, the outcome code and the count, never a subject
+  (a subject may be an employer name from Paul's profiles). `readLatestProfileScans` gives each
+  source's newest scan.
+
 ## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
 
 Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.

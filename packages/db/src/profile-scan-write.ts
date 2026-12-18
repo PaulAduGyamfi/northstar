@@ -4,7 +4,7 @@ import {
   ProfileFinding,
   type ProfileScanSource,
 } from "@northstar/domain";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db.js";
 import { profileFinding, profileScan } from "./profile-scan-schema.js";
@@ -86,6 +86,7 @@ export async function saveProfileScan(
       if (findings.length > 0) {
         await tx.insert(profileFinding).values(
           findings.map((f, position) => ({
+            candidateId: input.candidateId,
             scanId: scan.id,
             code: f.code,
             subject: f.subject,
@@ -131,15 +132,19 @@ export async function readLatestProfileScans(
     })
     .from(profileScan)
     .where(eq(profileScan.candidateId, candidateId))
+    // The id only makes the pick stable when two scans share a time; it doesn't mean newer.
     .orderBy(profileScan.source, desc(profileScan.createdAt), desc(profileScan.id));
   if (scans.length === 0) return [];
   const rows = await db
     .select()
     .from(profileFinding)
     .where(
-      inArray(
-        profileFinding.scanId,
-        scans.map((s) => s.id),
+      and(
+        eq(profileFinding.candidateId, candidateId),
+        inArray(
+          profileFinding.scanId,
+          scans.map((s) => s.id),
+        ),
       ),
     )
     .orderBy(asc(profileFinding.position));
@@ -152,17 +157,18 @@ export async function readLatestProfileScans(
         source,
         outcome: s.outcome,
         createdAt: s.createdAt,
+        // Parsed again on the way out: the table checks a code's shape, not its source.
         findings: rows
           .filter((r) => r.scanId === s.id)
-          .map(
-            (r) =>
-              ({
-                source,
-                code: r.code,
-                subject: r.subject,
-                profile: r.profile,
-              }) as ProfileFinding,
-          ),
+          .flatMap((r) => {
+            const parsed = ProfileFinding.safeParse({
+              source,
+              code: r.code,
+              subject: r.subject,
+              profile: r.profile,
+            });
+            return parsed.success ? [parsed.data as ProfileFinding] : [];
+          }),
       };
     })
     .sort((a, b) => (order.get(a.source) ?? 0) - (order.get(b.source) ?? 0));

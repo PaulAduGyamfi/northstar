@@ -21,6 +21,7 @@ import { createTestDb, sqlState } from "./test/pglite.js";
 
 const RESTRICT_VIOLATION = "23001";
 const CHECK_VIOLATION = "23514";
+const FOREIGN_KEY_VIOLATION = "23503";
 
 const exporter = new InMemorySpanExporter();
 beforeAll(() => {
@@ -146,6 +147,10 @@ describe("saveProfileScan (NS-530 slice 5)", () => {
       findings: GITHUB_FINDINGS,
     });
     expect(saved).toEqual({ ok: false, error: { kind: "FindingsOnRefusal" } });
+    expect(await db.select().from(profileScan)).toEqual([]);
+    expect(
+      await db.select().from(domainEvent).where(eq(domainEvent.type, "profile.scanned")),
+    ).toEqual([]);
   });
 
   it("refuses an outcome that isn't a code", async () => {
@@ -227,6 +232,24 @@ describe("profile scan tables (NS-530 slice 5)", () => {
     ).toBe(CHECK_VIOLATION);
   });
 
+  it("refuse a finding on another candidate's scan", async () => {
+    const [scan] = await db
+      .insert(profileScan)
+      .values({ candidateId, source: "github", outcome: "ok", findingCount: 1 })
+      .returning();
+    const [other] = await db.insert(candidate).values({ displayName: "Other" }).returning();
+    expect(
+      await sqlState(
+        db.insert(profileFinding).values({
+          candidateId: other?.id ?? "",
+          scanId: scan?.id ?? "",
+          code: "github_no_bio",
+          position: 0,
+        }),
+      ),
+    ).toBe(FOREIGN_KEY_VIOLATION);
+  });
+
   it("refuse a subject longer than 100 characters", async () => {
     const [scan] = await db
       .insert(profileScan)
@@ -235,6 +258,7 @@ describe("profile scan tables (NS-530 slice 5)", () => {
     expect(
       await sqlState(
         db.insert(profileFinding).values({
+          candidateId,
           scanId: scan?.id ?? "",
           code: "github_repo_no_license",
           subject: "x".repeat(101),

@@ -1,6 +1,6 @@
 {
-  "id": "d25f6f81-d248-45c2-9ea3-a7e38150df16",
-  "prevId": "688c8896-a3a1-4d35-8efa-e7046f5d1463",
+  "id": "e299486d-1682-4927-82b0-8441e7952dee",
+  "prevId": "7a5e9920-9fd4-412c-b389-2ccedc0e15c0",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -16139,6 +16139,12 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
+        "candidate_id": {
+          "name": "candidate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
         "scan_id": {
           "name": "scan_id",
           "type": "uuid",
@@ -16170,46 +16176,48 @@
           "notNull": true
         }
       },
-      "indexes": {
-        "profile_finding_scan_idx": {
-          "name": "profile_finding_scan_idx",
-          "columns": [
-            {
-              "expression": "scan_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
-        "profile_finding_scan_id_profile_scan_id_fk": {
-          "name": "profile_finding_scan_id_profile_scan_id_fk",
+        "profile_finding_candidate_id_candidate_id_fk": {
+          "name": "profile_finding_candidate_id_candidate_id_fk",
           "tableFrom": "profile_finding",
           "columnsFrom": [
-            "scan_id"
+            "candidate_id"
+          ],
+          "tableTo": "candidate",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "profile_finding_scan_same_candidate_fk": {
+          "name": "profile_finding_scan_same_candidate_fk",
+          "tableFrom": "profile_finding",
+          "columnsFrom": [
+            "scan_id",
+            "candidate_id"
           ],
           "tableTo": "profile_scan",
           "columnsTo": [
-            "id"
+            "id",
+            "candidate_id"
           ],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "profile_finding_scan_position_unique": {
+          "name": "profile_finding_scan_position_unique",
+          "columns": [
+            "scan_id",
+            "position"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "profile_finding_code_shape": {
@@ -16319,7 +16327,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "profile_scan_id_candidate_unique": {
+          "name": "profile_scan_id_candidate_unique",
+          "columns": [
+            "id",
+            "candidate_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "profile_scan_source_shape": {

@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { candidate } from "./schema.js";
 
 // Profile scans (NS-530 slice 5, PRF-001…005): one row per run and source, and the findings that
@@ -23,6 +33,8 @@ export const profileScan = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    // The finding's composite foreign key points here, so a finding's scan is its owner's own.
+    unique("profile_scan_id_candidate_unique").on(t.id, t.candidateId),
     index("profile_scan_candidate_source_idx").on(t.candidateId, t.source, t.createdAt),
     check(
       "profile_scan_source_shape",
@@ -41,9 +53,10 @@ export const profileFinding = pgTable(
   "profile_finding",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    scanId: uuid("scan_id")
+    candidateId: uuid("candidate_id")
       .notNull()
-      .references(() => profileScan.id),
+      .references(() => candidate.id),
+    scanId: uuid("scan_id").notNull(),
     // A code of the scan's own source; plain code checks which (ProfileFinding, `packages/domain`).
     code: text("code").notNull(),
     // At most 100 characters, cleaned by findingSubject; null when the code says it all.
@@ -54,7 +67,13 @@ export const profileFinding = pgTable(
     position: integer("position").notNull(),
   },
   (t) => [
-    index("profile_finding_scan_idx").on(t.scanId, t.position),
+    // The scan is the finding's own candidate's.
+    foreignKey({
+      name: "profile_finding_scan_same_candidate_fk",
+      columns: [t.scanId, t.candidateId],
+      foreignColumns: [profileScan.id, profileScan.candidateId],
+    }),
+    unique("profile_finding_scan_position_unique").on(t.scanId, t.position),
     check("profile_finding_code_shape", sql`${t.code} ~ '^[a-z][a-z_]{0,39}$'`),
     check(
       "profile_finding_subject_shape",
