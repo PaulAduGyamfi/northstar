@@ -48,9 +48,11 @@ in the relevant issue or ADR. This sheet grants no authority to send, buy or pub
 ## ADR decisions to record
 
 The [December inventory](../adr/acceptance-batch-2026-12.md) counted 79 files,
-including both 0072 and 0072a. ADR-0079 brings the total to 80. Of those, 61 are
-accepted, 15 proposed, three have no status and one was rejected (0027).
-The table groups all 18 pending entries. It leaves every status unchanged.
+including both 0072 and 0072a. With 0079 and 0080, the
+[snapshot at `8a8bfdbb`](https://github.com/PaulAduGyamfi/northstar/tree/8a8bfdbb130ef45a8578277cd8886b95849cde75/docs/adr)
+has 81 decisions. Of those, 61 are accepted, 16 proposed, three have no status
+and one was rejected (0027). The table groups all 19 pending entries and leaves
+every status unchanged.
 
 | Group | ADRs | Recommended disposition |
 | --- | --- | --- |
@@ -58,6 +60,7 @@ The table groups all 18 pending entries. It leaves every status unchanged.
 | LinkedIn | [0063](../adr/0063-linkedin-email-alerts.md), [0070](../adr/0070-linkedin-recovery.md), [0077](../adr/0077-no-background-linkedin.md) | Accept email ingestion and the background prohibition together. Retain only employer recovery from 0070. Record that 0077 supersedes 0068 and the background portions of 0069 and 0070. |
 | Approval defaults | 0050, 0053 | Decide separately for new accounts. These describe local defaults for profile-only applications and fixed-text work. A Gmail draft still requires the user to send it. |
 | School and negated questions | [0079](../adr/0079-general-filler-school-and-negated-questions.md) | Verify that an ambiguous school stays blank and that a negated question uses only the user's answer for that application with unchanged wording and choices. |
+| Extension access | 0080 | Decide whether to replace the one-time code. Until then, keep the current grant and verify that an extension token alone cannot read an application package. |
 | Existing handoffs and grants | 0049, 0051, 0052, 0061 | Review cover-letter uploads, page-bound filling, scoped write grants and human verification together. Document the current sending boundary alongside them. |
 | Interface | 0045, 0058 | Accept Daylight first, then record the superseded visual direction in a new decision. |
 | Source observations | 0060 | Confirm the distinction between a feed observation and an employer-board observation of the same job. |
