@@ -604,6 +604,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         page: GenericFormPage;
         getMethod: boolean;
         leverPress?: boolean;
+        undrawn?: number;
       }
     | { kind: "other"; ashbyProblem?: string; genericProblem?: string }
   > {
@@ -678,6 +679,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       page: generic.page,
       getMethod: facts.getMethod,
       leverPress,
+      undrawn: generic.undrawn,
     };
   }
 
@@ -1073,6 +1075,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         lastProblem = problem ?? null;
         return { kind: "page", url: page.url() };
       }
+      // Reads while opening are quiet, so the count is set here, once, for the form Paul is shown.
+      if (now.undrawn !== undefined)
+        trace.getActiveSpan()?.setAttribute(UNDRAWN_FIELDS, now.undrawn);
       approvedPage = formUrl;
       form = {
         index: now.index,
