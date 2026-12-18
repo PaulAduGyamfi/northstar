@@ -576,7 +576,8 @@ is sent. They need your Claude key in `.env.app`.
 8. **Decide the decisions still open.** You accepted the December batch on 2026-12-18 (#1352;
    [the record](../adr/acceptance-batch-2026-12.md)). Still open: [the observability
    stack](../adr/0008-observability-stack.md), which is only partly built (accept it as the
-   direction or narrow it), and two newer ones, ADR-0079 and ADR-0080. Also say whether ADR-0068
+   direction or narrow it), and two newer ones, [ADR-0079](../adr/0079-general-filler-school-and-negated-questions.md)
+   and [ADR-0080 on label fills](../adr/0080-label-fill-ticks-picks-and-fills-job-dates.md). Also say whether ADR-0068
    and ADR-0069 should now read superseded by ADR-0077. About 10 minutes.
 9. **AI helpers.** Picking a sign-in code from an email (#164) and drafting your one-line
     summary (#166) are on by default with a Claude key; pause either on Status. Resume rewording

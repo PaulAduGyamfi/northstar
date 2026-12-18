@@ -19,10 +19,10 @@ Docs only:
 - The beta runbook's step names what is still open.
 
 ## Acceptance criteria
-- [ ] Every ADR in the batch's ready list starts its status with "Accepted by Paul on 2026-12-18".
-- [ ] 0045 reads Superseded by 0058, and 0008 is unchanged.
-- [ ] No already-accepted ADR is edited.
-- [ ] `apps/web` `src/setup-guide.test.ts` passes.
+- [x] Every ADR in the batch's ready list starts its status with "Accepted by Paul on 2026-12-18".
+- [x] 0045 reads Superseded by 0058, and 0008 is unchanged.
+- [x] No already-accepted ADR is edited.
+- [x] `apps/web` `src/setup-guide.test.ts` passes.
 
 ## Failure modes
 None: docs only.

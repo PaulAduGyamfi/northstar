@@ -14,7 +14,7 @@ Counted on `main` on 2026-12-18 from each file's status line, after the batch.
 | Status | Count |
 |---|---|
 | Accepted | 79 |
-| Proposed | 3 (0008; 0079 and 0080, written after this batch) |
+| Proposed | 3 (0008; 0079 and `0080-label-fill-…`, written after this batch) |
 | Superseded | 1 (0045, by 0058) |
 | Rejected | 1 (0027, Gmail labels) |
 | **Total** | **84** |
@@ -59,7 +59,11 @@ Paul's approval covered these as the list proposed: 0045 superseded, 0008 left a
   the parts of 0069 and 0070 that used its background request. Their own status lines weren't in
   this batch: changing an accepted ADR asks Paul, so saying so there is a follow-up for him.
 - 0076 (model tiers) was accepted by Paul on 2026-12-17, so it wasn't listed.
-- 0079 and 0080 were written after this batch was prepared; they stay Proposed until Paul answers
-  them on their own.
+- 0079 (`0079-general-filler-school-and-negated-questions.md`) and
+  `0080-label-fill-ticks-picks-and-fills-job-dates.md` were written after this batch was prepared;
+  they stay Proposed until Paul answers them on their own.
+- Two files share number 0080: `0080-one-click-extension-fill.md` (Accepted) and
+  `0080-label-fill-ticks-picks-and-fills-job-dates.md` (Proposed). There is no 0082: it was
+  renumbered to 0083.
 - Two files share number 0072 (`0072-calendar-and-press-evidence.md` and
   `0072a-web-browser-tests.md`). Both are Accepted.
