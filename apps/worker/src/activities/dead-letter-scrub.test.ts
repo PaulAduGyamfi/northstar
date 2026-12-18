@@ -20,7 +20,9 @@ import { createSweepActivities } from "./sweep.js";
 // may reach the workflow's history.
 
 const CANDIDATE = "00000000-0000-4000-8000-0000000000c1";
-const leak = () => new Error("duplicate key (email)=(jane@example.com)");
+// Its own class, so a test passes only when the failure came from the stubbed write.
+class LeakError extends Error {}
+const leak = () => new LeakError("duplicate key (email)=(jane@example.com)");
 // Ports whose every function throws that error.
 const ports = new Proxy(
   {},
@@ -105,7 +107,7 @@ describe("the dead-letter activities", () => {
     "%s fails a database error by its class only, still retryable",
     async (_n, run) => {
       await expect(run()).rejects.toMatchObject({
-        message: "Error",
+        message: "LeakError",
         type: "StepError",
         nonRetryable: false,
       });
