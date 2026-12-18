@@ -70,19 +70,24 @@ async function readSite(deps: FetchDeps, rawUrl: string): Promise<ProfileSiteRea
   // Declared before any read.
   if (companySiteTerms(asked).terms === "prohibited") return { ok: false, reason: "terms" };
 
-  const blocked = await robotsBlock(deps, url.hostname);
+  // Every fetch keeps the host out of its span: Paul's own domain names him.
+  const blocked = await robotsBlock(deps, url.hostname, true);
   if (blocked) return { ok: false, reason: blocked };
 
-  const page = await fetched(() => safeFetch(deps, asked));
+  const page = await fetched(() => safeFetch(deps, asked, { hideHost: true }));
   if (!page.ok) return page;
   const p = page.value;
   // The page must end on the same site: safeFetch follows redirects itself, so a page that ended
   // elsewhere was read but is dropped here, unaudited.
-  const host = new URL(p.url).hostname;
-  if (!sameSite(host, url.hostname)) return { ok: false, reason: "off_domain" };
+  const ended = new URL(p.url);
+  const host = ended.hostname;
+  // A redirect may name a port the typed URL couldn't: that is another server, not this site.
+  if (!sameSite(host, url.hostname) || ended.port !== "") {
+    return { ok: false, reason: "off_domain" };
+  }
   // A page served by the other name answers to that host's own robots.txt too.
   if (host !== url.hostname) {
-    const otherBlocked = await robotsBlock(deps, host);
+    const otherBlocked = await robotsBlock(deps, host, true);
     if (otherBlocked) return { ok: false, reason: otherBlocked };
   }
   if (p.status !== 200) return { ok: false, reason: "http_error" };

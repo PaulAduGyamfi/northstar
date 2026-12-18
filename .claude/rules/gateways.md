@@ -267,8 +267,10 @@ and never hand its `gmail.modify` token to code that reads mail.
   (`profile-scan/site-read.ts`): the one https URL he typed, on his click, terms declared first,
   robots.txt asked first (`robotsBlock`, shared with the company read), through `safeFetch`, and
   dropped unless it ends on the same host or its `www.` name (whose robots.txt is asked too). A
-  shared host is allowed (it is his page), an http: address is never read (`site_not_https`), and
-  only `auditSiteHtml` reads the page: never store, log or follow anything in it.
+  shared host is allowed (it is his page), an http: address is never read (`site_not_https`), a
+  redirect to a port is another site, every fetch passes `hideHost` (his domain names him, so
+  its span says `hidden`), and only `auditSiteHtml` reads the page: never store, log or follow
+  anything in it.
 
 For every gateway (the Apply Gateway now, the others when they land):
 

@@ -67,9 +67,12 @@ export function robotsAllowsHome(robots: string): boolean {
 export async function robotsBlock(
   deps: FetchDeps,
   host: string,
+  hideHost = false,
 ): Promise<"robots_disallow" | "robots_unreadable" | "fetch_refused" | "unreachable" | null> {
   const url = `https://${host}/robots.txt`;
-  const robots = await fetched(() => safeFetch(deps, url, { maxBytes: ROBOTS_MAX_BYTES }));
+  const robots = await fetched(() =>
+    safeFetch(deps, url, { maxBytes: ROBOTS_MAX_BYTES, hideHost }),
+  );
   if (!robots.ok) return robots.reason;
   const r = robots.value;
   if (new URL(r.url).hostname !== host) return null;

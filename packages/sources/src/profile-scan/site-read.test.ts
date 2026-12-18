@@ -1,4 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { fakeWeb } from "../test/fake-web.js";
 import { MAX_SITE_URL, readProfileSite } from "./site-read.js";
 
@@ -9,6 +15,15 @@ const SITE = "https://alex.example.com/about";
 const ROBOTS = "https://alex.example.com/robots.txt";
 const HTML = "<title>Alex Example</title><p>Backend engineer.</p>";
 const PAGE = { body: HTML };
+
+const exporter = new InMemorySpanExporter();
+beforeAll(() => {
+  trace.setGlobalTracerProvider(
+    new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+  );
+});
+afterAll(() => trace.disable());
+beforeEach(() => exporter.reset());
 
 describe("readProfileSite", () => {
   it("asks robots.txt first, then reads the page's HTML with where it ended", async () => {
@@ -92,6 +107,36 @@ describe("readProfileSite", () => {
       { ok: false, reason: "http_error" },
       { ok: false, reason: "not_html" },
     ]);
+  });
+
+  it("drops a page a redirect moved to another port of the same host", async () => {
+    const web = fakeWeb({
+      [SITE]: { status: 302, location: "https://alex.example.com:8443/about" },
+      "https://alex.example.com:8443/about": PAGE,
+    });
+    expect(await readProfileSite(web.deps, SITE)).toEqual({ ok: false, reason: "off_domain" });
+  });
+
+  it("keeps the site's host and page out of every span", async () => {
+    const www = "https://www.alex.example.com/about";
+    const web = fakeWeb({ [SITE]: { status: 301, location: www }, [www]: PAGE });
+    await readProfileSite(web.deps, SITE);
+    const spans = exporter.getFinishedSpans();
+    expect(spans.map((s) => s.name).sort()).toEqual([
+      "profile.site_read",
+      "source.fetch",
+      "source.fetch",
+      "source.fetch",
+    ]);
+    const fetches = spans.filter((s) => s.name === "source.fetch");
+    expect(fetches.map((s) => s.attributes["server.address"])).toEqual([
+      "hidden",
+      "hidden",
+      "hidden",
+    ]);
+    const all = JSON.stringify(spans.map((s) => s.attributes));
+    expect(all).not.toContain("alex");
+    expect(all).not.toContain("Backend engineer");
   });
 
   it("answers fetch_refused for a site on a private address", async () => {
