@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 // The route governance check (NS-502): every LLM route keeps its prompt in the prompt store,
@@ -131,7 +131,10 @@ const IS_TEST = /\.test\.tsx?$/;
 function walk(dir: string, root: string, files: SourceFile[]): void {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
-    if (statSync(path).isDirectory()) {
+    const stat = lstatSync(path);
+    // Never follow a symlink: it could lead out of the source tree (to private/ or data/).
+    if (stat.isSymbolicLink()) continue;
+    if (stat.isDirectory()) {
       if (!SKIP_DIRS.has(entry)) walk(path, root, files);
     } else if (IS_SOURCE.test(entry) && !IS_TEST.test(entry) && !entry.endsWith(".d.ts")) {
       files.push({ path: relative(root, path), text: readFileSync(path, "utf8") });

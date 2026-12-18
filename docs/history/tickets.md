@@ -303,8 +303,8 @@ records real ones. The route stays on the top tier, pinned in the tier test (ADR
 
 ## NS-502 a tripwire for ungoverned LLM routes
 
-`evals/src/route-governance.ts` scans `packages/*/src` and `apps/*/src` (tests, `dist` and
-`packages/llm` skipped) for route definitions and lists each problem with its file and route: an
+`evals/src/route-governance.ts` scans `packages/*/src` and `apps/*/src` (tests, `test/` folders,
+`dist` and symlinks skipped) for route definitions and lists each problem with its file and route: an
 inline prompt instead of `loadPrompt("<route>", …)`, no `packages/prompts/prompts/<route>/`, no
 `evals/<route>/cases.jsonl`, no entry in `evals/src/routes.ts`, or no pin in
 `evals/src/tier-pins.ts`. It also names any registered eval whose route the scan didn't find, so
