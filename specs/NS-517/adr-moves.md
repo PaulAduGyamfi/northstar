@@ -23,7 +23,7 @@ waits on a choice. Docs only: no code changes.
    - The status names the decision and who made it: Paul, in this ticket's session on 2026-12-18
      ("Accept option 1"). Auto mode refused the edit while the only source was the orchestrator's
      relay, so the record waited for his own word.
-   - A short note says why option 2 was rejected: token-only matching on Copilot pages would hand
+   - A short note says why option 2 was rejected: token-only matching on by-hand and Copilot pages would hand
      Paul's whole stored form profile to anyone with the token and a page address, with no
      approval for that application.
    - Options 3 and 4 are not taken.
@@ -31,11 +31,16 @@ waits on a choice. Docs only: no code changes.
 3. **"Amended by" lines.** ADR-0019, ADR-0029, ADR-0030 and ADR-0048 name ADR-0080 (option 1)
    and the part it changes.
 4. **The Udemy eval's allowed names stay as they are.**
+5. **ADR-0081: Accepted as written** (Paul in this ticket's session, 2026-12-18: "Accept ADR-0081"):
+   the Publish Gateway for the Career DNA share card, outside `packages/gateways`. ADR-0002 gains
+   an "Amended by: ADR-0081" line for its items 3 and 4. ADR-0080 doesn't amend ADR-0002, so it
+   isn't named there.
 
 ## Acceptance criteria
 - [x] ADR-0076 holds the three PRs' text and no stale cover-letter line.
 - [x] ADR-0080 reads Accepted, option 1, with the reason option 2 was rejected.
 - [x] The four ADRs name ADR-0080 in "Amended by".
+- [x] ADR-0081 reads Accepted, and ADR-0002 names it in "Amended by".
 - [x] `scripts/check-personal-data.sh` passes on every changed file.
 
 ## Out of scope

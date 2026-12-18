@@ -3,8 +3,10 @@
 **Status:** Accepted, option 2 (Paul, by delegation to the orchestrator on 2026-11-27) ·
 **Date:** 2026-11-26 · **Amends:** ADR-0019's "no reads" consequence, only for the 2 minutes after
 Paul's own click · **Amended by:** ADR-0080 (option 1, the armed window): Paul's click in the web
-app arms the application for 10 minutes in place of issuing a grant, and the extension's request
-from that application's page reads it once. The grant and pasted code stay as the fallback.
+app arms the application for 10 minutes in place of issuing a grant, and one request with the
+extension token and a page address that passes the code flow's page rule reads it once. Inside the
+arm a leaked token could make that read; outside an arm a leaked token still reads nothing. The
+grant and pasted code stay as the fallback.
 
 > **Accepted: option 2, a one-time grant from Paul's session.** A leaked extension token alone
 > still reads nothing. Options 1 and 3 are not chosen.

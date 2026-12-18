@@ -10,7 +10,7 @@ by-label fill is built and is covered the same way)
 > **Accepted: option 1, the armed window.** A click in the web app arms one application for 10
 > minutes. Outside an arm, the extension token alone reads nothing.
 >
-> **Option 2 is rejected.** Token-only matching on Copilot pages would hand Paul's whole stored
+> **Option 2 is rejected.** Token-only matching on by-hand and Copilot pages would hand Paul's whole stored
 > profile for forms to anyone holding the token and one page address. Nothing in that profile was
 > approved for that application. Options 3 and 4 are not taken: option 3 saves little of the
 > pasting, and option 4 keeps the paste on nearly every application.
@@ -185,7 +185,7 @@ Paul approved for that application.
 ### 4. Not taken: keep the code (ADR-0030)
 The safest choice, with today's extra steps.
 
-### Whichever of options 1 to 3 is chosen
+### Shared rules (written for options 1 to 3; they apply to option 1)
 - **Popup only, after the click.**
   - The match is requested only from the popup's "Fill this form" handler. It is never sent from
     the service worker or because a content script sent a message.

@@ -161,11 +161,14 @@ tokens priced at `pricing.ts`; "New cost" is the run's own.
 | `cover-letter` | mid | 6/6 (v2) | 6/6 (v2) | $0.055 | $0.020 | moved (NS-506) |
 | `udemy-section-skills` | small | 3/6 (real) | 4/6 | $0.011 | $0.0003 | moved (NS-513) |
 
+The rows marked (NS-506) and (NS-513) were recorded in wave 2, inside its own budget (see below);
+NS-480's description of the table and its totals exclude them.
+
 A route that stayed keeps its Opus fixtures and baseline. Mail-classify's baseline was raised to
 its replayed 33/33 (Paul's decision), with the replay's tokens and cost. Cover-letter's real Opus run passed 3 of
 6: all three misses ask follow-up questions the case doesn't expect, and none lets a planted word
 into the letter. Committing it would have lowered the baseline from its hand-written 6/6, so the
-hand-written fixtures and baseline stayed until Paul decided (#1219). The Sonnet comparison used
+hand-written fixtures and baseline stayed (#1219) until NS-483's prompt v2 replaced them. The Sonnet comparison used
 the real 3/6, and Sonnet scored below it either way. Since then NS-483's prompt v2 recorded 6/6 on
 Opus, and NS-506 recorded it 6/6 on Sonnet and moved the route to `mid` (the v2 row above; see
 below).
