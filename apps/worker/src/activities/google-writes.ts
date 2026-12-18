@@ -4,6 +4,7 @@ import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
 import { GOOGLE_WRITES_ATTEMPTS } from "../workflows/types.js";
 import { BEAT_MS } from "./apply.js";
+import { scrubbed } from "./pipeline.js";
 
 // Putting what Paul approved in place with the stored write grant (NS-415 slice 3, ADR-0052 item
 // 5), on the `pipeline` pool: every few minutes one loop puts approved replies in his Gmail drafts
@@ -172,19 +173,22 @@ export function createGoogleWritesActivities(ports: GoogleWritesPorts) {
     },
     // A pass that failed all its attempts (RES-007), or a grant this worker can't open: one
     // letter per workflow run each.
-    async recordGoogleWritesFailure(args: {
-      candidateId: string;
-      what: string;
-      key: string;
-      why?: string;
-    }): Promise<void> {
-      const candidateId = candidate(args.candidateId);
-      const what = readWhat(args.what);
-      const why = args.why ?? "failed";
-      if (why !== "failed" && why !== "unreadable") throw invalid("why is failed or unreadable");
-      const result = await ports.recordLetter({ candidateId, what, key: args.key, why });
-      if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
-    },
+    // Only the error's class reaches Temporal's history (NS-541), as for the passes.
+    recordGoogleWritesFailure: scrubbed(
+      async (args: {
+        candidateId: string;
+        what: string;
+        key: string;
+        why?: string;
+      }): Promise<void> => {
+        const candidateId = candidate(args.candidateId);
+        const what = readWhat(args.what);
+        const why = args.why ?? "failed";
+        if (why !== "failed" && why !== "unreadable") throw invalid("why is failed or unreadable");
+        const result = await ports.recordLetter({ candidateId, what, key: args.key, why });
+        if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
+      },
+    ),
   };
 }
 

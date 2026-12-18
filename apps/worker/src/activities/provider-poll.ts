@@ -5,6 +5,7 @@ import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
 import { PROVIDER_POLL_ATTEMPTS } from "../workflows/types.js";
 import { BEAT_MS } from "./apply.js";
+import { scrubbed } from "./pipeline.js";
 
 // The job-data provider's poll (NS-527): a pass asks the provider once for the day's new postings
 // matching Paul's stored preferences (`providerPass`), saves them through the usual dedupe and
@@ -86,11 +87,14 @@ export function createProviderPollActivities(ports: ProviderPollPorts) {
     },
 
     // A pass that failed all its attempts (RES-007): one letter per run.
-    async recordProviderPollFailure(args: { candidateId: string; key: string }): Promise<void> {
-      const candidateId = candidate(args.candidateId);
-      const result = await ports.recordLetter({ candidateId, key: args.key });
-      if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
-    },
+    // Only the error's class reaches Temporal's history (NS-541), as for the passes.
+    recordProviderPollFailure: scrubbed(
+      async (args: { candidateId: string; key: string }): Promise<void> => {
+        const candidateId = candidate(args.candidateId);
+        const result = await ports.recordLetter({ candidateId, key: args.key });
+        if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
+      },
+    ),
   };
 
   async function runPass(candidateId: CandidateId): Promise<ProviderPollPass> {

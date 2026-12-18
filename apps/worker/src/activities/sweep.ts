@@ -32,24 +32,27 @@ export function createSweepActivities(sweep: Sweep, db: Db) {
     ),
     // Records a pass that failed all its attempts. `key` names the workflow run and pass, so a
     // retried call stores one letter.
-    async recordSweepFailure(args: { candidateId: string; key: string }): Promise<void> {
-      const candidateId = candidate(args.candidateId);
-      const result = await recordDeadLetter(db, {
-        candidateId,
-        kind: "apply.stale_sweep",
-        subject: `candidate:${candidateId}`,
-        reasonCode: "sweep_failed",
-        attempts: SWEEP_ATTEMPTS,
-        idempotencyKey: args.key,
-      });
-      // A malformed letter is a bug in this code, not a passing fault: don't retry it.
-      if (!result.ok) {
-        throw ApplicationFailure.nonRetryable(
-          `invalid dead letter: ${result.error.field}`,
-          "InvalidInput",
-        );
-      }
-    },
+    // Only the error's class reaches Temporal's history (NS-541), as for the passes.
+    recordSweepFailure: scrubbed(
+      async (args: { candidateId: string; key: string }): Promise<void> => {
+        const candidateId = candidate(args.candidateId);
+        const result = await recordDeadLetter(db, {
+          candidateId,
+          kind: "apply.stale_sweep",
+          subject: `candidate:${candidateId}`,
+          reasonCode: "sweep_failed",
+          attempts: SWEEP_ATTEMPTS,
+          idempotencyKey: args.key,
+        });
+        // A malformed letter is a bug in this code, not a passing fault: don't retry it.
+        if (!result.ok) {
+          throw ApplicationFailure.nonRetryable(
+            `invalid dead letter: ${result.error.field}`,
+            "InvalidInput",
+          );
+        }
+      },
+    ),
   };
 }
 

@@ -409,15 +409,18 @@ export function createNotifyActivities(ports: NotifyPorts) {
     ),
     // Records a pass that failed all its attempts. `key` names the workflow run, so every failing
     // pass of one run stores one letter, not one a minute.
-    async recordNotifyFailure(args: { candidateId: string; key: string }): Promise<void> {
-      const candidateId = candidate(args.candidateId);
-      await ports.deadLetter(candidateId, {
-        subject: `candidate:${candidateId}`,
-        reasonCode: "notify_failed",
-        key: args.key,
-        attempts: NOTIFY_ATTEMPTS,
-      });
-    },
+    // Only the error's class reaches Temporal's history (NS-541), as for the passes.
+    recordNotifyFailure: scrubbed(
+      async (args: { candidateId: string; key: string }): Promise<void> => {
+        const candidateId = candidate(args.candidateId);
+        await ports.deadLetter(candidateId, {
+          subject: `candidate:${candidateId}`,
+          reasonCode: "notify_failed",
+          key: args.key,
+          attempts: NOTIFY_ATTEMPTS,
+        });
+      },
+    ),
   };
 }
 

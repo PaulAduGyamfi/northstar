@@ -7,6 +7,7 @@ import type { JobPipelineSetting } from "../features.js";
 import type { PipelineInput } from "../workflows/pipeline-plan.js";
 import type { SubmissionInput } from "../workflows/submission.js";
 import { STARTER_ATTEMPTS } from "../workflows/types.js";
+import { scrubbed } from "./pipeline.js";
 
 // The job pipeline's starter pass (NS-280 slice 3), on the `pipeline` pool: while Paul has turned
 // the job pipeline on (in the app since NS-319, else WORKER_JOB_PIPELINE), it queues ready jobs in the queue band (queueReadyJobs: at most the daily
@@ -247,11 +248,14 @@ export function createStarterActivities(ports: StarterPorts) {
     },
 
     // A pass that failed all its attempts (RES-007): one letter per workflow run.
-    async recordStarterFailure(args: { candidateId: string; key: string }): Promise<void> {
-      const candidateId = candidate(args.candidateId);
-      const result = await ports.recordLetter({ candidateId, key: args.key });
-      if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
-    },
+    // Only the error's class reaches Temporal's history (NS-541), as for the passes.
+    recordStarterFailure: scrubbed(
+      async (args: { candidateId: string; key: string }): Promise<void> => {
+        const candidateId = candidate(args.candidateId);
+        const result = await ports.recordLetter({ candidateId, key: args.key });
+        if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
+      },
+    ),
   };
 }
 

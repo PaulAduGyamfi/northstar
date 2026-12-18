@@ -4,6 +4,7 @@ import type { PrepPlanReport } from "@northstar/funnel";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
 import { PREP_PLAN_ATTEMPTS } from "../workflows/types.js";
+import { scrubbed } from "./pipeline.js";
 
 // Interview prep planning in the worker (NS-355 slice 2, CAL-003), on the `pipeline` pool: every
 // hour, one pass proposes prep for each confirmed, upcoming interview with no proposal yet and files
@@ -98,11 +99,14 @@ export function createPrepPlanActivities(ports: PrepPlanPorts) {
           }
         });
     },
-    async recordPrepPlanFailure(input: { candidateId: string; key: string }): Promise<void> {
-      const candidateId = candidate(input.candidateId);
-      if (!/^prep_plan:[A-Za-z0-9-]+$/.test(input.key)) throw invalid("key is not a pass key");
-      await ports.recordLetter({ candidateId, key: input.key });
-    },
+    // Only the error's class reaches Temporal's history (NS-541), as for the passes.
+    recordPrepPlanFailure: scrubbed(
+      async (input: { candidateId: string; key: string }): Promise<void> => {
+        const candidateId = candidate(input.candidateId);
+        if (!/^prep_plan:[A-Za-z0-9-]+$/.test(input.key)) throw invalid("key is not a pass key");
+        await ports.recordLetter({ candidateId, key: input.key });
+      },
+    ),
   };
 }
 

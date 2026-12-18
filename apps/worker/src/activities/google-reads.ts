@@ -7,6 +7,7 @@ import { ApplicationFailure } from "@temporalio/common";
 import { PERMANENT, permanentReason } from "../permanent.js";
 import { GOOGLE_READS_ATTEMPTS } from "../workflows/types.js";
 import { BEAT_MS } from "./apply.js";
+import { scrubbed } from "./pipeline.js";
 
 // Reading Gmail and Calendar on its own (NS-320 slice 3, ADR-0040 item 6), on the `pipeline` pool:
 // each pass swaps Paul's stored read-only grant for an access token held in this pass only, then
@@ -283,21 +284,24 @@ export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
     // A pass that failed all its attempts (RES-007): one letter per workflow run.
     // `why` is "unreadable" for a stored grant this worker can't open (its vault key isn't the
     // API's, or the copy changed): passes keep asking nothing, so a letter is the visible item.
-    async recordGoogleReadsFailure(args: {
-      candidateId: string;
-      what: string;
-      key: string;
-      why?: string;
-    }): Promise<void> {
-      const candidateId = candidate(args.candidateId);
-      const what = readWhat(args.what);
-      const why = args.why ?? "failed";
-      if (why !== "failed" && why !== "unreadable" && why !== "refused") {
-        throw invalid("why is failed, unreadable or refused");
-      }
-      const result = await ports.recordLetter({ candidateId, what, key: args.key, why });
-      if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
-    },
+    // Only the error's class reaches Temporal's history (NS-541), as for the passes.
+    recordGoogleReadsFailure: scrubbed(
+      async (args: {
+        candidateId: string;
+        what: string;
+        key: string;
+        why?: string;
+      }): Promise<void> => {
+        const candidateId = candidate(args.candidateId);
+        const what = readWhat(args.what);
+        const why = args.why ?? "failed";
+        if (why !== "failed" && why !== "unreadable" && why !== "refused") {
+          throw invalid("why is failed, unreadable or refused");
+        }
+        const result = await ports.recordLetter({ candidateId, what, key: args.key, why });
+        if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
+      },
+    ),
   };
 }
 
