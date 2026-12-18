@@ -1,38 +1,30 @@
 # ADR acceptance batch, December 2026
 
-For Paul, so he can accept shipped decisions in one pass (NS-474, #1195; updated by NS-500, #1258). No ADR's status was
-changed for this list. An accepted ADR needs Paul's own word (ADR-0016), so each status line stays
-as it is until he answers.
+Prepared for Paul so he could accept shipped decisions in one pass (NS-474, #1195; updated by
+NS-500, #1258). **Done on 2026-12-18 (NS-535, #1352):** Paul approved the batch ("i aprove
+allll", confirmed by him in the agent's session). Every ADR under "Accepted in this batch" now
+reads Accepted, ADR-0045 reads Superseded by ADR-0058, and ADR-0008 stays Proposed (below).
 
-Counted on `main` on 2026-12-18 from each file's status line.
+Counted on `main` on 2026-12-18 from each file's status line, after the batch.
 
 ## The count
 
-79 ADR files in `docs/adr/`, not counting this list (0072 has two files, `0072-` and `0072a-`).
+84 ADR files in `docs/adr/`, not counting this list (0072 has two files, `0072-` and `0072a-`).
 
 | Status | Count |
 |---|---|
-| Accepted | 61 |
-| Proposed | 14 |
+| Accepted | 79 |
+| Proposed | 3 (0008; 0079 and 0080, written after this batch) |
+| Superseded | 1 (0045, by 0058) |
 | Rejected | 1 (0027, Gmail labels) |
-| No status line | 3 |
-| **Total** | **79** |
+| **Total** | **84** |
 
-The status line is written five ways:
+## Accepted in this batch
 
-| Format | Files |
-|---|---|
-| `**Status:** Accepted · **Date:** …` | 55 |
-| `Status: …` (plain, such as `Status: Accepted`) | 8 |
-| A first line that starts with the status (`Accepted for NS-431.`) | 12 |
-| `Status — Proposed` | 1 (0061) |
-| No status line | 3 (0066, 0067, 0075) |
+Each of these read Proposed, or had no status line, while its decision was built and on `main`.
+Its status line now starts "Accepted by Paul on 2026-12-18" and keeps the old wording after it.
 
-## Ready to accept: the code is merged
-
-Each of these reads Proposed, or has no status line, but its decision is built and on `main`.
-
-| ADR | Decision | Status line now | Merged in | Where it lives |
+| ADR | Decision | Status line before | Merged in | Where it lives |
 |---|---|---|---|---|
 | 0049 | The general filler may upload Paul's cover letter | Proposed | #912, #925 (NS-390) | `packages/domain/src/file-labels.ts`, `packages/db/src/generic-package-approval.ts` |
 | 0050 | Send applications built only from Paul's own details | Proposed (decided by Paul) | #973 (NS-407), #990 (NS-416) | `PROFILE_RULE_NAME` in `packages/domain/src/approval.ts` |
@@ -50,20 +42,24 @@ Each of these reads Proposed, or has no status line, but its decision is built a
 | 0077 | Nothing loads LinkedIn in the background (supersedes 0068, and the parts of 0069 and 0070 that used its request) | Proposed (first line) | #1210, #1215 (NS-476), #1218 (NS-481) | `apps/api/src/manual-scan.ts`; the extension asks for no `www.linkedin.com` access since 0.6.0 |
 | 0078 | Send headless only on job sites with a provable receipt | `Status: Proposed` | #1221 (NS-477), amended by #1234 (NS-488) | `headlessSendSite` in `packages/domain/src/preparable.ts`, `submitGeneric` in `packages/gateways` |
 
-## Needs a decision, not just a yes
+## Not accepted
+
+Paul's approval covered these as the list proposed: 0045 superseded, 0008 left as it is.
 
 | ADR | Decision | What is built | What to decide |
 |---|---|---|---|
-| 0008 | Observability stack, OpenTelemetry first | Partly. The local Grafana LGTM container (`docker-compose.yml`) and in-process spans through `@opentelemetry/api` across the apps. | Not built: no exporter or SDK sends the spans to that container, no Temporal OpenTelemetry interceptors, no error tracker, and no `ops/` folder of dashboards or alerts. Accept it as the direction, or narrow it to what is built. |
-| 0045 | Obsidian dark look and three-tab dock | Partly, and partly replaced. Tailwind on the tokens, bundled Inter, `src/ui.tsx` and `src/segmented.tsx` remain. Its PR was #757 (NS-366); on `main` its files arrived with #768. | ADR-0058 (Daylight, #1066) replaced its visual decisions, and the navigation is now five tabs. Mark it superseded by 0058 rather than accepted, once 0058 itself is accepted. |
+| 0008 | Observability stack, OpenTelemetry first | Partly. The local Grafana LGTM container (`docker-compose.yml`) and in-process spans through `@opentelemetry/api` across the apps. | Not built: no exporter or SDK sends the spans to that container, no Temporal OpenTelemetry interceptors, no error tracker, and no `ops/` folder of dashboards or alerts. **Left Proposed**, since it is only partly built. Accept it as the direction later, or narrow it to what is built. |
+| 0045 | Obsidian dark look and three-tab dock | Partly, and partly replaced. Tailwind on the tokens, bundled Inter, `src/ui.tsx` and `src/segmented.tsx` remain. Its PR was #757 (NS-366); on `main` its files arrived with #768. | ADR-0058 (Daylight, #1066) replaced its visual decisions, and the navigation is now five tabs. **Marked Superseded by ADR-0058** in this batch. |
 
 ## Notes
 
-- The three files with no status line (0066, 0067, 0075) are built. When Paul accepts them, adding a
-  `**Status:** Accepted` line brings them in line with the rest.
-- 0068 and 0069 still read Accepted. When Paul accepts 0077, 0068 is superseded by it, and so are
-  the parts of 0069 and 0070 that used its background request; their status lines say so only once
-  he does.
-- 0076 (model tiers) was accepted by Paul on 2026-12-17, so it isn't listed.
+- 0066, 0067 and 0075 had no status line. Each now has a `**Status:** Accepted …` line under its
+  title.
+- 0068 and 0069 still read Accepted. With 0077 now accepted, 0068 is superseded by it, and so are
+  the parts of 0069 and 0070 that used its background request. Their own status lines weren't in
+  this batch: changing an accepted ADR asks Paul, so saying so there is a follow-up for him.
+- 0076 (model tiers) was accepted by Paul on 2026-12-17, so it wasn't listed.
+- 0079 and 0080 were written after this batch was prepared; they stay Proposed until Paul answers
+  them on their own.
 - Two files share number 0072 (`0072-calendar-and-press-evidence.md` and
-  `0072a-web-browser-tests.md`). Both are Accepted, so nothing to decide here.
+  `0072a-web-browser-tests.md`). Both are Accepted.

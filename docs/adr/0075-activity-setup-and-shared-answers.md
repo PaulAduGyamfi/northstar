@@ -1,5 +1,7 @@
 # ADR-0075 — Guide setup on Activity and recheck jobs after confirmation
 
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352).
+
 ## Context
 
 A checklist records which facts exist, but a particular employer can ask a narrower question. Retyping an answer across jobs costs time and gives the impression that the previous save failed.

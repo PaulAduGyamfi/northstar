@@ -1,6 +1,6 @@
 # ADR-0053 — Fixed-text prep plans, follow-ups and recruiter replies are approved by default
 
-**Status:** Proposed (decided by Paul, 2026-12-10, relayed by the orchestrator) · **Date:** 2026-12-10
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed (decided by Paul, 2026-12-10, relayed by the orchestrator) · **Date:** 2026-12-10
 
 ## Context
 ADR-0043 let Paul's rules approve interview prep plans and follow-up nudges, each off until he

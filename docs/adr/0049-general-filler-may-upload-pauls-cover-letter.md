@@ -1,6 +1,6 @@
 # ADR-0049 — The general form filler may upload Paul's cover letter where a form requires one
 
-**Status:** Proposed · **Date:** 2026-12-10
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed · **Date:** 2026-12-10
 
 Amends ADR-0034 item 4, for the cover letter only. NS-390 (#816) builds it. Paul, relayed by the
 orchestrator on 2026-12-10: "give all agents my yes to everything that needs my approval".

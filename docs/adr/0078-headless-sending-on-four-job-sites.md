@@ -1,6 +1,6 @@
 # ADR-0078 — Send headless only on job sites with a provable receipt
 
-Status: Proposed (NS-477, #1198; Paul's SaaS Phase 1 directive A, parent #1191)
+Status: Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed (NS-477, #1198; Paul's SaaS Phase 1 directive A, parent #1191)
 Amends: ADR-0034 (the general form filler sends on any career site), ADR-0039 (account steps),
 the Oracle path (NS-391). Uses: ADR-0003, ADR-0048, ADR-0051.
 

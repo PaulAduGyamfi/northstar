@@ -1,6 +1,6 @@
 # ADR-0058 — Daylight web interface
 
-Proposed for NS-440. Supersedes the visual decisions of ADR-0045.
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed for NS-440. Supersedes the visual decisions of ADR-0045.
 
 ## Context
 

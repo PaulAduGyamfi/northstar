@@ -1,5 +1,7 @@
 # ADR-0066 — Work samples selected by the user
 
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352).
+
 ## Context
 
 Career DNA needs evidence from many professions. A recent GitHub sync may miss a meaningful

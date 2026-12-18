@@ -1,6 +1,6 @@
 # ADR-0063 — LinkedIn job alerts through read-only Gmail
 
-Proposed for SRC-004–006, SRC-010 and INB-001–002, INB-011.
+**Status:** Accepted by Paul on 2026-12-18 ("i aprove allll", confirmed by him in the agent's session; NS-535, #1352). Proposed for SRC-004–006, SRC-010 and INB-001–002, INB-011.
 
 ## Decision
 
