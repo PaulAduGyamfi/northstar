@@ -10,6 +10,7 @@ import {
   alertLead,
   company,
   domainEvent,
+  type JobProvider,
   job,
   jobSource,
   postingCheck,
@@ -19,7 +20,8 @@ import {
 // which job it duplicates; this module only stores it, in one transaction per posting.
 
 export type Ats = (typeof ATS_KINDS)[number];
-export type SourceMethod = "ats_api" | "jsonld" | "model" | "text";
+// `provider` (NS-515): a posting a paid job-data provider returned, never read from the page.
+export type SourceMethod = "ats_api" | "jsonld" | "model" | "text" | "provider";
 
 // A posting's normalized fields. null means "not found", never a guess.
 export type JobFields = {
@@ -47,6 +49,10 @@ export type JobSourceInput = {
   method: SourceMethod;
   ats: Ats | null;
   atsPostingId: string | null;
+  // Both or neither, and only with method `provider` (a CHECK, NS-515): which provider returned
+  // the posting and its own id there, so a takedown notice can find it.
+  provider?: JobProvider | null;
+  providerPostingId?: string | null;
 };
 
 export type SaveResult = { status: "created" | "merged" | "unchanged"; jobId: string };
@@ -77,11 +83,21 @@ const found = (f: JobFields) =>
 export const missingOf = (f: { title: string | null; company: string | null }) =>
   [f.title ? null : "title", f.company ? null : "company"].filter((x): x is string => x !== null);
 
-function sameSource(source: Pick<JobSourceInput, "url" | "ats" | "atsPostingId">) {
+type SourceKey = Pick<JobSourceInput, "url" | "ats" | "atsPostingId"> &
+  Partial<Pick<JobSourceInput, "provider" | "providerPostingId">>;
+
+function sameSource(source: SourceKey) {
   return or(
     eq(jobSource.url, source.url),
     source.atsPostingId && source.ats
       ? and(eq(jobSource.ats, source.ats), eq(jobSource.atsPostingId, source.atsPostingId))
+      : sql`false`,
+    // The same provider posting read again is the same source (NS-515), whatever its URL now.
+    source.provider && source.providerPostingId
+      ? and(
+          eq(jobSource.provider, source.provider),
+          eq(jobSource.providerPostingId, source.providerPostingId),
+        )
       : sql`false`,
   );
 }

@@ -54,6 +54,16 @@ export const ATS_KINDS = [
 ] as const;
 const atsList = sql.raw(ATS_KINDS.map((a) => `'${a}'`).join(", "));
 
+// Paid job-data providers whose postings are stored (NS-515). Only the career-site endpoints are
+// read (NS-514); a new provider needs a migration widening the CHECK.
+export const JOB_PROVIDERS = ["fantastic_jobs"] as const;
+export type JobProvider = (typeof JOB_PROVIDERS)[number];
+const providerList = sql.raw(JOB_PROVIDERS.map((p) => `'${p}'`).join(", "));
+// A provider's posting id: the CHECK below and storeProviderPosting's own check read this one
+// pattern (a constant, so sql.raw is safe), so a bad id is refused before the database throws.
+export const PROVIDER_POSTING_ID = /^[A-Za-z0-9._:-]{1,200}$/;
+const providerPostingIdPattern = sql.raw(`'${PROVIDER_POSTING_ID.source}'`);
+
 // What a watch can poll (NS-282): an ATS board, or a permissive feed. `hn_hiring` is the monthly
 // Hacker News "Who is hiring?" thread; `feed` is an RSS, Atom or JSON Feed Paul names by its URL
 // (slice 2). A feed's jobs have no ATS, so `job.ats` keeps ATS_KINDS.
@@ -142,7 +152,12 @@ export const jobSource = pgTable(
     ats: text("ats"),
     // The ATS's own id for the posting, the most reliable duplicate key.
     atsPostingId: text("ats_posting_id"),
+    // When this source was read (for a provider's posting, when the provider's answer was read).
     fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+    // A job-data provider's posting (NS-515): which provider and its own posting id, both or
+    // neither, so a takedown notice naming that id finds this job (the terms' §9.8).
+    provider: text("provider"),
+    providerPostingId: text("provider_posting_id"),
   },
   (t) => [
     foreignKey({
@@ -154,7 +169,26 @@ export const jobSource = pgTable(
     uniqueIndex("job_source_ats_posting_unique")
       .on(t.candidateId, t.ats, t.atsPostingId)
       .where(sql`${t.atsPostingId} is not null`),
-    check("job_source_method_valid", sql`${t.method} in ('ats_api', 'jsonld', 'model', 'text')`),
+    uniqueIndex("job_source_provider_posting_unique")
+      .on(t.candidateId, t.provider, t.providerPostingId)
+      .where(sql`${t.providerPostingId} is not null`),
+    check(
+      "job_source_method_valid",
+      sql`${t.method} in ('ats_api', 'jsonld', 'model', 'text', 'provider')`,
+    ),
+    // A provider's source carries its posting id, and only a provider's source does.
+    check(
+      "job_source_provider_pair",
+      sql`(${t.provider} is null) = (${t.providerPostingId} is null) and (${t.provider} is null) = (${t.method} <> 'provider')`,
+    ),
+    check(
+      "job_source_provider_valid",
+      sql`${t.provider} is null or ${t.provider} in (${providerList})`,
+    ),
+    check(
+      "job_source_provider_posting_shape",
+      sql`${t.providerPostingId} is null or ${t.providerPostingId} ~ ${providerPostingIdPattern}`,
+    ),
     check("job_source_ats_valid", sql`${t.ats} is null or ${t.ats} in (${atsList})`),
     check("job_source_url_http", sql`${t.url} ~ '^https?://'`),
   ],
