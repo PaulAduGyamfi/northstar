@@ -184,7 +184,6 @@
   font-size: var(--text-sm);
 }
 .ring {
-  --tone: var(--dna-blue);
   position: relative;
   flex: none;
   display: grid;
@@ -207,16 +206,7 @@
   stroke-linecap: round;
 }
 .ring circle + circle {
-  stroke: var(--tone);
-}
-.roles > li:nth-child(2) .ring {
-  --tone: var(--dna-pink);
-}
-.roles > li:nth-child(3) .ring {
-  --tone: var(--dna-teal);
-}
-.roles > li:nth-child(4) .ring {
-  --tone: var(--dna-orange);
+  stroke: var(--dna-blue);
 }
 .steps {
   align-self: stretch;
@@ -268,6 +258,12 @@
   font-weight: 500;
   font-size: var(--text-sm);
   color: var(--muted);
+  border-top: 0;
+}
+.strengths td:last-child,
+.strengths th:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .strengths strong {
   font-weight: 600;
@@ -280,6 +276,11 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  padding: 4px 10px;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 .band::before {
   content: "";
@@ -569,7 +570,7 @@
 .growthHeader {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
@@ -593,8 +594,8 @@
 }
 .growthContent {
   display: grid;
-  gap: 20px;
-  margin-top: 18px;
+  gap: 14px;
+  margin-top: 12px;
 }
 .growthBlock h3 {
   margin: 0 0 10px;
@@ -646,6 +647,11 @@
   border: 1px solid var(--edge);
   background: var(--soft);
 }
+.growthItem:only-child {
+  border: none;
+  background: none;
+  padding: 0;
+}
 .milestoneList {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
@@ -673,6 +679,68 @@
   color: var(--muted);
 }
 
+.samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 12px 0;
+}
+.choice,
+.setup > summary {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  background: var(--soft);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-pill);
+  padding: 6px 14px;
+  gap: 8px;
+}
+.samples .choice svg,
+.page .setup svg {
+  flex: none;
+  color: var(--iris);
+}
+@media (max-width: 550px) {
+  .samples {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .choice {
+    font-size: var(--text-xs);
+    justify-content: flex-start;
+    text-align: left;
+    gap: 6px;
+    padding-inline: 10px;
+    text-wrap: balance;
+  }
+}
+.setup {
+  font-size: var(--text-sm);
+  margin-top: 12px;
+}
+.setup > summary {
+  width: fit-content;
+}
+.choice:hover,
+.setup > summary:hover {
+  background: var(--edge);
+}
+.page .setup > summary::before {
+  content: none;
+}
+.setup[open] svg {
+  transform: rotate(180deg);
+}
+.setup ol {
+  padding-left: 20px;
+}
+.setup li + li,
+.setup p + p {
+  margin-top: 8px;
+}
 .sampleForm {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));

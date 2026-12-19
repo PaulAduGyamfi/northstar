@@ -1,23 +1,35 @@
+import { ChevronDown } from "lucide-react";
 import { type GitHubProject, githubEvidenceLine } from "../../src/github-projects";
 import styles from "./career-dna.module.css";
 
 export function GitHubProjects({ projects }: { projects: GitHubProject[] }) {
   return (
     <>
-      <p>
-        Open a public project on GitHub. Click Sync GitHub project in the extension. To link your
-        work, open your own GitHub profile and choose it in the extension.
-      </p>
-      <p>
-        Stars and the full project language mix are stats, not skill ratings. Open a public commit
-        or pull request. Sync it to pick that milestone. For a pull request we check up to five of
-        your commits among the first 100 and keep up to two with code changes. Sync the main project
-        page to use your two latest commits. To keep a separate record,{" "}
-        <a href="#work-samples">add a work sample</a>.
-      </p>
-      {projects.length === 0 ? (
-        <p>No GitHub projects synced yet.</p>
-      ) : (
+      {projects.length === 0 && <p>No GitHub projects synced yet.</p>}
+      <details className={styles.setup}>
+        <summary>
+          How to sync a project <ChevronDown size={16} aria-hidden="true" />
+        </summary>
+        <ol>
+          <li>
+            Open your GitHub profile. In the Northstar extension, choose{" "}
+            <strong>Use this as my GitHub profile</strong>.
+          </li>
+          <li>Open a public project, commit or pull request.</li>
+          <li>
+            Choose <strong>Sync GitHub project</strong> in the extension.
+          </li>
+        </ol>
+        <p>
+          A project sync checks your two latest commits. For a pull request, Northstar checks up to
+          five of yours among the first 100 commits and keeps up to two with code changes.
+        </p>
+        <p>
+          Stars and project languages are stats, not skill ratings. To keep a separate record,{" "}
+          <a href="#work-samples">add a work sample</a>.
+        </p>
+      </details>
+      {projects.length > 0 && (
         <ul className={styles.list}>
           {projects.map((project) => (
             <li key={project.projectId}>

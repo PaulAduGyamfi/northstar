@@ -9,7 +9,7 @@ import { listVerifications, verificationAction } from "../../verification.js";
 import { isGenericConfirmation } from "../generic-confirmation.js";
 import type { DriverPage } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
-import { liveVerification } from "./launch.js";
+import { livePuzzle, liveVerification } from "./launch.js";
 
 const CHROMIUM =
   [process.env.NORTHSTAR_E2E_CHROMIUM, "/opt/pw-browsers/chromium", chromium.executablePath()].find(
@@ -427,19 +427,27 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     // `quiet`: the first check passes by itself, so the press sends the form with no puzzle first.
     // `slow`: the site answers with no new page, shows a puzzle, and says it took the form 3 s
     // later on the same page (a made-up page: Lever's own answer is a new page).
-    { stays = 0, again = false, quiet = false, slow = false } = {},
+    // `nested` (NS-563): the live page's shape. hCaptcha keeps its frames in two "enclave" frames
+    // of its own, each holding a puzzle frame, and shows a puzzle by showing one enclave.
+    { stays = 0, again = false, quiet = false, slow = false, nested = false } = {},
   ) {
     const host = "jobs.lever.co";
     const path = "/globex/00000000-0000-4000-8000-000000000012";
     const apply = `https://${host}${path}/apply`;
     const puzzle = "https://newassets.hcaptcha.com/captcha/v1/x/static/hcaptcha.html";
+    const enclave = "https://newassets.hcaptcha.com/captcha/v1/x/static/hcaptcha-enclave.html";
+    const whole = "position:fixed;top:0;left:0;width:100vw;height:100vh;border:0;visibility:hidden";
+    const frames = nested
+      ? `<iframe id="box" src="${enclave}#frame=enclave&n=1" style="${whole}"></iframe>
+      <iframe id="twin" src="${enclave}#frame=enclave&n=2" style="${whole}"></iframe>`
+      : `<iframe src="${puzzle}#frame=checkbox-invisible" style="display:none"></iframe>
+      <div id="box" style="position:fixed;top:40px;left:40px;visibility:hidden">
+      <iframe src="${puzzle}#frame=challenge" style="border:0;width:400px;height:500px"></iframe></div>`;
     const lever = `<!doctype html><html><body><form id="application" method="post">
       <label for="first">First name</label><input id="first" name="first" required>
       <button type="button" id="btn-submit">Submit application</button>
       <button type="submit" class="h-captcha" style="display:none" data-sitekey="x">Send</button>
-      </form><iframe src="${puzzle}#frame=checkbox-invisible" style="display:none"></iframe>
-      <div id="box" style="position:fixed;top:40px;left:40px;visibility:hidden">
-      <iframe src="${puzzle}#frame=challenge" style="border:0;width:400px;height:500px"></iframe></div>
+      </form>${frames}
       <script>
       const box = document.getElementById("box");
       let left = ${rounds};
@@ -475,7 +483,14 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
         if (url.startsWith(puzzle))
           return route.fulfill({
             contentType: "text/html",
-            body: `<body style="height:100vh;margin:0;background:white" onclick="parent.postMessage(123, '*')">Synthetic puzzle</body>`,
+            body: `<body style="height:100vh;margin:0;background:white" onclick="top.postMessage(123, '*')">Synthetic puzzle</body>`,
+          });
+        if (url.startsWith(enclave))
+          return route.fulfill({
+            contentType: "text/html",
+            body: `<body style="margin:0"><iframe src="${puzzle}#frame=checkbox-invisible" style="display:none"></iframe>
+              <div style="position:absolute;top:40px;left:40px">
+              <iframe src="${puzzle}#frame=challenge" style="border:0;width:400px;height:500px"></iframe></div></body>`,
           });
         if (url !== apply) return route.abort();
         const post = request.method() === "POST";
@@ -505,7 +520,17 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
         ...(verifyChallenge && { verifyChallenge }),
       });
       expect((await driver.open(apply)).kind).toBe("form");
-      const [after] = await Promise.all([driver.fillAndSubmit(submitted, []), during()]);
+      const lines: unknown[] = [];
+      const log = vi.spyOn(console, "log").mockImplementation((line) => {
+        lines.push(line);
+      });
+      const [after] = await Promise.all([driver.fillAndSubmit(submitted, []), during()]).finally(
+        () => log.mockRestore(),
+      );
+      // NS-553: one line says whether the form went out, and nothing else.
+      expect(lines).toEqual([
+        JSON.stringify({ msg: "Lever post-click form", posted: posts === 1 }),
+      ]);
       check(after, {
         posts,
         presses,
@@ -516,12 +541,193 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
       await context.close();
     }
   }
+  // The puzzle frame of the page, or of the first enclave (the one the synthetic page shows).
+  const puzzleFrame = (page: Page) =>
+    page.frames().find((frame) => {
+      const holder = frame.parentFrame();
+      return (
+        frame.url().endsWith("#frame=challenge") &&
+        (holder === page.mainFrame() || holder?.url().endsWith("&n=1") === true)
+      );
+    });
   const clickPuzzle = (page: Page) =>
-    page
-      .frames()
-      .find((frame) => frame.url().endsWith("#frame=challenge"))
-      ?.locator("html")
-      .click({ noWaitAfter: true });
+    puzzleFrame(page)?.locator("html").click({ noWaitAfter: true });
+
+  it("finds the one puzzle shown inside hCaptcha's enclave frames, and never guesses", async () => {
+    const seen: unknown[] = [];
+    await leverPuzzle(
+      1,
+      (page) => async () => {
+        const puzzle = livePuzzle(page, "jobs.lever.co");
+        const show = (id: string, on: boolean) =>
+          page.evaluate(
+            ([id, on]) => {
+              const frame = (
+                globalThis as unknown as {
+                  document: {
+                    getElementById(id: string): { style: { visibility: string } } | null;
+                  };
+                }
+              ).document.getElementById(id as string);
+              if (frame) frame.style.visibility = on ? "visible" : "hidden";
+            },
+            [id, on] as const,
+          );
+        // Two puzzle frames, one in each enclave; only the shown enclave's is the puzzle.
+        seen.push(puzzle.frames().length, (await puzzle.one()) === puzzleFrame(page));
+        // The twin shown over it: the covered puzzle is never the one, the one in front is.
+        await show("twin", true);
+        const front = await puzzle.one();
+        seen.push(front !== null && front !== puzzleFrame(page));
+        // Both shown side by side: which is the person's can't be known. Both hidden: none.
+        await page.evaluate(() => {
+          const twin = (
+            globalThis as unknown as {
+              document: {
+                getElementById(id: string): { style: { left: string; width: string } } | null;
+              };
+            }
+          ).document.getElementById("twin");
+          if (twin) Object.assign(twin.style, { left: "640px", width: "640px" });
+        });
+        seen.push(await puzzle.one());
+        await show("twin", false);
+        await show("box", false);
+        seen.push(await puzzle.one());
+        await show("box", true);
+        seen.push((await puzzle.one()) === puzzleFrame(page));
+        await clickPuzzle(page);
+      },
+      (_after, got) => {
+        expect(seen).toEqual([2, true, true, null, null, true]);
+        expect(got).toEqual({ posts: 1, presses: 1, picture: null, receipt: true });
+      },
+      undefined,
+      { nested: true },
+    );
+  }, 30_000);
+
+  // NS-563: where a puzzle frame may sit. Each page is the site's own apply page holding `body`;
+  // every other address answers with `frames[address]`, or a blank puzzle.
+  async function puzzlesOn(
+    host: "jobs.lever.co" | "jobs.ashbyhq.com",
+    body: string,
+    frames: Record<string, string> = {},
+  ) {
+    const apply = `https://${host}/globex/00000000-0000-4000-8000-000000000013/application`;
+    const context = await browser.newContext();
+    try {
+      await context.route("**/*", (route) => {
+        const url = route.request().url().split("#")[0] ?? "";
+        const html = url === apply ? body : (frames[url] ?? "<body>Synthetic puzzle</body>");
+        return route.fulfill({ contentType: "text/html", body: `<!doctype html>${html}` });
+      });
+      const page = await context.newPage();
+      await page.goto(apply);
+      await page.waitForLoadState("networkidle");
+      const puzzle = livePuzzle(page, host);
+      return { count: puzzle.frames().length, shown: (await puzzle.one()) !== null };
+    } finally {
+      await context.close();
+    }
+  }
+  const H = "https://newassets.hcaptcha.com/captcha/v1/x/static";
+  const BFRAME = "https://www.google.com/recaptcha/api2/bframe";
+  const sized = "border:0;width:400px;height:500px";
+  const filling = "position:fixed;top:0;left:0;width:100vw;height:100vh;border:0";
+  const inEnclave = `<body style="margin:0"><iframe src="${H}/hcaptcha.html#frame=challenge" style="${sized}"></iframe></body>`;
+
+  it("takes a Lever puzzle only on the page or in hCaptcha's enclave on the page", async () => {
+    const enclave = (src: string, more = "") =>
+      `<iframe src="${src}" style="${filling};${more}"></iframe>`;
+    // An enclave the page padded or scaled: its puzzle's place can't be trusted, so it isn't shown.
+    for (const more of ["padding:20px;box-sizing:border-box", "transform:scale(0.9)"])
+      expect(
+        await puzzlesOn("jobs.lever.co", enclave(`${H}/enclave.html#frame=enclave`, more), {
+          [`${H}/enclave.html`]: inEnclave,
+        }),
+      ).toEqual({ count: 1, shown: false });
+    // In hCaptcha's enclave on the page: the live shape.
+    expect(
+      await puzzlesOn("jobs.lever.co", enclave(`${H}/enclave.html#frame=enclave`), {
+        [`${H}/enclave.html`]: inEnclave,
+      }),
+    ).toEqual({ count: 1, shown: true });
+    // In another site's frame, even one that calls itself an enclave.
+    expect(
+      await puzzlesOn("jobs.lever.co", enclave("https://frames.example.com/x#frame=enclave"), {
+        "https://frames.example.com/x": inEnclave,
+      }),
+    ).toEqual({ count: 0, shown: false });
+    // In an hCaptcha frame that is not its enclave.
+    expect(
+      await puzzlesOn("jobs.lever.co", enclave(`${H}/enclave.html#frame=checkbox`), {
+        [`${H}/enclave.html`]: inEnclave,
+      }),
+    ).toEqual({ count: 0, shown: false });
+    // In an enclave that is itself inside another frame.
+    expect(
+      await puzzlesOn("jobs.lever.co", enclave(`${H}/outer.html#frame=enclave`), {
+        [`${H}/outer.html`]: `<body style="margin:0">${enclave(`${H}/enclave.html#frame=enclave`)}</body>`,
+        [`${H}/enclave.html`]: inEnclave,
+      }),
+    ).toEqual({ count: 0, shown: false });
+    // Two directly on the page, only one of them shown: still never guessed at.
+    expect(
+      await puzzlesOn(
+        "jobs.lever.co",
+        `<body style="margin:0"><iframe src="${H}/hcaptcha.html#frame=challenge" style="${sized}"></iframe>
+        <iframe src="${H}/hcaptcha.html#frame=challenge" style="${sized};visibility:hidden"></iframe></body>`,
+      ),
+    ).toEqual({ count: 2, shown: false });
+  }, 30_000);
+
+  it("keeps Ashby's puzzle to exactly one frame directly on the page", async () => {
+    const bframe = (style = "") => `<iframe src="${BFRAME}" style="${sized};${style}"></iframe>`;
+    expect(
+      await puzzlesOn("jobs.ashbyhq.com", `<body style="margin:0">${bframe()}</body>`),
+    ).toEqual({ count: 1, shown: true });
+    expect(
+      await puzzlesOn(
+        "jobs.ashbyhq.com",
+        `<body style="margin:0">${bframe()}${bframe("visibility:hidden")}</body>`,
+      ),
+    ).toEqual({ count: 2, shown: false });
+    // Nested in any frame, hCaptcha's enclave included, it is no puzzle there.
+    expect(
+      await puzzlesOn(
+        "jobs.ashbyhq.com",
+        `<iframe src="${H}/enclave.html#frame=enclave" style="${filling}"></iframe>`,
+        { [`${H}/enclave.html`]: `<body style="margin:0">${bframe()}</body>` },
+      ),
+    ).toEqual({ count: 0, shown: false });
+  }, 30_000);
+
+  it("finds no puzzle under something drawn over the enclave", async () => {
+    let found: unknown = "unread";
+    await leverPuzzle(
+      1,
+      (page) => async () => {
+        await page.evaluate(() => {
+          const { document } = globalThis as unknown as {
+            document: { body: { insertAdjacentHTML(where: string, html: string): void } };
+          };
+          document.body.insertAdjacentHTML(
+            "beforeend",
+            '<div style="position:fixed;top:100px;left:100px;width:50px;height:50px;background:red"></div>',
+          );
+        });
+        found = await livePuzzle(page, "jobs.lever.co").one();
+      },
+      (after, got) => {
+        expect(found).toBeNull();
+        expect(after).toEqual({ kind: "challenge", challenge: "captcha" });
+        expect(got).toMatchObject({ posts: 0, presses: 1 });
+      },
+      undefined,
+      { nested: true },
+    );
+  }, 30_000);
 
   it.each([1, 2])(
     "sends the form from the one press after a person passes %i of Lever's puzzles",
@@ -624,40 +830,46 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     );
   }, 30_000);
 
-  it("relays a signed-in person's click to Lever's puzzle alone", async () => {
-    const candidate = `synthetic-lever-test-${randomUUID()}`;
-    const applicationId = randomUUID();
-    await leverPuzzle(
-      1,
-      (page) => liveVerification(page, { candidateId: candidate, applicationId }, "jobs.lever.co"),
-      (_after, seen) =>
-        expect(seen).toEqual({ posts: 1, presses: 1, picture: null, receipt: true }),
-      async () => {
-        const id = await vi.waitFor(
-          async () => {
-            const [entry] = (await listVerifications(candidate)) as {
-              id: string;
-              site?: string;
-            }[];
-            expect(entry).toMatchObject({ kind: "captcha", applicationId, site: "Lever" });
-            return entry?.id ?? "";
-          },
-          { timeout: 10_000, interval: 100 },
-        );
-        const view = await verificationAction(candidate, id, "session", { action: "view" });
-        expect(view).toMatchObject({ image: expect.stringMatching(/^\/9j/) });
-        const { ticket } = view as { ticket: string };
-        expect(
-          await verificationAction(candidate, id, "session", {
-            action: "click",
-            ticket,
-            x: 0.5,
-            y: 0.5,
-          }),
-        ).toEqual({ clicked: true });
-      },
-    );
-  }, 30_000);
+  it.each([{ nested: false }, { nested: true }])(
+    "relays a signed-in person's click to Lever's puzzle alone (nested: $nested)",
+    async (shape) => {
+      const candidate = `synthetic-lever-test-${randomUUID()}`;
+      const applicationId = randomUUID();
+      await leverPuzzle(
+        1,
+        (page) =>
+          liveVerification(page, { candidateId: candidate, applicationId }, "jobs.lever.co"),
+        (_after, seen) =>
+          expect(seen).toEqual({ posts: 1, presses: 1, picture: null, receipt: true }),
+        async () => {
+          const id = await vi.waitFor(
+            async () => {
+              const [entry] = (await listVerifications(candidate)) as {
+                id: string;
+                site?: string;
+              }[];
+              expect(entry).toMatchObject({ kind: "captcha", applicationId, site: "Lever" });
+              return entry?.id ?? "";
+            },
+            { timeout: 10_000, interval: 100 },
+          );
+          const view = await verificationAction(candidate, id, "session", { action: "view" });
+          expect(view).toMatchObject({ image: expect.stringMatching(/^\/9j/) });
+          const { ticket } = view as { ticket: string };
+          expect(
+            await verificationAction(candidate, id, "session", {
+              action: "click",
+              ticket,
+              x: 0.5,
+              y: 0.5,
+            }),
+          ).toEqual({ clicked: true });
+        },
+        shape,
+      );
+    },
+    30_000,
+  );
 
   it("selects and verifies the last of 249 countries before submitting", async () => {
     const choices = Array.from({ length: 248 }, (_, i) => `<option>Place ${i}</option>`).join("");

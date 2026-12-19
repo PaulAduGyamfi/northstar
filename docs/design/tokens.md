@@ -25,9 +25,9 @@ The ratios apply to flat fills. Inspect text over imagery and translucent surfac
 
 ## Job fit
 
-Use `JobGrade` for a single job's fit. The ring and gauge share six gradients from the `--fit-*` tokens. Use rose below 40, peach from 40, honey from 60, lime from 70, mint from 80 and emerald from 90. These ranges only control presentation. Preserve the scorer's assessment when a preference, missing check or dealbreaker changes the result.
+Use `JobGrade` for a single job's fit. The ring and gauge share six gradients from the `--fit-*` tokens. Use rose below 40, peach from 40, honey from 60, indigo from 70 (`lime` tokens), teal from 80 (`mint` tokens) and emerald from 90. These ranges only control presentation. Preserve the scorer's assessment when a preference, missing check or dealbreaker changes the result.
 
-Keep the number in `--ink` and provide a spoken description. Show zero on an empty track and use words for a missing score. The ring fills clockwise, and the gauge needle follows its arc over 890 ms. With reduced motion, show the final state immediately.
+Keep the number in `--ink` and provide a spoken description. Show zero on an empty track and use words for a missing score. Draw the clockwise ring at its final value on the first render. Motion adds a glint to the ring and a needle sweep to the detail gauge over 890 ms. With reduced motion, show the final state immediately.
 
 ## Application status
 

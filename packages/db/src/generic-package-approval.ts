@@ -40,6 +40,7 @@ import {
   portalTenant,
   postalAddressFieldOf,
   postalAddressOption,
+  profileSiteOf,
   schoolOption,
   selectionIndexes,
   takesOwnChoice,
@@ -261,6 +262,8 @@ export async function deriveGenericPackage(
     formSeenBefore: false,
     answers,
     profileOnly: await fromPaulsDetails(db, candidateId, pkg, inputs, labels, kinds, opts),
+    // ADR-0093 item 3: Ashby's host or a hosted Lever posting, from the stored package only.
+    site: profileSiteOf(pkg.ats, pkg.applyUrl),
   };
   return { ok: true, value: { pkg, sha: genericPackageSha256(pkg), facts } };
 }

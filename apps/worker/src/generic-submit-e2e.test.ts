@@ -156,9 +156,17 @@ withBrowser(
 );
 
 withBrowser(
-  "a career-site application built only from Paul's details goes out with no tap, once (ADR-0050)",
+  "a hosted Lever application built only from Paul's details goes out with no tap, once (ADR-0050, NS-552)",
   async () => {
-    const { candidateId, l, applicationId, run, pending } = await approvedRound(true);
+    // The rule sends only on a job site Paul switched on (ADR-0093), never a company's own career
+    // site: here the job's hosted Lever posting, with Lever on.
+    const leverId = "00000000-0000-4000-8000-000000000012";
+    const { candidateId, l, applicationId, run, pending } = await approvedRound(true, undefined, {
+      ats: "lever",
+      url: `https://jobs.lever.co/globex/${leverId}`,
+      atsPostingId: leverId,
+      applyPath: `/globex/${leverId}/apply`,
+    });
     const sent = await l.submit(applicationId);
     const retry = await l.submit(applicationId);
     expect({
@@ -178,6 +186,27 @@ withBrowser(
       received: 1,
       claims: 1,
       handoffs: [],
+    });
+  },
+  120_000,
+);
+
+withBrowser(
+  "a company's own career site application built only from Paul's details waits for his OK: the rule never sends there (NS-552)",
+  async () => {
+    const { l, applicationId, run, pending } = await approvedRound(true);
+    const sent = await l.submit(applicationId);
+    expect({
+      run: run.kind,
+      // It waited for Paul, who approved it in To approve (the harness's approve), and then it went.
+      pending: pending.length,
+      sent: sent.kind === "done" && [sent.outcome, sent.reason],
+      received: site.received.length,
+    }).toEqual({
+      run: "submission_started",
+      pending: 1,
+      sent: ["submitted", null],
+      received: 1,
     });
   },
   120_000,

@@ -21,6 +21,7 @@ import styles from "./scan-status.module.css";
 function useScan(initial: Loops | null) {
   const router = useRouter();
   const [loops, setLoops] = useState(initial);
+  const [now, setNow] = useState<number>();
   const [phase, setPhase] = useState<ScanPhase>("idle");
   const [linkedin, setLinkedin] = useState<AlertScan>();
   const request = useRef(0);
@@ -46,6 +47,7 @@ function useScan(initial: Loops | null) {
     }
     async function refresh() {
       if (document.hidden || pending) return;
+      setNow(Date.now());
       pending = true;
       const version = request.current;
       const current = () => alive && version === request.current;
@@ -121,7 +123,7 @@ function useScan(initial: Loops | null) {
       setPhase("unavailable");
     }
   }
-  return { phase, loops, linkedin, start };
+  return { phase, loops, linkedin, start, now };
 }
 
 // Stops the server's check of saved employer postings (ADR-0070). Nothing reads LinkedIn in the
@@ -176,11 +178,11 @@ function Sweep({ companies }: { companies: string[] }) {
 }
 
 export function ScanStatus({ initial, companies }: { initial: Loops | null; companies: string[] }) {
-  const { phase, loops, linkedin, start } = useScan(initial);
+  const { phase, loops, linkedin, start, now } = useScan(initial);
   const [paused, setPaused] = useState(false);
   const [zone, setZone] = useState("UTC");
   useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
-  const { headline, detail, tone, running, link } = scanMessage(phase, loops, zone, linkedin);
+  const { headline, detail, tone, running, link } = scanMessage(phase, loops, zone, linkedin, now);
   const schedule = scanningState(loops, zone).detail;
   return (
     <section className={styles.scan} data-tone={tone} data-manual={phase} aria-label="Job scan">

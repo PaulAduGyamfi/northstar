@@ -129,6 +129,10 @@ it("keeps Activity usable with the sky moving, paused, offscreen or reduced", as
     expect(await progress.getAttribute("href")).toBe("/pipeline?view=live");
     expect(await progress.getAttribute("data-working")).toBe("true");
     expect(await header.getByText("Automatic sending on").isVisible()).toBe(true);
+    expect(
+      await header.getByRole("link", { name: /Automatic sending on/ }).getAttribute("href"),
+    ).toBe("/health#pause-or-resume");
+    expect(await header.getByText("Pause sky", { exact: false }).isVisible()).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
     );
@@ -326,6 +330,154 @@ it("stars, cancels removal, removes and restores one queue item", async () => {
     await browser.close();
   }
 }, 15000);
+
+it("puts Review alongside live counts before the list and keeps waiting distinct from active", async () => {
+  const styles = await webStyles();
+  const example = {
+    applicationId: "example",
+    company: "Example",
+    ats: null,
+    jobTitle: "Designer",
+    fitScore: 92,
+    fitBand: "queue",
+    status: "queued",
+    progress: { step: "tailoring", needs: null },
+    createdAt: "2026-12-01T00:00:00Z",
+    updatedAt: "2026-12-02T00:00:00Z",
+  } as const;
+  const html = renderToStaticMarkup(
+    <ApplicationsView
+      initial={[
+        example,
+        {
+          ...example,
+          applicationId: "next",
+          company: "Second example",
+          status: "needs_human",
+          progress: { step: "your_hands", needs: null },
+        },
+      ]}
+      initialView="live"
+      initialChip="all"
+      pollPath="/api/applications"
+    >
+      <div className="workspace-heading">
+        <div className="activity-heading">
+          <a className="mode-link" href="/approvals">
+            Review 1 waiting for your OK
+          </a>
+        </div>
+        <details className="fold">
+          <summary>View options</summary>
+        </details>
+      </div>
+    </ApplicationsView>,
+  );
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
+  try {
+    const page = await browser.newPage({ offline: true });
+    await page.setContent(
+      `<!doctype html><style>${styles}</style><main class="page page-wide">${html}</main>`,
+    );
+    const orbit = page.locator(".live-cluster");
+    await page.locator(".live-stage").evaluate((el) => el.setAttribute("data-motion", "running"));
+    const star = page.locator(".live-centre");
+    const motion = () => star.evaluate((el) => getComputedStyle(el, "::before").animationName);
+    expect(await motion()).toBe("live-drift");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await motion()).toBe("none");
+    const [lead, other] = await orbit.locator(".live-mark").all();
+    if (!lead || !other) throw new Error("Expected both companies");
+    const caption = (link: typeof lead) =>
+      link.evaluate((el) => getComputedStyle(el, "::after").content);
+    expect(await caption(lead)).toContain("Example · Tailoring your resume");
+    await other.hover();
+    expect(await caption(other)).toContain("Second example");
+    expect(await caption(lead)).toBe("none");
+    await page.mouse.move(0, 0);
+    await lead.focus();
+    await page.keyboard.press("Tab");
+    expect(await caption(other)).toContain("Second example");
+    expect(await caption(lead)).toBe("none");
+    const circle = () => orbit.evaluate((el) => getComputedStyle(el, "::before").content);
+    expect(await orbit.getAttribute("data-count")).toBe("2");
+    expect(await circle()).not.toBe("none");
+    for (const count of ["0", "1"]) {
+      await orbit.evaluate((el, n) => el.setAttribute("data-count", n), count);
+      expect(await circle()).toBe("none");
+    }
+    await orbit.evaluate((el) => el.setAttribute("data-count", "2"));
+    for (const width of [320, 390, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 840 });
+      const review = page.locator(".mode-link");
+      await review.click({ trial: true, timeout: 2000 });
+      const box = await review.boundingBox();
+      expect((box?.y ?? Infinity) + (box?.height ?? 0)).toBeLessThanOrEqual(
+        (await page.locator("#live-rows").boundingBox())?.y ?? 0,
+      );
+      for (const company of await orbit.locator(".live-mark").all()) {
+        await company.click({ trial: true, timeout: 2000 });
+      }
+      const waiting = page.locator(".live-centre").getByText("1 needs you");
+      expect((await waiting.boundingBox())?.height).toBeGreaterThan(10);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      if (width >= 1024)
+        expect((await page.locator(".live-stage").boundingBox())?.height).toBeLessThan(315);
+    }
+  } finally {
+    await browser.close();
+  }
+}, 30000);
+
+it("keeps fit visible before hydration and leaves no empty action column", async () => {
+  const styles = await webStyles();
+  const job = {
+    rank: 1,
+    title: "Program manager",
+    company: "Example",
+    remote: null,
+    location: null,
+    url: null,
+    ageHours: 2,
+    fit: { score: 86, band: "queue" as const, reason: null, stretch: false },
+  };
+  const html = renderToStaticMarkup(
+    <ul className="job-list">
+      <JobListItem block={null} job={job} />
+      <JobListItem block={null} job={{ ...job, id: "ready", application: null }} />
+    </ul>,
+  );
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
+  try {
+    const page = await browser.newPage({ offline: true, reducedMotion: "no-preference" });
+    await page.setContent(`<!doctype html><style>${styles}</style><main>${html}</main>`);
+    const rows = page.locator(".job-list-item");
+    const edge = await rows
+      .first()
+      .evaluate(
+        (el) =>
+          el.getBoundingClientRect().right -
+          (el.querySelector(".job-grade")?.getBoundingClientRect().right ?? 0),
+      );
+    expect(edge).toBeLessThan(25);
+    expect(await rows.first().locator("button").count()).toBe(0);
+    expect(
+      await rows
+        .last()
+        .getByRole("button", { name: /Prepare/ })
+        .isVisible(),
+    ).toBe(true);
+    for (const ring of await rows.locator(".grade-fill").all()) {
+      expect(
+        await ring.evaluate((el) => Number.parseFloat(getComputedStyle(el).strokeDasharray)),
+      ).toBeGreaterThan(75);
+    }
+  } finally {
+    await browser.close();
+  }
+}, 30000);
 
 it("keeps both source labels, fit evidence and actions usable on a narrow Jobs row", async () => {
   const styles = await webStyles();

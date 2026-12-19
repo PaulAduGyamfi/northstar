@@ -99,6 +99,9 @@ describe("switchList", () => {
       { subsystem: "gmail_drafts", on: true },
       { subsystem: "calendar_writes", on: true },
       { subsystem: "agent:one-click-fill", on: false },
+      { subsystem: "agent:profile-send.greenhouse", on: false },
+      { subsystem: "agent:profile-send.lever", on: false },
+      { subsystem: "agent:profile-send.ashby", on: false },
     ]);
   });
 
@@ -163,6 +166,9 @@ describe("switchList", () => {
       "gmail_drafts",
       "calendar_writes",
       "agent:one-click-fill",
+      "agent:profile-send.greenhouse",
+      "agent:profile-send.lever",
+      "agent:profile-send.ashby",
       "source:greenhouse",
       "source:lever",
     ]);
@@ -202,6 +208,9 @@ describe("switchList", () => {
       { subsystem: "gmail_drafts", on: true },
       { subsystem: "calendar_writes", on: true },
       { subsystem: "agent:one-click-fill", on: false },
+      { subsystem: "agent:profile-send.greenhouse", on: false },
+      { subsystem: "agent:profile-send.lever", on: false },
+      { subsystem: "agent:profile-send.ashby", on: false },
       { subsystem: "agent:mail-classify", on: true },
     ]);
   });
@@ -235,6 +244,9 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "gmail_drafts", on: true },
       { subsystem: "calendar_writes", on: true },
       { subsystem: "agent:one-click-fill", on: false },
+      { subsystem: "agent:profile-send.greenhouse", on: false },
+      { subsystem: "agent:profile-send.lever", on: false },
+      { subsystem: "agent:profile-send.ashby", on: false },
     ]);
   });
 
@@ -265,6 +277,9 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "gmail_drafts", on: true },
       { subsystem: "calendar_writes", on: true },
       { subsystem: "agent:one-click-fill", on: false },
+      { subsystem: "agent:profile-send.greenhouse", on: false },
+      { subsystem: "agent:profile-send.lever", on: false },
+      { subsystem: "agent:profile-send.ashby", on: false },
       { subsystem: "gmail_labels", on: false },
     ]);
   });

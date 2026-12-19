@@ -268,7 +268,11 @@ export default async function ActivityPage({
           ) : null}
         </div>
         <Link href={main.href} className="primary up-next-action">
-          {main.href === "#needs-your-hands" ? "Review steps" : main.label}
+          {main.href === "/approvals"
+            ? "Start review"
+            : main.href === "#needs-your-hands"
+              ? "Review steps"
+              : main.label}
         </Link>
       </section>
     ) : null;
@@ -311,6 +315,24 @@ export default async function ActivityPage({
           <span className="kpi-label">Needs review</span>
           <span className="kpi-value">{needsYouCount ?? "—"}</span>
         </Link>
+        <nav className="activity-shortcuts" aria-label="Shortcuts">
+          <Link href="/settings/profile">
+            <UserRound size={16} aria-hidden="true" />
+            My profile
+          </Link>
+          <Link href="/interviews">
+            <CalendarDays size={16} aria-hidden="true" />
+            Interviews
+          </Link>
+          <Link href="/career-dna">
+            <Sparkles size={16} aria-hidden="true" />
+            Career DNA
+          </Link>
+          <Link href="/grow">
+            <Sprout size={16} aria-hidden="true" />
+            Grow
+          </Link>
+        </nav>
       </section>
 
       {/* Keep time-sensitive undo controls ahead of even a long setup step. */}
@@ -349,28 +371,6 @@ export default async function ActivityPage({
           initial={loops.kind === "ok" ? loops.body : null}
           companies={radarCompanies(jobs.kind === "ok" ? jobs.body.jobs : [])}
         />
-      </div>
-      <div className="activity-shortcuts">
-        <Link href="/settings/profile">
-          <UserRound size={17} aria-hidden="true" />
-          My profile
-        </Link>
-        <Link href="/interviews">
-          <CalendarDays size={17} aria-hidden="true" />
-          Interviews
-        </Link>
-        <Link href="/career-dna">
-          <Sparkles size={17} aria-hidden="true" />
-          Career DNA
-        </Link>
-        <Link href="/grow">
-          <Sprout size={17} aria-hidden="true" />
-          Grow
-        </Link>
-        <Link href="/health#pause-or-resume">
-          <SlidersHorizontal size={17} aria-hidden="true" />
-          Pause or resume
-        </Link>
       </div>
 
       {/* A list that can't be read is said out loud, never left out (fail small). */}

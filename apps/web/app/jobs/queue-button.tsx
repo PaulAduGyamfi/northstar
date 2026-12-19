@@ -31,7 +31,7 @@ export function QueueButton({ jobId, label }: { jobId: string; label: string }) 
         ? (reply as { result?: unknown } | null)?.result
         : (reply as { error?: unknown } | null)?.error;
       setMessage(queueResultWords(code));
-      if (res.ok) setAdded(true);
+      if (res.ok && (code === "added" || code === "already_added")) setAdded(true);
       else if (code === "linked_application" || code === "already_applied" || code === "not_found")
         router.refresh();
     } catch (caught) {
@@ -41,15 +41,18 @@ export function QueueButton({ jobId, label }: { jobId: string; label: string }) 
     }
   }
 
+  const buttonText = busy ? "Adding…" : added ? "Added" : QUEUE_BUTTON;
   return (
     <span className="job-prepare">
       <button
         type="button"
+        className="primary"
+        aria-busy={busy}
         disabled={busy || added}
-        aria-label={`${QUEUE_BUTTON}: ${label}`}
+        aria-label={`${buttonText}: ${label}`}
         onClick={queue}
       >
-        {QUEUE_BUTTON}
+        {buttonText}
       </button>
       {message === null ? null : (
         <span role="status" className="muted">

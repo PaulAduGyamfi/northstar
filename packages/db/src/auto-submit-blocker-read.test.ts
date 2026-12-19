@@ -202,6 +202,33 @@ describe("readApplicationBlockers — needs_approval", () => {
     });
   });
 
+  it("reports site_not_admitted when a profile-only package waits because its site isn't switched on (NS-552)", async () => {
+    const fix = await packageFixture(db, candidateId, {
+      fit: 92,
+      now: NOW,
+      profileRule: true,
+    });
+    // The fixture switched Greenhouse on; Paul turns it off again before the package is filed.
+    await setKillSwitch(db, {
+      candidateId,
+      subsystem: "agent:profile-send.greenhouse",
+      enabled: false,
+      actor: "user",
+      reason: "Turned off in a test",
+    });
+    await moveToAwaiting(fix.applicationId);
+    const filed = await fix.file();
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(filed.value.decision).toBeNull();
+    const map = await readApplicationBlockers(db, candidateId, [fix.applicationId]);
+    expect(map.get(fix.applicationId)).toEqual({
+      stage: "needs_approval",
+      reasons: ["site_not_admitted"],
+      retryAt: null,
+      pendingSince: NOW,
+    });
+  });
+
   it("reports low_fit when a saved auto-send policy requires a higher fit score", async () => {
     const saved = await setApprovalPolicies(db, {
       candidateId,

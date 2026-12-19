@@ -1,5 +1,6 @@
 .legend,
 .detail,
+.selection,
 .step,
 .legend span {
   display: flex;
@@ -36,7 +37,7 @@
 }
 .plot {
   position: relative;
-  margin: 12px 0;
+  margin-top: 12px;
   height: 136px;
   background:
     linear-gradient(
@@ -68,8 +69,19 @@
   stroke-width: 1.4;
   vector-effect: non-scaling-stroke;
 }
+.job a {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 3px;
+}
+@media (min-width: 551px) {
+  .posting span + span::before {
+    content: "· ";
+  }
+}
 .job svg {
-  vertical-align: middle;
+  flex: none;
+  margin-top: 0.2em;
 }
 .plot:has(input) svg {
   cursor: crosshair;
@@ -104,6 +116,54 @@
 .detail {
   gap: 12px;
   min-height: 50px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 12px;
+}
+.employers {
+  display: flex;
+  margin: 6px 0 12px;
+}
+.employer {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 2px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 12px;
+}
+.employer :global(.monogram) {
+  width: 28px;
+  height: 28px;
+  font-size: var(--text-sm);
+}
+.name {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-xs);
+}
+.employer:hover {
+  background: var(--hover);
+}
+.employer[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--soft);
+  font-weight: 600;
+}
+.employer[aria-pressed="true"] :global(.monogram) {
+  outline: 2px solid var(--iris);
+  outline-offset: 1px;
+}
+.selection {
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
 }
 .job {
   min-width: 0;
@@ -147,22 +207,36 @@
   }
   .detail {
     gap: 8px;
+    flex-wrap: wrap;
+  }
+  .selection {
+    gap: 8px;
+    flex-basis: min(208px, 100%);
   }
   .job {
     font-size: var(--text-sm);
   }
-  .job a,
-  .job strong {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
+  .job a {
+    max-width: 100%;
+  }
+  .posting {
+    display: grid;
+    min-width: 0;
+  }
+  .posting span {
+    white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .posting span + span {
+    font-weight: 500;
   }
   .counts {
     font-size: var(--text-xs);
   }
   .step {
     gap: 0;
+    margin-inline-start: auto;
   }
   .step .arrow {
     border: none;

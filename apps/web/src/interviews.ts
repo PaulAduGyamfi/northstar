@@ -118,4 +118,4 @@ export function waitingFirst(items: readonly InterviewItem[]): {
 export const NO_INTERVIEWS = `Interviews with companies you applied to show up here. Confirm the ones that are right. Connect Google in Settings, Gmail and Calendar. Then Northstar checks your calendar every hour. None found yet.`;
 // The intro once there are some: why each one waits for Paul, and what confirming does.
 export const INTERVIEWS_INTRO =
-  "Found on your calendar. An invite can come from anyone, so each one waits for you to confirm it. Confirming doesn't change where an application stands.";
+  "Anyone can send a calendar invite. Your choice here keeps the application status unchanged.";

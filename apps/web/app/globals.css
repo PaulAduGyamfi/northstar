@@ -7,16 +7,16 @@
   --fit-emerald-core: #20db82;
   --fit-emerald-light: #86f6b8;
   --fit-emerald-glint: #b5ffdf;
-  --fit-mint-deep: #11beb1;
-  --fit-mint-mid: #7cecc4;
-  --fit-mint-core: #4bdfbf;
-  --fit-mint-light: #8cf9ce;
-  --fit-mint-glint: #b8fff4;
-  --fit-lime-deep: #9bcf25;
-  --fit-lime-mid: #c5e454;
-  --fit-lime-core: #ffda3f;
-  --fit-lime-light: #e6fa71;
-  --fit-lime-glint: #fff5ab;
+  --fit-mint-deep: #037f99;
+  --fit-mint-mid: #08a5bd;
+  --fit-mint-core: #10bbba;
+  --fit-mint-light: #3fdfcf;
+  --fit-mint-glint: #83f9ed;
+  --fit-lime-deep: #5556c4;
+  --fit-lime-mid: #7979e1;
+  --fit-lime-core: #8587f4;
+  --fit-lime-light: #aaaaff;
+  --fit-lime-glint: #ccceff;
   --fit-honey-deep: #fc9e19;
   --fit-honey-mid: #ffd247;
   --fit-honey-core: #ffc837;
@@ -339,7 +339,8 @@ a:focus-visible {
 h1,
 h2 {
   font-family: var(--font-display);
-  letter-spacing: -0.035em;
+  letter-spacing: -0.018em;
+  word-spacing: 0.055em;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -1909,8 +1910,8 @@ input[type="radio"] {
     animation: breathe 2.4s ease-in-out 2;
   }
   /* Live marks float gently a few times, then rest (WCAG 2.2.2), each a little out of step. */
-  .live-stage:where([data-motion]) .live-mark {
-    animation: float 3.2s ease-in-out 4;
+  .live-stage:where([data-motion]) .live-mark:where(:not([data-slot="0"], :hover, :focus-visible)) {
+    animation: float 2.4s ease-in-out 2;
   }
   .live-mark:nth-child(odd) {
     animation-delay: -1.1s;
