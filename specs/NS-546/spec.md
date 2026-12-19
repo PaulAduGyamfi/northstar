@@ -80,8 +80,9 @@ shape held by a zod schema like `GET /pipeline/diagnostics`'s. No web page in th
   was capped.
 
 ## Observability
-One span, `funnel.telemetry`, with row counts and whether the read was capped. No event: it is a
-read.
+The reader's span, `db.funnel.telemetry_rows`, carries the attempt and submitted counts and whether
+the read was capped, and the endpoint's span carries the attempt count and the capped flag. No
+event: it is a read.
 
 ## Out of scope
 - A stored `telemetry_runs` table (unless Paul chooses it in ADR-0087).

@@ -1237,6 +1237,14 @@ export {
   type RunView,
   readRun,
 } from "./run-read.js";
+// The run-telemetry rates' facts, derived on read (NS-546, ADR-0087).
+export {
+  MAX_TELEMETRY_ROWS,
+  readRunTelemetryRows,
+  type TelemetryAttempt,
+  type TelemetryRows,
+  type TelemetrySubmitted,
+} from "./run-telemetry-read.js";
 export * as schema from "./schema.js";
 export { JOB_PROVIDERS, type JobProvider, PROVIDER_POSTING_ID } from "./schema.js";
 export { readSentApplication, type SentApplication } from "./sent-read.js";

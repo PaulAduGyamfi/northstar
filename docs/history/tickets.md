@@ -381,3 +381,20 @@ public route's storage wiring. Part 5 (#1358): To approve's "Show the card", whi
 for, never in a batch, and Account → Career DNA card (choices, ask, publish once, take down). The
 Career DNA page itself keeps no share (Paul, 2026-12-02). `share_card` stays off with no switch
 on any page until a hosting ADR (ADR-0081 item 12), and Next never proxies `/p/`.
+
+## NS-546 run telemetry, derived on read (ADR-0087)
+
+VECTRA Phase 1, item 1. `GET /pipeline/telemetry` (`auth: "session"`, `?days=7..365`, 90 by
+default) gives the session's candidate's own submission rates, overall and per ATS, with no stored
+table:
+- verified submit: a DOM confirmation or a tagged mail receipt, over attempts;
+- silent failure: pressed with neither proof, over pressed attempts, by where each stands now
+  (`open`, `paul_said_sent`, `not_sent`, `gave_up`);
+- autonomous completion: `submittedVia = auto`, over submitted applications, with "sent by
+  Northstar" (`auto` + `approved`) beside it;
+- form-mapping coverage: attempts not stopped as `unmapped_required` or `form_changed`. It is a
+  named proxy, since no stored row can measure field-fill accuracy.
+
+Every rate is the domain's `rate()` (nothing under 20). `readRunTelemetryRows` (packages/db) reads;
+`runTelemetry` (packages/funnel) computes. Numbers and fixed codes only. Paul accepted ADR-0087 as
+written.

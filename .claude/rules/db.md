@@ -1023,6 +1023,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since NS-425 `edited` needs an edit in the chain that changed more than a generic package's
   `laterPageValues`: Paul's tick (`tickGenericLaterValues`) is no edit.
 
+- Run telemetry (NS-546, ADR-0087) has no table: `readRunTelemetryRows` (`run-telemetry-read.ts`,
+  read-only, the candidate's own rows) gives the window's finished `apply_submission` attempts but
+  status conflicts (ATS, status, reason code, a press flag, the handoff's outcome code, the start
+  time) and each application whose `application.submitted` falls in it (`submittedVia`, its
+  newest attempt's ATS), capped at `MAX_TELEMETRY_ROWS`. Codes, booleans and times only; the rates
+  are `runTelemetry`'s (`packages/funnel`), derived on read. Never store them: a snapshot table
+  needs a new ADR.
+
 - Migration 0170 stores job_channel observations through recordJobChannel. A single URL
   can have both channels. Feed expiry filters scoring only without recording ATS closure.
 
