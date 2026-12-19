@@ -102,6 +102,17 @@ Then:
 pnpm start
 ```
 
+On a clean `main` branch from the official Northstar GitHub repository, startup checks
+for updates, fast-forwards to the verified revision and installs its locked dependencies.
+Updates wait until the next start. Your settings and database stay in place.
+
+If your copy predates automatic updates, stop Northstar with Ctrl-C when convenient.
+From the project folder on a clean `main`, run `git pull --ff-only origin main && pnpm install --frozen-lockfile && pnpm start` once.
+After that, use the usual `pnpm start`. If installation was interrupted, run it again
+to finish. If GitHub is offline, you have local changes or you're on another branch,
+startup uses your current copy. Use `NORTHSTAR_AUTO_UPDATE=off pnpm start` to skip
+the update check for one launch.
+
 Open `http://northstar.localhost:3100`. The account icon opens **Account**. Change the theme
 under **Notifications & display**. The status label opens system details and pause controls.
 Company logos help identify employers. If a logo is unavailable, look for the initial.
