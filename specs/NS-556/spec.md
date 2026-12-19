@@ -25,8 +25,8 @@ A snapshot holds codes and numbers only, never a finding's subject.
 **Rules for the table:**
 - **Append-only:** an `approval_reject_change` trigger, like the scans' own.
 - **Candidate-scoped,** and tied to the scan that made it (a composite foreign key).
-- **CHECKs:** the score is 0–100, the letter is A, B, C, D or F, and each part is between 0 and its
-  weight.
+- **CHECKs:** each part is between 0 and its weight and the score equals their sum (so 0–100);
+  the letter is A, B, C, D or F.
 - **Repeats:** a scan that changes nothing still stores a row, because the history shows when
   Paul checked. The chart reads the rows as they are.
 
@@ -50,7 +50,8 @@ snapshots, oldest first. `GET /profile/grade/history` (session, read-only) answe
 - [x] Storing a scan stores one snapshot whose score equals `gradeProfile` over the newest scans.
 - [x] A snapshot can't be updated, deleted or truncated (triggers), and the app role's grants
   match (`app-role.test.ts`).
-- [x] CHECKs refuse a score outside 0–100, an unknown letter and a part over its weight.
+- [x] CHECKs refuse a score that isn't the sum of its parts, an unknown letter and a part over
+  its weight.
 - [x] History is candidate-scoped, capped and oldest first; the endpoint is session-only.
 - [x] The chart has a table of the same points, dates in words, and no raw ISO date; it passes
   plain words and `no-sources`.
