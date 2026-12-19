@@ -146,3 +146,48 @@ describe("keywordFindings (NS-530, PRF-005)", () => {
     for (const f of all) expect(ProfileFinding.safeParse(f).success).toBe(true);
   });
 });
+
+describe("keyword aliases (NS-566, PRF-005)", () => {
+  it("counts each spelling of a technology as one keyword, by its fixed name", () => {
+    expect(targetKeywords([["Postgres experience"], ["PostgreSQL at scale"], ["k8s"]])).toEqual([
+      "PostgreSQL",
+      "Kubernetes",
+    ]);
+  });
+
+  it("reads a profile's other spelling as the keyword, either way round", () => {
+    expect(
+      keywordFindings(
+        ["PostgreSQL", "Kubernetes"],
+        [{ profile: "resume", text: "Ran Postgres on K8s." }],
+      ),
+    ).toEqual([]);
+    expect(
+      keywordFindings(targetKeywords([["Postgres"]]), [{ profile: "site", text: "PostgreSQL" }]),
+    ).toEqual([]);
+  });
+
+  it("counts a tag that is exactly another spelling, and nothing that only contains one", () => {
+    expect(
+      keywordFindings(
+        ["Kubernetes", "JavaScript"],
+        [{ profile: "github", text: "Tools", tags: ["k8s", "node.js"] }],
+      ),
+    ).toEqual([
+      { source: "keywords", code: "missing_keyword", subject: "JavaScript", profile: "github" },
+    ]);
+  });
+
+  it("never merges names that only look alike", () => {
+    expect(
+      keywordFindings(
+        ["JavaScript", "Angular", "Kafka"],
+        [{ profile: "linkedin", text: "Java and Node.js services; an AngularJS app; Postgres." }],
+      ),
+    ).toEqual([
+      { source: "keywords", code: "missing_keyword", subject: "JavaScript", profile: "linkedin" },
+      { source: "keywords", code: "missing_keyword", subject: "Angular", profile: "linkedin" },
+      { source: "keywords", code: "missing_keyword", subject: "Kafka", profile: "linkedin" },
+    ]);
+  });
+});

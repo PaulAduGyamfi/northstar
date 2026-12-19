@@ -1,12 +1,12 @@
 import {
   findingSubject,
-  namesStackTerm,
   namesWhole,
   type ProfileFinding,
   type ProfileKind,
   STACK_TERMS,
 } from "@northstar/domain";
 import type { ClaimSource, Mismatch, MismatchField } from "../facts.js";
+import { namesSpellingOf, sameStackTerm, tagIsSpellingOf } from "../stack-aliases.js";
 
 // Consistency and keywords (NS-530 slice 4, PRF-004, PRF-005): plain code, no model.
 // - Consistency turns `checkEmploymentFacts`' mismatches (each profile's roles against the
@@ -54,13 +54,18 @@ export function consistencyFindings(mismatches: readonly Mismatch[]): ProfileFin
 // The keywords a profile is checked for: the most-asked technologies.
 export const MAX_TARGET_KEYWORDS = 15;
 
+// A STACK_TERMS entry that is another name's spelling ("Postgres" for "PostgreSQL", NS-566) is
+// never a keyword of its own: one skill is asked for once, under its group's name.
+const KEYWORD_TERMS = STACK_TERMS.filter((term) => (sameStackTerm(term) ?? term) === term);
+
 // The STACK_TERMS the target jobs name, by how many jobs name each (then the list's order), at
-// most MAX_TARGET_KEYWORDS. Each job is its requirement lines and description, as stored.
+// most MAX_TARGET_KEYWORDS. Each job is its requirement lines and description, as stored. A job
+// using any spelling of a term counts for it (NS-566).
 export function targetKeywords(jobs: readonly (readonly string[])[]): string[] {
-  return STACK_TERMS.map((term, order) => ({
+  return KEYWORD_TERMS.map((term, order) => ({
     term,
     order,
-    jobs: jobs.filter((lines) => lines.some((line) => namesStackTerm(line, term))).length,
+    jobs: jobs.filter((lines) => lines.some((line) => namesSpellingOf(line, term))).length,
   }))
     .filter((k) => k.jobs > 0)
     .sort((a, b) => b.jobs - a.jobs || a.order - b.order)
@@ -73,12 +78,17 @@ export function targetKeywords(jobs: readonly (readonly string[])[]): string[] {
 //   bio and descriptions. An everyday-word term needs its capital here ("Go", not "go live").
 // - `tags`: names the profile lists one per entry (LinkedIn's skills, GitHub's topics, which
 //   GitHub keeps lowercase), matched without case since a tag is never an everyday sentence.
-// Synonyms ("Postgres" for "PostgreSQL") count as different keywords for now.
+// Since NS-566 another spelling ("Postgres" for "PostgreSQL") counts as the keyword
+// (`STACK_ALIASES`).
 export type ProfileText = { profile: ProfileKind; text: string; tags?: readonly string[] };
 
-// True when the profile names the keyword, in its text or as one of its tags.
+// True when the profile names the keyword, or another spelling of it, in its text or as one of
+// its tags. A tag counts for another spelling only when it is exactly that spelling.
 function names({ text, tags = [] }: ProfileText, keyword: string): boolean {
-  return namesStackTerm(text, keyword) || tags.some((tag) => namesWhole(tag, keyword));
+  return (
+    namesSpellingOf(text, keyword) ||
+    tags.some((tag) => namesWhole(tag, keyword) || tagIsSpellingOf(tag, keyword))
+  );
 }
 
 // The fixed names a keyword may be, so a caller can never put other words in a finding.
