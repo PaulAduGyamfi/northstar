@@ -1,12 +1,12 @@
 # Northstar website policy review
 
-**Draft for review · December 19, 2026**
+**Published website copy · December 19, 2026 · Legal review open**
 
 Scope covers the public website, product tour, interactive demo, waitlist, confirmation email and contact inbox. The installed app, connected accounts and future invitations need their own review. This record documents observed behavior and open decisions. It provides no legal certification.
 
 ## What the operator confirmed
 
-An individual in New York operates Northstar. Keep removal manual for now. No fixed retention period has been approved. The drafts use the Northstar name and location only. Confirm the legal name, any trade name, required business contact details, intended markets and audience privately before publication.
+An individual in New York operates Northstar. Keep removal manual for now. No fixed retention period has been approved. The owner authorized publication using the Northstar name and location only. Confirm the legal name, any trade name, required business contact details, intended markets and audience privately with the reviewer.
 
 ## How information moves
 
@@ -32,9 +32,9 @@ An individual in New York operates Northstar. Keep removal manual for now. No fi
 - **Identity and scope.** Is the operator identification sufficient? Confirm launch markets and age groups, and whether additional notices are needed for visitors elsewhere or for minors. Review the [New York Attorney General’s child data guidance](https://ag.ny.gov/sites/default/files/2025-05/nycdpa-guidance.pdf).
 - **Retention.** Agree on a reason to keep each category, review frequency, end condition, disposal process and backup handling. Include waitlist closure, opt-outs, the inbox, exports, [D1 history](https://developers.cloudflare.com/d1/reference/time-travel/) and [Brevo logs and previews](https://help.brevo.com/hc/en-us/articles/4415743225746-Configure-a-custom-retention-period-for-your-transactional-logs-and-email-previews). Account-specific periods remain unverified. See the [FTC retention guide](https://www.ftc.gov/business-guidance/resources/protecting-personal-information-guide-business).
 - **Handling sensitive information.** Assess actual data, including unexpected material in support messages, against [New York GBL §899-aa](https://www.nysenate.gov/legislation/laws/GBS/899-AA) and [§899-bb](https://www.nysenate.gov/legislation/laws/GBS/899-BB). The waitlist table alone does not establish coverage.
-- **Email.** Classify the confirmation and each future invitation by primary purpose. Brevo’s terminology alone cannot determine legal treatment. For US commercial mail, review accurate sender and subject, ad identification, valid physical postal address, a working free opt-out for at least 30 days and honoring requests within 10 business days. The draft confirmation has no postal address. Resolve classification and any required additions before release. See the [FTC CAN-SPAM guide](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business).
+- **Email.** Classify the confirmation and each future invitation by primary purpose. Brevo’s terminology alone cannot determine legal treatment. For US commercial mail, review accurate sender and subject, ad identification, valid physical postal address, a working free opt-out for at least 30 days and honoring requests within 10 business days. The current confirmation has no postal address. Review classification and any required additions promptly. Review invitations before sending them. See the [FTC CAN-SPAM guide](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business).
 - **Visitor-facing copy.** Review the [privacy policy](src/pages/privacy.astro), [terms](src/pages/terms.astro), [form](src/components/Panels.astro), [confirmation](email/confirmation.js) and [FAQ](src/examples.js) together. Consider how changes are communicated, assent to terms, use of third-party logos, product claims and [New York GBL §349](https://www.nysenate.gov/legislation/laws/GBS/349). A link to terms does not document affirmative acceptance.
 
 ## Before marking the review complete
 
-Keep reviewer correspondence, identities and decisions in private records. Resolve the questions above, incorporate any changes, update each revision date as needed and record the reviewed version. After an approved release, recheck the public links with and without JavaScript and verify the reply and removal process with an authorized test address. Never test removal on a subscriber.
+Keep reviewer correspondence, identities and decisions in private records. Resolve the questions above, incorporate any changes, update each revision date as needed and record the reviewed version. The [release log](todo.md#website-policy-release-verified-on-2026-12-19) records checks of the public links with and without JavaScript. Verify the reply and removal process separately with an authorized test address. Never test removal on a subscriber.
