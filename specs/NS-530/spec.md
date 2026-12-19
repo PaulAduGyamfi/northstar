@@ -113,6 +113,13 @@ Decided in slice 1, before storage fixes the shape:
    - **7b, the extension.** The popup's button on a `https://www.linkedin.com/in/…` tab, the
      injected reader and the request, in separate files so `no-background-linkedin.test.ts`
      holds. The extension can't prove the profile is Paul's own: his click is the consent.
+     Built: `src/profile-tab.ts` reads the tab (no request; it names LinkedIn) and
+     `src/profile-tab-send.ts` builds the request (it never names LinkedIn); the popup only wires
+     them. As a best-effort check the reader also requires LinkedIn's owner-only "Add profile
+     section" button among the top card's buttons and answers `not_own` without it, so another
+     person's gaps aren't stored as Paul's. It also stops when the headline line or the Experience
+     anchor is missing: if LinkedIn changes its layout, the check stops working rather than
+     storing a wrong scan.
 
 ## Acceptance criteria
 - [ ] Each scanner's findings come from fixed codes, and a test fails on any other.

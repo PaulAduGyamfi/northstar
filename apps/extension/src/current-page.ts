@@ -1,3 +1,4 @@
+import { profileTabUrl } from "./profile-tab.js";
 import { udemySlugFromUrl } from "./udemy.js";
 
 const projectSites =
@@ -24,6 +25,9 @@ export function currentPage(raw?: string) {
     }
     return { kind: "none", source: "GitHub", title: "Open a public project to sync" };
   }
+  // Paul's own LinkedIn profile (NS-530 slice 7b): the popup offers only the profile check.
+  if (profileTabUrl(raw))
+    return { kind: "profile-tab", source: "LinkedIn profile", title: "Check your profile" };
   const course = udemySlugFromUrl(raw);
   if (course)
     return { kind: "udemy", source: "Udemy · Course progress", title: course.replaceAll("-", " ") };
