@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { type OutreachNoteView, outreachEndpoints } from "./outreach.js";
+import { createReadMarks, type ReadMarks } from "./read-marks.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { portOf, type Sent, send } from "./test/http.js";
@@ -49,9 +50,11 @@ let added: Omit<TargetInput, "candidateId">[];
 let refusal: TargetRefusal | null;
 let failing: boolean;
 let optedOut: number;
+let notesRead: ReadMarks;
 
 beforeEach(async () => {
   optedOut = 0;
+  notesRead = createReadMarks();
   added = [];
   refusal = null;
   failing = false;
@@ -65,32 +68,35 @@ beforeEach(async () => {
     createApi({
       config,
       sessions,
-      extra: outreachEndpoints({
-        targets: async (applicationId) => {
-          if (failing) throw new Error("db down");
-          return applicationId === APP ? [DANA] : [];
+      extra: outreachEndpoints(
+        {
+          targets: async (applicationId) => {
+            if (failing) throw new Error("db down");
+            return applicationId === APP ? [DANA] : [];
+          },
+          add: async (input) => {
+            if (failing) throw new Error("db down");
+            if (refusal) return { ok: false, error: refusal };
+            added.push(input);
+            return { ok: true, id: TARGET };
+          },
+          optOut: async (targetId) => {
+            if (failing) throw new Error("db down");
+            if (targetId !== TARGET) return "not_found";
+            optedOut++;
+            return optedOut === 1 ? "opted_out" : "already";
+          },
+          forget: async (targetId) => {
+            if (failing) throw new Error("db down");
+            return targetId === TARGET;
+          },
+          note: async (requestId) => {
+            if (failing) throw new Error("db down");
+            return requestId === REQUEST ? NOTE : null;
+          },
         },
-        add: async (input) => {
-          if (failing) throw new Error("db down");
-          if (refusal) return { ok: false, error: refusal };
-          added.push(input);
-          return { ok: true, id: TARGET };
-        },
-        optOut: async (targetId) => {
-          if (failing) throw new Error("db down");
-          if (targetId !== TARGET) return "not_found";
-          optedOut++;
-          return optedOut === 1 ? "opted_out" : "already";
-        },
-        forget: async (targetId) => {
-          if (failing) throw new Error("db down");
-          return targetId === TARGET;
-        },
-        note: async (requestId) => {
-          if (failing) throw new Error("db down");
-          return requestId === REQUEST ? NOTE : null;
-        },
-      }),
+        notesRead,
+      ),
     }),
   );
 });
@@ -251,5 +257,11 @@ describe("GET /approvals/outreach (NS-538)", () => {
   it("answers not found for a note it can't show (none, or the person opted out)", async () => {
     const res = await get(`/approvals/outreach?requestId=${TARGET}`);
     expect([res.status, JSON.parse(res.body)]).toEqual([404, { error: "not_found" }]);
+  });
+
+  it("marks only a note it showed as read, for To approve's Approve", async () => {
+    await get(`/approvals/outreach?requestId=${REQUEST}`);
+    await get(`/approvals/outreach?requestId=${TARGET}`);
+    expect([notesRead.wasRead(REQUEST), notesRead.wasRead(TARGET)]).toEqual([true, false]);
   });
 });

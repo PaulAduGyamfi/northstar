@@ -1109,7 +1109,14 @@ try {
   // Drafted cover letters the preview served to Paul (NS-390 slice 3): one set, shared, so the
   // Queue approves such a package only once he was shown its letter.
   const lettersRead = createReadMarks(Date.now, ANSWERS_READ_MS);
-  const approvals = approvalEndpoints(dbApprovalPorts(db, candidateId), Date.now, lettersRead);
+  // Outreach notes To approve served to Paul (NS-538): shared the same way with the note's route.
+  const notesRead = createReadMarks(Date.now, ANSWERS_READ_MS);
+  const approvals = approvalEndpoints(
+    dbApprovalPorts(db, candidateId),
+    Date.now,
+    lettersRead,
+    notesRead,
+  );
   // The cover letter a waiting package sends, for the Queue's preview (NS-390 slice 2b).
   const packageCoverLetter = packageCoverLetterEndpoints(
     {
@@ -1235,13 +1242,16 @@ try {
   });
   // People Paul writes to about an application, and To approve's view of a note (NS-538,
   // ADR-0085). Only outreach-write.ts writes them.
-  const outreach = outreachEndpoints({
-    targets: async (applicationId) => readOutreachTargets(db, await candidateId(), applicationId),
-    add: async (input) => addOutreachTarget(db, { candidateId: await candidateId(), ...input }),
-    optOut: async (targetId) => optOutTarget(db, await candidateId(), targetId),
-    forget: async (targetId) => forgetOutreachTarget(db, await candidateId(), targetId),
-    note: async (requestId) => readOutreachDraft(db, await candidateId(), requestId),
-  });
+  const outreach = outreachEndpoints(
+    {
+      targets: async (applicationId) => readOutreachTargets(db, await candidateId(), applicationId),
+      add: async (input) => addOutreachTarget(db, { candidateId: await candidateId(), ...input }),
+      optOut: async (targetId) => optOutTarget(db, await candidateId(), targetId),
+      forget: async (targetId) => forgetOutreachTarget(db, await candidateId(), targetId),
+      note: async (requestId) => readOutreachDraft(db, await candidateId(), requestId),
+    },
+    notesRead,
+  );
   const pipeline = pipelineEndpoints({
     wake: wakeApplicationNow,
     list: async (filter) => listApplications(db, await candidateId(), filter),

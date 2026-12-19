@@ -416,6 +416,12 @@ are CSS variables in `apps/web/app/globals.css`.
   (`batchItems`). The server holds the rule too: a batch is refused (`approve_alone_answers`), and
   a lone approve is refused (`read_answers_first`) until the API itself served its answers
   (`GET /approvals/package` or `/approvals/generic-package`, remembered 30 minutes in memory).
+- An "Outreach" note in the Queue (NS-538, ADR-0085) shows only when Paul asks ("Show the note",
+  `app/approvals/outreach-preview.tsx`, the API's `GET /approvals/outreach`), as plain text through
+  `noteLines` (`src/outreach.ts`): who it goes to first, `GUESS_WARNING` under a guessed address,
+  the subject, the note and a count of the lines it cites, never an id. Its Approve waits for that
+  (`mayApprove`, `SHOW_NOTE_FIRST`; the API refuses it unshown, `read_note_first`), and "Decide
+  several at once" never lists one (`batchItems`).
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,

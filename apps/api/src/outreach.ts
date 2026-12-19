@@ -1,6 +1,7 @@
 import type { OutreachTargetView, TargetInput, TargetRefusal } from "@northstar/db";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import type { ReadMarks } from "./read-marks.js";
 
 // People Paul writes to about his applications, and the notes he approves (NS-538, OUT-001,
 // OUT-002, OUT-005, ADR-0085). Session only, the candidate's own. The address shows here, to Paul
@@ -72,7 +73,12 @@ const REFUSALS: Record<TargetRefusal["kind"], { status: 400 | 404 | 409; error: 
   AlreadyTarget: { status: 409, error: "already_target" },
 };
 
-export function outreachEndpoints(ports: OutreachPorts): AnyEndpoint[] {
+export function outreachEndpoints(
+  ports: OutreachPorts,
+  // Notes this route served, shared with approvalEndpoints, which approves one only once it was
+  // shown (NS-538, ADR-0085 item 2).
+  notesRead?: ReadMarks,
+): AnyEndpoint[] {
   const list = endpoint({
     method: "GET",
     path: "/outreach/targets",
@@ -184,6 +190,7 @@ export function outreachEndpoints(ports: OutreachPorts): AnyEndpoint[] {
       try {
         const n = await ports.note(requestId);
         if (n === null) return { ok: false, status: 404, error: "not_found" } as const;
+        notesRead?.mark(requestId);
         return {
           ok: true,
           body: {
