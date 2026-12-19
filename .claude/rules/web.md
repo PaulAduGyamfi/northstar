@@ -520,6 +520,13 @@ are CSS variables in `apps/web/app/globals.css`.
   never named) with the usual time and nine in ten, in words (`durationWords`, never seconds). A
   group the API marks not `enough` reads "too few yet", the API tier reads `NO_PATH`, and an
   unknown code is left out.
+- "Help with applications that stopped" on Status (NS-550 slice 2, ADR-0089,
+  `app/health/failure-evidence.tsx`, words and checks in `src/failure-evidence.ts`) is a folded
+  card with one button (never `.primary`) that posts only to `POST /evidence/export` on Paul's
+  click, saves the answer only when it is the evidence file (`fetchEvidence`), word for word so its
+  hash still checks out, from a `blob:` URL revoked after the click (never a `data:` URL, storage
+  or the page URL), and says how many stops it covers (`evidenceSavedWords`). The page never shows
+  the file's contents.
 - Growth plan under Career DNA (NS-214, `/grow`, `src/grow.ts`) shows each track's figures through `trackCard`
   and a review through `reviewLines`, every status in words and no guilt copy (UX-032: never
   "missed", "behind" or a broken streak). A check-in form keeps one idempotency key until a save

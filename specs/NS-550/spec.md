@@ -143,11 +143,16 @@ The reader never **selects** those columns. Leaving them out at the end is not e
      event per export; a failed read writes no event.
 
 **Slice 2: Status button and docs (~120 lines).**
-- **Status:** the button on the web Status page, with a test that it posts and saves the file.
-- **Runbook:** a paragraph in `docs/runbooks/beta.md` on what the file holds and what it never
-  holds.
-- **Rules:** a line in `.claude/rules/api.md` and `.claude/rules/db.md` that the export never
-  selects `screenshot_png`.
+- **Status:** its own folded card, "Help with applications that stopped", with the button
+  (`app/health/failure-evidence.tsx`, words and checks in `src/failure-evidence.ts`). It isn't
+  inside "Needs your attention" as first planned, because that card hides when nothing is stuck.
+  The button posts once, checks the answer is the evidence file, saves the API's text exactly
+  (so its hash still checks out) from a revoked `blob:` URL, and says how many stops it covers.
+- **Runbook:** a section in `docs/runbooks/beta.md` ("Get help with applications that stopped")
+  on what the file holds and what it never holds.
+- **Rules:** the db line landed in slice 1 (`.claude/rules/db.md`); slice 2 adds the page's line
+  to `.claude/rules/web.md`. `.claude/rules/api.md` covers only the public route, so it is left
+  as is.
 
 **Not in this plan:**
 - No schema change and no migration.

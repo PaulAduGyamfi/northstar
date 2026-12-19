@@ -497,6 +497,18 @@ link to check the application or fix a setting first. The icons act on that item
   Scheduled checks can still run.
 - **I'll do it myself** (hand) records your choice. Follow the instructions to finish the task.
 
+### Get help with applications that stopped
+
+If someone is helping you work out why applications stop, open **Status**, then **Help with
+applications that stopped**, and choose **Download failure evidence**. The file covers the last
+30 days. For each stopped application it lists the job site's kind, the reason code, the steps
+reached, whether submit was pressed, how you finished it and when. Each application is named by a
+scrambled code that only your own Northstar can match.
+
+It never holds your answers, files, contact details, links, job or employer names, or the
+pictures Northstar took of the page. Northstar keeps no copy, only a line in your activity
+saying you downloaded one. The file is yours to share or delete.
+
 ### Live verification on Ashby and Lever
 
 Keep Northstar open and signed in while an approved Ashby or Lever application goes out. If a

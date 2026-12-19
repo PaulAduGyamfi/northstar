@@ -18,6 +18,7 @@ import { applicationCost, SpendBody, spendView } from "../../src/spend";
 import { elsewhereLines } from "../../src/status-elsewhere";
 import { dotStatus, HealthBody, readApi, switchList } from "../../src/system";
 import { WaitingBody, waitingView } from "../../src/waiting-to-send";
+import { FailureEvidence } from "./failure-evidence";
 import { KillSwitches } from "./kill-switches";
 import { StuckWork } from "./stuck-work";
 
@@ -175,6 +176,8 @@ export default async function HealthPage() {
           <Unreadable what="Costs" />
         )}
       </details>
+      {/* NS-550 slice 2: a file for whoever helps Paul with stopped applications, made on click. */}
+      <FailureEvidence />
       <DocumentReadiness />
       <GoogleIntegration
         state={google.kind === "ok" ? google.body : null}
