@@ -522,6 +522,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   row's application within its candidate; `claimSubmission` takes its cap and gap only as `ApplyLimits`
   (`apply-config.ts`). Its events carry ids, the ATS and reason codes, never field values, URLs
   or HTML.
+  Since NS-549 (ADR-0088) `apply_submission.submitted` also carries `proof: "dom"`, and a mail
+  clearing's `handoff.resolved` `proof: "mail"`: the signal that proved the send, a code only.
   Since NS-389 (migration 0143) `apply_submission_press` is one row per submission that pressed
   submit or may have, append-only (a trigger), the claim the candidate's own (a composite foreign
   key), written only through `recordSubmitPressed` while the claim is `in_progress`. The
