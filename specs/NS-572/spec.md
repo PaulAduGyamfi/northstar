@@ -29,7 +29,7 @@ site is switched on.
        `outcome_unknown` counts with or without a press row, because doubt counts, as in
        `countsForPacing`.
      - **Verified:** `submitted`, or a stop whose handoff later closed `mail_confirmed` (ADR-0088's
-       `mail` proof).
+       `mail` proof) or `submitted` (Paul marked it sent by hand).
      - **Not a send:** a stop before any press (`form_changed`, `unmapped_required`,
        `status_conflict`, a challenge at open) and `in_progress`. These neither count nor reset.
    - A network success is never an input (NS-436).

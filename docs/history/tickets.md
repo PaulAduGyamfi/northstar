@@ -500,3 +500,18 @@ across sites: Greenhouse 5, Lever 5 and Ashby 2 for its canary (Paul, 2026-12-19
 
 There is no migration. Paul's own approvals and saved rules are neither counted nor limited.
 ADR-0095 replaces the plan branch's ADR-0091 draft. Paul accepted it with Ashby at 2.
+
+## NS-572 a site switches itself off after two unverified sends (ADR-0093 item 5, NS-551 slice 3)
+
+The breaker for the built-in "Your profile only" rule, built before any site is switched on.
+- After every `needs_human` ending, `recordNeedsHuman` runs `checkProfileSiteBreaker` outside its
+  own transaction.
+- For a rule-approved send, it reads the site's newest attempts. After 2 unverified sends in a row
+  (Paul's decision 5) it turns `agent:profile-send.<site>` off as `system`. Unverified means no
+  receipt, an ambiguous run, a timeout or crash after the press, or a check after the press.
+- A confirmed send, or a stop later proved by a receipt email or by Paul, resets the run. Stops
+  before a press are skipped.
+- The flip is a `kill_switch.set` feed line. The tripping stop keeps its open handoff. Only Paul
+  turns the site back on.
+
+No migration and no new table. Paul's own approvals and saved rules are never counted.
