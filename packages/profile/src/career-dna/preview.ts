@@ -45,6 +45,8 @@ function asExtract(extract: PreviewExtract): ProfileExtract {
   return {
     roles: [],
     education: [],
+    // From the route an 11th atom fails the output's parse (`.max` above) and the whole answer
+    // is refused; this cut only covers a direct caller handing in more.
     atoms: extract.atoms.slice(0, PREVIEW_MAX_ATOMS).map((a) => ({
       roleKey: null,
       what: a.sourceQuote,

@@ -9,7 +9,14 @@ const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 // How each model turns thinking off (ADR-0086 item 4). Sonnet 5.5 refuses `disabled` with a 400
 // and takes `between_tools` instead (at effort high or below, no other field); Haiku 5.5 takes
 // `disabled`. Opus 5.5 can't turn it off at all, so a route asking for that is a mistake.
-function thinkingOff(model: string): { type: "between_tools" } | { type: "disabled" } {
+function thinkingOff(
+  model: string,
+  effort: string,
+): { type: "between_tools" } | { type: "disabled" } {
+  // Both models refuse thinking off above effort `high`: say so here, not in a 400 per call.
+  if (effort === "xhigh" || effort === "max") {
+    throw new Error(`thinking can't be turned off at effort ${effort}`);
+  }
   if (model === MODEL_TIERS.mid) return { type: "between_tools" };
   if (model === MODEL_TIERS.small) return { type: "disabled" };
   throw new Error(`thinking can't be turned off on ${model}`);
@@ -32,7 +39,7 @@ export function buildRequest<I, O>(
   const params: MessageCreateParams = {
     model,
     max_tokens: route.maxTokens,
-    thinking: route.thinking === "off" ? thinkingOff(model) : { type: "adaptive" },
+    thinking: route.thinking === "off" ? thinkingOff(model, route.effort) : { type: "adaptive" },
     output_config: { effort: route.effort, format: { type, schema } },
     // One breakpoint, on the last stable block: everything before it is reused across calls.
     system: systemTexts.map((text, index) =>

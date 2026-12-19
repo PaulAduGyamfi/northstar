@@ -36,8 +36,9 @@ without amending ADR-0081. So this ticket starts with that record.
   preview's own footer, provenance.
 
 ## Acceptance criteria (part 1a)
-- [x] `buildRequest` sends `thinking: disabled`, no fallbacks and `maxRetries: 0` only for a route
-  that opts out; every other route's request bytes are unchanged.
+- [x] `buildRequest` turns thinking off, sends no fallbacks and `maxRetries: 0` only for a route
+  that opts out; every other route's request bytes are unchanged. (1b: "off" is `between_tools`
+  on Sonnet 5.5, `disabled` on Haiku 5.5, refused on Opus 5.5 and above effort `high`.)
 - [x] `PreviewView` is strict: fixed archetype and dimension names, bands, and its own footer.
 - [x] `previewFromExtract` drops any atom that fails `validateProvenance` before the rubric, and
   refuses when none survives; nothing from the resume reaches the view.

@@ -108,6 +108,13 @@ Facts the decision builds on:
      - zero retries;
      - no server-side fallbacks;
      - a 30-second timeout.
+   - **Amended 2026-12-19 (NS-540 part 1b, after Paul's live run of v1; see "Measured cost").**
+     - **Prompt and output.** The route runs prompt v2 and returns `PreviewExtract` (at most ten
+       verbatim bullets and their tools), not the copied prompt and the `profile-extract` schema.
+       v1 filled the 2,000-token cap on short resumes.
+     - **Thinking off.** On Sonnet 5.5 this is `between_tools`, since `disabled` is a 400 there.
+     - **ADR-0076's route list.** The row for this route is Paul's edit, since that ADR is
+       accepted.
    - **Containment.** It has its own breaker key, so strangers' failures never open the shared
      `anthropic` breaker for Paul's routes.
    - **The ceiling**, at the Sonnet 5.5 prices in `packages/llm/src/pricing.ts` ($2 input,
@@ -239,9 +246,17 @@ thinking off (`between_tools`: Sonnet 5.5 answers `disabled` with a 400), no ret
   model writes about 1.1 to 1.2 output tokens per byte of resume, so a typical resume would be
   cut off. Lowering the input cap enough would have left about 1,600 bytes.
 - **Prompt v2** (Paul: "go with what would make my application #1"): at most ten verbatim bullets
-  and their tools, nothing else. 6/6 pass, none cut off: $0.0393 for six, **about $0.0065 a
-  report**. The largest answer was 635 output tokens; the dearest report about $0.0125.
+  and their tools, nothing else. 6/6 pass, none cut off.
+  - **The baseline run** (`--live --update-baseline`): $0.0393 for six, **about $0.0065 a
+    report**.
+  - **The recording run** (`--record`, the committed fixtures): $0.0411 for six. Its largest
+    answer was 635 output tokens, and its dearest report about $0.0125.
 - **The ceiling** with v2's shorter prompt (about 891 tokens, a cache write on a miss): 8,000
-  input tokens $0.0160, the prompt $0.0022, 2,000 output tokens $0.0200: **$0.0382 a report**.
+  input tokens $0.0160, the prompt $0.0022, 2,000 output tokens $0.0200: **about $0.038 a
+  report**.
+  - **What it leaves out.** The untrusted block's wrapper and escaping, and the output schema the
+    API adds, which together are a few hundred tokens.
+  - **The other bound.** A resume made of block tags could reach about $0.041. Both bounds stay
+    under item 4's $0.0435.
 - Still required before the switch can be turned on: the reading of Anthropic's retention terms.
 

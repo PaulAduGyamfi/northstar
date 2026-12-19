@@ -87,6 +87,9 @@ describe("buildRequest", () => {
     expect(() => buildRequest(off, input)).toThrow(
       "thinking can't be turned off on claude-opus-5-5",
     );
+    expect(() => buildRequest({ ...off, tier: "mid", effort: "xhigh" }, input)).toThrow(
+      "thinking can't be turned off at effort xhigh",
+    );
   });
 
   it("puts the prompt then the stable context first, with one cache breakpoint on the last", () => {
