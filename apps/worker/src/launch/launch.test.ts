@@ -446,6 +446,44 @@ describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
     );
   });
 
+  it.each([
+    [
+      { endedOn: "receipt", answer: "new_page", status: 200 },
+      "; the page ended on Lever's receipt address",
+    ],
+    [
+      { endedOn: "form", answer: "new_page", status: 422 },
+      "; Lever answered by showing the form again (status 422)",
+    ],
+    [
+      { endedOn: "form", answer: "new_page", status: null },
+      "; Lever answered by showing the form again",
+    ],
+    [
+      { endedOn: "form", answer: "same_page", status: null },
+      "; Lever hadn't answered when Northstar stopped waiting",
+    ],
+    [
+      { endedOn: "form", answer: "waiting", status: null },
+      "; Lever hadn't answered when Northstar stopped waiting",
+    ],
+    [
+      { endedOn: "form", answer: "new_page", status: 1e21 },
+      "; Lever answered by showing the form again",
+    ],
+    [{ endedOn: "form", answer: "unread", status: null }, ""],
+    [{ endedOn: "other", answer: "new_page", status: 200 }, "; the page ended on another address"],
+    [{ endedOn: "https://x.example/secret", answer: "new_page", status: "text" }, ""],
+  ])(
+    "says how Lever answered a form that went out, from fixed values alone: %o (NS-575)",
+    (seen, how) => {
+      const line = JSON.stringify({ msg: "Lever post-click form", posted: true, ...seen });
+      expect(shownLine("worker", line)).toBe(
+        `[worker] Lever: Northstar let the form go out${how} (not proof: look for a receipt or email before applying again)`,
+      );
+    },
+  );
+
   it("says in one line that the server didn't answer the web app (NS-534)", () => {
     const show = serviceLines("app", () => 0);
     const dump = ["    at ignore-listed frames {", "  errno: -111,", "  code: 'ECONNREFUSED'", "}"];

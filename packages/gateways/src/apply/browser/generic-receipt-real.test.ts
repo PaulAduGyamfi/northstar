@@ -529,16 +529,22 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
         () => log.mockRestore(),
       );
       // NS-553: one line says whether the form went out, and nothing else.
-      expect(lines).toEqual([
-        // NS-569: with the check's two fixed values (this page has no answer field to read).
-        JSON.stringify({
-          msg: "Lever post-click form",
-          posted: posts === 1,
-          checkAsked: 0,
-          checkAnswered: "unread",
-          sendRefused: 0,
-        }),
-      ]);
+      // NS-569: with the check's fixed values (this page has no answer field to read).
+      // NS-575: and, for a form that went out, how the site answered, from fixed words alone.
+      expect(lines).toHaveLength(1);
+      const { endedOn, answer, status, ...rest } = JSON.parse(String(lines[0]));
+      expect(rest).toEqual({
+        msg: "Lever post-click form",
+        posted: posts === 1,
+        checkAsked: 0,
+        checkAnswered: "unread",
+        sendRefused: 0,
+      });
+      if (posts === 1) {
+        expect(["form", "receipt"]).toContain(endedOn);
+        expect(["new_page", "same_page", "waiting"]).toContain(answer);
+        expect([null, 200]).toContain(status);
+      } else expect([endedOn, answer, status]).toEqual([undefined, undefined, undefined]);
       check(after, {
         posts,
         presses,
@@ -824,6 +830,89 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
       { slow: true, quiet: true },
     );
   }, 30_000);
+
+  // NS-575: a form that went out says how the site answered: where the page ended, whether it is
+  // a new document since the press, and that document's status. Never an address or page text.
+  it.each([
+    { reply: "receipt", line: { endedOn: "receipt", answer: "new_page", status: 200 } },
+    { reply: "form", line: { endedOn: "form", answer: "new_page", status: 422 } },
+    // A send the site never answers: the page either holds the read back or still shows the
+    // document that was pressed. Both say the site hadn't answered.
+    { reply: "none", line: { endedOn: "form", answer: "waiting", status: null } },
+  ])(
+    "says how Lever answered a form that went out (case %#)",
+    async (c) => {
+      const host = "jobs.lever.co";
+      const path = "/globex/00000000-0000-4000-8000-000000000016";
+      const apply = `https://${host}${path}/apply`;
+      const lever = `<!doctype html><html><body><form id="application" method="post">
+      <label for="first">First name</label><input id="first" name="first" required>
+      <button type="button" id="btn-submit">Submit application</button>
+      <button type="submit" id="hidden" class="h-captcha" style="display:none" data-sitekey="x">Send</button>
+      </form><iframe src="https://newassets.hcaptcha.com/captcha" style="display:none"></iframe>
+      <script>
+      document.getElementById("btn-submit").onclick = () => document.getElementById("hidden").click();
+      </script></body></html>`;
+      const context = await browser.newContext();
+      let posts = 0;
+      try {
+        await context.route("**/*", (route) => {
+          const request = route.request();
+          if (request.url() !== apply) return route.abort();
+          if (request.method() !== "POST")
+            return route.fulfill({ contentType: "text/html", body: lever });
+          posts++;
+          // The site never answers the send: the request is left waiting.
+          if (c.reply === "none") return;
+          if (c.reply === "form")
+            return route.fulfill({ status: 422, contentType: "text/html", body: lever });
+          return route.fulfill({
+            contentType: "text/html",
+            body: `<script>history.replaceState({}, "", "${path}/thanks")</script><h3>Application submitted!</h3>`,
+          });
+        });
+        const page = await context.newPage();
+        const driver = createGenericDriver({
+          page: page as unknown as DriverPage,
+          context: context as unknown as GuardContext,
+          host,
+          checks: {
+            isPublicAddress: () => true,
+            resolvesPublic: async () => true,
+            prohibited: () => false,
+          },
+          stepTimeoutMs: 4000,
+          onClose: async () => {},
+        });
+        expect((await driver.open(apply)).kind).toBe("form");
+        const lines: string[] = [];
+        const log = vi.spyOn(console, "log").mockImplementation((line) => {
+          lines.push(String(line));
+        });
+        const after = await driver
+          .fillAndSubmit(submitted, [])
+          .catch(() => null)
+          .finally(() => log.mockRestore());
+        expect(posts).toBe(1);
+        expect(lines.map((line) => JSON.parse(line))).toEqual([
+          {
+            msg: "Lever post-click form",
+            posted: true,
+            checkAsked: 0,
+            checkAnswered: "unread",
+            sendRefused: 0,
+            ...c.line,
+            ...(c.reply === "none" && { answer: expect.stringMatching(/^(waiting|same_page)$/) }),
+          },
+        ]);
+        // The values are for a person to read: only the receipt page itself proves a send.
+        expect(after !== null && isGenericConfirmation(apply, after)).toBe(c.reply === "receipt");
+      } finally {
+        await context.close();
+      }
+    },
+    30_000,
+  );
 
   // NS-569: a press that sends nothing says whether Lever's check was asked and whether it
   // answered, as a count and a yes or no. The answer itself never leaves the page.

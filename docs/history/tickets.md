@@ -312,6 +312,13 @@ many times the page asked its invisible check after the press, and whether the c
 holds anything (`lever-check.ts`). `pnpm start` turns them into words. They are fixed values for
 finding a cause, never proof of a send and never a reason to press again.
 
+## NS-575 How Lever answered a form that was sent
+
+A Lever form that went out and still got no receipt now says how the site answered, on the same
+line: where the page ended (the form, the receipt or elsewhere), and whether it shows a new
+document since the press, with its status (`lever-check.ts`). `pnpm start` says it in words. A
+person reads it to choose the next step; it is never proof of a send.
+
 ## NS-543 A puzzle click its answer removes
 
 The last click on a live puzzle often makes the page remove the puzzle's frame. On a loaded machine
