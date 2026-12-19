@@ -1,7 +1,14 @@
 import { createSocket } from "node:dgram";
 import type { NetworkSignal } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import { chromium, type Page, type Request, type Response, type Route } from "playwright-core";
+import {
+  chromium,
+  type Frame,
+  type Page,
+  type Request,
+  type Response,
+  type Route,
+} from "playwright-core";
 import { offerVerification, type Puzzle } from "../../verification.js";
 import type { OraclePage } from "../accounts/oracle-site.js";
 import type { WorkdayPage } from "../accounts/workday-site.js";
@@ -662,8 +669,14 @@ export async function launchGenericDriver(
   }
 }
 
+// Whether a URL is the named one of hCaptcha's own frames (`#frame=<name>` on its service).
+const hcaptchaFrame = (url: string, name: string): boolean =>
+  isHcaptchaService(url) && new URLSearchParams(new URL(url).hash.slice(1)).get("frame") === name;
+
 // The sites whose check a person can pass in the app, and which frame is that check's puzzle.
 // hCaptcha keeps other, hidden frames on the page: only the one named as its challenge counts.
+// `inside`: a frame of the provider's own that may hold the puzzle. hCaptcha keeps its frames in
+// "enclave" frames (NS-563, read from Lever's live page), so its puzzle is an enclave's child.
 const LIVE_CHECKS = {
   "jobs.ashbyhq.com": {
     site: "Ashby",
@@ -672,16 +685,151 @@ const LIVE_CHECKS = {
       /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api2|enterprise)\/bframe(?:[/?#]|$)/.test(
         url,
       ),
+    inside: null,
   },
   [LEVER_HOST]: {
     site: "Lever",
     emailCode: false,
-    isPuzzle: (url: string) =>
-      isHcaptchaService(url) &&
-      new URLSearchParams(new URL(url).hash.slice(1)).get("frame") === "challenge",
+    isPuzzle: (url: string) => hcaptchaFrame(url, "challenge"),
+    inside: (url: string) => hcaptchaFrame(url, "enclave"),
   },
 } as const;
 type LiveCheckHost = keyof typeof LIVE_CHECKS;
+
+// An area of a document's own viewport, in CSS pixels.
+type Area = { left: number; top: number; width: number; height: number };
+
+// Runs in the document that holds a frame's element: whether a person is shown that frame there,
+// and where. With no `area` the element is the puzzle's own frame: a puzzle's size, wholly in view,
+// every ancestor plainly visible and nothing over it. With an `area` (the puzzle's place inside
+// this frame) the element is the provider's frame around the puzzle, judged over that area alone.
+function frameInFront(
+  node: { getBoundingClientRect(): Area & { right: number; bottom: number } },
+  area: Area | null,
+): Area | null {
+  type Ancestor = { parentElement: Ancestor | null };
+  const { innerWidth, innerHeight, document, getComputedStyle } = globalThis as unknown as {
+    innerWidth: number;
+    innerHeight: number;
+    document: { elementFromPoint: (x: number, y: number) => unknown };
+    getComputedStyle: (node: Ancestor) => Record<string, string>;
+  };
+  const rect = node.getBoundingClientRect();
+  if (
+    area === null &&
+    (rect.width < 100 || rect.width > 720 || rect.height < 80 || rect.height > 850)
+  )
+    return null;
+  const edge = node as unknown as {
+    clientLeft: number;
+    clientTop: number;
+    clientWidth: number;
+    clientHeight: number;
+  };
+  if (area !== null) {
+    // The puzzle's place is mapped through this frame's own box: padding, or a size the page
+    // scaled, would put the checked area somewhere other than where the puzzle is drawn.
+    const own = getComputedStyle(node as unknown as Ancestor);
+    const padded = ["paddingLeft", "paddingTop", "paddingRight", "paddingBottom"].some(
+      (side) => own[side] !== "0px",
+    );
+    if (
+      padded ||
+      Math.abs(rect.width - edge.clientWidth - 2 * edge.clientLeft) > 1 ||
+      Math.abs(rect.height - edge.clientHeight - 2 * edge.clientTop) > 1
+    )
+      return null;
+  }
+  const box =
+    area === null
+      ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+      : {
+          left: rect.left + edge.clientLeft + area.left,
+          top: rect.top + edge.clientTop + area.top,
+          width: area.width,
+          height: area.height,
+        };
+  const right = box.left + box.width;
+  const bottom = box.top + box.height;
+  if (box.left < 0 || box.top < 0 || right > innerWidth || bottom > innerHeight) return null;
+  // The puzzle's area must lie inside the frame that holds it.
+  if (box.left < rect.left || box.top < rect.top || right > rect.right || bottom > rect.bottom)
+    return null;
+  for (let el: Ancestor | null = node as unknown as Ancestor; el; el = el.parentElement) {
+    const css = getComputedStyle(el);
+    if (
+      css.visibility !== "visible" ||
+      css.opacity !== "1" ||
+      css.filter !== "none" ||
+      css.pointerEvents === "none"
+    )
+      return null;
+  }
+  for (let i = 1; i < 10; i++)
+    for (let j = 1; j < 10; j++) {
+      if (
+        document.elementFromPoint(
+          box.left + (box.width * i) / 10,
+          box.top + (box.height * j) / 10,
+        ) !== node
+      )
+        return null;
+    }
+  return box;
+}
+
+// The site's puzzle frames on a page, and the one a person is shown (NS-563). A puzzle frame is a
+// direct child of the page, or of the provider's own frame that is one. It only looks: nothing here
+// clicks, types or reads what a puzzle asks.
+export function livePuzzle(page: Page, host: LiveCheckHost) {
+  const check = LIVE_CHECKS[host];
+  const main = () => page.mainFrame();
+  const nested = (frame: Frame): boolean => {
+    const holder = frame.parentFrame();
+    return (
+      check.inside !== null &&
+      holder !== null &&
+      holder !== main() &&
+      holder.parentFrame() === main() &&
+      check.inside(holder.url())
+    );
+  };
+  const frames = () =>
+    page
+      .frames()
+      .filter(
+        (frame) => check.isPuzzle(frame.url()) && (frame.parentFrame() === main() || nested(frame)),
+      );
+  // In its own document, and for a nested one its holder's too: nothing over the puzzle in either.
+  const shown = async (frame: Frame): Promise<boolean> => {
+    try {
+      const element = await frame.frameElement();
+      const inner = await element.evaluate(frameInFront, null).finally(() => element.dispose());
+      if (inner === null) return false;
+      if (frame.parentFrame() === main()) return true;
+      const holder = frame.parentFrame();
+      if (holder === null || !nested(frame)) return false;
+      const around = await holder.frameElement();
+      return (await around.evaluate(frameInFront, inner).finally(() => around.dispose())) !== null;
+    } catch {
+      // A frame that left while it was read is not shown.
+      return false;
+    }
+  };
+  // The one puzzle a person is shown, or null: none, or more than one, is never guessed at. Where
+  // the provider nests nothing, the page must hold exactly one puzzle frame, as before NS-563.
+  const one = async (): Promise<Frame | null> => {
+    const all = frames();
+    if (check.inside === null && all.length !== 1) return null;
+    // Directly on the page there is still at most one, shown or not.
+    if (all.filter((frame) => frame.parentFrame() === main()).length > 1) return null;
+    const front: Frame[] = [];
+    for (const frame of all) if (await shown(frame)) front.push(frame);
+    const [only] = front;
+    return front.length === 1 && only ? only : null;
+  };
+  return { frames, one };
+}
 
 // APPLY-006. A user can point at the current challenge only. Never inspect the
 // answer, follow a supplied URL or fall back to clicks on the application page.
@@ -692,6 +840,7 @@ export function liveVerification(
   duration = 120000,
 ) {
   const check = LIVE_CHECKS[host];
+  const puzzle = livePuzzle(page, host);
   return async (active: () => boolean, kind: "captcha" | "mfa", deadline: number) => {
     const expiresAt = Math.min(deadline, Date.now() + duration);
     const live = () =>
@@ -702,70 +851,25 @@ export function liveVerification(
     if (kind === "mfa") {
       return check.emailCode ? emailVerification(page, binding, live, expiresAt) : undefined;
     }
-    const frames = () =>
-      page.frames().filter((frame) => {
-        if (frame.parentFrame() !== page.mainFrame()) return false;
-        return check.isPuzzle(frame.url());
-      });
     // The provider can mount its frame and fade the overlay in after the first signal.
     const readyBy = Math.min(expiresAt, Date.now() + 5000);
-    while (live() && !frames().length && Date.now() < readyBy) await page.waitForTimeout(100);
-    const candidates = frames();
-    const frame = candidates[0];
-    if (!live() || !frame || candidates.length !== 1) return;
+    let found = await puzzle.one();
+    while (live() && found === null && Date.now() < readyBy) {
+      await page.waitForTimeout(100);
+      found = await puzzle.one();
+    }
+    if (!live() || found === null) return;
+    const frame = found;
+    const holder = frame.parentFrame();
     const element = await frame.frameElement();
     let moved = false;
-    const navigation = (changed: typeof frame) => {
-      if (changed === frame || changed === page.mainFrame()) moved = true;
+    const navigation = (changed: Frame) => {
+      if (changed === frame || changed === holder || changed === page.mainFrame()) moved = true;
     };
     page.on("framenavigated", navigation);
     const currentFrame = () => live() && !moved && !frame.isDetached();
-    const visible = async () => {
-      const candidates = frames();
-      if (!currentFrame() || candidates.length !== 1 || candidates[0] !== frame) return false;
-      return element.evaluate((node) => {
-        type Ancestor = { parentElement: Ancestor | null };
-        const { innerWidth, innerHeight, document, getComputedStyle } = globalThis as unknown as {
-          innerWidth: number;
-          innerHeight: number;
-          document: { elementFromPoint: (x: number, y: number) => unknown };
-          getComputedStyle: (node: Ancestor) => Record<string, string>;
-        };
-        const rect = node.getBoundingClientRect();
-        if (
-          rect.width < 100 ||
-          rect.width > 720 ||
-          rect.height < 80 ||
-          rect.height > 850 ||
-          rect.left < 0 ||
-          rect.top < 0 ||
-          rect.right > innerWidth ||
-          rect.bottom > innerHeight
-        )
-          return false;
-        for (let el: Ancestor | null = node; el; el = el.parentElement) {
-          const css = getComputedStyle(el);
-          if (
-            css.visibility !== "visible" ||
-            css.opacity !== "1" ||
-            css.filter !== "none" ||
-            css.pointerEvents === "none"
-          )
-            return false;
-        }
-        for (let i = 1; i < 10; i++)
-          for (let j = 1; j < 10; j++) {
-            if (
-              document.elementFromPoint(
-                rect.left + (rect.width * i) / 10,
-                rect.top + (rect.height * j) / 10,
-              ) !== node
-            )
-              return false;
-          }
-        return true;
-      });
-    };
+    // Still the one puzzle shown, with nothing over it.
+    const visible = async () => currentFrame() && (await puzzle.one()) === frame;
     const picture = async () => {
       if (!(await visible())) return null;
       const image = await element.screenshot({ type: "jpeg", quality: 88, timeout: 1800 });
@@ -804,8 +908,6 @@ export function liveVerification(
     });
     let close: (() => void) | undefined;
     try {
-      while (live() && !moved && Date.now() < readyBy && !(await visible()))
-        await page.waitForTimeout(100);
       if (!(await visible())) return;
       close = await offerVerification(
         binding.candidateId,

@@ -23,7 +23,13 @@ posting.
 
 - On `jobs.lever.co` only, the puzzle may also be a `frame=challenge` frame inside an hCaptcha
   `frame=enclave` frame that is a direct child of the page (`LIVE_CHECKS`' `inside`).
-- Of several such frames only the one a person is shown counts. Two shown at once offer nothing.
+- Of several such frames only the one a person is shown counts. Two shown side by side offer
+  nothing, and one covered by another is not shown. An enclave the page padded or scaled is not
+  trusted.
+- Directly on the page there is still at most one puzzle frame, shown or not.
+- To tell which puzzle is shown, Northstar reads the puzzle frame's place, its ancestors' styles
+  and what is drawn at its points, inside hCaptcha's enclave document. It reads nothing of the
+  puzzle itself, changes nothing there and hides nothing from the provider.
 - A nested puzzle must pass the same checks in both documents: its own frame inside the enclave, and
   the enclave on the page, with nothing over the puzzle in either.
 - `livePuzzle` finds that frame and answers whether it is shown. `liveVerification` uses it.
