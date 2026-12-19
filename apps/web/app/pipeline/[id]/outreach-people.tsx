@@ -13,7 +13,9 @@ import {
   draftedHref,
   draftedRequest,
   draftWords,
+  FOLLOW_UP_LABEL,
   FORGET_WARNING,
+  followUpWords,
   forgetWords,
   OPT_OUT_WARNING,
   OUTCOME_BUTTONS,
@@ -205,6 +207,19 @@ export function OutreachPeople({
                     }
                   >
                     {DRAFT_LABEL}
+                  </button>
+                ) : null}
+                {!ended && !t.optedOut ? (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    aria-label={`${FOLLOW_UP_LABEL} to ${t.firstName} ${t.lastName}`}
+                    onClick={() =>
+                      void post("/api/outreach/follow-up", { targetId: t.id }, followUpWords)
+                    }
+                  >
+                    {FOLLOW_UP_LABEL}
                   </button>
                 ) : null}
                 {!t.optedOut && confirmOptOut === t.id ? (

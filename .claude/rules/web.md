@@ -442,6 +442,11 @@ are CSS variables in `apps/web/app/globals.css`.
   (`OUTCOME_BUTTONS`: replied, referred, introduced), posting only `{ targetId, outcome }` to
   `POST /outreach/outcome`, worded by `outcomeWords`, and their recorded outcomes as lines
   (`outcomeLines`) from `GET /outreach/outcomes`, read apart (a failed read shows none).
+  Since slice 4c-3b each person who hasn't opted out, on an open application, also has "Draft a
+  follow-up" (`FOLLOW_UP_LABEL`), posting only `{ targetId }` to `POST /outreach/follow-up` on
+  Paul's press and worded by `followUpWords`. The server decides whether it is time (a week after
+  the first note reached his drafts, one per person, not after the company wrote back) and the
+  page only words its answer; it never says a follow-up was sent.
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,

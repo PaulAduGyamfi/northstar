@@ -1110,7 +1110,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   payload too, which 0194's guard allows only for a follow-up with that email), and
   `readApprovedOutreach` never lists such a follow-up, should the stop not have run. An opt-out
   and Forget close a person's follow-up as they close the first note. `readOutreachDraft` says
-  `followUp` from the request's subject. Notes use the reply
+  `followUp` from the request's subject. Since slice 4c-3b every inbox pass runs the stop after
+  linking mail (`stopFollowUpsStep` in `packages/funnel`'s `inbox-run.ts`: its own span, a count
+  only; a failure is the report's `followUpsStoppedBy`, never the pass's), and the API's
+  `POST /outreach/follow-up` files one on Paul's press. Notes use the reply
   writer's ledger tables, keyed by the decision, through
   `outreach-ledger.ts`: `claimOutreachDraft` answers `unknown` (taking no claim) while any lapsed
   attempt is in doubt, that is neither marked `outreach.draft_not_written` (`markNothingWritten`,

@@ -32,6 +32,7 @@ import {
   dismissCoverLetterOffer,
   dismissDuplicateSuggestion,
   fileOutreachDraft,
+  fileOutreachFollowUp,
   fileTypedAnswer,
   fillDraftJob,
   finishAccountHandoff,
@@ -435,6 +436,7 @@ import { createManualScan, manualScanEndpoints } from "./manual-scan.js";
 import { networkEndpoints, networkReads } from "./network.js";
 import { outreachEndpoints } from "./outreach.js";
 import { draftNote } from "./outreach-draft.js";
+import { outreachFollowUpEndpoints } from "./outreach-follow-up.js";
 import { outreachOutcomeEndpoints } from "./outreach-outcome.js";
 import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
 import { packageResumeEndpoints } from "./package-resume.js";
@@ -1323,6 +1325,11 @@ try {
     },
     notesRead,
   );
+  // "Draft a follow-up" (NS-538 slice 4c-3b): the one follow-up to a person, on Paul's press.
+  const outreachFollowUp = outreachFollowUpEndpoints({
+    file: async (targetId) =>
+      fileOutreachFollowUp(db, { candidateId: await candidateId(), targetId }),
+  });
   // What came of writing to someone (NS-538 slice 4c-1): Paul's word, on the timeline.
   const outreachOutcomes = outreachOutcomeEndpoints({
     record: async (targetId, outcome) =>
@@ -2143,6 +2150,7 @@ try {
       ...network,
       ...outreach,
       ...outreachOutcomes,
+      ...outreachFollowUp,
       ...backfillEndpoints(backfill),
       ...inbox,
       ...growth,
