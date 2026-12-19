@@ -230,3 +230,18 @@ Facts the decision builds on:
     cap rather than raise the output cap);
   - a reading of Anthropic's API terms on retaining inputs. The page's "keeps nothing" covers
     Northstar only.
+
+## Measured cost (Paul's live runs, 2026-12-19)
+Six synthetic resumes of 864 to 10,214 bytes (`evals/career-dna-preview/`), `claude-sonnet-5-5`,
+thinking off (`between_tools`: Sonnet 5.5 answers `disabled` with a 400), no retries or fallbacks.
+- **Prompt v1** (a copy of profile-extract): $0.1013 for six, about $0.017 a report, but the long
+  resume was cut off (`too_long`) and two short ones used 90 to 99% of the 2,000-token cap. The
+  model writes about 1.1 to 1.2 output tokens per byte of resume, so a typical resume would be
+  cut off. Lowering the input cap enough would have left about 1,600 bytes.
+- **Prompt v2** (Paul: "go with what would make my application #1"): at most ten verbatim bullets
+  and their tools, nothing else. 6/6 pass, none cut off: $0.0393 for six, **about $0.0065 a
+  report**. The largest answer was 635 output tokens; the dearest report about $0.0125.
+- **The ceiling** with v2's shorter prompt (about 891 tokens, a cache write on a miss): 8,000
+  input tokens $0.0160, the prompt $0.0022, 2,000 output tokens $0.0200: **$0.0382 a report**.
+- Still required before the switch can be turned on: the reading of Anthropic's retention terms.
+

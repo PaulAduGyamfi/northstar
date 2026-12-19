@@ -43,6 +43,15 @@ without amending ADR-0081. So this ticket starts with that record.
   refuses when none survives; nothing from the resume reaches the view.
 - [x] `capPreviewText` cuts to 8,000 UTF-8 bytes without splitting a character.
 
+## Acceptance criteria (part 1b)
+- [x] `career-dna-preview` route: mid tier, text capped at 8,000 bytes, thinking off
+  (`between_tools` on Sonnet 5.5), no fallback, no retries, 2,000 output tokens, low priority.
+- [x] Prompt v2 asks for at most ten verbatim bullets and their tools; `PreviewExtract` holds no
+  more, and its grader passes a case only when every atom survives the preview's checks.
+- [x] Paul's live run of v2: 6/6 synthetic cases, none cut off, about $0.0065 a report (recorded
+  in ADR-0086 with v1's run).
+- [x] An eval's API failure names its HTTP status.
+
 ## Out of scope
 Accounts for other people (Q-02), a public origin (Q-10), a market-gap job store, GitHub by
 username.
