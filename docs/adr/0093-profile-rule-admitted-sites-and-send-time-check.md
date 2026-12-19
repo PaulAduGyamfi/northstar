@@ -1,6 +1,6 @@
 # ADR-0093 — The "Your profile only" rule sends unattended only on sites Paul admits, checked again at send
 
-**Status:** Proposed · **Date:** 2026-12-19 · **Amends:** ADR-0050 · **Uses:** ADR-0002,
+**Status:** Accepted as written (Paul, 2026-12-19, "Accept and build") · **Date:** 2026-12-19 · **Amends:** ADR-0050 · **Uses:** ADR-0002,
 ADR-0078, ADR-0088 · **Replaces the draft:** ADR-0092 (NS-551 plan branch, dropped by Paul's
 choice, 2026-12-19). Paul accepts this record; an agent can't (ADR-0016 item 6).
 

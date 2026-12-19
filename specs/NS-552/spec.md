@@ -1,8 +1,8 @@
 # NS-552: The "Your profile only" rule sends unattended only on admitted sites, checked again at send
 
-Status: plan, waiting for Paul's approval. Issue: #1411. Parent: #1405 (NS-551, Slice 1, re-scoped).
+Status: plan approved and ADR-0093 accepted as written (Paul, 2026-12-19). Issue: #1411. Parent: #1405 (NS-551, Slice 1, re-scoped).
 Requirements: APPLY-004, APPLY-007, RES-008, OBS-001, OBV-001.
-Rules that apply: ADR-0002, ADR-0050, ADR-0078, ADR-0088, and the new ADR-0093 (Proposed). Also
+Rules that apply: ADR-0002, ADR-0050, ADR-0078, ADR-0088, and ADR-0093 (Accepted). Also
 `.claude/rules/gateways.md`, `.claude/rules/db.md`.
 
 ## Why (what the code shows)
