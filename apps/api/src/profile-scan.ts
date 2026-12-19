@@ -12,7 +12,10 @@ import {
   type Claim,
   checkEmploymentFacts,
   consistencyFindings,
+  keywordFindings,
+  type ProfileText,
   parseLinkedinProfile,
+  targetKeywords,
 } from "@northstar/profile";
 import { auditGitHub, auditSiteHtml, MAX_SITE_URL, type ProfileSiteRead } from "@northstar/sources";
 import { z } from "zod";
@@ -29,6 +32,9 @@ export type ProfileScanPorts = {
   readSite: (url: string) => Promise<ProfileSiteRead>;
   // The official record and every stored profile's roles, as claims.
   consistencyInput: () => Promise<{ official: OfficialRecord; claims: Claim[] }>;
+  // The queue-band jobs' requirement lines and description, one list per job, and the stored
+  // profiles' text, held in memory for this scan only.
+  keywordInput: () => Promise<{ jobs: string[][]; profiles: ProfileText[] }>;
   // Each source's newest stored scan.
   latest: () => Promise<LatestScan[]>;
   // Stores one scan; throws when the database can't be written.
@@ -49,6 +55,9 @@ export type LatestScan = {
   createdAt: Date;
   findings: ProfileFinding[];
 };
+
+// The keyword scan looks at the newest jobs in the queue band, at most this many.
+export const MAX_KEYWORD_JOBS = 50;
 
 // A LinkedIn export's two CSVs are small; these caps hold far larger profiles.
 export const MAX_LINKEDIN_CSV_CHARS = 256 * 1024;
@@ -174,6 +183,30 @@ export function profileScanEndpoints(ports: ProfileScanPorts): AnyEndpoint[] {
       return stored("consistency", "ok", consistencyFindings(mismatches));
     },
   });
+  const keywords = endpoint({
+    method: "POST",
+    path: "/profile/scan/keywords",
+    auth: "session",
+    input: z.object({}),
+    output: ScanAnswer,
+    handler: async () => {
+      let input: { jobs: string[][]; profiles: ProfileText[] };
+      try {
+        input = await ports.keywordInput();
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      if (input.jobs.length === 0) return stored("keywords", "no_jobs", []);
+      const said = input.profiles.filter(
+        (p) => p.text.trim() !== "" || (p.tags ?? []).some((tag) => tag.trim() !== ""),
+      );
+      if (said.length === 0) return stored("keywords", "no_profiles", []);
+      // Only the fixed STACK_TERMS names: a posting's own words never become a subject.
+      const targets = targetKeywords(input.jobs);
+      if (targets.length === 0) return stored("keywords", "no_keywords", []);
+      return stored("keywords", "ok", keywordFindings(targets, said));
+    },
+  });
   const list = endpoint({
     method: "GET",
     path: "/profile/scans",
@@ -214,5 +247,5 @@ export function profileScanEndpoints(ports: ProfileScanPorts): AnyEndpoint[] {
       return { ok: true, body: { scans } };
     },
   });
-  return [github, site, linkedin, consistency, list];
+  return [github, site, linkedin, consistency, keywords, list];
 }

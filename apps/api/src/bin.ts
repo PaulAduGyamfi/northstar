@@ -308,6 +308,7 @@ import {
   loadVoice,
   narrativeKindOf,
   overlookedStrengths,
+  type ProfileText,
   pdfPageCount,
   profileExtractRoute,
   REQUIRED,
@@ -420,7 +421,7 @@ import { plainEmailEndpoints } from "./plain-email.js";
 import { createPrefillGrants, type PrefillPorts, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
-import { profileScanEndpoints } from "./profile-scan.js";
+import { MAX_KEYWORD_JOBS, profileScanEndpoints } from "./profile-scan.js";
 import { publicCardEndpoints } from "./public-card.js";
 import { pushEndpoints } from "./push.js";
 import { createReadMarks } from "./read-marks.js";
@@ -1389,6 +1390,30 @@ try {
         )
       ).flat();
       return { official, claims };
+    },
+    keywordInput: async () => {
+      const id = await candidateId();
+      // The newest jobs whose latest score is in the queue band: the ones worth applying to.
+      const queued = (await listJobs(db, id))
+        .filter((j) => j.status === "ready" && j.fit?.band === "queue")
+        .slice(0, MAX_KEYWORD_JOBS)
+        .map((j) => j.id);
+      const wanted = new Set(queued);
+      const jobs = (await readScorableJobs(db, id))
+        .filter((j) => wanted.has(j.id))
+        .map((j) => [...j.requirements, j.description ?? ""]);
+      const resume = await readScoringProfile(db, id);
+      // Each profile's own words: an atom's line and its how-parts; the resume's skills as tags.
+      const words = (atoms: { what: string; how: string[] }[]) =>
+        atoms.map((a) => [a.what, ...a.how].join("\n")).join("\n");
+      const profiles: ProfileText[] = [
+        ...(resume
+          ? [{ profile: "resume" as const, text: words(resume.atoms), tags: resume.skills }]
+          : []),
+        { profile: "linkedin", text: words(await readSourceAtoms(db, id, "linkedin")) },
+        { profile: "site", text: words(await readSourceAtoms(db, id, "site")) },
+      ];
+      return { jobs, profiles };
     },
     latest: async () => readLatestProfileScans(db, await candidateId()),
     save: async (scan) => {
