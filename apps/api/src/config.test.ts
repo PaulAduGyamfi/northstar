@@ -219,15 +219,21 @@ describe("loadPublicCareerDna (NS-540)", () => {
 describe("requirePreviewCap (NS-540)", () => {
   it("lets the API start with the preview off, or on with its own cap", () => {
     expect([
-      requirePreviewCap(false, null),
-      requirePreviewCap(false, 5),
-      requirePreviewCap(true, 5),
+      requirePreviewCap(false, null, false),
+      requirePreviewCap(false, 5, false),
+      requirePreviewCap(true, 5, true),
     ]).toEqual([undefined, undefined, undefined]);
   });
 
   it("stops the API with the preview on and no cap for its route", () => {
-    expect(() => requirePreviewCap(true, null)).toThrow(
+    expect(() => requirePreviewCap(true, null, true)).toThrow(
       /^PUBLIC_CAREER_DNA=on needs a career-dna-preview cap in LLM_ROUTE_DAILY_CAPS_USD$/,
+    );
+  });
+
+  it("stops the API with the preview on and no real Anthropic key", () => {
+    expect(() => requirePreviewCap(true, 5, false)).toThrow(
+      /^PUBLIC_CAREER_DNA=on needs a real ANTHROPIC_API_KEY$/,
     );
   });
 });

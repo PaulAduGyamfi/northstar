@@ -46,27 +46,41 @@ export function previewGateway(deps: {
   });
 }
 
+// The latest a model call may start after the ports begin: the body has 15 s and the model 30 s
+// inside the server's 60 s deadline, so a call starting later could outlive its request, whose
+// in-flight place is then given to another (the overshoot bound, item 5).
+export const PREVIEW_CALL_START_MS = 15_000;
+
 export function publicDnaPorts(deps: {
   // True while the `agent:career-dna-preview` kill switch pauses the preview.
   paused: () => Promise<boolean>;
   // One parser for the whole process, so one parse runs at a time.
   parse: PreviewParser;
   gateway: LlmGateway;
+  now?: () => number;
 }): PublicDnaPorts {
+  const now = deps.now ?? Date.now;
   return {
     paused: deps.paused,
     preview: async ({ kind, bytes }) => {
+      const started = now();
       // An exact copy: the parse process gets only this upload's bytes, never a pooled buffer's.
       const read = await deps.parse({ kind, bytes: new Uint8Array(bytes) });
       if (!read.ok) return { ok: false, code: "unreadable" };
       const meta = { pages: read.pages };
+      // A parse that waited its turn too long never reaches the model: the request may be gone.
+      if (now() - started > PREVIEW_CALL_START_MS) return { ok: false, code: "busy", ...meta };
       let outcome: LlmOutcome<PreviewExtract>;
       try {
         outcome = await deps.gateway.call(careerDnaPreviewRoute(), { text: read.text });
       } catch (error) {
         // Held back or unreachable: a fixed code, never retried (item 5).
         if (error instanceof HeldBack) {
-          return { ok: false, code: error.by === "kill_switch" ? "paused" : "busy", ...meta };
+          // Paused by the kill switch looks like off; the route's own cap is `paused`; a breaker
+          // or a guard that can't answer is `busy`.
+          const code =
+            error.by === "kill_switch" ? "off" : error.by === "budget" ? "paused" : "busy";
+          return { ok: false, code, ...meta };
         }
         if (error instanceof LlmTransportError) return { ok: false, code: "busy", ...meta };
         throw error;

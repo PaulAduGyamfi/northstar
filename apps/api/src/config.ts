@@ -116,12 +116,15 @@ export function loadPublicCareerDna(env: Record<string, string | undefined>): bo
 
 // The preview spends on strangers' uploads, so it never runs without its own daily cap
 // (ADR-0086 item 5): on with no `career-dna-preview` cap in LLM_ROUTE_DAILY_CAPS_USD stops the API.
-export function requirePreviewCap(on: boolean, capUsd: number | null): void {
-  if (on && capUsd === null) {
+// On without a real Anthropic key stops it too, rather than answer every upload with an error.
+export function requirePreviewCap(on: boolean, capUsd: number | null, realKey: boolean): void {
+  if (!on) return;
+  if (capUsd === null) {
     throw new Error(
       "PUBLIC_CAREER_DNA=on needs a career-dna-preview cap in LLM_ROUTE_DAILY_CAPS_USD",
     );
   }
+  if (!realKey) throw new Error("PUBLIC_CAREER_DNA=on needs a real ANTHROPIC_API_KEY");
 }
 
 // The settings bin.ts used to read from the environment one by one (NS-430): picked here by name,

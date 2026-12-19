@@ -215,7 +215,14 @@ describe("the public preview endpoint (NS-540)", () => {
   });
 
   it("answers each of the preview's refusals with its fixed code", async () => {
-    const codes: PreviewRefusal[] = ["unreadable", "no_evidence", "too_long", "busy", "paused"];
+    const codes: PreviewRefusal[] = [
+      "unreadable",
+      "no_evidence",
+      "too_long",
+      "busy",
+      "paused",
+      "off",
+    ];
     const answers = [];
     for (const code of codes) {
       answer = { ok: false, code };
@@ -229,6 +236,7 @@ describe("the public preview endpoint (NS-540)", () => {
       { status: 422, body: { error: "too_long" } },
       { status: 429, body: { error: "busy" } },
       { status: 503, body: { error: "paused" } },
+      { status: 404, body: { error: "not_found" } },
     ]);
   });
 

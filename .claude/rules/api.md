@@ -19,7 +19,7 @@ public or open endpoint without amending ADR-0081 (or ADR-0086) and that test.
   `admit`, which runs on the socket's peer address before a byte of the body is read; over a
   limit it answers 429 and closes the connection. It reads no cookie, skips the Origin check (no
   abuse control) and answers JSON with `PUBLIC_CARD_HEADERS` on every status. Refusals are fixed
-  codes (`bad_file`, `no_consent`, `unreadable`, `too_long`, `busy`, `paused`) that name nothing
+  codes (`bad_file`, `no_consent`, `unreadable`, `too_long`, `busy`, `paused`, `not_found`) that name nothing
   from the file. Its span holds the route template, an outcome code, the page count and the cost
   (ADR-0086 item 7): never the file's name, text, the address or a hash of them. Its ports read nothing of Paul's.
 

@@ -12,6 +12,7 @@ import { careerDnaPreviewRoute, type PreviewExtract, type PreviewText } from "@n
 import { describe, expect, it } from "vitest";
 import type { PreviewParser } from "./preview-parse.js";
 import {
+  PREVIEW_CALL_START_MS,
   PREVIEW_DEPENDENCY,
   PREVIEW_ROUTE,
   previewBudget,
@@ -146,7 +147,7 @@ describe("the public preview's ports (NS-540)", () => {
     expect(answers).toEqual(["too_long", "unreadable", "unreadable", "no_evidence"]);
   });
 
-  it("answers paused when the kill switch holds the call, and busy for any other hold or failure", async () => {
+  it("answers off when the kill switch holds the call, paused at the route cap, and busy for a breaker or failure", async () => {
     const answers = await Promise.all(
       [
         new HeldBack("kill_switch", "agent:career-dna-preview"),
@@ -158,7 +159,51 @@ describe("the public preview's ports (NS-540)", () => {
         return r.ok ? "shown" : r.code;
       }),
     );
-    expect(answers).toEqual(["paused", "busy", "busy", "busy"]);
+    expect(answers).toEqual(["off", "busy", "paused", "busy"]);
+  });
+});
+
+describe("the public preview's ports, beyond the happy paths (NS-540)", () => {
+  it("lets an unexpected error through to the server's public 500, never calling it busy", async () => {
+    const failure = new Error("synthetic database failure");
+    const error = await ports(answering(failure))
+      .preview({ kind: "pdf", bytes: PDF })
+      .catch((e: unknown) => e);
+    expect(error).toBe(failure);
+  });
+
+  it("carries the call's cost on a refusal too", async () => {
+    const result = await ports(answering({ kind: "Truncated", record: RECORD })).preview({
+      kind: "pdf",
+      bytes: PDF,
+    });
+    expect([result.ok ? "shown" : result.code, result.pages, result.costUsd]).toEqual([
+      "too_long",
+      1,
+      0.008,
+    ]);
+  });
+
+  it("never starts a model call after its start window, so it can't outlive its request", async () => {
+    let clock = 0;
+    let called = false;
+    const gateway: LlmGateway = {
+      call: (async () => {
+        called = true;
+        throw new Error("never");
+      }) as LlmGateway["call"],
+    };
+    const slowParse: PreviewParser = async () => {
+      clock += PREVIEW_CALL_START_MS + 1;
+      return { ok: true, text: RESUME, pages: 1 };
+    };
+    const result = await publicDnaPorts({
+      paused: async () => false,
+      parse: slowParse,
+      gateway,
+      now: () => clock,
+    }).preview({ kind: "pdf", bytes: PDF });
+    expect([result.ok ? "shown" : result.code, called]).toEqual(["busy", false]);
   });
 });
 
@@ -192,6 +237,7 @@ describe("the preview's own gateway (NS-540)", () => {
   });
 
   it("refuses a call once the route's spend today reaches its cap, before the breaker or the model", async () => {
+    asked.length = 0;
     const gateway = previewGateway({
       client: unreachable,
       now: () => 0,
@@ -209,7 +255,11 @@ describe("the preview's own gateway (NS-540)", () => {
       parse: parsed({ ok: true, text: RESUME, pages: 1 }).parse,
       gateway,
     }).preview({ kind: "pdf", bytes: PDF });
-    expect([result.ok ? "shown" : result.code, unreachable.calls, asked]).toEqual(["busy", 0, []]);
+    expect([result.ok ? "shown" : result.code, unreachable.calls, asked]).toEqual([
+      "paused",
+      0,
+      [],
+    ]);
   });
 
   it("asks its own breaker, never the anthropic one, under its cap", async () => {

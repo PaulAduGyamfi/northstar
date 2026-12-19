@@ -527,7 +527,11 @@ try {
   // The public Career DNA preview (NS-540, ADR-0086): off unless PUBLIC_CAREER_DNA=on, and never
   // on without its route's own daily cap.
   const publicCareerDnaOn = loadPublicCareerDna(process.env);
-  requirePreviewCap(publicCareerDnaOn, routeCap(llmBudget, "career-dna-preview"));
+  requirePreviewCap(
+    publicCareerDnaOn,
+    routeCap(llmBudget, "career-dna-preview"),
+    isRealKey(runtime.anthropicKey),
+  );
   // Paul's candidate row, looked up on the first capture (the pool connects lazily, so sign-in
   // works while Postgres is down). A failed lookup is forgotten, so the next capture tries again.
   let candidate: Promise<Awaited<ReturnType<typeof soleCandidate>>> | undefined;
@@ -1814,7 +1818,8 @@ try {
   const previewCapUsd = routeCap(llmBudget, PREVIEW_ROUTE);
   let previewModel: LlmGateway | undefined;
   const publicDna =
-    publicCareerDnaOn && previewCapUsd !== null
+    // Start-up already refused on without a cap or key; this also narrows the cap's type.
+    publicCareerDnaOn && previewCapUsd !== null && isRealKey(runtime.anthropicKey)
       ? publicDnaEndpoints(
           publicDnaPorts({
             paused: async () =>

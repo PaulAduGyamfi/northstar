@@ -21,7 +21,9 @@ const MAX_BASE64_CHARS = Math.ceil(PREVIEW_MAX_FILE_BYTES / 3) * 4;
 export const PREVIEW_MAX_BODY_BYTES = MAX_BASE64_CHARS + 16 * 1024;
 
 // Why a preview couldn't be built, each a fixed code that names nothing from the file.
-export type PreviewRefusal = "unreadable" | "too_long" | "no_evidence" | "busy" | "paused";
+// `off`: the kill switch held the call after the endpoint checked it, the same 404 as off (item 1).
+// `paused`: the route's own daily cap is reached (item 2's 503).
+export type PreviewRefusal = "unreadable" | "too_long" | "no_evidence" | "busy" | "paused" | "off";
 
 // What the endpoint needs, bound in bin.ts to the parse process and the preview's own gateway.
 // Nothing here reads the install's atoms, stories, jobs, profile or card choices (item 7).
@@ -55,12 +57,13 @@ const Output = z.object({ view: PreviewView }).strict();
 // The status for each refusal the ports can give (item 2's fixed codes). `no_evidence` (no
 // sentence survived the provenance check) reads to the visitor as `unreadable`: either way the
 // resume gave nothing that can be shown.
-const REFUSAL: Record<PreviewRefusal, { status: 422 | 429 | 503; error: string }> = {
+const REFUSAL: Record<PreviewRefusal, { status: 404 | 422 | 429 | 503; error: string }> = {
   unreadable: { status: 422, error: "unreadable" },
   no_evidence: { status: 422, error: "unreadable" },
   too_long: { status: 422, error: "too_long" },
   busy: { status: 429, error: "busy" },
   paused: { status: 503, error: "paused" },
+  off: { status: 404, error: "not_found" },
 };
 
 // ADR-0086 item 5's limits, counted in memory.
