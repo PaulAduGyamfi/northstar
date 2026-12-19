@@ -56,6 +56,8 @@ export * from "./feature-settings.js";
 export * from "./feed.js";
 export * from "./file-labels.js";
 export * from "./follow-up.js";
+// The profile footprint checklist (NS-555, VIS-001/002).
+export * from "./footprint.js";
 export * from "./generic-package.js";
 export * from "./github-project.js";
 export * from "./google-reads-client.js";
