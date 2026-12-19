@@ -49,6 +49,20 @@ const at = (iso: string, usd: number, owner = candidateId) =>
   });
 
 describe("readLlmSpend", () => {
+  it("leaves the public preview's spend out of Paul's sums, but keeps it per route", async () => {
+    await at("2026-11-26T10:00:00Z", 1);
+    await db.insert(llmSpend).values({
+      candidateId,
+      route: "career-dna-preview",
+      costMicroUsd: 4_000_000,
+      spentAt: new Date("2026-11-26T10:00:00Z"),
+    });
+    expect([
+      await readLlmSpend(db, candidateId, NOW),
+      await readRouteSpendToday(db, candidateId, "career-dna-preview", NOW),
+    ]).toEqual([{ todayUsd: 1, monthUsd: 1 }, 4]);
+  });
+
   it("sums today and this month by the UTC calendar", async () => {
     await at("2026-11-26T00:00:00Z", 1.25);
     await at("2026-11-26T11:59:00Z", 0.5);

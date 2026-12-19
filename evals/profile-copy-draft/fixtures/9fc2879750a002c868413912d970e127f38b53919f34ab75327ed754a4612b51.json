@@ -1,0 +1,27 @@
+{
+  "requestSha256": "9fc2879750a002c868413912d970e127f38b53919f34ab75327ed754a4612b51",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval profile-copy-draft --record.",
+  "response": {
+    "id": "msg_handwritten_4",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"I mentored two new engineers on the platform team.\",\"cites\":[{\"id\":\"a-mentor\",\"quote\":\"Mentored two new engineers on the platform team\"}]},{\"text\":\"I wrote the on-call runbook for the payments team.\",\"cites\":[{\"id\":\"a-runbook\",\"quote\":\"on-call runbook for the payments team\"}]},{\"text\":\"I built the card payments flow at Globex for 12 merchants.\",\"cites\":[{\"id\":\"a-payments\",\"quote\":\"card payments flow at Globex for 12 merchants\"}]}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

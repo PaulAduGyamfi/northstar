@@ -508,7 +508,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `job.duplicate_dismissed` carries ids only.
 - LLM spend (NS-176, ADR-0021) is `llm_spend`, append-only (a trigger), written only through
   `spend-write.ts`: a route name and micro-dollars per reply, never a prompt, input or output.
-  `readLlmSpend` sums by the UTC day and month.
+  `readLlmSpend` sums by the UTC day and month, leaving out `STRANGER_ROUTES` (NS-540: the
+  public preview), so strangers never push Paul's sums to a pause; never add one of his routes.
+  So Health's total leaves the preview out while its per-route list still shows it.
 - One agent at a time changes this package's schema or migrations (ADR-0016): parallel agents
   renumbering migrations caused replacement PRs. Before adding a migration, merge the latest
   `main` and generate it then.
@@ -1231,3 +1233,7 @@ Compare recent roles with existing applications before scoring. Offer one clear 
 NS-459: `readRoundPackage` (`round-package-read.ts`, read-only) gives the newest round's stored
 package of either table, only when it parses and hashes to its row's pin. Its one caller is the
 worker's fill-only command, which hands it to the browser only.
+
+NS-581 (ADR-0095). Write growth_evidence_history only through changeLearning.
+Serialize on the owning candidate, select the latest revision per source and external ID,
+and bind each review to its row UUID. A changed import always starts pending.

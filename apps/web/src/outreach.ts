@@ -68,7 +68,7 @@ export const TargetsBody = z.object({ targets: z.array(Target) });
 
 export const PEOPLE_HEADING = "People to write to";
 export const PEOPLE_INTRO =
-  "Add up to two people at this company you want to write to. A note you approve waits in your Gmail drafts. Nothing is sent for you.";
+  "Add up to two people per company. Notes you approve go to Gmail drafts. Nothing is sent.";
 
 // One person's line under their name: the role, and the address with its label.
 export function targetLines(t: Target): string[] {
