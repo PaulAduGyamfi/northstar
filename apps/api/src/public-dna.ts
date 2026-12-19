@@ -33,8 +33,14 @@ export type PublicDnaPorts = {
   preview: (file: {
     kind: "pdf" | "docx";
     bytes: Uint8Array;
-  }) => Promise<{ ok: true; view: PreviewView } | { ok: false; code: PreviewRefusal }>;
+  }) => Promise<
+    ({ ok: true; view: PreviewView } | { ok: false; code: PreviewRefusal }) & PreviewMeta
+  >;
 };
+
+// What the span may also record (item 7): the PDF's page count (null for a DOCX) and the call's
+// cost, when the parse or the call got that far. Numbers only, never anything from the file.
+export type PreviewMeta = { pages?: number | null; costUsd?: number | null };
 
 const Input = z
   .object({
@@ -160,6 +166,11 @@ export function publicDnaEndpoints(
       const bytes = new Uint8Array(Buffer.from(contentBase64, "base64"));
       if (!looksLike(kind, bytes)) return refuse(400, "bad_file");
       const result = await ports.preview({ kind, bytes });
+      if (typeof result.pages === "number")
+        span.setAttribute("northstar.preview.pages", result.pages);
+      if (typeof result.costUsd === "number") {
+        span.setAttribute("northstar.preview.cost_usd", result.costUsd);
+      }
       if (!result.ok) {
         const { status, error } = REFUSAL[result.code];
         return refuse(status, error);

@@ -456,6 +456,7 @@ import { pipelineEndpoints } from "./pipeline.js";
 import { plainEmailEndpoints } from "./plain-email.js";
 import { createPrefillGrants, type PrefillPorts, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
+import { createPreviewParser } from "./preview-parse.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
 import { profileKitEndpoints } from "./profile-kit.js";
 import {
@@ -465,6 +466,8 @@ import {
   profileTexts,
 } from "./profile-scan.js";
 import { publicCardEndpoints } from "./public-card.js";
+import { publicDnaEndpoints } from "./public-dna.js";
+import { PREVIEW_ROUTE, previewGateway, publicDnaPorts } from "./public-dna-ports.js";
 import { pushEndpoints } from "./push.js";
 import { createReadMarks } from "./read-marks.js";
 import { resumeChoicesEndpoints } from "./resume-choices.js";
@@ -1805,6 +1808,36 @@ try {
   // public page is a 404 and filing or publishing answers "off"; revoking and the status read work.
   const cardPublish = cardPublishEndpoints(cardPublishPorts(db, candidateId));
   const publicCard = publicCardEndpoints(publicCardPorts(db));
+  // The public Career DNA preview (NS-540, ADR-0086): registered only while PUBLIC_CAREER_DNA is
+  // on, so off is the same 404 as any unknown route. One parser for the process (one parse at a
+  // time), and its own gateway: its own breaker and its route's cap alone, never Paul's caps.
+  const previewCapUsd = routeCap(llmBudget, PREVIEW_ROUTE);
+  let previewModel: LlmGateway | undefined;
+  const publicDna =
+    publicCareerDnaOn && previewCapUsd !== null
+      ? publicDnaEndpoints(
+          publicDnaPorts({
+            paused: async () =>
+              !(await isSubsystemOn(db, await candidateId(), `agent:${PREVIEW_ROUTE}`)),
+            parse: createPreviewParser(),
+            // Built on first use, like the API's own gateway: the API starts without a key.
+            gateway: {
+              call: (route, input) => {
+                previewModel ??= previewGateway({
+                  client: createAnthropicClient(
+                    loadLlmConfig({ ANTHROPIC_API_KEY: runtime.anthropicKey }),
+                  ),
+                  now: () => performance.now(),
+                  guard,
+                  meter: dbSpendMeter(db, candidateId),
+                  capUsd: previewCapUsd,
+                });
+                return previewModel.call(route, input);
+              },
+            },
+          }),
+        )
+      : [];
   // Directions and evidence gaps on the same page (NS-130 slice 9): the Fit Score's readers plus
   // confirmed Grow evidence, the newest report's dimensions, and Paul's growth tracks. Read-only.
   const skillsByOwner = concurrentSkillReads((id) => readCareerSkills(db, id));
@@ -2227,6 +2260,7 @@ try {
       ...careerDna,
       ...cardPublish,
       ...publicCard,
+      ...publicDna,
       ...careerDnaGrowth,
       ...careerSkillEndpoints(ownerSkills),
       ...careerDirections,

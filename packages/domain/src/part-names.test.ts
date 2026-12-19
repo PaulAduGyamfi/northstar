@@ -45,9 +45,12 @@ describe("partName covers every known part (NS-308)", () => {
   });
 
   it("names every breaker's dependency", () => {
-    const named = ["anthropic", "openai", "gmail", "calendar", "push"].map(partName);
+    const named = ["anthropic", "anthropic-preview", "openai", "gmail", "calendar", "push"].map(
+      partName,
+    );
     expect(named).toEqual([
       "AI help (Claude)",
+      "AI help for the public preview (Claude)",
       "Spotting duplicate jobs",
       "Your Gmail",
       "Your Google Calendar",

@@ -89,11 +89,11 @@ without amending ADR-0081. So this ticket starts with that record.
   passing unnoticed. Both readings keep a typo from ever reading as on.
 
 ## Acceptance criteria (part 2b-ii-b)
-- [ ] The preview's gateway is built in one place: `dependency` its own breaker key, and a budget
+- [x] The preview's gateway is built in one place: `dependency` its own breaker key, and a budget
   of the route cap alone (`{ dailyUsd: null, monthlyUsd: null, routeDailyUsd:
   { "career-dna-preview": cap } }`), never Paul's `llmBudget`; a test shows it refuses a call once
   the route's spend today reaches the cap.
-- [ ] The endpoint is registered only while `PUBLIC_CAREER_DNA` is on, with one parser for the
+- [x] The endpoint is registered only while `PUBLIC_CAREER_DNA` is on, with one parser for the
   process and an exact copy of each upload's bytes; the new breaker has a plain name on Health.
 
 ## Out of scope

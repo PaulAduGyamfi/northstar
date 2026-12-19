@@ -32,6 +32,7 @@ export const PARTS: Record<string, string> = {
   publish: "Sharing your Career DNA card",
   google: "Your Google sign-in",
   anthropic: "AI help (Claude)",
+  "anthropic-preview": "AI help for the public preview (Claude)",
   openai: "Spotting duplicate jobs",
   "worker:pipeline": "Background work",
   "worker:apply-browser": "Filling in applications",
