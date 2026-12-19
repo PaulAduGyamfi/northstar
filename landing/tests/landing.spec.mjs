@@ -15,21 +15,22 @@ test("the old headline parameter keeps version A and both CTAs offer signup and 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await button(page, "Get early access").click();
-  await button(dialog, "Explore the demo").click();
-  await expect(dialog).toBeHidden();
-  await expect(page.locator("#demo")).toBeFocused();
-  await expect(page.locator(".demo-card")).toBeInViewport();
+  await dialog.getByRole("link", { name: "Explore the demo" }).click();
+  await expect(page).toHaveURL(/\/demo\/$/);
+  await expect(page.getByRole("heading", { name: "Browse jobs" })).toBeVisible();
 });
 
 test("one role goes from the scan to a personalized interview brief", async ({ page }) => {
   await page.goto("/");
   await button(page, "Spin the star").click();
   await expect(page.locator(".match")).toContainText("Spotify");
-  await button(page, "Try the demo").click();
+  await page.locator("header").getByRole("link", { name: "How it works" }).click();
+  await expect(page.locator("#demo")).toBeFocused();
+  await expect(page.locator(".demo-card")).toBeInViewport();
   const card = page.locator(".demo-card");
   const view = card.locator(".jobcopy:visible");
   const advance = () => card.locator("[data-next]").click();
-  await button(card, "Pause demo").click();
+  await button(card, "Pause walkthrough").click();
   await expect(view).toContainText("Checking for jobs");
   await advance();
   await expect(card.locator("h3")).toHaveText("UX Researcher");
@@ -55,7 +56,7 @@ test("one role goes from the scan to a personalized interview brief", async ({ p
   await button(card, "Confirm invite").click();
   await expect(view).toContainText("Interview brief");
   await expect(view).toContainText("18 user interviews");
-  await button(card, "Replay demo").click();
+  await button(card, "Replay walkthrough").click();
   await expect(view).toContainText("Checking for jobs");
 });
 

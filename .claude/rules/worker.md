@@ -317,6 +317,17 @@ global `fetch` for the pass and restored after; never widen that stub to other h
 token swap and the model's drafting and rewording calls the only other stand-ins.
 Other domains' workflows arrive with their tickets.
 
+Since NS-536 the relay, sweep, notify and submit pass activities (`relayPackageDecisions`,
+`sweepStaleClaims`, `notifyHandoffs`, `submitApplication`) fail like the job pipeline's steps
+(`scrubbed`, `activities/pipeline.ts`): any error that isn't an `ApplicationFailure` reaches
+Temporal as a retryable `StepError` named by its class only, never its message (a database
+error's message can quote its parameters). An `ApplicationFailure` passes through, so its message
+must be fixed wording, and so does a `CancelledFailure` (a cancellation is never a failed step;
+only Temporal's own, with its fixed reason: never build one from dynamic text or with a cause).
+Since NS-541 so do the `record*Failure` dead-letter activities and `recordSubmissionEnding`; every
+other activity's pass keeps only its error's class already (the Google writes pass's own letter
+too, since NS-541). Wrap a new activity's errors the same way.
+
 Rules:
 
 - A pool's concurrency comes only from `loadPoolLimits` (`src/pools.ts`, NS-219) through

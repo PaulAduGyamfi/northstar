@@ -12,7 +12,7 @@ test("ordinary visits, declining and uninvited study links never send metrics", 
   await expect(page).toHaveURL("/");
   await page.getByRole("button", { name: "Get early access" }).click();
   await page.goto("/study/b/");
-  await page.getByRole("button", { name: "Try the demo" }).click();
+  await page.getByRole("link", { name: "Try the demo" }).click();
   expect(requests).toEqual([]);
 });
 
@@ -33,6 +33,9 @@ test("participants stay on one headline, count once and can leave without losing
   await expect(page).toHaveURL(/\/study\/[ab]\/$/);
   const url = page.url();
   const arm = url.endsWith("/b/") ? "B" : "A";
+  // Wait for the first visit before reloading. A URL change can precede the request
+  // reaching Playwright, even when the tab has already marked it as counted.
+  await expect.poll(() => goals).toEqual(["visit"]);
   await page.reload();
   await expect(page).toHaveURL(url);
   await expect(page.locator("h1")).toContainText(arm === "A" ? "on autopilot." : "on your terms.");
@@ -51,7 +54,7 @@ test("participants stay on one headline, count once and can leave without losing
   await page.getByRole("link", { name: "Leave study" }).click();
   await expect(page).toHaveURL("/");
   await page.goto(url);
-  await page.getByRole("button", { name: "Try the demo" }).click();
+  await page.getByRole("link", { name: "Try the demo" }).click();
   expect(goals).toEqual(["visit", "waitlist_open"]);
 });
 

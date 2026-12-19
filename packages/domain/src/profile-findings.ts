@@ -29,6 +29,25 @@ export const PROFILE_SCAN_OUTCOMES = [
   "github_network",
   "github_busy",
   "github_response",
+  // The personal site read (slice 6b): its terms or robots.txt keep it out, robots.txt couldn't be
+  // read, the page isn't a 200, isn't HTML or ended on another site, or safeFetch refused it or it
+  // didn't answer.
+  "terms",
+  "robots_disallow",
+  "robots_unreadable",
+  "http_error",
+  "not_html",
+  "off_domain",
+  "fetch_refused",
+  "unreachable",
+  // The consistency check (slice 6c): no official record stored, or no profile with roles to
+  // compare. Never "ok" with no findings, which would read as all clear.
+  "no_record",
+  "no_profiles",
+  // The keyword check (slice 6d): no job in the queue band to take keywords from, or those jobs
+  // name none of the fixed technologies.
+  "no_jobs",
+  "no_keywords",
 ] as const;
 export type ProfileScanOutcome = (typeof PROFILE_SCAN_OUTCOMES)[number];
 

@@ -1,0 +1,31 @@
+---
+import Meta from '../../components/Meta.astro';
+---
+
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <Meta
+      noindex
+      title="Try Northstar | Interactive sample workspace"
+      description="Explore Northstar with sample jobs, review an application and prepare for a practice interview."
+    />
+    <!-- Even newly imported controls cannot call the live app, send a form or embed a remote page. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="connect-src 'none'; form-action 'none'; frame-src 'none'; img-src 'self' data:"
+    />
+    <link rel="stylesheet" href="/demo/workspace.css" />
+    <script is:inline defer src="/demo/workspace.js"></script>
+  </head>
+  <body>
+    <div id="sandbox">
+      <main class="page">
+        <h1>Try Northstar</h1>
+        <p role="status">Opening your sample workspace…</p>
+        <noscript>Enable JavaScript to try the interactive demo.</noscript>
+        <a href="/product/">Explore the product tour</a>
+      </main>
+    </div>
+  </body>
+</html>

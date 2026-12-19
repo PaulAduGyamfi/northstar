@@ -1,7 +1,8 @@
 # ADR-0086 — A public Career DNA preview that keeps nothing
 
-**Status:** Proposed · **Date:** 2026-12-18 · **Amends:** ADR-0081 item 6 (a second public
-endpoint)
+**Status:** Accepted as written (Paul, 2026-12-18, in agent 2's session: "Accept as written",
+with the answers below; relayed to the orchestrator as "I approve all") · **Date:** 2026-12-18 ·
+**Amends:** ADR-0081 item 6 (a second public endpoint)
 
 ## Context
 DNA-010 (deferred, P4) asks for a free public Career DNA. Anyone uploads a resume and gets their
@@ -219,13 +220,13 @@ Facts the decision builds on:
 - **ADR-0081's status line.** Once this is accepted, it gains "Amended by: ADR-0086" (Paul's edit,
   since ADR-0081 is accepted).
 
-## Open questions (for Paul)
-- **Q-02.** Is a public preview wanted before Q-02 is decided, since it can only lead to a
-  waitlist?
-- **Provider retention.** Anthropic's API terms on retaining inputs must be read before launch.
-  The page's "keeps nothing" covers Northstar only.
-- **A separate key.** Should the preview use its own Anthropic key or workspace, with a spend limit
-  set at the provider?
-- **Measured cost.** Before the switch is turned on, run `career-dna-preview` on synthetic resumes
-  of realistic length. Record the measured average cost and the `too_long` rate here. If
-  `too_long` is common, lower the input cap rather than raise the output cap.
+## Paul's answers (2026-12-18)
+- **Q-02.** Build it now, switched off. Until accounts exist it leads to the waitlist.
+- **A separate key.** No: the preview shares the install's Anthropic key. Item 6's own meter and
+  the $5 route cap are its spend limit.
+- **Before the switch can be turned on**, both are required:
+  - a measured cost run of `career-dna-preview` on synthetic resumes of realistic length, with the
+    average cost and the `too_long` rate recorded here (if `too_long` is common, lower the input
+    cap rather than raise the output cap);
+  - a reading of Anthropic's API terms on retaining inputs. The page's "keeps nothing" covers
+    Northstar only.

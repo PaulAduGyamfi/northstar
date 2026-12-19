@@ -23,7 +23,7 @@ export function buildRequest<I, O>(
   const params: MessageCreateParams = {
     model,
     max_tokens: route.maxTokens,
-    thinking: { type: "adaptive" },
+    thinking: route.thinking === "off" ? { type: "disabled" } : { type: "adaptive" },
     output_config: { effort: route.effort, format: { type, schema } },
     // One breakpoint, on the last stable block: everything before it is reused across calls.
     system: systemTexts.map((text, index) =>
@@ -34,7 +34,12 @@ export function buildRequest<I, O>(
     messages: [{ role: "user", content: volatile }],
     // Same key order as before tiers existed, so a top-tier request's bytes (and fixture keys)
     // don't change. A model with no server-side fallback gets neither field.
-    ...(hasServerFallback(model) ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
+    ...(hasServerFallback(model) && route.serverFallback !== false
+      ? { betas: [FALLBACK_BETA], fallbacks: "default" as const }
+      : {}),
   };
-  return { params, options: { timeout: route.timeoutMs } };
+  const options: RequestOptions = { timeout: route.timeoutMs };
+  // Only when the route opts out, so other routes keep the client's own retries.
+  if (route.retries === 0) options.maxRetries = 0;
+  return { params, options };
 }

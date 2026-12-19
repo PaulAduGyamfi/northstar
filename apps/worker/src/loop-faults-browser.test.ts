@@ -9,6 +9,7 @@ import {
   setKillSwitch,
 } from "@northstar/db";
 import { createTestDb, setGateClock } from "@northstar/db/testing";
+import { ApplicationFailure } from "@temporalio/common";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CHROMIUM, GREENHOUSE_HOSTS, IN_CI, routedLaunch, stubAtsPages } from "./test/ats-pages.js";
 import { fakeAts, loop, seedCandidate } from "./test/loop-harness.js";
@@ -209,7 +210,10 @@ withBrowser(
     // The page never answers while the first call is under way: the stand-in for a worker that
     // died with its claim taken.
     stub.fault.open = "hang";
-    const first = l.submit(applicationId).catch((e: Error) => e.name);
+    // How the failure reaches Temporal (NS-536): a StepError naming the error's class only.
+    const first = l
+      .submit(applicationId)
+      .catch((e: Error) => (e instanceof ApplicationFailure ? `${e.type}:${e.message}` : e.name));
     await vi.waitFor(async () => expect(await claims()).toBe(1), { timeout: 20_000 });
     const retry = await l.submit(applicationId);
     // Fifteen minutes later by the Gate's clock the sweep finds the claim dead.
@@ -237,7 +241,7 @@ withBrowser(
       retry: "InProgress",
       swept: { closed: 1 },
       handoffs: ["outcome_unknown"],
-      firstEnded: "ApplyInvariantError",
+      firstEnded: "StepError:ApplyInvariantError",
       handoffsAfter: ["outcome_unknown"],
       launches: 1,
       received: 0,

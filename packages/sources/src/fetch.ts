@@ -22,7 +22,14 @@ export const DNS_TIMEOUT_MS = 5_000;
 
 // `json` sends that value as a POST body (NS-260: Workday's public job search is a POST). A POST
 // never follows a redirect: the 3xx is returned, so a search can't be re-sent somewhere else.
-export type FetchOptions = { maxBytes?: number; json?: unknown; followRedirects?: boolean };
+// `hideHost` (NS-530 slice 6b) keeps the host out of the span, for a read of Paul's own site,
+// whose name says who he is.
+export type FetchOptions = {
+  maxBytes?: number;
+  json?: unknown;
+  followRedirects?: boolean;
+  hideHost?: boolean;
+};
 
 export type FetchDeps = {
   // All addresses a host name resolves to.
@@ -91,7 +98,7 @@ export async function safeFetch(
   const tracer = trace.getTracer("@northstar/sources");
   return tracer.startActiveSpan("source.fetch", async (span) => {
     try {
-      span.setAttribute("server.address", hostOf(start));
+      span.setAttribute("server.address", opts.hideHost ? "hidden" : hostOf(start));
       const r = await fetchHops(deps, start, opts);
       span.setAttribute("http.response.status_code", r.status);
       span.setAttribute("source.bytes", Buffer.byteLength(r.body));

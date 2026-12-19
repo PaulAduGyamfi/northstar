@@ -4,7 +4,7 @@ import Navigation from './Navigation.astro';
 import PolicyLinks from './PolicyLinks.astro';
 ---
 
-<dialog>
+<dialog id="site-panel">
   <button class="dismiss" aria-label="Close">
     <svg>
       <use href="#cross" />
@@ -57,11 +57,11 @@ import PolicyLinks from './PolicyLinks.astro';
       <PolicyLinks inDialog />
     </form>
     <p role="status" aria-live="polite" class="notice"></p>
-    <button class="explore" data-show="0">
+    <a class="explore" href="/demo/">
       <svg>
         <use href="#play" />
       </svg>
       Explore the demo
-    </button>
+    </a>
   </article>
 </dialog>

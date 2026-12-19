@@ -67,15 +67,32 @@ Decided in slice 1, before storage fixes the shape:
      `readCompanySite` does.
    - LinkedIn: from an app upload of the export.
    - Session endpoints run a scan and list the findings.
-   Built as three PRs of about 300 lines:
+   Built as four PRs of about 300 lines:
    - **6a, GitHub.** The NS-448 client's guarded request moves into `github-public.ts`, one
      instance shared with the profile read (`github-profile-read.ts`), so both spend one hourly
      budget. `POST /profile/scan/github` stores the scan whatever the outcome. Decision: no
      cache on the profile read; a scan is a click, and the shared budget bounds it.
    - **6b, site.** `POST /profile/scan/site` with the URL in the request (the open question
      below: no stored setting yet).
-   - **6c, LinkedIn and comparisons.** The export upload, the consistency and keyword scans, and
-     `GET /profile/scans`.
+   - **6c, LinkedIn and consistency.** `POST /profile/scan/linkedin` takes `Profile.csv` (and
+     `Skills.csv`) as text, as the network import does (NS-531), parsed in memory and dropped. An
+     unreadable export is stored and answered as `invalid` only: the importer's problems can
+     name a file's headers, and a fixed code is all a scan keeps. A file wider or longer than an
+     export (`MAX_CSV_COLUMNS`, `MAX_CSV_ROWS`) is unreadable.
+     `POST /profile/scan/consistency` compares the official record with every stored profile's
+     roles (resume, LinkedIn, site imports); with nothing to compare it stores `no_record` or
+     `no_profiles`, never an empty `ok`. `GET /profile/scans` lists each source's newest scan.
+   - **6d, keywords.** `POST /profile/scan/keywords` takes the newest 50 ready jobs whose
+     latest score is in the queue band (`listJobs`, `readScorableJobs`: requirements and
+     description) and the stored profiles' own words (the resume's atoms with its skills as
+     tags, the LinkedIn and site imports' atoms; GitHub's text isn't stored). Held in memory for
+     the scan; only `STACK_TERMS` names become subjects. Each profile's tags are the skills it
+     lists itself (`readSourceSkills`), never Growth's course skills, which no profile document
+     shows. LinkedIn's headline and About aren't stored (the export scan drops them), so a term
+     only there still reads as missing. Closed jobs are dropped before the cap, and each
+     description is cut to 20,000 characters. The two job reads load every ready job (fine at
+     Paul's scale); a reader that picks the newest open queue-band ids in SQL can follow. With nothing to compare it stores
+     `no_jobs`, `no_profiles` or `no_keywords`, never an empty `ok`.
    Outcomes come from the fixed `PROFILE_SCAN_OUTCOMES` (`packages/domain`), which
    `saveProfileScan` enforces: each reader adds its refusal codes there.
 7. **Extension.** On the user's click only, the popup reads their own open LinkedIn profile tab

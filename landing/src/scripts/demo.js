@@ -21,7 +21,7 @@ const story = {
   sent: { tab: 2, label: "Receipt", ms: 4300, next: "reply" },
   reply: { tab: 3, label: "Gmail", ms: 6000, action: "See invite", next: "invite" },
   invite: { tab: 3, label: "Calendar", action: "Confirm invite", next: "brief" },
-  brief: { tab: 4, label: "Prep", action: "Replay demo", next: "scan" },
+  brief: { tab: 4, label: "Prep", action: "Replay walkthrough", next: "scan" },
 };
 let scene = "scan",
   autoplay = true,
@@ -31,7 +31,7 @@ let scene = "scan",
 export function syncDemo() {
   const run = autoplay && inView && !motion.paused && !document.hidden && !$("dialog").open;
   const playing = autoplay && !motion.paused;
-  toggle.setAttribute("aria-label", playing ? "Pause demo" : "Play demo");
+  toggle.setAttribute("aria-label", playing ? "Pause walkthrough" : "Play walkthrough");
   $("use", toggle).setAttribute("href", playing ? "#pause" : "#play");
   toggle.hidden = !story[scene].ms || motion.paused;
   card.classList.toggle("playing", run);

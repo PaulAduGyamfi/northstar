@@ -35,6 +35,13 @@ export type Route<Input, Output> = {
   // Per-attempt timeout (RES-005). The SDK retries 408/409/429/5xx up to twice, each attempt
   // with this timeout, so the worst case is about 3 × timeoutMs plus backoff.
   timeoutMs: number;
+  // Opt-outs for a route strangers can call (ADR-0086 item 4), so one call has a fixed price:
+  // `thinking: "off"` sends no thinking, `serverFallback: false` drops the refusal fallback (a
+  // rerun on another model), and `retries: 0` stops the SDK retrying. Unset keeps today's request
+  // bytes, so every other route's fixtures stay valid.
+  thinking?: "off";
+  serverFallback?: false;
+  retries?: 0;
   // How the spend cap treats it (ADR-0021): `fresh` runs past the cap up to a ceiling, `low`
   // pauses first. Default `normal`.
   priority?: RoutePriority;

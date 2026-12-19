@@ -65,7 +65,8 @@ export const CARD_MAX_EMPLOYER = 80;
 const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029\uFFFE\uFFFF]/gu;
 const HIDDEN_ONE = /[\p{Cc}\p{Cf}\u2028\u2029\uFFFE\uFFFF]/u;
 
-const BANDS = ["not_enough", "low", "medium", "high"] as const;
+export const CARD_BANDS = ["not_enough", "low", "medium", "high"] as const;
+const BANDS = CARD_BANDS;
 const YEAR = z.string().regex(/^\d{4}$/);
 
 const CardDimension = z

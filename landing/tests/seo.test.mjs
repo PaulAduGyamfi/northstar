@@ -10,7 +10,7 @@ test("the sitemap lists exactly the canonical public pages and previews discoura
   const urls = Array.from(xml.matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
   assert.deepEqual(
     urls,
-    ["/", "/privacy/", "/terms/"].map((route) => new URL(route, site).href),
+    ["/", "/product/", "/privacy/", "/terms/"].map((route) => new URL(route, site).href),
   );
   assert.ok((await robots({ site }).text()).includes(new URL("/sitemap.xml", site).href));
   assert.doesNotMatch(await sitemap({}).text(), /<loc>/);

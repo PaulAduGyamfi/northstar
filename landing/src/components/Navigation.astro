@@ -1,7 +1,14 @@
-<a href="#demo" data-show="0">
+---
+const product = Astro.url.pathname.startsWith('/product');
+---
+
+<a href="/product/" aria-current={product ? 'page' : undefined}>
+  Product
+</a>
+<a href={product ? '#features' : '#demo'} data-show={product ? undefined : '0'}>
   How it works
 </a>
-<a href="#dna">Career DNA</a>
+<a href={product ? '#career' : '#dna'}>Career DNA</a>
 <a href="#faq" data-panel="faq">
   FAQ
 </a>

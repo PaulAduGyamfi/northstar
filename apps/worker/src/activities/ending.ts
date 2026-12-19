@@ -2,6 +2,7 @@ import { type Db, recordDeadLetter } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
 import { ApplicationFailure } from "@temporalio/common";
 import { endingKey, NOT_STARTED_NO_BROWSER, NOT_STARTED_SENDING_OFF } from "../workflows/ending.js";
+import { scrubbed } from "./pipeline.js";
 
 // The pipeline pool's activity that records a submission workflow's ending as a dead letter
 // (NS-226, RES-007, ADR-0007: never a silent drop). recordDeadLetter writes the
@@ -44,28 +45,31 @@ async function notStartedCause(
 
 export function createEndingActivities(db: Db, sendingOn?: SendingOn) {
   return {
-    async recordSubmissionEnding(args: EndingArgs): Promise<{ status: "recorded" | "exists" }> {
-      // Ids cross Temporal as JSON: checked again here rather than trusted as branded.
-      const candidateId = CandidateId.safeParse(args.candidateId);
-      if (!candidateId.success) throw invalid("candidateId is not a uuid");
-      if (!UUID.test(args.applicationId)) throw invalid("applicationId is not a uuid");
-      if (!UUID.test(args.runId)) throw invalid("runId is not a uuid");
-      const reasonCode =
-        args.reasonCode === NOT_STARTED_SENDING_OFF
-          ? await notStartedCause(sendingOn, candidateId.data)
-          : args.reasonCode;
-      const result = await recordDeadLetter(db, {
-        candidateId: candidateId.data,
-        kind: "apply.submission",
-        subject: `application:${args.applicationId}`,
-        reasonCode,
-        attempts: args.attempts,
-        idempotencyKey: endingKey(args.applicationId, args.runId),
-      });
-      // A malformed letter is a bug in this code, not a passing fault.
-      if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
-      return { status: result.value.status };
-    },
+    // Only the error's class reaches Temporal's history (NS-541), as for the passes.
+    recordSubmissionEnding: scrubbed(
+      async (args: EndingArgs): Promise<{ status: "recorded" | "exists" }> => {
+        // Ids cross Temporal as JSON: checked again here rather than trusted as branded.
+        const candidateId = CandidateId.safeParse(args.candidateId);
+        if (!candidateId.success) throw invalid("candidateId is not a uuid");
+        if (!UUID.test(args.applicationId)) throw invalid("applicationId is not a uuid");
+        if (!UUID.test(args.runId)) throw invalid("runId is not a uuid");
+        const reasonCode =
+          args.reasonCode === NOT_STARTED_SENDING_OFF
+            ? await notStartedCause(sendingOn, candidateId.data)
+            : args.reasonCode;
+        const result = await recordDeadLetter(db, {
+          candidateId: candidateId.data,
+          kind: "apply.submission",
+          subject: `application:${args.applicationId}`,
+          reasonCode,
+          attempts: args.attempts,
+          idempotencyKey: endingKey(args.applicationId, args.runId),
+        });
+        // A malformed letter is a bug in this code, not a passing fault.
+        if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
+        return { status: result.value.status };
+      },
+    ),
   };
 }
 

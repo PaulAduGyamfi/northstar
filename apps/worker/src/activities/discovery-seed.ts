@@ -5,6 +5,7 @@ import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
 import { DISCOVERY_SEED_ATTEMPTS } from "../workflows/types.js";
 import { BEAT_MS } from "./apply.js";
+import { scrubbed } from "./pipeline.js";
 
 // The worker's daily discovery (NS-382, #803): while Paul's `discovery_seed` setting is on (read
 // at the start of every pass, else DISCOVERY_SEED, else on: Paul's choice on #794), one pass runs
@@ -90,11 +91,14 @@ export function createDiscoverySeedActivities(ports: DiscoverySeedPorts) {
     },
 
     // A pass that failed all its attempts (RES-007): one letter per workflow run.
-    async recordDiscoverySeedFailure(args: { candidateId: string; key: string }): Promise<void> {
-      const candidateId = candidate(args.candidateId);
-      const result = await ports.recordLetter({ candidateId, key: args.key });
-      if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
-    },
+    // Only the error's class reaches Temporal's history (NS-541), as for the passes.
+    recordDiscoverySeedFailure: scrubbed(
+      async (args: { candidateId: string; key: string }): Promise<void> => {
+        const candidateId = candidate(args.candidateId);
+        const result = await ports.recordLetter({ candidateId, key: args.key });
+        if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
+      },
+    ),
   };
 
   async function runPass(candidateId: CandidateId): Promise<DiscoverySeedPass> {

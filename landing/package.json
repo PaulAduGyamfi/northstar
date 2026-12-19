@@ -21,8 +21,13 @@
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "astro": "7.5.2",
+    "esbuild": "0.28.2",
+    "lucide-react": "1.85.0",
     "prettier": "^3.7.4",
     "prettier-plugin-astro": "1.1.2",
-    "wrangler": "4.176.0"
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "wrangler": "4.176.0",
+    "zod": "4.6.7"
   }
 }

@@ -1,0 +1,223 @@
+---
+const { chapters } = Astro.props;
+const shortcuts = [
+  [
+    69,
+    276,
+    -10,
+    '#3265fb',
+    'M4 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm4 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 12q10 5 20 0M12 13v3',
+  ],
+  [
+    159,
+    114,
+    -7,
+    '#7349ec',
+    'M5 4a2 2 0 0 1 2-2h7l5 5v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM14 2v6h5M8.5 12h7m-7 4h5',
+  ],
+  [350, 54, 1, '#1b64e6', 'm12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5Zm-4 9 3 3 5-5'],
+  [
+    541,
+    114,
+    8,
+    '#9850d8',
+    'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 7l9 7 9-7',
+  ],
+  [
+    631,
+    276,
+    11,
+    '#ea6752',
+    'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18m-12 5 2 2 4-4',
+  ],
+];
+const tiles = [
+  ['#ffb7cd', '#ff7c57', '#ffa289', '#f4b2ff'],
+  ['#cab4ff', '#9a4dff', '#b090ff', '#ee77dc'],
+  ['#b6f5ff', '#2861ff', '#5880ff', '#9dedff'],
+];
+const flares = [
+  [82, 175, 10],
+  [264, 86, 7],
+  [464, 148, 14],
+  [588, 210, 7],
+  [222, 222, 13],
+  [120, 402, 8],
+  [524, 398, 14],
+  [411, 508, 9],
+];
+---
+
+<div class="sculpture">
+  <svg class="layers" viewBox="0 0 700 570" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="filament" gradientUnits="userSpaceOnUse" x1="-20" x2="950">
+        <stop stop-color="#358eff" stop-opacity="0" />
+        <stop offset=".33" stop-color="#527dfa" />
+        <stop offset=".53" stop-color="#ae6df4" />
+        <stop offset=".69" stop-color="#f59abf" />
+        <stop offset="1" stop-color="#ff9c30" stop-opacity="0" />
+      </linearGradient>
+      <linearGradient id="edge">
+        <stop stop-color="#fff" />
+        <stop offset=".12" stop-color="#fff" stop-opacity=".16" />
+        <stop offset=".42" stop-color="#fff" stop-opacity=".87" />
+        <stop offset=".56" stop-color="#fff" />
+        <stop offset=".92" stop-color="#fff" stop-opacity=".18" />
+        <stop offset="1" stop-color="white" />
+      </linearGradient>
+      <radialGradient id="shade">
+        <stop stop-color="#242399" stop-opacity=".42" />
+        <stop offset="1" stop-color="#2756cc" stop-opacity="0" />
+      </radialGradient>
+      <radialGradient id="shine">
+        <stop stop-color="#fff" />
+        <stop offset=".4" stop-color="white" stop-opacity=".86" />
+        <stop offset="1" stop-color="#fff" stop-opacity="0" />
+      </radialGradient>
+      <pattern id="points" width="16" height="9" patternUnits="userSpaceOnUse">
+        <circle cx="1" cy="1" r=".95" fill="#fff" />
+        <circle cx="9" cy="5.5" r=".95" fill="#fff" />
+      </pattern>
+      <path
+        id="slab"
+        d="M160 -19 309 -94 Q350 -114 391 -94 L540 -19 Q578 0 540 19 L391 94 Q350 114 309 94 L160 19 Q122 0 160 -19Z"
+      />
+      <path
+        id="rim"
+        d="M141 0 Q141 10 160 19 L309 94 Q350 114 391 94 L540 19 Q559 10 559 0 V19 Q559 29 540 38 L391 113 Q350 133 309 113 L160 38 Q141 29 141 19Z"
+      />
+      {tiles.map(([pale, deep, mid, glint], i) => (
+        <>
+          <linearGradient id={'enamel' + i} x1="0" y1=".6" x2="1" y2=".4">
+            <stop stop-color={pale} />
+            <stop offset=".24" stop-color={mid} />
+            <stop offset=".52" stop-color={deep} />
+            <stop offset=".88" stop-color={glint} />
+            <stop offset="1" stop-color="white" />
+          </linearGradient>
+          <linearGradient id={'metal' + i}>
+            <stop stop-color={deep} />
+            <stop offset=".012" stop-color="#fff" />
+            <stop offset=".054" stop-color={pale} />
+            <stop offset=".19" stop-color={deep} />
+            <stop offset=".37" stop-color={mid} />
+            <stop offset=".46" stop-color={pale} />
+            <stop offset=".49" stop-color="white" />
+            <stop offset=".53" stop-color={glint} />
+            <stop offset=".59" stop-color={deep} />
+            <stop offset=".81" stop-color={mid} />
+            <stop offset=".96" stop-color={glint} />
+            <stop offset=".99" stop-color="white" />
+            <stop offset="1" stop-color={mid} />
+          </linearGradient>
+          <linearGradient id={'veil' + i} x1=".4" y1="1" x2=".6" y2="0">
+            <stop stop-color="white" stop-opacity=".96" />
+            <stop offset=".22" stop-color={pale} stop-opacity=".77" />
+            <stop offset=".42" stop-color={pale} stop-opacity=".12" />
+            <stop offset="1" stop-color="white" stop-opacity=".92" />
+          </linearGradient>
+        </>
+      ))}
+    </defs>
+    <g stroke="url(#filament)" stroke-width=".9" opacity=".55">
+      {Array.from({ length: 12 }, (_, i) => (
+        <path
+          d={`M-220 ${520 - i * 18} C-32 ${205 + i * 22} 110 ${370 + i * 11} 350 321 S760 ${120 + i * 42} 1010 ${-100 + i * 47}`}
+        />
+      ))}
+    </g>
+    <ellipse cx="350" cy="516" rx="235" ry="49" fill="url(#shade)" opacity=".45" />
+    {tiles.map((_, i) => (
+      <g transform={'translate(0 ' + (420 - i * 64) + ')'}>
+        <g class={'sheet row-' + i}>
+          <use
+            href="#slab"
+            y="22"
+            fill={'url(#enamel' + i + ')'}
+            stroke={'url(#metal' + i + ')'}
+            stroke-width="1.6"
+          />
+          <use href="#rim" fill={'url(#metal' + i + ')'} stroke="url(#edge)" stroke-width="1" />
+          <use href="#rim" y="-2" fill="url(#edge)" opacity=".45" />
+          <use href="#slab" fill={'url(#enamel' + i + ')'} stroke="#fff" stroke-width="2" />
+          <use href="#slab" fill={'url(#veil' + i + ')'} />
+          {i < 2 ? (
+            <ellipse cy="-16" cx="350" rx="170" ry="90" fill="url(#shade)" />
+          ) : (
+            <>
+              <use href="#slab" fill="url(#points)" opacity=".5" />
+              <ellipse cx="350" rx="182" ry="94" fill="url(#shine)" />
+              {[120, 95, 70].map((r, j) => (
+                <ellipse
+                  cx="350"
+                  rx={r}
+                  ry={r * 0.49}
+                  stroke="#fff"
+                  stroke-width={1.35}
+                  opacity={1 - j * 0.24}
+                />
+              ))}
+              <ellipse cx="350" rx="112" ry="35" fill="url(#shade)" />
+              <ellipse cx="350" rx="75" ry="22" fill="url(#shine)" />
+            </>
+          )}
+          <use
+            href="#slab"
+            transform="translate(14 0) scale(.96 .94)"
+            fill="none"
+            stroke="url(#edge)"
+            stroke-width="1.2"
+          />
+        </g>
+      </g>
+    ))}
+    {shortcuts.map(([x, y], i) => (
+      <g>
+        <path
+          id={'route' + i}
+          d={`M${x} ${y} Q${x} ${y < 200 ? 245 : 340} 350 292`}
+          stroke={shortcuts[i][3]}
+          opacity=".27"
+          stroke-width="1.3"
+        />
+        <use
+          href={'#route' + i}
+          class="signal-path"
+          stroke="#fff"
+          stroke-width="2.6"
+          style={'animation-delay:-' + 0.53 * i + 's'}
+        />
+      </g>
+    ))}
+    {flares.map(([x, y, r], i) => (
+      <g transform={`translate(${x} ${y}) scale(${r / 10})`}>
+        <path
+          class="glint"
+          style={'animation-delay:-' + i * 0.42 + 's'}
+          fill={i % 3 ? '#fff' : '#6971ff'}
+          d="M0-11Q1-1 9 0 1 1 0 11-1 1-9 0-1-1 0-11"
+        />
+      </g>
+    ))}
+  </svg>
+  <a class="core" href="#features" aria-label="Start the product tour">
+    <img src="/assets/star.webp" fetchpriority="high" width="300" height="300" alt="" />
+  </a>
+  {shortcuts.map(([x, y, angle, color, d], i) => (
+    <a
+      class="portal"
+      href={'#' + chapters[i].id}
+      data-jump={chapters[i].id}
+      aria-label={'Explore ' + chapters[i].label}
+      style={`left:${x / 7}%;top:${y / 5.7}%;--tilt:${angle}deg;--tone:${color};--delay:-${i * 0.7}s`}
+    >
+      <span>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d={d} />
+        </svg>
+      </span>
+      <small>{chapters[i].label}</small>
+    </a>
+  ))}
+</div>

@@ -2,7 +2,7 @@ import { buildCompanySnapshot, checkSnapshot } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { companySiteTerms } from "../terms.js";
 import { fakeWeb } from "../test/fake-web.js";
-import { readCompanySite, robotsAllowsHome } from "./site.js";
+import { readCompanySite, robotsAllowsHome, robotsAllowsPath } from "./site.js";
 
 // Reading a company's own home page (NS-283) against a fake web. Synthetic hosts and text only;
 // no test touches the network.
@@ -202,5 +202,44 @@ describe("a site read feeding the snapshot", () => {
       ],
       [],
     ]);
+  });
+});
+
+describe("robotsAllowsPath (NS-530 slice 6b)", () => {
+  const robots = [
+    "User-agent: *",
+    "Disallow: /private",
+    "Allow: /private/public",
+    "Disallow: /*.pdf$",
+    "Disallow:",
+    "User-agent: SomeBot",
+    "Disallow: /",
+  ].join("\n");
+
+  it("keeps out a path under a Disallow prefix for every agent", () => {
+    expect(robotsAllowsPath(robots, "/private/notes")).toBe(false);
+  });
+
+  it("lets the longer Allow win over a shorter Disallow", () => {
+    expect(robotsAllowsPath(robots, "/private/public/about")).toBe(true);
+  });
+
+  it("matches a `*` pattern anchored with `$` only at the path's end", () => {
+    expect([
+      robotsAllowsPath(robots, "/files/cv.pdf"),
+      robotsAllowsPath(robots, "/files/cv.pdf?download=1"),
+    ]).toEqual([false, true]);
+  });
+
+  it("lets an Allow win a tie with a Disallow of the same length", () => {
+    expect(robotsAllowsPath("User-agent: *\nDisallow: /about\nAllow: /about", "/about")).toBe(true);
+  });
+
+  it("ignores rules for other agents, an empty Disallow and a missing group", () => {
+    expect([
+      robotsAllowsPath(robots, "/about"),
+      robotsAllowsPath("User-agent: SomeBot\nDisallow: /", "/about"),
+      robotsAllowsPath("", "/about"),
+    ]).toEqual([true, true, true]);
   });
 });
