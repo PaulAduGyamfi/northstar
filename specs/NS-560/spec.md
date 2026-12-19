@@ -1,6 +1,6 @@
 # NS-560: sameAs JSON-LD for the personal website from saved profile links (VIS-004)
 
-Status: draft
+Status: built
 Requirements: VIS-004 (docs/requirements/07-profile-optimization.md)
 Parent: #1421 (NS-555) → #1327 → #1257
 Rules that apply: ADR-0004 (no fabrication), ADR-0003 (Northstar never writes to a site),
@@ -45,13 +45,13 @@ never fetches the links or writes to the website.
 
 ## Acceptance criteria
 
-- [ ] `sameAsSnippet` builds a Person with `url`, `name` and `sameAs` from set-up, https rows
+- [x] `sameAsSnippet` builds a Person with `url`, `name` and `sameAs` from set-up, https rows
       only, in order. It leaves out missing sites, non-https links, the website itself and
       unknown sites (web tests).
-- [ ] With no website link, or no other profile, it returns a reason, not a snippet (tests).
-- [ ] A link holding `</script>` is escaped and can't close the tag (test).
-- [ ] A name with a control character or over 100 characters is left out (test).
-- [ ] The page passes the plain-words, readability, no-sources, phone, page-actions and nav tests.
+- [x] With no website link, or no other profile, it returns a reason, not a snippet (tests).
+- [x] A link holding `</script>` is escaped and can't close the tag (test).
+- [x] A name with a control character or over 100 characters is left out (test).
+- [x] The page passes the plain-words, readability, no-sources, phone, page-actions and nav tests.
 
 ## Failure modes
 
