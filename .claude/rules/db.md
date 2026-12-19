@@ -1049,6 +1049,28 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   LinkedIn's connected date and a work email's domain only; never an address, URL or phone.
   `network.imported` and `network.forgotten` carry the kind, scope and counts, never a name,
   company, title or domain, and nothing about these people goes in a span or log.
+- Outreach (NS-538, ADR-0085, migration 0193) is `outreach_target` (a person Paul picked to write
+  to about one of his applications: name, role, how he knows them, a plain lower-case email address
+  (`normalizeAddress`) with its status, `verified` or `pattern_guess`, and its source, a CHECK tying
+  the two; optionally the `network_contact` it came from, `ON DELETE SET NULL` so a newer list import
+  only unlinks it) and `outreach_draft` (one per `outreach` Gate request, its foreign key naming the
+  request's id, candidate, kind and hash as `reply_draft`'s does, and its target's,
+  `ON DELETE CASCADE`), written only through `outreach-write.ts`. Not history: insert and delete
+  are their writes, and a target's only updates are the one-way opt-out and that unlink
+  (`outreach_target_guard`; `outreach_draft_refuse_update`; neither `*_reject_change`, so the app
+  role keeps DELETE). `addOutreachTarget` checks every field by name first, refuses an address any
+  of the candidate's targets opted out (an opt-out holds everywhere), a `pattern` address that isn't
+  `guessAddress` at one of the company's saved domains (`NotAGuess`), and a third active target at
+  one company (`MAX_TARGETS_PER_COMPANY`), under the candidate's lock; `fileOutreachDraft` refuses
+  an opted-out target, an address that isn't the target's own and a note past
+  `MAX_OUTREACH_PER_DAY` (the day's `outreach` Gate requests, which Forget never deletes), then files
+  through `requestApproval` (no rule ever approves `outreach`) and stores the draft in the same
+  transaction (the same note again replays, never counted twice; the insert's own error never carries
+  the note). Opting out marks every target with that address and withdraws their open notes;
+  forgetting withdraws the target's; `readOutreachDraft` never returns a note to an opted-out address. Forget (`forgetOutreachTarget`, and
+  `forgetNetwork` for targets made from a forgotten person) deletes the target and its notes.
+  Addresses, names and bodies never go in an event, span or log: `outreach.*` events carry ids,
+  roles, statuses and counts only.
 - Migration 0186 (NS-515) stores a job-data provider's postings: `job_source.provider` and
   `provider_posting_id` (both or neither, only with method `provider`; one source per candidate,
   provider and posting id) and append-only `provider_posting_removal` (one row per posting and
