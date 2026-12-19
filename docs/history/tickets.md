@@ -496,6 +496,21 @@ each last ran. The LinkedIn data files are read in the browser and sent once, he
 limit by a parity test (`profile-grade-parity.test.ts`, which also holds the page's words to the domain's finding codes). The extension's profile check points to the page. Follow-ups: #1417
 NS-555 (GRD-003, drafted replacements), #1418 NS-556 (GRD-004, history), #1419 NS-557 (VIS-*).
 
+## NS-556 the Profile grade's history and its chart (GRD-004)
+
+Two PRs. Slice 1 (#1449): migration 0198 adds `profile_grade_snapshot`, append-only (the
+`approval_reject_change` triggers) and tied to the scan that made it. `saveProfileScan` locks the
+candidate's row, stamps the scan with `clock_timestamp()` and, in the same transaction, grades the
+newest scans with `gradeProfile` and stores the score, letter and each part's points. CHECKs hold
+each part to its weight and the score to their sum. `readGradeHistory` gives the newest 100,
+oldest first. Main gained its own 0197 while the lane was held, so the table was regenerated as
+0198. Slice 2 (#1462): `GET /profile/grade/history` (session, read-only) answers `{ at, score,
+letter }`, and the grade page's "How your grade changed" (`grade-history.tsx`, words and geometry
+in `src/grade-history.ts`) draws one line on a fixed 0–100 axis with the same points in a table,
+read apart so it fails alone. With fewer than two points it says so in a sentence. History starts
+with the first scan after this ticket; there is no back-fill. Correlating the grade with recruiter
+volume (GRD-004's second half) is left for a follow-up.
+
 ## NS-564 a per-site daily limit for the built-in rule (ADR-0095, NS-551 slice 2)
 
 The built-in "Your profile only" rule now also stops at each job site's own daily limit, under its 25

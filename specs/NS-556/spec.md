@@ -1,6 +1,6 @@
 # NS-556: Profile grade history and its chart
 
-Status: in progress (autonomous lane)
+Status: done (autonomous lane): #1449, #1462
 Parent: #1415 (NS-554, the grade) → #1327 → #1257 (workstream 5C) · Issue: #1418
 Requirements: GRD-004 (07-profile-optimization); builds on GRD-001/002 (NS-554)
 Rules that apply:
@@ -42,19 +42,19 @@ snapshots, oldest first. `GET /profile/grade/history` (session, read-only) answe
 - with fewer than two snapshots, a sentence instead of a chart.
 
 ## Slices (about 300 lines each)
-1. **Storage.** Migration 0197, the schema file and snapshot coverage, the write in
+1. **Storage.** Migration 0198, the schema file and snapshot coverage, the write in
    `saveProfileScan`, `readGradeHistory`, and tests.
 2. **API and chart.** `GET /profile/grade/history`, and the chart and table on the page.
 
 ## Acceptance criteria
-- [ ] Storing a scan stores one snapshot whose score equals `gradeProfile` over the newest scans.
-- [ ] A snapshot can't be updated, deleted or truncated (triggers), and the app role's grants
+- [x] Storing a scan stores one snapshot whose score equals `gradeProfile` over the newest scans.
+- [x] A snapshot can't be updated, deleted or truncated (triggers), and the app role's grants
   match (`app-role.test.ts`).
-- [ ] CHECKs refuse a score outside 0–100, an unknown letter and a part over its weight.
-- [ ] History is candidate-scoped, capped and oldest first; the endpoint is session-only.
-- [ ] The chart has a table of the same points, dates in words, and no raw ISO date; it passes
+- [x] CHECKs refuse a score outside 0–100, an unknown letter and a part over its weight.
+- [x] History is candidate-scoped, capped and oldest first; the endpoint is session-only.
+- [x] The chart has a table of the same points, dates in words, and no raw ISO date; it passes
   plain words and `no-sources`.
-- [ ] Reviewer and security-reviewer on each PR.
+- [x] Reviewer and security-reviewer on each PR.
 
 ## Failure modes
 - **A snapshot insert fails:** the scan's transaction fails with it, so the scan isn't half
