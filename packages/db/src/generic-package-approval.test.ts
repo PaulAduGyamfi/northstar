@@ -2249,9 +2249,23 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
     ]);
   });
 
-  it("lets the database refuse a profile-rule decision on a site Paul hasn't switched on (NS-552)", async () => {
+  it("lets the database refuse a profile-rule decision on a site the rule never sends on (NS-552)", async () => {
     await scoreJob(40);
     const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await expect(forgeProfileDecision(filed.value.requestId)).rejects.toThrow();
+  });
+
+  it("lets the database refuse a profile-rule decision on a site Paul switched off (NS-552)", async () => {
+    await scoreJob(40);
+    await setKillSwitch(db, {
+      candidateId,
+      subsystem: "agent:profile-send.lever",
+      enabled: false,
+      actor: "user",
+      reason: "Turned off in a test",
+    });
+    const filed = await request(onLever(genericPkg()));
     if (!filed.ok) throw new Error(filed.error.kind);
     await expect(forgeProfileDecision(filed.value.requestId)).rejects.toThrow();
   });
@@ -2367,6 +2381,35 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
     if (!filed.ok) throw new Error(filed.error.kind);
     await pauseProfileRule(true);
     await expect(forgeProfileDecision(filed.value.requestId)).resolves.toBeUndefined();
+  });
+});
+
+describe("the built-in rule on a site with no switch row (NS-552, ADR-0093)", () => {
+  // The job's only source is its Ashby posting, and no switch was ever stored for Ashby: off until
+  // Paul turns it on, unlike every other switch.
+  it("lets the database refuse a profile-rule decision on a site Paul never switched on (NS-552)", async () => {
+    await scoreJob(40);
+    const ashbyPosting = "00000000-0000-4000-8000-000000000012";
+    const ashbyUrl = `https://jobs.ashbyhq.com/globex/${ashbyPosting}`;
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: ashbyUrl,
+      method: "ats_api",
+      ats: "ashby",
+      atsPostingId: ashbyPosting,
+    });
+    const onAshby = genericPkg(undefined, {
+      applyUrl: `${ashbyUrl}/application`,
+      firstPage: {
+        page: { ...PAGE, actionHost: "jobs.ashbyhq.com" },
+        fields: [NAME, AUTHORIZED, CV],
+      },
+    });
+    const filed = await request(onAshby);
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(filed.value.decision).toBeNull();
+    await expect(forgeProfileDecision(filed.value.requestId)).rejects.toThrow();
   });
 });
 

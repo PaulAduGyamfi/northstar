@@ -33,8 +33,10 @@ Paul (2026-12-19) chose to extend this rule rather than add a second policy (ADR
    `agent:profile-send.<site>` (`profileSiteSwitch(site)`). It counts as **on only when its newest
    `kill_switch` row says enabled**. No row means off, unlike other switches, so nothing is
    admitted until Paul turns a site on. The canary is Paul turning on `agent:profile-send.ashby`.
-   A new read, `isSubsystemOptedIn` (`kill-switch-write.ts`), says this. Turning it off is the
-   per-site stop.
+   The three switches join `OFF_UNTIL_TURNED_ON` (`packages/domain`, the list the one-click
+   switch already uses, NS-522), so the existing `isSubsystemOn` reads no row as off for them; no
+   new read is needed (changed from the first plan's `isSubsystemOptedIn`). Turning a site off is
+   the per-site stop.
 3. **The site becomes a fact.** `PackageFacts` gains an optional `site` (one of the three, or
    `null`). `derivePackage` (`package-approval.ts`) and the generic facts
    (`generic-package-approval.ts`) set it from the stored package. Absent (facts filed before this
@@ -76,14 +78,19 @@ Paul (2026-12-19) chose to extend this rule rather than add a second policy (ADR
 ## Behaviour change Paul is choosing
 Until Paul turns a site on, **no package is approved by the built-in rule**. Profile-only
 packages on Greenhouse, Ashby and Lever wait for Paul's click, as on every other site. A package
-the rule approved before this deploys and is still unsent ends at send as a visible not-approved
-letter, for Paul to apply or approve by hand.
+the rule approved before this deploys and is still unsent:
+- on a company's own career site, ends at send as a visible not-approved letter (`PolicyNotAllowed`),
+  for Paul to apply or approve by hand;
+- on Greenhouse, Lever or Ashby, is held back at send (`HeldBack`, nothing claimed) while that
+  site's switch is off. Its run waits, and either sends with no new click if Paul turns the site on
+  within the run's wait limit (`MAX_TOTAL_WAITS`, about three days), or then ends as a visible
+  `gave_up` letter.
 
 ## Acceptance criteria
 - [ ] `evaluateProfileRule` declines with `site_not_admitted` for a site not switched on, for
       `null` and for a missing `site`; it approves an admittable site switched on.
-- [ ] `isSubsystemOptedIn` is off with no row, on after an enabled row, off after a later disabled
-      row (PGlite).
+- [ ] A site's switch reads off with no row, on after an enabled row, off after a later disabled
+      row (PGlite, `resilience.test.ts`).
 - [ ] The trigger refuses an inserted "Your profile only" decision whose site isn't admittable or
       isn't switched on, and accepts one that is (PGlite). `profile-rule-sql.test.ts` holds the SQL
       list and switch prefix equal to the constants.
