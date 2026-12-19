@@ -1,6 +1,6 @@
 # NS-572: Switch a site off by itself after two unverified sends by the built-in rule
 
-Status: plan, waiting for Paul's approval. Issue: #1450. Parent: #1405 (NS-551, Slice 3).
+Status: plan approved by Paul as written (2026-12-19, "Approve and build"). Issue: #1450. Parent: #1405 (NS-551, Slice 3).
 Requirements: RES-002, RES-008, APPLY-008, OBS-001.
 Rules that apply:
 - ADR-0007 (fail small);
