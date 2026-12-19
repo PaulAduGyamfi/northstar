@@ -33,6 +33,9 @@ test("participants stay on one headline, count once and can leave without losing
   await expect(page).toHaveURL(/\/study\/[ab]\/$/);
   const url = page.url();
   const arm = url.endsWith("/b/") ? "B" : "A";
+  // Wait for the first visit before reloading. A URL change can precede the request
+  // reaching Playwright, even when the tab has already marked it as counted.
+  await expect.poll(() => goals).toEqual(["visit"]);
   await page.reload();
   await expect(page).toHaveURL(url);
   await expect(page.locator("h1")).toContainText(arm === "A" ? "on autopilot." : "on your terms.");
