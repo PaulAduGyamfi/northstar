@@ -33,8 +33,9 @@ import {
   tierOf,
   traceRecorder,
   valueKeyId,
+  verdictFor,
 } from "@northstar/domain";
-import type { Span } from "@opentelemetry/api";
+import { trace as otelTrace, type Span } from "@opentelemetry/api";
 import { ACCOUNT_CREATE_SUBSYSTEM } from "./accounts/ports.js";
 import { nextUtcDay } from "./accounts/precheck.js";
 import { greenhouse } from "./adapters/greenhouse.js";
@@ -741,11 +742,17 @@ export async function driveGeneric(
       if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
       // Ashby confirms in place (NS-401 slice 3): its approved page, its form gone, its words shown.
       // (The kind and `shown` are checked again only so the type narrows; the rule already did.)
-      if (
+      // The one verdict (NS-549, ADR-0088): the site's own receipt, seen, proves the send; the
+      // network never does (its signal is on the span only, set by the driver).
+      const dom =
         (isAshbyConfirmation(pkg.applyUrl, after) || isGenericConfirmation(pkg.applyUrl, after)) &&
         after.kind === "page" &&
         after.shown
-      ) {
+          ? "confirmed"
+          : "none";
+      const proof = verdictFor({ dom, mail: false, network: "unknown" });
+      if (proof.verdict === "submitted" && after.kind === "page" && after.shown) {
+        otelTrace.getActiveSpan()?.setAttribute("northstar.apply.proof", proof.by);
         trace.end("done");
         const fieldValues: Record<string, string> = {};
         for (const f of firstFields) {

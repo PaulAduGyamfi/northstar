@@ -18,8 +18,9 @@ import {
   type SubmissionTrace,
   tierOf,
   traceRecorder,
+  verdictFor,
 } from "@northstar/domain";
-import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
+import { trace as otelTrace, type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { type AtsAdapter, adapterFor, hostAllowed } from "./adapters/index.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import type { FormDriver, PageState, Upload } from "./driver.js";
@@ -498,13 +499,17 @@ export async function drive(
     );
     if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
     if (after.kind === "page") pagePng = keptScreenshot(after.screenshotPng);
-    if (
-      after.kind !== "page" ||
-      !hostAllowed(adapter, after.url) ||
-      !adapter.isConfirmation(after)
-    ) {
+    // The one verdict (NS-549, ADR-0088): only the site's own confirmation, on its own host, proves
+    // the send. The network never does; this path observes none, so it says `unknown`.
+    const dom =
+      after.kind === "page" && hostAllowed(adapter, after.url) && adapter.isConfirmation(after)
+        ? "confirmed"
+        : "none";
+    const proof = verdictFor({ dom, mail: false, network: "unknown" });
+    if (proof.verdict !== "submitted" || after.kind !== "page") {
       return await handoff("no_confirmation", "done");
     }
+    otelTrace.getActiveSpan()?.setAttribute("northstar.apply.proof", proof.by);
     const fieldValues: Record<string, string | string[]> = {};
     for (const fill of plan.value.fills) {
       fieldValues[fill.field] = typeof fill.value === "string" ? fill.value : [...fill.value];

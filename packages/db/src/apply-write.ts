@@ -5,6 +5,7 @@ import {
   keptScreenshot,
   type NeedsHumanReason,
   ok,
+  type ProofKind,
   parseDomainEvent,
   type Result,
   type SubmissionAts,
@@ -470,7 +471,14 @@ export async function recordSubmitted(
         candidateId,
         submissionId,
         "submitted",
-        { applicationId: row.applicationId, ats: row.ats, proofId: stored.id },
+        // `proof`: the signal that proved it (NS-549, ADR-0088). This write keeps the browser's
+        // visible confirmation, so it is always `dom`; a receipt email's is on handoff.resolved.
+        {
+          applicationId: row.applicationId,
+          ats: row.ats,
+          proofId: stored.id,
+          proof: "dom" satisfies ProofKind,
+        },
         now,
       );
       return ok({ submission: toView(row), proof: toProof(stored) });

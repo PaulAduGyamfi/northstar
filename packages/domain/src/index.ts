@@ -136,6 +136,8 @@ export * from "./stats.js";
 export * from "./step-timing.js";
 export * from "./submission-diagnostic.js";
 export * from "./submission-latency.js";
+// The submission-proof verdict (NS-549, ADR-0088).
+export * from "./submission-proof.js";
 export * from "./tenant-account.js";
 export { normalize } from "./text-normalize.js";
 export * from "./udemy.js";

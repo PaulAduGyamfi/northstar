@@ -27,6 +27,7 @@ import {
   launchGenericBrowser,
   launchGenericDriver,
   launchSession,
+  networkSignalOf,
   observeAshbyPosts,
   UnsafeBrowser,
   webRtcHeld,
@@ -721,5 +722,30 @@ describe("closing the general filler's browser (NS-343)", () => {
     await driver.close();
     // The driver's proxy is the real checking proxy here, so it doesn't write to the log.
     expect(log.slice(3)).toEqual(["browser.close", "left_running:TypeError"]);
+  });
+});
+
+describe("networkSignalOf (NS-549, ADR-0088)", () => {
+  it("says unknown when no submit request went out or none was answered", () => {
+    expect([
+      networkSignalOf({ requests: 0, statuses: [], failed: 0 }),
+      networkSignalOf({ requests: 1, statuses: [], failed: 0 }),
+    ]).toEqual(["unknown", "unknown"]);
+  });
+
+  it("says ok only when every submit answer was a 2xx and none failed", () => {
+    expect([
+      networkSignalOf({ requests: 1, statuses: [200], failed: 0 }),
+      networkSignalOf({ requests: 2, statuses: [200, 204], failed: 0 }),
+    ]).toEqual(["ok", "ok"]);
+  });
+
+  it("says failed on any other answer or a failed request", () => {
+    expect([
+      networkSignalOf({ requests: 1, statuses: [500], failed: 0 }),
+      networkSignalOf({ requests: 2, statuses: [200, 422], failed: 0 }),
+      networkSignalOf({ requests: 2, statuses: [200], failed: 1 }),
+      networkSignalOf({ requests: 1, statuses: [], failed: 1 }),
+    ]).toEqual(["failed", "failed", "failed", "failed"]);
   });
 });
