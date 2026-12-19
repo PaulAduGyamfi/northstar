@@ -54,6 +54,7 @@ and by-hand applications are Paul's own time, not the engine's, so they are not 
      - the count;
      - the median and the 90th percentile in seconds (nearest rank, deterministic).
    - It skips rows still `in_progress`.
+   - It skips `status_conflict` stops, which end before the browser opens.
    - It skips `outcome_unknown` rows. Those are closed by the stale sweep, so their finish time
      is the sweep's, not the run's.
    - It skips rows whose finish is before their start, and counts them as `skipped`.
@@ -104,7 +105,7 @@ something else (for example LLM tiers), this spec changes before code.
 
 - [x] `tierOf` maps the four recorded sites to `compiled`, `generic` to `fallback`, and anything
       else to `null` (domain test).
-- [x] `latencySummary` skips `in_progress`, `outcome_unknown` and negative rows, and counts the
+- [x] `latencySummary` skips `in_progress`, `outcome_unknown`, `status_conflict` and negative rows, and counts the
       skipped ones (domain test).
 - [x] Median and 90th percentile match hand-computed nearest-rank values on a fixed set
       (domain test).

@@ -492,7 +492,7 @@ are CSS variables in `apps/web/app/globals.css`.
   `src/submission-latency.ts`), read apart from `GET /pipeline/latency` so it fails alone: each way
   of sending (`TIER_WORDS`) and each job site Northstar knows well (`SITES`; a company's own site is
   never named) with the usual time and nine in ten, in words (`durationWords`, never seconds). A
-  group under the API's `minSample` reads "too few yet", the API tier reads `NO_PATH`, and an
+  group the API marks not `enough` reads "too few yet", the API tier reads `NO_PATH`, and an
   unknown code is left out.
 - Growth plan under Career DNA (NS-214, `/grow`, `src/grow.ts`) shows each track's figures through `trackCard`
   and a review through `reviewLines`, every status in words and no guilt copy (UX-032: never

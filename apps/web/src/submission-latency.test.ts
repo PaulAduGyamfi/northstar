@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { sentencesOf, tooHard } from "./readability";
 import {
   durationWords,
+  LATENCY_HEADING,
   LatencyBody,
   NO_PATH,
   sentLine,
@@ -8,6 +10,7 @@ import {
   skippedLine,
   stoppedLine,
   tierRows,
+  windowLine,
 } from "./submission-latency";
 
 const none = { n: 0, enough: false, p50Seconds: null, p90Seconds: null };
@@ -62,6 +65,12 @@ describe("sentLine", () => {
 });
 
 describe("stoppedLine", () => {
+  it("gives the usual time a send took to stop once there are enough", () => {
+    expect(stoppedLine(many)).toBe(
+      "25 sends stopped and came to you, usually after about 2 minutes.",
+    );
+  });
+
   it("counts sends that came to Paul and says nothing when none did", () => {
     expect([stoppedLine(few), stoppedLine(none)]).toEqual([
       "3 sends stopped and came to you.",
@@ -124,5 +133,26 @@ describe("skippedLine", () => {
       "1 send had times that didn't add up, so it is left out.",
       "2 sends had times that didn't add up, so they are left out.",
     ]);
+  });
+});
+
+describe("readability", () => {
+  it("keeps every line built from numbers easy to read", () => {
+    const stats = [1, 2, 25].flatMap((n) =>
+      [30, 95, 3600, 5400].map((t) => ({ n, enough: n >= 20, p50Seconds: t, p90Seconds: t * 2 })),
+    );
+    const lines = [
+      ...stats.flatMap((s) => [sentLine(s), stoppedLine(s) ?? ""]),
+      ...[1, 2, 25].map((skipped) => skippedLine(body({ skipped })) ?? ""),
+      ...tierRows(body()).flatMap((r) => [r.name, ...r.lines]),
+      ...siteRows(body()).flatMap((r) => [r.name, ...r.lines]),
+      windowLine(body()),
+      LATENCY_HEADING,
+    ];
+    const hard = lines.flatMap(sentencesOf).flatMap((s) => {
+      const why = tooHard(s);
+      return why ? [`${s} (${why})`] : [];
+    });
+    expect(hard).toEqual([]);
   });
 });

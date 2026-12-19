@@ -71,6 +71,18 @@ describe("latencySummary", () => {
     });
   });
 
+  it("sorts the times before it picks, and picks a real send's time", () => {
+    // 10, 20, … 200 seconds, out of order: the median is 100 and nine in ten is 180.
+    const order = [7, 19, 2, 13, 5, 20, 1, 16, 10, 4, 18, 8, 14, 3, 11, 17, 6, 12, 15, 9];
+    const s = latencySummary(order.map((k) => row(k * 10)));
+    expect(tier(s, "compiled")?.outcomes.submitted).toEqual({
+      n: 20,
+      enough: true,
+      p50Seconds: 100,
+      p90Seconds: 180,
+    });
+  });
+
   it("splits submitted runs from runs that stopped for Paul", () => {
     const s = latencySummary([
       ...rows(20),
@@ -80,10 +92,11 @@ describe("latencySummary", () => {
     expect(tier(s, "compiled")?.outcomes.stopped.n).toBe(3);
   });
 
-  it("leaves out runs still going, crashed runs closed by the sweep and unknown sites", () => {
+  it("leaves out runs still going, crashed runs, runs that never reached the browser and unknown sites", () => {
     const s = latencySummary([
       row(5, { status: "in_progress", finishedAt: null }),
       row(900, { status: "needs_human", reason: "outcome_unknown" }),
+      row(0, { status: "needs_human", reason: "status_conflict" }),
       row(5, { ats: "workday" }),
       row(5, { status: "something_else" }),
     ]);

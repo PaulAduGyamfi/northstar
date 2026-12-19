@@ -361,7 +361,7 @@ provider; ADR-0008 is Proposed), so latency comes from the apply ledger: `apply_
 (`packages/db`) reads only `ats`, `status`, `reason` and the two times; `latencySummary`
 (`packages/domain`) gives per tier and per site the count and, from `MIN_SAMPLE` sends, the median
 and 90th percentile by nearest rank, split into submitted and stopped. Runs still going,
-`outcome_unknown` rows (closed by the sweep, so their finish is the sweep's) and a finish before
+`outcome_unknown` rows (closed by the sweep, so their finish is the sweep's), `status_conflict` stops (before the browser) and a finish before
 the start are left out; the last are counted. Tier 0 (`api`) has no path: every adapter drives a
 browser. `apply.submit` now carries `northstar.apply.tier` (`compiled` or `fallback`), so once
 spans are exported each span's duration is the per-tier latency. No Meter (OBV-004 stays its own

@@ -92,13 +92,18 @@ const group = (b: Buckets): LatencyGroup => ({
   stopped: stat(b.stopped),
 });
 
+// needs_human endings whose times aren't a run's: the sweep's close and a stop before the browser.
+const NOT_RUNS: ReadonlySet<string> = new Set(["outcome_unknown", "status_conflict"]);
+
 // Which outcome a finished row counts under, or null for one that doesn't count.
 function outcomeOf(row: LatencyRow): LatencyOutcome | null {
   if (row.finishedAt === null) return null;
   if (row.status === "submitted") return "submitted";
   // The stale sweep closes a crashed run's claim as outcome_unknown, so its finish is the sweep's
   // time, not the run's: counting it would read a crash as a slow submission.
-  if (row.status === "needs_human" && row.reason !== "outcome_unknown") return "stopped";
+  // A status_conflict stop ends before the browser opens: it isn't a run, and counting its few
+  // milliseconds would pull the stopped times toward zero.
+  if (row.status === "needs_human" && !NOT_RUNS.has(row.reason ?? "")) return "stopped";
   return null;
 }
 
