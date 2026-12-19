@@ -1,6 +1,7 @@
 # NS-540: Public Career DNA preview from an uploaded resume, off by default
 
-Status: ADR-0086 accepted by Paul (2026-12-18); part 0 merged (#1365); part 1 in progress
+Status: ADR-0086 accepted by Paul (2026-12-18); parts 0, 1a, 1b, 2a (#1451) and 2b-i (#1460)
+merged; part 2b-ii in progress
 Requirements: DNA-010, NFR-SEC-004, NFR-SEC-005
 Rules that apply: ADR-0086 (Accepted), ADR-0081, ADR-0044, ADR-0076, ADR-0065, `.claude/rules/api.md`,
 `.claude/rules/web.md`
@@ -83,6 +84,17 @@ without amending ADR-0081. So this ticket starts with that record.
   monthly sums; the route's own spend is still recorded and read per route.
 - [x] `PUBLIC_CAREER_DNA` is `on` or `off` (off when unset, anything else stops the API), and the
   API refuses to start with it on and no `career-dna-preview` cap in `LLM_ROUTE_DAILY_CAPS_USD`.
+  This differs from ADR-0086 item 1's "any value but `on` reads as off" on purpose: like the other
+  switches (`OUTREACH_DRAFT`, `INTERVIEW_BRIEF_SUMMARY`), a typo stops the API by name instead of
+  passing unnoticed. Both readings keep a typo from ever reading as on.
+
+## Acceptance criteria (part 2b-ii-b)
+- [ ] The preview's gateway is built in one place: `dependency` its own breaker key, and a budget
+  of the route cap alone (`{ dailyUsd: null, monthlyUsd: null, routeDailyUsd:
+  { "career-dna-preview": cap } }`), never Paul's `llmBudget`; a test shows it refuses a call once
+  the route's spend today reaches the cap.
+- [ ] The endpoint is registered only while `PUBLIC_CAREER_DNA` is on, with one parser for the
+  process and an exact copy of each upload's bytes; the new breaker has a plain name on Health.
 
 ## Out of scope
 Accounts for other people (Q-02), a public origin (Q-10), a market-gap job store, GitHub by

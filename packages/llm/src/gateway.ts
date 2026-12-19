@@ -19,8 +19,8 @@ export const ANTHROPIC_DEPENDENCY = "anthropic";
 export const agentSwitch = (route: string) => `agent:${route}`;
 
 // The one door to the model (ADR-0006). `now` is injected so latency is testable. With a `guard`
-// (NS-174), each call first needs its route's `agent:<route>` switch on and the `anthropic`
-// breaker's leave, and reports how the API answered. Without one, calls go out unguarded (evals,
+// (NS-174), each call first needs its route's `agent:<route>` switch on and its breaker's leave
+// (`anthropic` unless `dependency` names another), and reports how the API answered. Without one, calls go out unguarded (evals,
 // tests).
 export function createLlmGateway(deps: {
   client: MessagesClient;

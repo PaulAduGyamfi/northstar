@@ -510,6 +510,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `spend-write.ts`: a route name and micro-dollars per reply, never a prompt, input or output.
   `readLlmSpend` sums by the UTC day and month, leaving out `STRANGER_ROUTES` (NS-540: the
   public preview), so strangers never push Paul's sums to a pause; never add one of his routes.
+  So Health's total leaves the preview out while its per-route list still shows it.
 - One agent at a time changes this package's schema or migrations (ADR-0016): parallel agents
   renumbering migrations caused replacement PRs. Before adding a migration, merge the latest
   `main` and generate it then.
