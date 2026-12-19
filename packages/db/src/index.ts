@@ -884,6 +884,7 @@ export {
 export {
   addOutreachTarget,
   fileOutreachDraft,
+  fileOutreachFollowUp,
   forgetOutreachTarget,
   type KnownFromDb,
   MAX_OUTREACH_PER_DAY,
@@ -895,6 +896,7 @@ export {
   optOutTarget,
   readOutreachDraft,
   readOutreachTargets,
+  stopOutreachFollowUps,
   type TargetInput,
   type TargetRefusal,
 } from "./outreach-write.js";

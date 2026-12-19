@@ -2,18 +2,21 @@ import { randomUUID } from "node:crypto";
 import {
   type CandidateId,
   type EmailSource,
+  FOLLOW_UP_AFTER_DAYS,
+  followUpNote,
   guessAddress,
   isApplicationStatus,
   isTerminal,
   normalizeAddress,
   type OutreachPackage,
   outreachContentSha256,
+  outreachFollowUpSubject,
   outreachSubject,
   parseOutreachPackage,
   statusOfSource,
 } from "@northstar/domain";
 import { and, asc, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { approvalRequest } from "./approval-schema.js";
+import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import {
   type RequestError,
   type RequestResult,
@@ -24,6 +27,7 @@ import { companyDomain } from "./company-domain-schema.js";
 import type { Db } from "./db.js";
 import { networkContact } from "./network-schema.js";
 import { outreachDraft, outreachTarget } from "./outreach-schema.js";
+import { replyDraftRecord } from "./reply-ledger-schema.js";
 import { inSpan } from "./resilience-event.js";
 import { application, candidate, domainEvent, job } from "./schema.js";
 
@@ -185,7 +189,11 @@ async function withdrawOpenNotes(
       and(
         eq(approvalRequest.candidateId, candidateId),
         eq(approvalRequest.kind, "outreach"),
-        inArray(approvalRequest.subject, targetIds.map(outreachSubject)),
+        // The first notes and (slice 4c-3) the follow-ups: an opt-out closes every note of theirs.
+        inArray(approvalRequest.subject, [
+          ...targetIds.map(outreachSubject),
+          ...targetIds.map(outreachFollowUpSubject),
+        ]),
       ),
     );
   for (const r of requests) {
@@ -490,16 +498,34 @@ export type OutreachRefusal =
   // The note's address must be the target's own stored one.
   | { kind: "WrongAddress" }
   | { kind: "ApplicationEnded" }
-  | { kind: "DailyLimit" };
+  | { kind: "DailyLimit" }
+  // A follow-up only (slice 4c-3, OUT-006): the first note isn't in Paul's Gmail drafts yet, or
+  // went in under FOLLOW_UP_AFTER_DAYS ago; the person already had one; the company answered.
+  | { kind: "NoFirstNote" }
+  | { kind: "TooSoon" }
+  | { kind: "AlreadyFollowedUp" }
+  | { kind: "CompanyReplied" };
 
 // Files a checked note for Paul's approval: the Gate request and the stored draft behind it in
 // one transaction. Never rule-approved; never sent; only a later writer puts it in Gmail Drafts.
 export async function fileOutreachDraft(
   db: Db,
   input: { candidateId: CandidateId; note: unknown },
-): Promise<
-  { ok: true; value: RequestResult & { stored: boolean } } | { ok: false; error: OutreachRefusal }
-> {
+): Promise<FileResult> {
+  return fileNote(db, input, false);
+}
+
+type FileResult =
+  | { ok: true; value: RequestResult & { stored: boolean } }
+  | { ok: false; error: OutreachRefusal };
+
+// A first note or (slice 4c-3) the one follow-up, which has its own Gate subject and is filed only
+// while followUpRefusal finds nothing, checked under the candidate's lock.
+async function fileNote(
+  db: Db,
+  input: { candidateId: CandidateId; note: unknown },
+  followUp: boolean,
+): Promise<FileResult> {
   const parsed = parseOutreachPackage(input.note);
   if (!parsed.ok) return { ok: false, error: parsed.error };
   const note: OutreachPackage = parsed.value;
@@ -542,7 +568,10 @@ export async function fileOutreachDraft(
       }
       // The same note filed again is a replay the Gate answers from its first request: never
       // refused by the day's limit it already counted in.
-      const idempotencyKey = `outreach:${note.targetId}:${sha}`;
+      const subject = followUp
+        ? outreachFollowUpSubject(note.targetId)
+        : outreachSubject(note.targetId);
+      const idempotencyKey = `${subject}:${sha}`;
       const [already] = await tx
         .select({ id: approvalRequest.id })
         .from(approvalRequest)
@@ -552,12 +581,17 @@ export async function fileOutreachDraft(
             eq(approvalRequest.idempotencyKey, idempotencyKey),
           ),
         );
+      // The same follow-up filed again replays too; any other is checked (slice 4c-3).
+      if (followUp && !already) {
+        const stop = await followUpRefusal(tx, input.candidateId, note.targetId);
+        if (stop) return refuse(stop, "follow_up_refused");
+      }
       if (!already && (await notesFiledToday(tx, input.candidateId)) >= MAX_OUTREACH_PER_DAY)
         return refuse({ kind: "DailyLimit" }, "daily_limit");
       const filed = await requestApproval(scoped, {
         candidateId: input.candidateId,
         kind: "outreach",
-        subject: outreachSubject(note.targetId),
+        subject,
         contentSha256: sha,
         facts: null,
         actor: "system",
@@ -614,6 +648,8 @@ export async function readOutreachDraft(
 ): Promise<
   | (OutreachPackage & {
       contentSha256: string;
+      // Filed under the follow-up's own subject (slice 4c-3): the writer verifies that one.
+      followUp: boolean;
       emailStatus: "verified" | "pattern_guess";
       firstName: string;
       lastName: string;
@@ -632,14 +668,175 @@ export async function readOutreachDraft(
       firstName: outreachTarget.firstName,
       lastName: outreachTarget.lastName,
       optedOutAt: outreachTarget.optedOutAt,
+      requestSubject: approvalRequest.subject,
     })
     .from(outreachDraft)
     .innerJoin(outreachTarget, eq(outreachTarget.id, outreachDraft.targetId))
+    .innerJoin(approvalRequest, eq(approvalRequest.id, outreachDraft.requestId))
     .where(and(eq(outreachDraft.requestId, requestId), eq(outreachDraft.candidateId, candidateId)));
   // An opted-out person's note is never shown or written (ADR-0085 item 5), whichever of their
   // targets the opt-out was given on.
   if (!row || row.optedOutAt !== null || (await addressOptedOut(db, candidateId, row.to)))
     return null;
-  const { optedOutAt: _, ...note } = row;
-  return { ...note, emailStatus: note.emailStatus as "verified" | "pattern_guess" };
+  const { optedOutAt: _, requestSubject, ...note } = row;
+  return {
+    ...note,
+    followUp: requestSubject === outreachFollowUpSubject(note.targetId),
+    emailStatus: note.emailStatus as "verified" | "pattern_guess",
+  };
+}
+
+// Why a follow-up to this person may not be filed now (slice 4c-3, OUT-006), or null. Read under
+// the candidate's lock, by the Gate's clock:
+// - the first note (the target's own subject) must be in Paul's Gmail drafts (a draft record for a
+//   decision on it), at least FOLLOW_UP_AFTER_DAYS ago;
+// - the person gets one follow-up, ever: any request under the follow-up subject counts;
+// - an email from the company's own domain (`verified_by = 'company'`) linked to any of Paul's
+//   applications at that company since the person was picked stops it (migration 0194's guard
+//   reads the same rule when it closes an open one).
+async function followUpRefusal(
+  tx: Tx,
+  candidateId: CandidateId,
+  targetId: string,
+): Promise<OutreachRefusal | null> {
+  const result = (await tx.execute(sql`
+    select
+      (select min(rr.recorded_at) from outreach_draft od
+        join approval_request r on r.id = od.request_id and r.candidate_id = od.candidate_id
+        join approval_decision d on d.request_id = r.id and d.candidate_id = r.candidate_id
+        join reply_draft_record rr on rr.decision_id = d.id and rr.candidate_id = r.candidate_id
+        where od.target_id = ${targetId} and od.candidate_id = ${candidateId}
+          and r.subject = ${outreachSubject(targetId)}) as written_at,
+      northstar_gate_now() as now,
+      exists (select 1 from approval_request r
+        where r.candidate_id = ${candidateId}
+          and r.subject = ${outreachFollowUpSubject(targetId)}) as followed_up,
+      exists (select 1 from outreach_target t
+        join application a on a.id = t.application_id and a.candidate_id = t.candidate_id
+        join job j on j.id = a.job_id and j.candidate_id = t.candidate_id
+        join job oj on oj.company_id = j.company_id and oj.candidate_id = t.candidate_id
+        join application oa on oa.job_id = oj.id and oa.candidate_id = t.candidate_id
+        join mail_link m on m.application_id = oa.id and m.candidate_id = t.candidate_id
+        where t.id = ${targetId} and t.candidate_id = ${candidateId}
+          and m.verified_by = 'company' and m.received_at >= t.created_at) as replied
+  `)) as unknown as {
+    rows: {
+      written_at: string | Date | null;
+      now: string | Date;
+      followed_up: boolean;
+      replied: boolean;
+    }[];
+  };
+  const row = result.rows[0];
+  if (!row || row.written_at === null) return { kind: "NoFirstNote" };
+  if (row.followed_up) return { kind: "AlreadyFollowedUp" };
+  if (row.replied) return { kind: "CompanyReplied" };
+  const waited = new Date(row.now).getTime() - new Date(row.written_at).getTime();
+  if (waited < FOLLOW_UP_AFTER_DAYS * 86_400_000) return { kind: "TooSoon" };
+  return null;
+}
+
+// Files the one follow-up to a person (slice 4c-3, OUT-006): fixed words code writes
+// (followUpNote), to the target's own address, answering the first note's subject and citing what
+// it cited. Paul's press only; never rule-approved, never sent.
+export async function fileOutreachFollowUp(
+  db: Db,
+  input: { candidateId: CandidateId; targetId: string },
+): Promise<FileResult> {
+  const [first] = await db
+    .select({
+      to: outreachDraft.toAddress,
+      subject: outreachDraft.subject,
+      cites: outreachDraft.cites,
+      firstName: outreachTarget.firstName,
+    })
+    .from(outreachDraft)
+    .innerJoin(outreachTarget, eq(outreachTarget.id, outreachDraft.targetId))
+    .innerJoin(approvalRequest, eq(approvalRequest.id, outreachDraft.requestId))
+    // The note that went into Paul's Gmail drafts, never one he turned down: a draft record for a
+    // decision on it, the first such.
+    .innerJoin(
+      approvalDecision,
+      and(
+        eq(approvalDecision.requestId, approvalRequest.id),
+        eq(approvalDecision.candidateId, input.candidateId),
+      ),
+    )
+    .innerJoin(
+      replyDraftRecord,
+      and(
+        eq(replyDraftRecord.decisionId, approvalDecision.id),
+        eq(replyDraftRecord.candidateId, input.candidateId),
+      ),
+    )
+    .where(
+      and(
+        eq(outreachDraft.targetId, input.targetId),
+        eq(outreachDraft.candidateId, input.candidateId),
+        eq(approvalRequest.subject, outreachSubject(input.targetId)),
+      ),
+    )
+    .orderBy(asc(replyDraftRecord.recordedAt))
+    .limit(1);
+  if (!first) return { ok: false, error: { kind: "NoFirstNote" } };
+  const words = followUpNote({ firstName: first.firstName, firstSubject: first.subject });
+  return fileNote(
+    db,
+    {
+      candidateId: input.candidateId,
+      note: { targetId: input.targetId, to: first.to, ...words, cites: first.cites },
+    },
+    true,
+  );
+}
+
+// Closes every open follow-up whose company answered (slice 4c-3, OUT-006): run after each inbox
+// read links mail. Through withdrawApproval by `system` with reason `company_replied`, which
+// migration 0194's guard allows only for a follow-up with such an email. Returns how many it
+// closed; one it can't close (decided meanwhile) is left for the writer's own checks.
+export async function stopOutreachFollowUps(db: Db, candidateId: CandidateId): Promise<number> {
+  return db.transaction(async (tx) => {
+    // The filing's lock: a follow-up filed while this runs is either seen here or saw the email.
+    await lockCandidate(tx, candidateId);
+    return stopUnderLock(tx, candidateId);
+  });
+}
+
+async function stopUnderLock(tx: Tx, candidateId: CandidateId): Promise<number> {
+  const db = tx as unknown as Db;
+  const result = (await db.execute(sql`
+    select r.id from approval_request r
+    join outreach_draft od on od.request_id = r.id and od.candidate_id = r.candidate_id
+    join outreach_target t on t.id = od.target_id and t.candidate_id = od.candidate_id
+    join application a on a.id = t.application_id and a.candidate_id = t.candidate_id
+    join job j on j.id = a.job_id and j.candidate_id = t.candidate_id
+    where r.candidate_id = ${candidateId} and r.kind = 'outreach'
+      and r.subject = 'outreach_follow_up:' || od.target_id::text
+      and not exists (select 1 from approval_withdrawal w where w.request_id = r.id)
+      and not exists (
+        select 1 from approval_decision d
+        where d.request_id = r.id and d.decision = 'rejected'
+          and not exists (select 1 from approval_undo u where u.decision_id = d.id))
+      and not exists (
+        select 1 from approval_decision d
+        join reply_draft_record rr on rr.decision_id = d.id
+        where d.request_id = r.id)
+      and exists (
+        select 1 from job oj
+        join application oa on oa.job_id = oj.id and oa.candidate_id = t.candidate_id
+        join mail_link m on m.application_id = oa.id and m.candidate_id = t.candidate_id
+        where oj.company_id = j.company_id and oj.candidate_id = t.candidate_id
+          and m.verified_by = 'company' and m.received_at >= t.created_at)
+  `)) as unknown as { rows: { id: string }[] };
+  let closed = 0;
+  for (const { id } of result.rows) {
+    const done = await withdrawApproval(db, {
+      candidateId,
+      requestId: id,
+      by: "system",
+      companyReplied: true,
+    });
+    if (done.ok) closed += 1;
+  }
+  return closed;
 }

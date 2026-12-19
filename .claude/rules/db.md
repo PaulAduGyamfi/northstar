@@ -1096,7 +1096,21 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   each application Paul reached out about (its company, job title and start), for search
   diagnostics' `outreach` channel: one with a person whose note has a Gmail draft record, or with a
   recorded `outreach.outcome`. Forget removes it. The names stay in the API; never in an event,
-  span or log. Notes use the reply
+  span or log. The one follow-up to a person (slice 4c-3, OUT-006, migration 0194) is an
+  `outreach_draft` filed under its own Gate subject (`outreachFollowUpSubject`,
+  `outreach_follow_up:<target id>`), only through `fileOutreachFollowUp`: fixed words code writes
+  (`followUpNote`), the target's own address and the first note's cites, and only while
+  `followUpRefusal` (under the candidate's lock, by the Gate's clock) finds the first note in Paul's
+  Gmail drafts at least `FOLLOW_UP_AFTER_DAYS` ago, no follow-up request ever, and no email from
+  the company's own domain (`verified_by = 'company'`) linked to any of his applications there
+  since the person was picked. It answers the note that went into Gmail drafts (a draft record),
+  never one Paul turned down, and the same press again replays. `stopOutreachFollowUps` (under the
+  candidate's lock, as filing) closes an open, unwritten one once such an email is linked, through
+  `withdrawApproval` by `system` with `companyReplied` (reason `company_replied`, in the event's
+  payload too, which 0194's guard allows only for a follow-up with that email), and
+  `readApprovedOutreach` never lists such a follow-up, should the stop not have run. An opt-out
+  and Forget close a person's follow-up as they close the first note. `readOutreachDraft` says
+  `followUp` from the request's subject. Notes use the reply
   writer's ledger tables, keyed by the decision, through
   `outreach-ledger.ts`: `claimOutreachDraft` answers `unknown` (taking no claim) while any lapsed
   attempt is in doubt, that is neither marked `outreach.draft_not_written` (`markNothingWritten`,

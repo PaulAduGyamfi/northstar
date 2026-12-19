@@ -65,6 +65,32 @@ export function outreachSubject(targetId: string): string {
   return `outreach:${targetId}`;
 }
 
+// The Gate subject for the one follow-up to a target (NS-538 slice 4c-3, OUT-006): its own
+// subject (the Gate's `<word>:<uuid>` shape), so the first note's approval never covers it and a
+// target gets at most one.
+export function outreachFollowUpSubject(targetId: string): string {
+  return `outreach_follow_up:${targetId}`;
+}
+
+// A follow-up is offered only this many days after the first note went into Paul's Gmail drafts.
+export const FOLLOW_UP_AFTER_DAYS = 7;
+
+// The follow-up's words: fixed text code writes, no model and no claim about Paul, so nothing in
+// it needs a cite. The greeting uses the first name only when it is a plain name (letters, one
+// capital), as replies do. The subject names the first note's without "Re:": it goes out in a new
+// thread, and Northstar knows only that the first note reached Paul's drafts (OUT-008).
+export function followUpNote(input: { firstName: string; firstSubject: string }): {
+  subject: string;
+  body: string;
+} {
+  const name = /^[A-Z][a-z]{1,39}$/.test(input.firstName.trim()) ? input.firstName.trim() : null;
+  const greeting = name === null ? "Hi," : `Hi ${name},`;
+  return {
+    subject: `Following up: ${input.firstSubject}`.slice(0, 120),
+    body: `${greeting} I wanted to follow up on my earlier note. If you have a few minutes, I'd be glad to hear from you.`,
+  };
+}
+
 // Where an address came from (OUT-002, ADR-0085 item 2): Paul typed it or an email the company
 // sent shows it (`verified`), or code built it from a name and a domain Paul saved for the company
 // (`pattern_guess`, always shown as a guess).

@@ -10,6 +10,7 @@ import {
   type OutreachPackage,
   ok,
   outreachContentSha256,
+  outreachFollowUpSubject,
   outreachSubject,
   parseOutreachPackage,
   type Result,
@@ -244,7 +245,11 @@ async function checkNote(ports: OutreachMailPorts, input: WriteOutreachInput): P
     candidateId,
     decisionId,
     kind: "outreach",
-    subject: outreachSubject(parsed.value.targetId),
+    // The follow-up (NS-538 slice 4c-3) was filed under its own subject: a follow-up the store
+    // reads wrongly meets the other subject and is refused, never written under the first's OK.
+    subject: stored.followUp
+      ? outreachFollowUpSubject(parsed.value.targetId)
+      : outreachSubject(parsed.value.targetId),
     contentSha256,
   });
   if (!verified.ok)
