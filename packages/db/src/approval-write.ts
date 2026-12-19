@@ -1389,7 +1389,13 @@ async function withdrawOnce(
         withdrawalId: row.id,
         decisionId: closed?.decisionId ?? null,
         withdrawnBy: input.by,
-        reason: WITHDRAW_REASON[input.by],
+        // The reason the row holds, so the feed words each system closure as itself.
+        reason:
+          input.by === "system" && input.cancelledInterview
+            ? "interview_cancelled"
+            : input.by === "system" && input.companyReplied
+              ? "company_replied"
+              : WITHDRAW_REASON[input.by],
         ...(edited ? { edited: true } : {}),
       },
       idempotencyKey: `approval_withdrawal:${row.id}`,

@@ -1103,9 +1103,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `followUpRefusal` (under the candidate's lock, by the Gate's clock) finds the first note in Paul's
   Gmail drafts at least `FOLLOW_UP_AFTER_DAYS` ago, no follow-up request ever, and no email from
   the company's own domain (`verified_by = 'company'`) linked to any of his applications there
-  since the person was picked. `stopOutreachFollowUps` closes an open one once such an email is
-  linked, through `withdrawApproval` by `system` with `companyReplied` (reason `company_replied`,
-  which 0194's guard allows only for a follow-up with that email). `readOutreachDraft` says
+  since the person was picked. It answers the note that went into Gmail drafts (a draft record),
+  never one Paul turned down, and the same press again replays. `stopOutreachFollowUps` (under the
+  candidate's lock, as filing) closes an open, unwritten one once such an email is linked, through
+  `withdrawApproval` by `system` with `companyReplied` (reason `company_replied`, in the event's
+  payload too, which 0194's guard allows only for a follow-up with that email), and
+  `readApprovedOutreach` never lists such a follow-up, should the stop not have run. An opt-out
+  and Forget close a person's follow-up as they close the first note. `readOutreachDraft` says
   `followUp` from the request's subject. Notes use the reply
   writer's ledger tables, keyed by the decision, through
   `outreach-ledger.ts`: `claimOutreachDraft` answers `unknown` (taking no claim) while any lapsed

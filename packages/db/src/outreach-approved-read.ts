@@ -9,7 +9,8 @@ import type { Db } from "./db.js";
 // request not withdrawn, no draft record for the decision), plus:
 // - only Paul's own decision (`decided_by = 'user'`): no rule ever approves outreach;
 // - never a note to a person who opted out, on that target or any other with the address
-//   (ADR-0085 item 5). Forget deletes the note, so a forgotten person is never listed either.
+//   (ADR-0085 item 5). Forget deletes the note, so a forgotten person is never listed either;
+// - never a follow-up whose company wrote back (slice 4c-3).
 
 // At most this many notes a run, newest first.
 export const APPROVED_OUTREACH_LIMIT = 50;
@@ -52,6 +53,22 @@ export async function readApprovedOutreach(
       and not exists (
         select 1 from reply_draft_record rr
         where rr.decision_id = d.id and rr.candidate_id = od.candidate_id
+      )
+      -- A follow-up (slice 4c-3) is never written once the company's own domain wrote back since
+      -- the person was picked: the same rule as stopOutreachFollowUps, should the stop not have
+      -- run yet.
+      and not (
+        r.subject = 'outreach_follow_up:' || od.target_id::text
+        and exists (
+          select 1
+          from application a
+          join job j on j.id = a.job_id and j.candidate_id = a.candidate_id
+          join job oj on oj.company_id = j.company_id and oj.candidate_id = a.candidate_id
+          join application oa on oa.job_id = oj.id and oa.candidate_id = a.candidate_id
+          join mail_link m on m.application_id = oa.id and m.candidate_id = a.candidate_id
+          where a.id = t.application_id and a.candidate_id = t.candidate_id
+            and m.verified_by = 'company' and m.received_at >= t.created_at
+        )
       )
     order by d.effective_at desc, od.request_id
     limit ${APPROVED_OUTREACH_LIMIT}

@@ -95,7 +95,9 @@ diagnostics.
    subject `outreach_follow_up:<target>` (the Gate's `<word>:<uuid>` shape), filed only a week
    after the first note went into Gmail drafts and only while the company's own domain hasn't
    written; `stopOutreachFollowUps` closes an open one when it does (a `system` withdrawal,
-   `company_replied`), and the draft writer verifies a follow-up under its own subject. 4c-3b:
+   `company_replied`), and the draft writer verifies a follow-up under its own subject. Its
+   subject is "Following up: <first subject>", never "Re:": it goes out in a new thread, and
+   Northstar knows only that the first note reached Paul's drafts, not that he sent it (OUT-008). 4c-3b:
    the inbox pass runs the stop after linking mail, and the page's "Draft a follow-up".
    Originally: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.

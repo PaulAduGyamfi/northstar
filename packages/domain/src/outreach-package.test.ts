@@ -99,11 +99,11 @@ describe("the follow-up (NS-538 slice 4c-3)", () => {
       followUpNote({ firstName: "dana <x@example.com>", firstSubject: "About a role" }),
     ]).toEqual([
       {
-        subject: "Re: About the Backend Engineer role",
+        subject: "Following up: About the Backend Engineer role",
         body: "Hi Dana, I wanted to follow up on my earlier note. If you have a few minutes, I'd be glad to hear from you.",
       },
       {
-        subject: "Re: About a role",
+        subject: "Following up: About a role",
         body: "Hi, I wanted to follow up on my earlier note. If you have a few minutes, I'd be glad to hear from you.",
       },
     ]);

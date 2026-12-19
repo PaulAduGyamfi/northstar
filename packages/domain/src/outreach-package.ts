@@ -77,7 +77,8 @@ export const FOLLOW_UP_AFTER_DAYS = 7;
 
 // The follow-up's words: fixed text code writes, no model and no claim about Paul, so nothing in
 // it needs a cite. The greeting uses the first name only when it is a plain name (letters, one
-// capital), as replies do; the subject answers the first note's.
+// capital), as replies do. The subject names the first note's without "Re:": it goes out in a new
+// thread, and Northstar knows only that the first note reached Paul's drafts (OUT-008).
 export function followUpNote(input: { firstName: string; firstSubject: string }): {
   subject: string;
   body: string;
@@ -85,7 +86,7 @@ export function followUpNote(input: { firstName: string; firstSubject: string })
   const name = /^[A-Z][a-z]{1,39}$/.test(input.firstName.trim()) ? input.firstName.trim() : null;
   const greeting = name === null ? "Hi," : `Hi ${name},`;
   return {
-    subject: `Re: ${input.firstSubject}`.slice(0, 120),
+    subject: `Following up: ${input.firstSubject}`.slice(0, 120),
     body: `${greeting} I wanted to follow up on my earlier note. If you have a few minutes, I'd be glad to hear from you.`,
   };
 }

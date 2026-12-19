@@ -480,7 +480,15 @@ const TEMPLATES: Record<string, Template> = {
     if (by === "gateway") {
       return "An approval was withdrawn because its content changed; it can be asked for again";
     }
-    if (by === "system") return "An approval request was closed because the job's posting closed";
+    if (by === "system") {
+      // The closure's own reason (NS-538 slice 4c-3); an older event without one was a posting.
+      const reason = name(p, "reason");
+      if (reason === "company_replied")
+        return "A follow-up was closed because the company wrote back";
+      if (reason === "interview_cancelled")
+        return "A request was closed because the interview was cancelled";
+      return "An approval request was closed because the job's posting closed";
+    }
     // NS-203: Paul edited a waiting request, which withdraws it and files the edited version.
     if (p.edited === true)
       return "You edited a request; the edited version is waiting for your approval";
