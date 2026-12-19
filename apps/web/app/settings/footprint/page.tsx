@@ -14,14 +14,17 @@ import {
   summaryLine,
 } from "../../../src/footprint";
 import { Icon } from "../../../src/icons";
+import { JobPreferencesBody } from "../../../src/job-settings";
 import { KitBody, linksBlock } from "../../../src/profile-kit";
 import { sameAsSnippet } from "../../../src/same-as";
+import { SelfSearchBody, searchLinks } from "../../../src/self-search";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import styles from "../profile-settings.module.css";
 import listStyles from "./footprint.module.css";
 import { ProfileKit } from "./profile-kit";
 import { SameAsCard } from "./same-as-card";
+import { SelfSearchCard } from "./self-search-card";
 import { SiteRow } from "./site-row";
 
 // Asked for on every request: it needs the session, and a change must show at once.
@@ -31,16 +34,20 @@ export const dynamic = "force-dynamic";
 // from the profile grade's page (NS-554). Every site in priority order with its status in words
 // and a link, the ones you set up once marked. Signed out redirects to sign-in; a list that can't
 // be read says so. Since NS-559 "Your profile kit" sits above the list, read apart, and since
-// NS-560 "Link your profiles together" (sameAs for the candidate's own website) under it.
+// NS-560 "Link your profiles together" (sameAs for the candidate's own website) under it, and since
+// NS-561 "Search yourself".
 export default async function FootprintPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [footprint, kit, contact, health] = await Promise.all([
+  const [footprint, kit, contact, selfSearch, prefs, health] = await Promise.all([
     readApi(deps, "/profile/footprint", FootprintBody),
     // Read apart from the checklist, so either one can fail alone (NS-559).
     readApi(deps, "/profile/kit", KitBody),
     // The name for the sameAs snippet (NS-560); unreadable leaves the name out.
     readApi(deps, "/settings/contact", ContactBody),
+    // "Search yourself" (NS-561): the reminder and the first job title, each read apart.
+    readApi(deps, "/profile/self-search", SelfSearchBody),
+    readApi(deps, "/settings/jobs", JobPreferencesBody),
     readApi(deps, "/system/health", HealthBody),
   ]);
   if (footprint.kind === "signed_out") redirect("/sign-in");
@@ -90,6 +97,17 @@ export default async function FootprintPage() {
                 rows,
                 contact.kind === "ok" ? (contact.body.contact ?? null) : null,
               )}
+            />
+          </div>
+        )}
+        {footprint.kind === "unreachable" ? null : (
+          <div className={`card ${styles.panel}`}>
+            <SelfSearchCard
+              links={searchLinks(
+                contact.kind === "ok" ? (contact.body.contact ?? null) : null,
+                prefs.kind === "ok" ? prefs.body.values.titles : [],
+              )}
+              status={selfSearch.kind === "ok" ? selfSearch.body : null}
             />
           </div>
         )}

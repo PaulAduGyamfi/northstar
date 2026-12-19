@@ -1,6 +1,6 @@
 # NS-561: A "search yourself" reminder on the footprint page (VIS-005)
 
-Status: draft
+Status: built
 Requirements: VIS-005 (docs/requirements/07-profile-optimization.md)
 Parent: #1421 (NS-555) → #1327 → #1257
 Rules that apply: ADR-0003 (no evasion, no background crawling), ADR-0077 (nothing loads LinkedIn
@@ -47,13 +47,13 @@ fetched, read or stored from the results.
 
 ## Acceptance criteria
 
-- [ ] `searchLinks` builds both https links with the encoded `"name" title` query; with no name
+- [x] `searchLinks` builds both https links with the encoded `"name" title` query; with no name
       it gives none; with no title it uses the name alone (web tests).
-- [ ] `recordSelfSearch` writes one event per press with no payload text; `readLastSelfSearch`
+- [x] `recordSelfSearch` writes one event per press with no payload text; `readLastSelfSearch`
       gives the newest by the candidate's own `user` events only (db tests).
-- [ ] The API refuses without a session (401), reports `due` with no check and after 30 days,
+- [x] The API refuses without a session (401), reports `due` with no check and after 30 days,
       not before, and records a press (api tests).
-- [ ] The page passes the plain-words, readability, no-sources, phone, page-actions and nav tests.
+- [x] The page passes the plain-words, readability, no-sources, phone, page-actions and nav tests.
 
 ## Failure modes
 

@@ -834,6 +834,13 @@ are CSS variables in `apps/web/app/globals.css`.
   guessed). Its JSON escapes `<`, `>`, `&`, U+2028 and U+2029 so a saved link can't close the
   script tag. With no website or no other profile it says what to save first. A Copy button only
   (never `.primary`); nothing is written to the website.
+  Since NS-561 (VIS-005) "Search yourself" (`app/settings/footprint/self-search-card.tsx`, words in
+  `src/self-search.ts`) offers a Google search and a LinkedIn people search for the candidate's
+  quoted name and first saved job title (`searchLinks`, encoded), as plain links opened in a new
+  tab on their own click (`safeHref`, `noopener noreferrer`): Northstar never runs a search or
+  reads a result (ADR-0003, ADR-0077). With no saved name it links to Contact details instead.
+  "I looked" (never `.primary`) posts only to `POST /profile/self-search`, and `lastLine` words
+  the API's `lastCheckedAt` and `due` (30 days, the server's clock), never guilt copy.
 
 ## NS-451 preference choices
 
