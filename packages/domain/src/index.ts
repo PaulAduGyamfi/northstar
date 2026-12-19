@@ -26,6 +26,8 @@ export {
 export * from "./autonomy-presets.js";
 export * from "./breaker.js";
 export * from "./by-hand-site.js";
+// JSON with keys sorted at every level (NS-550 hashes its evidence bundle with it).
+export { canonicalJson } from "./canonical-json.js";
 // The Career DNA share card's allow-listed public view and its page and image (NS-525, ADR-0081).
 export * from "./career-dna-card.js";
 export * from "./career-dna-card-render.js";
@@ -71,6 +73,7 @@ export * from "./mail-tag.js";
 export * from "./one-click.js";
 export * from "./oracle-tenant.js";
 export * from "./origin.js";
+export * from "./outreach-package.js";
 export * from "./package-account.js";
 export * from "./part-names.js";
 export * from "./pipeline-metrics.js";
@@ -134,6 +137,9 @@ export * from "./school-question.js";
 export * from "./stats.js";
 export * from "./step-timing.js";
 export * from "./submission-diagnostic.js";
+export * from "./submission-latency.js";
+// The submission-proof verdict (NS-549, ADR-0088).
+export * from "./submission-proof.js";
 export * from "./tenant-account.js";
 export { normalize } from "./text-normalize.js";
 export * from "./udemy.js";

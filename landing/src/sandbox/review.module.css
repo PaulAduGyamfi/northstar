@@ -1,0 +1,31 @@
+/* The public sample is text, so replace the app's missing-PDF message with the
+   same accessible resume in both Review and the submitted application. */
+.resume {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.resume :global(.resume-preview) > p:first-child,
+.paper {
+  display: none;
+}
+.resume:has(button[aria-expanded="true"]) .paper {
+  display: block;
+  grid-row: 2;
+  margin-block: var(--space-3);
+  padding: clamp(16px, 4vw, 40px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--raised);
+  line-height: 1.55;
+}
+.paper h3 {
+  margin: var(--space-1) 0 var(--space-4);
+  font: 700 var(--text-xl) / 1.25 var(--font-display);
+}
+.paper ul {
+  padding-inline-start: var(--space-5);
+  margin-bottom: 0;
+}
+.paper li + li {
+  margin-top: var(--space-2);
+}

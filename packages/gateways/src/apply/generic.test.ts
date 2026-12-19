@@ -7,7 +7,13 @@ import {
   ORACLE_EMAIL_LOCATOR,
   oracleEmailPage,
 } from "@northstar/domain";
-import { describe, expect, it, vi } from "vitest";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCOUNT_STEPS_TIMEOUT_MS, GENERIC_RUN_BUDGET_MS } from "./generic.js";
 import type { GenericPageState } from "./generic-driver.js";
 import { genericDependency } from "./guard.js";
@@ -1570,5 +1576,85 @@ describe("a general filler form's later pages (NS-162, ADR-0034 item 6)", () => 
     });
     const reason = await run(world, laterPkg());
     expect([reason, world.driverCalls.submit]).toEqual(["no_confirmation", 2]);
+  });
+});
+
+describe("the apply.submit span for a general filler package (NS-547)", () => {
+  const exporter = new InMemorySpanExporter();
+  beforeAll(() => {
+    trace.setGlobalTracerProvider(
+      new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+    );
+  });
+  afterEach(() => exporter.reset());
+  afterAll(() => {
+    trace.disable();
+  });
+
+  it("names the general filler's site code and the fallback tier", async () => {
+    const world = fakeWorld({ genericOpen: form });
+    const p = pkg();
+    await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    const span = exporter.getFinishedSpans().find((s) => s.name === "apply.submit");
+    expect([
+      span?.attributes["northstar.apply.ats"],
+      span?.attributes["northstar.apply.tier"],
+    ]).toEqual(["generic", "fallback"]);
+  });
+
+  // NS-549 (ADR-0088): the verdict's proof kind goes on the submission's own span.
+  const ashbyHost = "jobs.ashbyhq.com";
+  const ashbyUrl = `https://${ashbyHost}/examplecorp/00000000-0000-4000-8000-000000000001/application`;
+  const ashbyRun = async (visibleText: string) => {
+    const world = fakeWorld({
+      genericOpen: async () => ({
+        kind: "form" as const,
+        url: ashbyUrl,
+        page: { ...PAGE, actionHost: ashbyHost },
+      }),
+      genericSubmit: async () => ({
+        kind: "page" as const,
+        url: ashbyUrl,
+        shown: {
+          html: "<html>after</html>",
+          visibleText,
+          wordsBefore: "Application\nSubmit Application",
+          formGone: true,
+        },
+      }),
+    });
+    const p = pkg({
+      applyUrl: ashbyUrl,
+      firstPage: { ...pkg().firstPage, page: { ...PAGE, actionHost: ashbyHost } },
+    });
+    const result = await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    const proof = exporter.getFinishedSpans().find((s) => s.name === "apply.submit")?.attributes[
+      "northstar.apply.proof"
+    ];
+    return { world, result, proof };
+  };
+
+  it("names the visible confirmation as the proof when Ashby's page confirms the submission", async () => {
+    const { result, proof } = await ashbyRun(
+      "Application\nSuccess\nYour application was successfully submitted.",
+    );
+    expect([result.ok && result.value.outcome, proof]).toEqual(["submitted", "dom"]);
+  });
+
+  it("hands the press to Paul with no proof named when the page moved on without confirming", async () => {
+    const { world, result, proof } = await ashbyRun("Application\nSomething went wrong");
+    expect([reasonOf(result), world.presses.length, proof]).toEqual([
+      "no_confirmation",
+      1,
+      undefined,
+    ]);
   });
 });

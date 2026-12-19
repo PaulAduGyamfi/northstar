@@ -200,6 +200,22 @@ describe("saveProfileScan (NS-530 slice 5)", () => {
     expect(typeof scanId).toBe("string");
     expect(rest).toEqual({ source: "github", outcome: "ok", findings: 2 });
     expect(JSON.stringify([events[0]?.payload, events[0]?.reason])).not.toContain("ledger-tools");
+    expect(events[0]?.actor).toBe("system");
+  });
+
+  it("marks the event as the extension's when the extension's tab read asked", async () => {
+    await saveProfileScan(db, {
+      candidateId,
+      source: "linkedin",
+      outcome: "ok",
+      findings: [],
+      actor: "agent:extension",
+    });
+    const events = await db
+      .select()
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "profile.scanned"));
+    expect(events.map((e) => e.actor)).toEqual(["agent:extension"]);
   });
 
   it("records a profile.scan span with the source, outcome and count, never a subject", async () => {

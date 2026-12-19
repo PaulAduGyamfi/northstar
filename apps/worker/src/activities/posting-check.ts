@@ -5,6 +5,7 @@ import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
 import { POSTING_CHECK_ATTEMPTS } from "../workflows/types.js";
 import { BEAT_MS } from "./apply.js";
+import { scrubbed } from "./pipeline.js";
 
 // The worker's posting liveness check (#794 item 31, SRC-010): an hourly pass runs `checkPass`,
 // the same function `jobs check` runs, with the same stored `source:<ats>` switches and breakers
@@ -95,11 +96,14 @@ export function createPostingCheckActivities(ports: PostingCheckPorts) {
     },
 
     // A pass that failed all its attempts (RES-007): one letter per pass that failed.
-    async recordPostingCheckFailure(args: { candidateId: string; key: string }): Promise<void> {
-      const candidateId = candidate(args.candidateId);
-      const result = await ports.recordLetter({ candidateId, key: args.key });
-      if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
-    },
+    // Only the error's class reaches Temporal's history (NS-541), as for the passes.
+    recordPostingCheckFailure: scrubbed(
+      async (args: { candidateId: string; key: string }): Promise<void> => {
+        const candidateId = candidate(args.candidateId);
+        const result = await ports.recordLetter({ candidateId, key: args.key });
+        if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
+      },
+    ),
   };
 
   // A pass whose withdraw step failed or left applications unmoved (#794 audit M2): a closed

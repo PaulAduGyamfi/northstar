@@ -277,6 +277,8 @@ Where the two disagree, AGENTS.md and the code win.
   loop and is named in the start log. With it on, `--busy-from-calendar` comes too late for
   interviews the loop already planned. A pass answers counts only; one failing its 3 attempts is a `calendar.prep_plan` dead
   letter (one per run). `ensureLoops` starts it while the settings read.
+  Since NS-427 (item 3) an unset `WORKER_PREP_PLAN` is on once `PREP_TIME_ZONE` or
+  `ALERT_TIME_ZONE` is set, and off, with nothing in the start log, without one; `off` always wins.
   Since NS-295 (slice 1) also the setup check, `pnpm beta:check` (`bin.ts check` → `src/check/`):
   `gatherFacts` (`facts.ts`, ports for the files, database and Temporal) reads only names, yes/no
   answers and counts (`settingNames` keeps the text before each `=` in `.env`; `settingsFacts`

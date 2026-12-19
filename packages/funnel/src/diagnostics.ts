@@ -53,8 +53,13 @@ export function buildDiagnostics(
   baselines: Baselines,
   factsCheck: { mismatches: number } | null,
   now: Date,
+  // The same records with what Paul reached out about counted as `outreach` (NS-538 slice 4c-2):
+  // the channel table only. The cold-apply check keeps reading `records`, since tagging only
+  // outreach would leave cold applies unknown and bias its share.
+  channelRecords: readonly FunnelRecord[] = records,
 ): Diagnostics {
   const report = buildReport(records, baselines, now);
+  const byChannel = buildReport(channelRecords, baselines, now).byChannel;
   const board = judgeHypotheses(report, records, factsCheck);
   return {
     total: report.total,
@@ -79,8 +84,8 @@ export function buildDiagnostics(
     // Every channel in a fixed order, so the page can say "none yet" for one with no data.
     channels: funnelSchema.CHANNELS.map((channel) => ({
       channel,
-      applications: report.byChannel[channel]?.n ?? 0,
-      responded: report.byChannel[channel]?.responded ?? 0,
+      applications: byChannel[channel]?.n ?? 0,
+      responded: byChannel[channel]?.responded ?? 0,
     })),
     hypotheses: board.map((h) => ({ id: h.id, status: h.status, basis: h.basis })),
     diagnosis: diagnose(board, report),

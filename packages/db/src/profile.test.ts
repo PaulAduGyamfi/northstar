@@ -20,6 +20,7 @@ import {
   readProfile,
   readSourceAtoms,
   readSourceRoles,
+  readSourceSkills,
   readThesisProfile,
   removeActiveResume,
   writeProfileImport,
@@ -189,8 +190,8 @@ describe("writeProfileImport", () => {
 });
 
 describe("LinkedIn imports (NS-133)", () => {
-  const linkedin = (sha = SHA_B): ProfileImportInput => ({
-    ...importInput(sha),
+  const linkedin = (sha = SHA_B, x = extract()): ProfileImportInput => ({
+    ...importInput(sha, x),
     kind: "linkedin",
     fileName: "linkedin-export",
     promptVersion: 0,
@@ -268,6 +269,17 @@ describe("LinkedIn imports (NS-133)", () => {
       ],
     ]);
     expect(await readSourceAtoms(db, candidateId, "site")).toEqual([]);
+  });
+
+  it("reads one kind's current import's own skills, never another kind's, or none before one", async () => {
+    await writeProfileImport(db, importInput());
+    expect(await readSourceSkills(db, candidateId, "linkedin")).toEqual([]);
+    await writeProfileImport(db, linkedin(SHA_B, { ...extract(), skills: ["Kafka"] }));
+    expect([
+      (await readSourceSkills(db, candidateId, "resume")).sort(),
+      await readSourceSkills(db, candidateId, "linkedin"),
+      await readSourceSkills(db, candidateId, "site"),
+    ]).toEqual([["Go", "Postgres"], ["Kafka"], []]);
   });
 
   it("names the kind in its event and keeps the resume reader on the resume", async () => {

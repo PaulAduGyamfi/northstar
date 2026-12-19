@@ -289,6 +289,14 @@ offers it to the signed-in person, as Ashby's is (ADR-0061): `liveVerification` 
 host and finds its puzzle frame through `LIVE_CHECKS`. After it goes, the driver keeps watching for
 the site's own send. The pending check carries the site's name for the app to show.
 
+## NS-543 A puzzle click its answer removes
+
+The last click on a live puzzle often makes the page remove the puzzle's frame. On a loaded machine
+Playwright could still be finishing its own check inside that frame, time out, and turn a delivered
+click into a failed one. `liveVerification`'s click now says a click was delivered when it fails
+with the frame already gone; any other failure is still a failed click. Nothing presses again, and
+the driver still waits for the receipt itself.
+
 ## NS-467 Lever's invisible hCaptcha and its Submit button
 
 `collectPage` reads hCaptcha as a challenge only when one of its frames is shown, or the widget has
@@ -373,3 +381,57 @@ public route's storage wiring. Part 5 (#1358): To approve's "Show the card", whi
 for, never in a batch, and Account → Career DNA card (choices, ask, publish once, take down). The
 Career DNA page itself keeps no share (Paul, 2026-12-02). `share_card` stays off with no switch
 on any page until a hosting ADR (ADR-0081 item 12), and Next never proxies `/p/`.
+
+## NS-530 profile scanners: GitHub, LinkedIn, personal site, consistency and keywords
+
+Eleven slice PRs (#1330 to #1387) plus #1369, which made the site checks' timing test steadier. Plain-code checks in `packages/sources/src/profile-scan/` (GitHub,
+site) and `packages/profile` (LinkedIn export, consistency against the official record, keywords
+against queue-band jobs) answer fixed finding codes (`PROFILE_FINDING_CODES`) with cleaned
+subjects, never page text. Migrations 0191–0192 store them in append-only `profile_scan` and
+`profile_finding` through `saveProfileScan`, which refuses any outcome outside
+`PROFILE_SCAN_OUTCOMES`; `profile.scanned` and the `profile.scan` span carry the source, outcome
+and count only. The session endpoints `POST /profile/scan/{github,site,linkedin,consistency,keywords}`
+and `GET /profile/scans` (newest scan per source) are in `apps/api/src/profile-scan.ts`: GitHub
+through the NS-448 client's shared budget (`github-public.ts`), Paul's site through
+`readProfileSite` (terms, robots.txt for that path, `hideHost`), the LinkedIn export parsed in
+memory and dropped. The extension's "Check my profile" (`profile-tab.ts`, `profile-tab-send.ts`)
+reads Paul's own open profile tab after his click (headline, About, Featured shown, and only when
+LinkedIn's owner-only button shows) and sends three booleans to `POST /extension/profile-tab`
+(`auth: "extension"`, 1 KB, event by `agent:extension`); the newest LinkedIn scan wins. No page
+shows the findings and no grade is computed yet: that is the next ticket.
+
+## NS-546 run telemetry, derived on read (ADR-0087)
+
+VECTRA Phase 1, item 1. `GET /pipeline/telemetry` (`auth: "session"`, `?days=7..365`, 90 by
+default) gives the session's candidate's own submission rates, overall and per ATS, with no stored
+table:
+- verified submit: a DOM confirmation or a tagged mail receipt, over attempts;
+- silent failure: pressed with neither proof, over pressed attempts, by where each stands now
+  (`open`, `paul_said_sent`, `not_sent`, `gave_up`);
+- autonomous completion: `submittedVia = auto`, over submitted applications, with "sent by
+  Northstar" (`auto` + `approved`) beside it;
+- form-mapping coverage: attempts not stopped as `unmapped_required` or `form_changed`. It is a
+  named proxy, since no stored row can measure field-fill accuracy.
+
+Every rate is the domain's `rate()` (nothing under 20). `readRunTelemetryRows` (packages/db) reads;
+`runTelemetry` (packages/funnel) computes. Numbers and fixed codes only. Paul accepted ADR-0087 as
+written.
+
+## NS-549 one two-signal submission-proof verdict (ADR-0088)
+
+VECTRA Phase 1, item 2. `verdictFor` (`packages/domain`, pure) is the one place that says what
+proves a send:
+- a visible confirmation (`dom`);
+- a tagged, verified-sender receipt email after the latest press (`mail`).
+
+Its `network` input never changes the answer, and a test over every combination pins that. The
+deterministic `drive`, the general filler's `driveGeneric` and the Oracle branch call it with their
+own predicates unchanged.
+
+What is recorded:
+- `apply_submission.submitted` carries `proof: "dom"`, and a mail clearing's `handoff.resolved`
+  carries `proof: "mail"`.
+- The Ashby post-click observer's result is the span attribute `northstar.apply.network_signal`
+  (`networkSignalOf`), beside `northstar.apply.proof`.
+
+No outcome changed, and no table or migration was added. Paul accepted ADR-0088 as written.

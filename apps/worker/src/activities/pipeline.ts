@@ -7,7 +7,7 @@ import type {
 import { CandidateId, type Result } from "@northstar/domain";
 import type { BankReport, PrepareResult } from "@northstar/pipeline";
 import type { GreenhouseFormRead, PollGuard } from "@northstar/sources";
-import { ApplicationFailure } from "@temporalio/common";
+import { ApplicationFailure, CancelledFailure } from "@temporalio/common";
 import type { StartError } from "../client.js";
 import { permanentReason } from "../permanent.js";
 import {
@@ -301,7 +301,9 @@ export function scrubbed<A extends unknown[], R>(
     try {
       return await step(...args);
     } catch (error) {
-      if (error instanceof ApplicationFailure) throw error;
+      // Our own failures keep their fixed wording, and a cancellation stays a cancellation (NS-541:
+      // Temporal reports it as cancelled, a pause or a reset, never as a failed step).
+      if (error instanceof ApplicationFailure || error instanceof CancelledFailure) throw error;
       throw ApplicationFailure.retryable(errorName(error), "StepError");
     }
   };

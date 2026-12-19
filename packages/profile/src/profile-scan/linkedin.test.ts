@@ -1,6 +1,6 @@
 import { ProfileFinding } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
-import { parseLinkedinProfile } from "../linkedin.js";
+import { MAX_CSV_COLUMNS, MAX_CSV_ROWS, parseLinkedinProfile } from "../linkedin.js";
 import { auditLinkedin, LINKEDIN_MIN_SKILLS } from "./linkedin.js";
 
 // A synthetic LinkedIn export's profile files (invented person, as LinkedIn writes the columns).
@@ -47,6 +47,39 @@ describe("parseLinkedinProfile (NS-530, PRF-002)", () => {
       ok: false,
       error: { kind: "no_profile_row" },
     });
+  });
+
+  it("refuses a Profile.csv with more columns than an export has, before reading its rows", () => {
+    const header = ["Headline", "Summary", ...Array.from({ length: MAX_CSV_COLUMNS }, () => "a")];
+    expect(parseLinkedinProfile({ profile: `${header.join(",")}\nBackend engineer,Hi` })).toEqual({
+      ok: false,
+      error: { kind: "bad_csv", file: "Profile.csv" },
+    });
+  });
+
+  it("refuses a Skills.csv with more rows than an export has", () => {
+    const skills = ["Name", ...Array.from({ length: MAX_CSV_ROWS + 1 }, (_, i) => `Skill ${i}`)];
+    expect(parseLinkedinProfile({ profile: PROFILE_CSV, skills: skills.join("\n") })).toEqual({
+      ok: false,
+      error: { kind: "bad_csv", file: "Skills.csv" },
+    });
+  });
+
+  it("refuses a wide, long crafted file without building its rows", () => {
+    // About 64K columns and 64K rows within the API's 256K-character cap: billions of cells if
+    // every row were built. Refused on its header, so it costs a single parse.
+    const wide = `Headline,Summary,${"a,".repeat(64_000)}a\n${"x\n".repeat(64_000)}`;
+    const started = performance.now();
+    const read = parseLinkedinProfile({ profile: wide });
+    expect(read).toEqual({ ok: false, error: { kind: "bad_csv", file: "Profile.csv" } });
+    // A generous bound on a loaded runner; building the rows took minutes or ran out of memory.
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  it("reads a Skills.csv at the row cap", () => {
+    const skills = ["Name", ...Array.from({ length: MAX_CSV_ROWS }, (_, i) => `Skill ${i}`)];
+    const read = parseLinkedinProfile({ profile: PROFILE_CSV, skills: skills.join("\n") });
+    expect(read.ok && read.value.skillCount).toBe(MAX_CSV_ROWS);
   });
 
   it("refuses a Profile.csv without a Headline column, naming the file and header", () => {

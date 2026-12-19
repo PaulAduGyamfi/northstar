@@ -124,7 +124,9 @@ grant the worker can't open is one `grant_unreadable` letter a run, never a sile
 Since NS-375 the inbox pass keeps the run's report (`inboxStops`): a step stopped partway by a fault
 is one letter a step a day and reads as trouble on Status; never drop the report, and never letter
 a step held back on purpose (`HeldBack`, `RecruiterExtractOff`) or an outage the breakers already
-show (`GmailError`, `LlmTransportError`, `CalendarUnavailable`). A refusal no breaker counts
+show (`GmailError`, `LlmTransportError`, `CalendarUnavailable`). Since NS-538 slice 4c-3b the pass also
+closes outreach follow-ups whose company wrote back (`withFollowUpStop`, every pass that gets that
+far); a failed stop is the `outreach` step's letter (`inbox_outreach_stopped`). A refusal no breaker counts
 (`GmailRefused`, `LlmRefused`, a refused Calendar read) is a fault, never an outage, and the
 interviews pass keeps detection's report too (`interviewStops`, 2026-12-10 pass, #794).
 Since NS-357 an upstream answer that won't change on a retry (`permanentReason`,
@@ -226,9 +228,11 @@ Status shows.
 Since NS-355 slice 2 the prep planning loop (`src/workflows/prep-plan.ts`,
 `src/activities/prep-plan.ts`) runs `funnel prep`'s own `planPrep` hourly over stored busy time:
 it proposes and files plans with the Gate, never reads or writes a calendar, and starts only while
-`WORKER_PREP_PLAN=on` and a zone Paul named reads (`config.prep`; never the machine's zone, since a
+`WORKER_PREP_PLAN` is on and a zone Paul named reads (`config.prep`; never the machine's zone, since a
 proposal is stored once per interview; a missing or bad setting is named in the start log, never
-stops the worker). Never default it on. Never fork `planPrep`'s steps here; writing approved plans stays with `funnel prep`.
+stops the worker). Since NS-427 an unset `WORKER_PREP_PLAN` is on once `PREP_TIME_ZONE` or
+`ALERT_TIME_ZONE` is set, and off (silently) without one; `off` always wins. Never derive the
+default from the machine's zone. Never fork `planPrep`'s steps here; writing approved plans stays with `funnel prep`.
 Since NS-351 slice 3 each loop's pass records its last outcome for Status (`recordingLoopPasses`,
 `src/activities/loop-pass.ts`, wrapping the `pipeline` pool's loop activities in `wiring.ts`;
 `LOOP_ACTIVITIES` reads each result as `ran` or `off`, a throw as `failed`): no workflow change, and
@@ -322,8 +326,11 @@ Since NS-536 the relay, sweep, notify and submit pass activities (`relayPackageD
 (`scrubbed`, `activities/pipeline.ts`): any error that isn't an `ApplicationFailure` reaches
 Temporal as a retryable `StepError` named by its class only, never its message (a database
 error's message can quote its parameters). An `ApplicationFailure` passes through, so its message
-must be fixed wording. The `record*Failure` dead-letter activities and `recordSubmissionEnding` don't
-do this yet; wrap a new activity's errors the same way.
+must be fixed wording, and so does a `CancelledFailure` (a cancellation is never a failed step;
+only Temporal's own, with its fixed reason: never build one from dynamic text or with a cause).
+Since NS-541 so do the `record*Failure` dead-letter activities and `recordSubmissionEnding`; every
+other activity's pass keeps only its error's class already (the Google writes pass's own letter
+too, since NS-541). Wrap a new activity's errors the same way.
 
 Rules:
 

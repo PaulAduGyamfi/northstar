@@ -41,7 +41,25 @@ export {
   type TrackerProblem,
 } from "./csv.js";
 export { buildDiagnostics, type Diagnostics, readBaselines } from "./diagnostics.js";
-export { type DraftsRunDeps, type DraftsRunReport, runDrafts } from "./drafts.js";
+export {
+  type ApprovedDraft,
+  type DraftsRunDeps,
+  type DraftsRunReport,
+  runDrafts,
+} from "./drafts.js";
+// The failure-evidence bundle for a handoff engineer, built on read (NS-550, ADR-0089).
+export {
+  EVIDENCE_DEFAULT_DAYS,
+  EVIDENCE_FORMAT,
+  EVIDENCE_MAX_DAYS,
+  EVIDENCE_MIN_DAYS,
+  type EvidenceItem,
+  type EvidenceStep,
+  type EvidenceTotals,
+  evidenceWindow,
+  type FailureEvidence,
+  failureEvidence,
+} from "./failure-evidence.js";
 export {
   type Basis,
   COLD_SHARE,
@@ -82,9 +100,25 @@ export {
   TOO_NEW_DAYS,
   wilson,
 } from "./report.js";
+// Run telemetry, derived on read (NS-546, ADR-0087).
+export {
+  type AttemptMetrics,
+  type AutonomousMetrics,
+  type RunTelemetry,
+  runTelemetry,
+  SILENT_STATES,
+  type SilentState,
+  TELEMETRY_DEFAULT_DAYS,
+  TELEMETRY_MAX_DAYS,
+  TELEMETRY_MIN_DAYS,
+  type TelemetryAts,
+  telemetryWindow,
+} from "./run-telemetry.js";
 export {
   draftWriterPorts,
+  outreachWriterPorts,
   prepWriterPorts,
   storedDraftsDeps,
+  storedDraftWriter,
   storedPrepWriteDeps,
 } from "./write-ports.js";

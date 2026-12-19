@@ -16,7 +16,8 @@ export const DRAFT_CLAIM_LEASE_MS = 5 * 60_000;
 
 // The claim's answer, shared with the gateway's MailPorts (packages/gateways imports this type).
 export type DraftClaim =
-  | { state: "new" }
+  // `attempt` (NS-538): the attempt this claim took, so a run marks only its own.
+  | { state: "new"; attempt?: number }
   | { state: "done"; draftMessageId: string }
   | { state: "in_progress"; retryAt: Date }
   | { state: "unknown" };
@@ -118,6 +119,19 @@ export async function claimDraft(
   );
 }
 
+type MailDraftKind = "reply" | "outreach";
+
+const DRAFT_EVENTS: Record<MailDraftKind, { type: string; reason: string }> = {
+  reply: {
+    type: "reply.draft_created",
+    reason: "Wrote your approved reply as a Gmail draft for you to send",
+  },
+  outreach: {
+    type: "outreach.draft_created",
+    reason: "Wrote your approved note as a Gmail draft for you to send",
+  },
+};
+
 // Records the draft a run created (or found), with its `reply.draft_created` event, once per
 // decision. Recording the same id again stores nothing; a different id is refused, because one
 // approval may only ever make one draft.
@@ -126,6 +140,9 @@ export async function recordDraft(
   candidateId: CandidateId,
   decisionId: string,
   draftMessageId: string,
+  // Which writer made it (NS-538): its own event type and feed line. Both share the ledger, keyed
+  // by the Gate's decision, which is one approval of one kind.
+  kind: MailDraftKind = "reply",
 ): Promise<void> {
   if (!DRAFT_ID.test(draftMessageId)) throw new Error("invalid draft message id");
   await inSpan("db.reply_draft.record", {}, (span) =>
@@ -155,10 +172,10 @@ export async function recordDraft(
       await appendEvent(tx, span, {
         candidateId,
         aggregate: `reply_draft_record:${row.id}`,
-        type: "reply.draft_created",
+        type: DRAFT_EVENTS[kind].type,
         actor: "system",
         // The feed shows this reason (no template): fixed words only.
-        reason: "Wrote your approved reply as a Gmail draft for you to send",
+        reason: DRAFT_EVENTS[kind].reason,
         payload: { decisionId, draftMessageId },
         idempotencyKey: `reply_draft:${candidateId}:${decisionId}:recorded`,
         at: row.recordedAt,

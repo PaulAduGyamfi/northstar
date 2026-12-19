@@ -71,7 +71,7 @@ describe("loopRows", () => {
     expect(rows.map((r) => [r.label, r.lines[1]])).toEqual([
       [
         "Off",
-        'Off. It stays off until you turn it on, as "Turning things on" in the setup guide says. It last checked 9 minutes ago.',
+        'Off. It starts once your time zone is set, unless WORKER_PREP_PLAN is off, as "Turning things on" in the setup guide says. It last checked 9 minutes ago.',
       ],
       [
         "Off",

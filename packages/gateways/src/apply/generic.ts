@@ -26,12 +26,15 @@ import {
   oraclePostingUrl,
   oracleTenantOf,
   PROFILE_RULE_NAME,
+  type ProofKind,
   parseGenericPackage,
   type Result,
   resumeFileName,
   sameWorkdayJob,
+  tierOf,
   traceRecorder,
   valueKeyId,
+  verdictFor,
 } from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
 import { ACCOUNT_CREATE_SUBSYSTEM } from "./accounts/ports.js";
@@ -80,6 +83,7 @@ export async function submitGeneric(
   if (!parsed.ok) return err({ kind: "InvalidPackage", fields: parsed.error.fields });
   const pkg = parsed.value;
   span.setAttribute("northstar.apply.ats", "generic");
+  span.setAttribute("northstar.apply.tier", tierOf("generic") ?? "unknown");
   const targeted = genericTarget(pkg);
   if (!targeted.ok) return targeted;
   const { host, target, tenant } = targeted.value;
@@ -438,6 +442,7 @@ export async function submitGeneric(
   }
   // Only a fill-only run's press throws FillOnlyStop (NS-459); this press records and clicks.
   if (driven.kind === "filled") throw new ApplyInvariantError("a submission stopped as fill-only");
+  span.setAttribute("northstar.apply.proof", driven.proof);
   return recordConfirmation(driven);
 }
 
@@ -517,6 +522,8 @@ type DrivenGeneric =
       html: string;
       screenshotPng: Uint8Array;
       fieldValues: Record<string, string>;
+      // The signal that proved it (NS-549, ADR-0088), for the submission's span.
+      proof: ProofKind;
     };
 
 type HandedOff = {
@@ -739,11 +746,16 @@ export async function driveGeneric(
       if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
       // Ashby confirms in place (NS-401 slice 3): its approved page, its form gone, its words shown.
       // (The kind and `shown` are checked again only so the type narrows; the rule already did.)
-      if (
+      // The one verdict (NS-549, ADR-0088): the site's own receipt, seen, proves the send; the
+      // network never does (its signal is on the span only, set by the driver).
+      const dom =
         (isAshbyConfirmation(pkg.applyUrl, after) || isGenericConfirmation(pkg.applyUrl, after)) &&
         after.kind === "page" &&
         after.shown
-      ) {
+          ? "confirmed"
+          : "none";
+      const proof = verdictFor({ dom, mail: false, network: "unknown" });
+      if (proof.verdict === "submitted" && after.kind === "page" && after.shown) {
         trace.end("done");
         const fieldValues: Record<string, string> = {};
         for (const f of firstFields) {
@@ -756,6 +768,7 @@ export async function driveGeneric(
           html: after.shown.html,
           screenshotPng: (await lastScreenshot(driver)) ?? new Uint8Array(),
           fieldValues,
+          proof: proof.by,
         };
       }
       // Not a form, a page already pressed shown again (a refused submit), page 1 again with a

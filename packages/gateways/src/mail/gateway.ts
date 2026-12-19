@@ -83,7 +83,12 @@ export type DraftRefusal =
   // Another run holds this approval's claim: come back at retryAt, never create beside it.
   | { kind: "InProgress"; retryAt: Date }
   // retryAt only for UndoWindowOpen: the window's end, when the caller comes back (never a drop).
-  | { kind: "NotApproved"; reason: VerifyError["kind"] | "RequestMismatch"; retryAt?: Date }
+  // NotByPaul (NS-538): an outreach note approved by anything but Paul's own decision.
+  | {
+      kind: "NotApproved";
+      reason: VerifyError["kind"] | "RequestMismatch" | "NotByPaul";
+      retryAt?: Date;
+    }
   | {
       kind: "HeldBack";
       by: DraftHeldBack["by"];
@@ -239,13 +244,17 @@ export async function writeReplyDraft(
 // Whether the guard would hold a request back now, read before the claim (NS-428): the kill
 // switch, then the breaker without asking. A check that throws holds it back too, as the drafts
 // client's own guard does: never an unguarded claim.
-async function heldNow(
+// `switches` (NS-538): every kill switch the writer answers to, `gmail_drafts` first.
+export async function heldNow(
   guard: DraftGuard,
   refusedUntil: () => Promise<Date | null> | null,
+  switches: readonly string[] = [DRAFTS_SUBSYSTEM],
 ): Promise<{ by: DraftHeldBack["by"]; what: string; retryAt: Date | null } | null> {
   try {
-    if (!(await guard.isOn(DRAFTS_SUBSYSTEM))) {
-      return { by: "kill_switch", what: DRAFTS_SUBSYSTEM, retryAt: null };
+    for (const subsystem of switches) {
+      if (!(await guard.isOn(subsystem))) {
+        return { by: "kill_switch", what: subsystem, retryAt: null };
+      }
     }
     const until = await refusedUntil();
     return until === null ? null : { by: "breaker", what: DRAFTS_DEPENDENCY, retryAt: until };

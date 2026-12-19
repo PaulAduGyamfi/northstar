@@ -434,6 +434,15 @@ export {
   type SetFactsResult,
   setEmploymentFacts,
 } from "./facts-write.js";
+// The failure-evidence export's facts, read now and never stored (NS-550, ADR-0089).
+export {
+  type EvidenceExport,
+  type EvidenceRow,
+  type EvidenceRows,
+  MAX_EVIDENCE_ROWS,
+  readFailureEvidenceRows,
+  recordEvidenceExport,
+} from "./failure-evidence.js";
 // Paul's feature settings, stored over the environment's values (NS-319, ADR-0035).
 export {
   type FeatureRefusal,
@@ -854,6 +863,52 @@ export {
   readOrigin,
   type StageCounts,
 } from "./origin-write.js";
+// The approved outreach notes not yet written as Gmail drafts (NS-538).
+export {
+  APPROVED_OUTREACH_LIMIT,
+  type ApprovedOutreach,
+  outreachRequestIds,
+  readApprovedOutreach,
+} from "./outreach-approved-read.js";
+// The companies Paul reached out at, for diagnostics' outreach channel (NS-538 slice 4c-2).
+export { type ReachedOut, readOutreachCompanies } from "./outreach-companies-read.js";
+// What a note to one person is drafted from (NS-538 slice 4b-3), read-only.
+export { type OutreachDraftInput, readOutreachDraftInput } from "./outreach-draft-read.js";
+// The outreach note writer's claims (NS-538): an attempt in doubt is never followed by a blind
+// second create.
+export {
+  claimOutreachDraft,
+  dbOutreachLedger,
+  markNothingWritten,
+  NOTHING_WRITTEN_TYPE,
+} from "./outreach-ledger.js";
+// What came of writing to someone (NS-538 slice 4c-1): Paul's word, on the timeline.
+export {
+  OUTREACH_OUTCOMES,
+  type OutreachOutcome,
+  readOutreachOutcomes,
+  recordOutreachOutcome,
+} from "./outreach-outcome-write.js";
+// The people Paul picks to write to, and the notes filed for them (NS-538, ADR-0085).
+export {
+  addOutreachTarget,
+  fileOutreachDraft,
+  fileOutreachFollowUp,
+  forgetOutreachTarget,
+  type KnownFromDb,
+  MAX_OUTREACH_PER_DAY,
+  MAX_TARGETS_PER_COMPANY,
+  OUTREACH_ROLES,
+  type OutreachRefusal,
+  type OutreachRoleDb,
+  type OutreachTargetView,
+  optOutTarget,
+  readOutreachDraft,
+  readOutreachTargets,
+  stopOutreachFollowUps,
+  type TargetInput,
+  type TargetRefusal,
+} from "./outreach-write.js";
 // A package's inputs and the needs-you event (NS-227).
 // The Gate derives a package's policy facts itself (NS-213).
 export { type BankClaim, type OwnAnswer, requestPackageApproval } from "./package-approval.js";
@@ -975,6 +1030,7 @@ export {
   readResumeTracks,
   readSourceAtoms,
   readSourceRoles,
+  readSourceSkills,
   readThesisProfile,
   removeActiveResume,
   type SourceAtom,
@@ -1204,6 +1260,14 @@ export {
   type RunView,
   readRun,
 } from "./run-read.js";
+// The run-telemetry rates' facts, derived on read (NS-546, ADR-0087).
+export {
+  MAX_TELEMETRY_ROWS,
+  readRunTelemetryRows,
+  type TelemetryAttempt,
+  type TelemetryRows,
+  type TelemetrySubmitted,
+} from "./run-telemetry-read.js";
 export * as schema from "./schema.js";
 export { JOB_PROVIDERS, type JobProvider, PROVIDER_POSTING_ID } from "./schema.js";
 export { readSentApplication, type SentApplication } from "./sent-read.js";
@@ -1257,6 +1321,7 @@ export {
   saveApprovedStory,
   startInterview,
 } from "./story-write.js";
+export { readSubmissionDurations } from "./submission-latency-read.js";
 export {
   REDRIVE_LIMIT,
   type RedriveRound,

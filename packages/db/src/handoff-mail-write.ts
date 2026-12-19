@@ -4,6 +4,7 @@ import {
   type CandidateId,
   err,
   ok,
+  type ProofKind,
   parseDomainEvent,
   type Result,
 } from "@northstar/domain";
@@ -152,7 +153,8 @@ async function closeByMail(
       actor: "system",
       reason: "",
       inputsSummary: "",
-      payload: { applicationId, outcome: "mail_confirmed" },
+      // `proof`: the receipt email proved it (NS-549, ADR-0088), as verdictFor names it.
+      payload: { applicationId, outcome: "mail_confirmed", proof: "mail" satisfies ProofKind },
       links: [],
       traceId: context && isSpanContextValid(context) ? context.traceId : null,
       idempotencyKey: `apply_handoff:${facts.handoffId}:resolved`,

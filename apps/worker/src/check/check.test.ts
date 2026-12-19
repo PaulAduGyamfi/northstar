@@ -550,7 +550,7 @@ describe("switchList for features Northstar doesn't have (NS-313)", () => {
     expect(
       switchList(
         [
-          { subsystem: "outreach_send", on: true },
+          { subsystem: "gmail_labels", on: true },
           { subsystem: "inbox_auto_label", on: false },
         ],
         [],

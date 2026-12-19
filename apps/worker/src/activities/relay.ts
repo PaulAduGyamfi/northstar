@@ -91,24 +91,27 @@ export function createRelayActivities(read: ReadSignals, port: () => TemporalPor
     }),
     // Records a pass that failed all its attempts. `key` names the workflow run, so a retried call,
     // or every failing pass of one run (100 passes), stores one letter, not one a minute.
-    async recordRelayFailure(args: { candidateId: string; key: string }): Promise<void> {
-      const candidateId = candidate(args.candidateId);
-      const result = await recordDeadLetter(db, {
-        candidateId,
-        kind: "apply.signal_relay",
-        subject: `candidate:${candidateId}`,
-        reasonCode: "relay_failed",
-        attempts: RELAY_ATTEMPTS,
-        idempotencyKey: args.key,
-      });
-      // A malformed letter is a bug in this code, not a passing fault: don't retry it.
-      if (!result.ok) {
-        throw ApplicationFailure.nonRetryable(
-          `invalid dead letter: ${result.error.field}`,
-          "InvalidInput",
-        );
-      }
-    },
+    // Only the error's class reaches Temporal's history (NS-541), as for the passes.
+    recordRelayFailure: scrubbed(
+      async (args: { candidateId: string; key: string }): Promise<void> => {
+        const candidateId = candidate(args.candidateId);
+        const result = await recordDeadLetter(db, {
+          candidateId,
+          kind: "apply.signal_relay",
+          subject: `candidate:${candidateId}`,
+          reasonCode: "relay_failed",
+          attempts: RELAY_ATTEMPTS,
+          idempotencyKey: args.key,
+        });
+        // A malformed letter is a bug in this code, not a passing fault: don't retry it.
+        if (!result.ok) {
+          throw ApplicationFailure.nonRetryable(
+            `invalid dead letter: ${result.error.field}`,
+            "InvalidInput",
+          );
+        }
+      },
+    ),
   };
 }
 

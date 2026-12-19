@@ -158,6 +158,19 @@ export const KINDS: Record<string, KindWords> = {
         "Northstar won't put this reply in your Gmail drafts. Nothing was sent: write the reply in Gmail yourself if you still want to.",
     },
   },
+  // NS-538: an approved note to a person the drafts pass couldn't put in Gmail drafts, or whose
+  // earlier try may have made one. Northstar can't look, so Try again is Paul's word that it isn't
+  // there: the next run writes it once.
+  "mail.outreach_draft": {
+    what: "Putting an approved note in your Gmail drafts",
+    next: {
+      retry:
+        "Northstar writes this note into your Gmail drafts again. Press this only if it isn't there already, or you'll get two.",
+      skip: "Northstar won't put this note in your Gmail drafts. Nothing was sent.",
+      hand_off:
+        "Northstar won't put this note in your Gmail drafts. Nothing was sent: write it in Gmail yourself if you still want to.",
+    },
+  },
   // NS-281 slice 2: an application `funnel inbox` couldn't file a follow-up nudge for. Nothing was
   // sent or put in Gmail.
   "mail.nudge": {
@@ -350,6 +363,8 @@ const REASONS: Record<string, string> = {
   draft_not_found: "its stored reply wasn't found",
   draft_changed: "its stored reply changed after you approved it",
   draft_conflict: "Northstar already made a different draft of this reply",
+  // NS-538: a note's earlier write may have made its draft; look in Gmail's Drafts.
+  draft_outcome_unknown: "Northstar can't tell if the draft was made, so look in your Gmail drafts",
   read_failed: "Gmail wouldn't give the email",
   step_failed: "linking it to your applications failed",
   classify_failed: "sorting it failed",
@@ -409,6 +424,8 @@ const REASONS: Record<string, string> = {
   inbox_reply_stopped: "drafting replies to recruiters stopped partway",
   inbox_alerts_stopped: "reading job alert emails stopped partway",
   inbox_nudge_stopped: "drafting follow-up emails stopped partway",
+  // NS-538 slice 4c-3b: closing follow-ups to companies that wrote back stopped partway.
+  inbox_outreach_stopped: "closing follow-ups to companies that wrote back stopped partway",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
   // Robustness pass 2026-12-10 (#794): interview detection stopped partway. One a day.
   interviews_detect_stopped: "finding interviews on your calendar stopped partway",
@@ -506,6 +523,7 @@ export const FIXES: Record<string, LetterFix> = {
   "mail.reply": { label: "Open the Inbox", href: "/inbox" },
   "mail.nudge": { label: "Open the Inbox", href: "/inbox" },
   "mail.draft_write": { label: "Check Gmail and Calendar", href: "/settings/google" },
+  "mail.outreach_draft": { label: "Check Gmail and Calendar", href: "/settings/google" },
   "push.notify": { label: "Check notifications", href: "/" },
   "pipeline.job": { label: "Check the application", href: "/pipeline" },
   "pipeline.start": { label: "Check what Northstar does for you", href: "/settings/features" },

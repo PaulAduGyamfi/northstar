@@ -26,6 +26,8 @@ export type ProfileScanInput = {
   source: ProfileScanSource;
   outcome: string;
   findings: readonly unknown[];
+  // Who asked: the extension's tab read is marked as its own, so the feed tells it apart.
+  actor?: "system" | "agent:extension";
 };
 
 export type SaveProfileScanError =
@@ -100,7 +102,7 @@ export async function saveProfileScan(
         candidateId: input.candidateId,
         aggregate: `profile_scan:${scan.id}`,
         type: "profile.scanned",
-        actor: "system",
+        actor: input.actor ?? "system",
         // Fixed words only: the feed shows this sentence.
         reason: "Checked one of your profiles",
         // The source, the outcome code and a count: never a subject.

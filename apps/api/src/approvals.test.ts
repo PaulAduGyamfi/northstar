@@ -29,6 +29,7 @@ let cookie: string;
 let calls: unknown[];
 let ports: ApprovalPorts;
 let lettersRead: ReadMarks;
+let notesRead: ReadMarks;
 
 beforeEach(async () => {
   calls = [];
@@ -98,6 +99,7 @@ beforeEach(async () => {
     missingAnswers: async () => [],
     // #794 audit M1: no request is an answer unless a test says so.
     answerRequests: async () => [],
+    outreachRequests: async () => [],
     // NS-316: every package has a stored deterministic package unless a test says otherwise.
     missingPackages: async () => [],
     // NS-203: an edit of R1 files R2; anything else is no longer pending.
@@ -157,6 +159,7 @@ beforeEach(async () => {
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
   lettersRead = createReadMarks();
+  notesRead = createReadMarks();
   server = createServer();
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const config: ApiConfig = { signinKeySha256: HASH, port: portOf(server), webOrigin: WEB };
@@ -184,6 +187,7 @@ beforeEach(async () => {
           readAnswer: (id) => ports.readAnswer(id),
           missingAnswers: (ids) => ports.missingAnswers(ids),
           answerRequests: (ids) => ports.answerRequests(ids),
+          outreachRequests: (ids) => ports.outreachRequests(ids),
           missingPackages: (ids) => ports.missingPackages(ids),
           editReply: (input) => ports.editReply(input),
           answerContext: (id) => ports.answerContext(id),
@@ -203,6 +207,7 @@ beforeEach(async () => {
         },
         Date.now,
         lettersRead,
+        notesRead,
       ),
     }),
   );
@@ -1285,6 +1290,38 @@ describe("an answer is approved only once its text was shown (#794 audit M1)", (
 
   it("still turns down an answer whose text was never shown", async () => {
     ports.answerRequests = async (ids) => ids;
+    await post("/approvals/decide", { requestIds: [R1], decision: "reject", reason: "no" });
+    expect(decided()).toEqual([["decide", { requestIds: [R1], decision: "reject", reason: "no" }]]);
+  });
+});
+
+// An outreach note is approved only once this server showed it (NS-538, ADR-0085 item 2).
+describe("POST /approvals/decide for an outreach note (NS-538)", () => {
+  const decided = () => calls.filter((c) => Array.isArray(c) && c[0] === "decide");
+  const outcomesOf = (body: string) =>
+    (JSON.parse(body) as { outcomes: { requestId: string; outcome: string }[] }).outcomes;
+
+  it("refuses a note this server never showed, reaching nothing", async () => {
+    ports.outreachRequests = async (ids) => ids.filter((id) => id === R1);
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect([outcomesOf(res.body), decided()]).toEqual([
+      [{ requestId: R1, outcome: "read_note_first" }],
+      [],
+    ]);
+  });
+
+  it("approves it once the note was shown", async () => {
+    ports.outreachRequests = async (ids) => ids.filter((id) => id === R1);
+    notesRead.mark(R1);
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect([res.status, decided()]).toEqual([
+      200,
+      [["decide", { requestIds: [R1], decision: "approve" }]],
+    ]);
+  });
+
+  it("still turns down a note that was never shown", async () => {
+    ports.outreachRequests = async (ids) => ids;
     await post("/approvals/decide", { requestIds: [R1], decision: "reject", reason: "no" });
     expect(decided()).toEqual([["decide", { requestIds: [R1], decision: "reject", reason: "no" }]]);
   });

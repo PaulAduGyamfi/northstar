@@ -1,6 +1,5 @@
-import type { ApprovedReply } from "@northstar/db";
 import type { Result } from "@northstar/domain";
-import type { DraftRefusal, DraftWritten } from "@northstar/gateways";
+import type { DraftWritten, OutreachRefusal } from "@northstar/gateways";
 import { errorName, type LetterRow, letterKey, letterState } from "./inbox.js";
 
 // `funnel drafts` (NS-281 slice 1, RPL-002, ADR-0025): the command Paul runs to put the replies he
@@ -18,7 +17,20 @@ export type DraftLetterReason =
   // The Gate refused the decision for a reason that doesn't pass with time.
   | "approval_not_valid"
   // The ledger already holds a different draft for this decision.
-  | "draft_conflict";
+  | "draft_conflict"
+  // An outreach note's earlier write may or may not have made its draft (NS-538): a note starts a
+  // new thread, so there is no thread to look in, and Paul checks his Drafts instead.
+  | "draft_outcome_unknown";
+
+// One approved thing to put in Gmail drafts: a reply in its thread, or (NS-538) an outreach note
+// in a new one. Ids only.
+export type ApprovedDraft = { kind: "reply" | "outreach"; requestId: string; decisionId: string };
+
+// Each kind's dead letter: a note's has its own words (NS-538).
+export const LETTER_KINDS = {
+  reply: "mail.draft_write",
+  outreach: "mail.outreach_draft",
+} as const;
 
 // What the run did. Counts only: printed to Paul's own terminal.
 export type DraftsRunReport = {
@@ -44,16 +56,16 @@ export type DraftsRunReport = {
 
 // `round`: the letters this decision already has, one per Try again (each a fresh claim budget).
 export type DraftWriter = (
-  reply: ApprovedReply,
+  item: ApprovedDraft,
   round: number,
-) => Promise<Result<DraftWritten, DraftRefusal>>;
+) => Promise<Result<DraftWritten, OutreachRefusal>>;
 
 export type DraftsRunDeps = {
-  // readApprovedReplies.
-  approved: () => Promise<readonly ApprovedReply[]>;
+  // readApprovedReplies, then readApprovedOutreach.
+  approved: () => Promise<readonly ApprovedDraft[]>;
   // Every `mail.draft_write` letter with Paul's resolution (readDeadLetterKeys).
   letters: () => Promise<readonly LetterRow[]>;
-  recordLetter: (reply: ApprovedReply, reason: DraftLetterReason, key: string) => Promise<void>;
+  recordLetter: (reply: ApprovedDraft, reason: DraftLetterReason, key: string) => Promise<void>;
   // Whether the stored `gmail_drafts` kill switch is on. Asked before consent: the writer claims
   // each decision before its own guard asks the switch, so a run while it is off would only leave
   // claims behind (each one a step towards `claims_exhausted`) and a consent page for nothing.
@@ -74,9 +86,14 @@ export async function runDrafts(deps: DraftsRunDeps): Promise<DraftsRunReport> {
     stoppedBy: null,
     switchedOff: false,
   };
-  const letters = letterState(await deps.letters(), "mail.draft_write");
+  const rows = await deps.letters();
+  // A reply's letters and (NS-538) a note's own kind, whose Try again asks Paul to look first.
+  const states = {
+    reply: letterState(rows, "mail.draft_write"),
+    outreach: letterState(rows, "mail.outreach_draft"),
+  };
   const all = await deps.approved();
-  const replies = all.filter((reply) => !letters.passOver.has(reply.decisionId));
+  const replies = all.filter((item) => !states[item.kind].passOver.has(item.decisionId));
   r.passedOver = all.length - replies.length;
   // Nothing approved: no consent page for nothing.
   if (replies.length === 0) return r;
@@ -91,19 +108,19 @@ export async function runDrafts(deps: DraftsRunDeps): Promise<DraftsRunReport> {
     r.stoppedBy = errorName(e);
     return r;
   }
-  const giveUp = async (reply: ApprovedReply, reason: DraftLetterReason) => {
+  const giveUp = async (item: ApprovedDraft, reason: DraftLetterReason) => {
     await deps.recordLetter(
-      reply,
+      item,
       reason,
-      letterKey("mail.draft_write", reply.decisionId, letters.count),
+      letterKey(LETTER_KINDS[item.kind], item.decisionId, states[item.kind].count),
     );
     r.stuck++;
   };
   for (const reply of replies) {
     r.approved++;
-    let answer: Result<DraftWritten, DraftRefusal>;
+    let answer: Result<DraftWritten, OutreachRefusal>;
     try {
-      answer = await write(reply, letters.count.get(reply.decisionId) ?? 0);
+      answer = await write(reply, states[reply.kind].count.get(reply.decisionId) ?? 0);
     } catch (e) {
       // Gmail not answering is about Gmail, not this reply: stop, with no letter, and a later run
       // continues (the claim's lease lets it look for the draft first). The breaker counts these.
@@ -137,8 +154,10 @@ export async function runDrafts(deps: DraftsRunDeps): Promise<DraftsRunReport> {
 }
 
 // A refusal no later run can clear goes to Stuck work; the others wait for a later run.
-export function lasting(refusal: DraftRefusal): DraftLetterReason | null {
+export function lasting(refusal: OutreachRefusal): DraftLetterReason | null {
   switch (refusal.kind) {
+    case "OutcomeUnknown":
+      return "draft_outcome_unknown";
     case "NotFound":
       return "draft_not_found";
     case "ContentMismatch":

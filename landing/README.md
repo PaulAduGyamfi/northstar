@@ -1,12 +1,12 @@
 # Northstar landing page
 
-The [public site](https://meetnorthstar.app/) lives in `landing/` with its own npm lockfile. It runs independently of the pnpm workspace, `apps/web`, Postgres, Temporal and the job API. Astro builds static pages. A Cloudflare Pages Function saves signups in D1 and optionally sends a confirmation through Brevo.
+The [public site](https://meetnorthstar.app/) lives in `landing/` with its own npm lockfile. Astro builds static pages. They run independently of the app, Postgres, Temporal and the job API. The interactive demo reads browser components from the same checkout at build time. A Cloudflare Pages Function saves signups in D1 and optionally sends a confirmation through Brevo.
 
 See [todo.md](todo.md) for release status, [launch.md](launch.md) for campaign drafts and the [private dashboard](#private-dashboard) for signup counts.
 
 ## Run locally
 
-Use Node 24 as pinned in `.node-version` and npm. Run all commands from `landing/`.
+Use a checkout that includes both `landing/` and `apps/web/`. Use Node 24 as pinned in `.node-version` and npm. Run all commands from `landing/`. Only this directory needs a dependency install.
 
 ```sh
 npm ci
@@ -16,6 +16,25 @@ npm start
 Open the address printed by Wrangler. This builds Astro, applies the migration to a local D1 database, and runs Pages Functions. Use a sample address. Local signups stay in `.wrangler/state`. Restart after editing Astro files.
 
 `npm run dev` provides Astro hot reload for design work. `npm run preview` serves a static build. Both skip the Pages Function, so use `npm start` when testing signups.
+
+## Product tour
+
+Choose **Product** in the header or visit `/product/`. The five icons open different stages of the application process. **Next** continues the tour through Career DNA and the growth plan. Each step has its own link, such as `/product/#review`. The screenshots support light and dark themes, full-screen viewing and a closer look at the highlighted detail.
+
+The [tour content](src/product.js) pairs each step with real [application screenshots](../docs/screenshots/) containing sample data. The [WebP copies](public/assets/product/) preserve the originals’ dimensions. If a screen changes, review both themes for personal data, update the WebP files, then check the image description and the percentage coordinates of the zoom target on a phone. The landing site needs no running app or account data.
+
+## Interactive demo
+
+**Try the demo** opens `/demo/` without signup. **Try it yourself** on each product chapter opens the matching screen. Exit returns to that chapter. To explore the sample workspace, try these paths.
+
+- Search for Spotify and open **UX Researcher**. Prepare an application, review the resume, edit an answer and approve. The demo allows ten seconds to undo an approval. The actual app allows two minutes.
+- Open **Inbox**. Draft a reply, confirm a sample invitation under **Interviews** and open the brief. A previous Stripe submission and an Airbnb review are available from the start.
+- Open **Account → Send applications for me**. Try the GitHub job with the rule on and off. It uses only an unchanged sample resume and a saved answer. Jobs with drafted answers always wait for review. Pausing in **Status** cancels pending sends.
+- Open **Activity → Career DNA**. Select a skill, compare the previous report and check off tasks in **Growth plan**.
+
+The [demo build](scripts/build-demo.mjs) bundles browser components, styles and artwork from the repository’s [web app](../apps/web/) into static files under `/demo/`. Keep the React, React DOM, Lucide, Zod and esbuild versions in sync with `apps/web/package.json`. No web server, sign-in, API keys or live accounts are needed for the workspace. The homepage and product page load their own smaller scripts.
+
+The [sample workspace](src/sandbox/) replaces app routing, account alerts, logo lookup and data requests with local navigation, assets and in-memory examples. Scans, scoring, documents, messages, calendar events and interview answers are simulated. No job applications, emails or calendar responses are sent. The page blocks network connections and form submissions through its content security policy. Search terms and drafts stay out of URLs. Reset or reload discards the session. Joining the waitlist is a separate action on the homepage.
 
 ## Production on Cloudflare Pages
 
@@ -56,9 +75,9 @@ Until both secrets are present, signups are saved without email. Only a new D1 i
 
 Brevo failures do not undo a signup. Look for `waitlist_confirmation_failed` in Pages logs. The event contains an opaque request ID and the HTTP status or `unknown` for an uncertain outcome. Check provider logs before taking action. The function deliberately avoids retrying an ambiguous send. A successful signup confirms the database write, and only the provider can report delivery.
 
-## Product tour
+## Guided walkthrough
 
-Spin the star to pick a different example. The job card opens the match. The resume card opens the review copy. Try the demo follows one sample role through a scan, match, application preparation, approval, undo period, receipt, recruiter message, calendar invite and interview brief. The timer is accelerated. Nothing in the tour sends an application, signs into Google or connects to a real employer.
+On the homepage, **How it works** opens the inline walkthrough. Spin the star to pick a different example. The job card opens the match. The resume card opens the review copy. The walkthrough follows one sample role through a scan, match, application preparation, approval, undo period, receipt, recruiter message, calendar invite and interview brief. The timer is accelerated. Nothing in the tour sends an application, signs into Google or connects to a real employer.
 
 The header and footer use the original Northstar mark. The 3D hero uses the same curves and a local image fallback. Reduced-motion visitors can step through the tour manually. The pause controls stop animations, and the tour stops when it leaves view or the tab is hidden.
 
@@ -69,7 +88,7 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to use a system Chromium binary. The tests use local storage and a simulated mail service. A local Workers test checks the real mail request against the deployment compatibility flags. Keep `fetch_redirect_error` enabled for the pinned compatibility date so requests can reject redirects. They cover duplicate signups, validation, email layout with and without images, provider failures, the timed and manual tour, mobile menus, motion preferences and the WebGL fallback.
+Set `CHROMIUM_PATH` to use a system Chromium binary. The tests use local storage and a simulated mail service. A local Workers test checks the real mail request against the deployment compatibility flags. Keep `fetch_redirect_error` enabled for the pinned compatibility date so requests can reject redirects. They cover duplicate signups, validation, email layout with and without images, provider failures, the timed and manual tour, mobile menus, motion preferences and the WebGL fallback. The [interactive tests](tests/sandbox.spec.mjs) cover search, application preparation, review, automation, undo, decline, inbox, interview prep, Career DNA, growth, reset and the absence of API requests during a sample application.
 
 ## Private dashboard
 

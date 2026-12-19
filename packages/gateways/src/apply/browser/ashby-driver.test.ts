@@ -986,6 +986,77 @@ document.querySelector(".ashby-application-form-submit-button").addEventListener
     },
     TIMEOUT_MS,
   );
+  // NS-543: on a loaded runner the page removed the puzzle's frame in answer to the click while
+  // Playwright was still finishing its own check inside it, and that check timed out. These two
+  // tests make that timing certain: the puzzle frame's click runs for real, or not at all, and then
+  // fails the way Playwright did on CI.
+  async function offerWithFailingClick(clickFirst: boolean, verificationMs: number) {
+    const driver = await driverOn(challenge, undefined, undefined, verificationMs);
+    await driver.open(URL_);
+    const pending = driver.fillAndSubmit(FILLS, RESUME);
+    const [entry] = await vi.waitFor(
+      async () => {
+        const list = await listVerifications(CANDIDATE);
+        expect(list).toHaveLength(1);
+        return list;
+      },
+      { timeout: 10000, interval: 100 },
+    );
+    if (!entry) throw Error("missing challenge");
+    const puzzle = tab.frames().find((frame) => frame.url().endsWith("/bframe"));
+    if (!puzzle) throw Error("missing frame");
+    // The driver holds this same frame object, so its click goes through this wrapper.
+    const realLocator = puzzle.locator.bind(puzzle);
+    puzzle.locator = ((selector: string) => {
+      const real = realLocator(selector);
+      return Object.assign(Object.create(real), {
+        click: async (options: Parameters<typeof real.click>[0]) => {
+          if (clickFirst) {
+            await real.click(options);
+            await vi.waitFor(() => expect(puzzle.isDetached()).toBe(true), { timeout: 5000 });
+          }
+          throw new Error("locator.click: Timeout 1200ms exceeded.");
+        },
+      });
+    }) as typeof puzzle.locator;
+    const view = await vi.waitFor(
+      async () => {
+        const read = await verificationAction(CANDIDATE, entry.id, "session", { action: "view" });
+        expect(read).toMatchObject({ ticket: expect.any(String) });
+        return read as { ticket: string };
+      },
+      { timeout: 2500, interval: 100 },
+    );
+    const click = await verificationAction(CANDIDATE, entry.id, "session", {
+      action: "click",
+      ticket: view.ticket,
+      x: 0.4,
+      y: 0.5,
+    });
+    return { click, after: await pending };
+  }
+
+  it(
+    "says a click was delivered when its answer removes the challenge before the browser finishes it",
+    async () => {
+      const { click, after } = await offerWithFailingClick(true, 15000);
+      expect(click).toEqual({ clicked: true });
+      expect(isAshbyConfirmation(URL_, after)).toBe(true);
+      expect(await tab.evaluate("window.presses")).toBe(1);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "never says a click was delivered when it fails with the challenge still there, and never presses again",
+    async () => {
+      const { click, after } = await offerWithFailingClick(false, 6000);
+      expect(click).toBeNull();
+      expect(after).toEqual({ kind: "challenge", challenge: "captcha" });
+      expect(await tab.evaluate("window.presses")).toBe(1);
+    },
+    TIMEOUT_MS,
+  );
   it(
     "waits for a slow post-verification receipt and the form to disappear after the words arrive",
     async () => {

@@ -923,3 +923,17 @@ it("keeps a saved application answer distinct from reusable bank approval", () =
   );
   expect(feedLine(ev("answer.approved"))).toBe("You approved an answer to reuse on applications");
 });
+
+describe("a system closure's own reason (NS-538 slice 4c-3)", () => {
+  it("words a stopped follow-up and a cancelled interview as themselves", () => {
+    expect([
+      feedLine(ev("approval.withdrawn", { withdrawnBy: "system", reason: "company_replied" })),
+      feedLine(ev("approval.withdrawn", { withdrawnBy: "system", reason: "interview_cancelled" })),
+      feedLine(ev("approval.withdrawn", { withdrawnBy: "system" })),
+    ]).toEqual([
+      "A follow-up was closed because the company wrote back",
+      "A request was closed because the interview was cancelled",
+      "An approval request was closed because the job's posting closed",
+    ]);
+  });
+});

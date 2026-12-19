@@ -25,6 +25,20 @@ For the same reason no `src/mail/` function takes a `fetch`-shaped port, and no 
 replaces the global `fetch` (the boundary test). That stops the API handing out the token; it is
 not process isolation, so review any new code that touches the global `fetch`.
 Never add `include_granted_scopes` or a second scope.
+Since NS-538 (ADR-0085) `writeOutreachDraft` (`src/mail/outreach.ts`) writes an approved outreach
+note as a draft in a new thread: `drafts.create` with `raw` alone, the only new request the
+allowlist takes. It makes `writeReplyDraft`'s checks in the same order, also refuses a decision
+that isn't Paul's own (`NotByPaul`) and answers to the `outreach_send` switch; after the claim it
+reads the note, asks the Gate and both switches again right before the one create. Its message has
+no approval marker. A claim with an attempt in doubt writes nothing (`OutcomeUnknown`): a new
+thread has no thread to search for the draft, so never create a second one or search Paul's mail
+for it. Only its own attempt, and only when it knows nothing was made (refused before the request,
+a 4xx or 429, its last check refusing, or past `DRAFT_WRITE_BUDGET_MS` before the create), is
+marked (`markNothingWritten`), and only Paul's Try again on the "can't tell" letter clears doubt
+(`claimOutreachDraft`). Never mark a 5xx, a missed answer or another run's attempt. It never
+sends, and Forget can't take a draft back out of Gmail (no delete scope). Since NS-538 slice 4c-3 a follow-up is verified
+under its own subject (`outreachFollowUpSubject`), chosen from the stored note's `followUp`: a
+wrong reading meets the other subject and is refused, never written under the first note's OK.
 The Calendar Gateway's writer (NS-241 slice 3, ADR-0031) is `src/calendar/`, built the same way:
 its token `CalendarWriteAccess` comes only from `authorizeCalendarWrite` (`calendar.app.created`
 alone, PKCE, no refresh token, a wider grant refused), only `requests.ts` reads it back
@@ -491,6 +505,15 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Job sources declare their terms status (`official-api`, `public-feed`, `user-session-capture`,
   `prohibited`). `prohibited` can't be enabled.
 - Tests run against recorded fixtures of ATS pages and APIs, never the live site.
+
+NS-549 (ADR-0088): every send path decides "sent" only through `verdictFor` (`packages/domain`):
+`drive`, `driveGeneric` and the Oracle branch pass their own confirmation predicate as `dom`, and the
+verdict sends only on a visible confirmation (`by: "dom"`) or a qualifying receipt email
+(`by: "mail"`, set by `clearHandoffByMail`). Its `network` input never changes the answer: the Ashby
+post-click observer's result is the span attribute `northstar.apply.network_signal` (`ok`, `failed`,
+`unknown`, from `networkSignalOf`) beside `northstar.apply.proof` (`dom`, set by each send path's
+caller on the submission's own span from the verdict it returned), codes only, and never reaches the
+page state. A new send path calls `verdictFor` too; never decide "sent" inline or on a network signal.
 
 NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a visible invalid
 control. The gateway records `validation_failed` or `unconfirmed`, retaining `no_confirmation`

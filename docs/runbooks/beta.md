@@ -198,8 +198,9 @@ finish. See [AI costs and limits](../cost-model.md) for details.
    minutes and saves each once. Send drafts yourself in Gmail. To stop these writes, pause
    **Putting approved drafts and prep time in Gmail and Calendar** on Status.
 6. **Planning interview prep.** Once you confirm an interview, Northstar can plan prep time
-   for it each hour. To enable planning, set `WORKER_PREP_PLAN=on` and your time zone in
-   `PREP_TIME_ZONE` (or `ALERT_TIME_ZONE`) in `.env.app`, then restart. To review each plan in
+   for it each hour. Planning is on once your time zone is in `PREP_TIME_ZONE` (or
+   `ALERT_TIME_ZONE`, which alone is enough) in `.env.app`; restart after changing either. To turn it
+   off, set `WORKER_PREP_PLAN=off` and restart. To review each plan in
    **Review**, turn off **Interview prep time** under **Account** → **Automation** → **Sending without asking**.
    Approved plans reach Northstar's calendar through **Drafts and prep time** or `funnel prep`.
 
@@ -495,6 +496,20 @@ link to check the application or fix a setting first. The icons act on that item
 - **Stop trying** (slashed circle) closes this item without deleting the application.
   Scheduled checks can still run.
 - **I'll do it myself** (hand) records your choice. Follow the instructions to finish the task.
+
+### Get help with applications that stopped
+
+If someone is helping you work out why applications stop, open **Status**, then **Help with
+applications that stopped**, and choose **Download failure evidence**. The file covers the last
+30 days. For each stopped application it lists the job site's kind, the reason code, the steps
+reached, whether submit was pressed, how you finished it, and when it started and stopped, with
+totals for each reason and kind of site. Each application is named by a scrambled code that only
+your own Northstar can match. Where Northstar took a picture of the page, the file holds only a
+fingerprint of it (a hash), never the picture.
+
+It never holds your answers, files, contact details, links, job or employer names, or the
+pictures Northstar took of the page. Northstar keeps no copy, only a line in your activity
+saying you downloaded one. The file is yours to share or delete.
 
 ### Live verification on Ashby and Lever
 

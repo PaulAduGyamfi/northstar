@@ -416,6 +416,37 @@ are CSS variables in `apps/web/app/globals.css`.
   (`batchItems`). The server holds the rule too: a batch is refused (`approve_alone_answers`), and
   a lone approve is refused (`read_answers_first`) until the API itself served its answers
   (`GET /approvals/package` or `/approvals/generic-package`, remembered 30 minutes in memory).
+- An "Outreach" note in the Queue (NS-538, ADR-0085) shows only when Paul asks ("Show the note",
+  `app/approvals/outreach-preview.tsx`, the API's `GET /approvals/outreach`), as plain text through
+  `noteLines` (`src/outreach.ts`): who it goes to first, `GUESS_WARNING` under a guessed address,
+  the subject, the note and a count of the lines it cites, never an id. Its Approve waits for that
+  (`mayApprove`, `SHOW_NOTE_FIRST`; the API refuses it unshown, `read_note_first`), and "Decide
+  several at once" never lists one (`batchItems`).
+- "People to write to" on an application's page (NS-538 slice 4b-2,
+  `app/pipeline/[id]/outreach-people.tsx`, words in `src/outreach.ts`) lists the people Paul picked
+  from `GET /outreach/targets` (read apart, `Unreadable` when it fails), each address with its label
+  (`targetLines`: "one you gave" or "a guess", ADR-0085 item 2), and adds, opts out and forgets only
+  through `POST /outreach/targets`, `/outreach/opt-out` and `/outreach/forget`, worded by `addWords`,
+  `optOutWords` and `forgetWords`. The form checks names and a plain address first (`addProblem`)
+  and sends only `addBody`'s fields, `emailSource: "paul"`: an address Paul typed. Never send
+  `pattern` for one he typed, or claim a guess here. The list shows on an ended application too,
+  so people stay opt-out-able and forgettable (ADR-0085 item 3); only the form hides. Opt-out asks
+  once more with `OPT_OUT_WARNING` (it can't be undone), Forget with `FORGET_WARNING` (a Gmail
+  draft stays; an opt-out is forgotten too). No button is `.primary`.
+  Since slice 4b-4 each person who hasn't opted out, on an open application, has "Draft a note"
+  (`DRAFT_LABEL`), offered only when `GET /outreach/drafting` says `on` (a failed read offers
+  nothing). It posts only `{ targetId }` to `POST /outreach/draft` on Paul's press, waits
+  `DRAFT_TIMEOUT_MS`, words the answer with `draftWords`, and links to the note in To approve only
+  through `draftedHref` (a checked id). It never says a note was sent.
+  Since slice 4c-1 each person also has a button for each outcome not yet recorded
+  (`OUTCOME_BUTTONS`: replied, referred, introduced), posting only `{ targetId, outcome }` to
+  `POST /outreach/outcome`, worded by `outcomeWords`, and their recorded outcomes as lines
+  (`outcomeLines`) from `GET /outreach/outcomes`, read apart (a failed read shows none).
+  Since slice 4c-3b each person who hasn't opted out, on an open application, also has "Draft a
+  follow-up" (`FOLLOW_UP_LABEL`), posting only `{ targetId }` to `POST /outreach/follow-up` on
+  Paul's press and worded by `followUpWords`. The server decides whether it is time (a week after
+  the first note reached his drafts, one per person, not after the company wrote back) and the
+  page only words its answer; it never says a follow-up was sent.
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
@@ -488,6 +519,19 @@ are CSS variables in `apps/web/app/globals.css`.
   words every code itself and leaves an unknown one out. A thin step reads "Too few yet", and the
   screening-filter note shows only when the API's `knockout` says so; never a threshold of the
   page's own. Its lines are built from numbers, so its test runs `tooHard` over every one.
+  Since NS-547 it also has "How long sending takes" (`latency-section.tsx`, words in
+  `src/submission-latency.ts`), read apart from `GET /pipeline/latency` so it fails alone: each way
+  of sending (`TIER_WORDS`) and each job site Northstar knows well (`SITES`; a company's own site is
+  never named) with the usual time and nine in ten, in words (`durationWords`, never seconds). A
+  group the API marks not `enough` reads "too few yet", the API tier reads `NO_PATH`, and an
+  unknown code is left out.
+- "Help with applications that stopped" on Status (NS-550 slice 2, ADR-0089,
+  `app/health/failure-evidence.tsx`, words and checks in `src/failure-evidence.ts`) is a folded
+  card with one button (never `.primary`) that posts only to `POST /evidence/export` on Paul's
+  click, saves the answer only when it is the evidence file (`fetchEvidence`), word for word so its
+  hash still checks out, from a `blob:` URL revoked after the click (never a `data:` URL, storage
+  or the page URL), and says how many stops it covers (`evidenceSavedWords`). The page never shows
+  the file's contents.
 - Growth plan under Career DNA (NS-214, `/grow`, `src/grow.ts`) shows each track's figures through `trackCard`
   and a review through `reviewLines`, every status in words and no guilt copy (UX-032: never
   "missed", "behind" or a broken streak). A check-in form keeps one idempotency key until a save

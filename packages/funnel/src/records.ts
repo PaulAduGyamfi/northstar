@@ -264,3 +264,24 @@ export function mergeRecords(
   records.sort((a, b) => a.appliedAt.getTime() - b.appliedAt.getTime());
   return { records, conflicts };
 }
+
+// Records of an application Paul reached out about (NS-538 slice 4c-2, DX-013:
+// readOutreachCompanies) count under the `outreach` channel, matched as mergeRecords matches: the
+// same company, the same role (or a record with none) and applied within MERGE_WINDOW_DAYS. A
+// channel his tracker gives, or Gmail knows (a recruiter's first message), stays: only a record
+// with none is counted as outreach. Used for the channel counts only (buildDiagnostics), never for
+// the cold-apply check, where tagging only outreach would bias the share.
+export function withOutreachChannel(
+  records: readonly FunnelRecord[],
+  reached: readonly { company: string; role: string | null; startedAt: Date }[],
+): FunnelRecord[] {
+  const matches = (r: FunnelRecord) =>
+    reached.some(
+      (o) =>
+        nameKey(o.company) !== "" &&
+        nameKey(o.company) === nameKey(r.company) &&
+        (r.role === null || nameKey(r.role) === nameKey(o.role)) &&
+        Math.abs(r.appliedAt.getTime() - o.startedAt.getTime()) <= MERGE_WINDOW_DAYS * DAY_MS,
+    );
+  return records.map((r) => (r.channel === null && matches(r) ? { ...r, channel: "outreach" } : r));
+}

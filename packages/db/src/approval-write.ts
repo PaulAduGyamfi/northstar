@@ -1241,7 +1241,15 @@ export type WithdrawInput =
   | { candidateId: CandidateId; requestId: string; by: "gateway"; newContentSha256: string }
   // The job's posting closed, so the application can never go out (NS-239). Only an
   // application_package request, and never Paul's withdrawal for the policy rule.
-  | { candidateId: CandidateId; requestId: string; by: "system"; cancelledInterview?: boolean };
+  | {
+      candidateId: CandidateId;
+      requestId: string;
+      by: "system";
+      cancelledInterview?: boolean;
+      // NS-538 slice 4c-3: an outreach follow-up whose company answered (migration 0194's guard
+      // checks the company's own email is linked).
+      companyReplied?: boolean;
+    };
 
 // Why each withdrawer closes a request: the only reason the database pairs with it.
 const WITHDRAW_REASON = {
@@ -1321,7 +1329,12 @@ async function withdrawOnce(
     // Only an application can have a posting that closed (the trigger refuses it too).
     if (
       input.by === "system" &&
-      request.kind !== (input.cancelledInterview ? "prep_plan" : "application_package")
+      request.kind !==
+        (input.cancelledInterview
+          ? "prep_plan"
+          : input.companyReplied
+            ? "outreach"
+            : "application_package")
     ) {
       return err({ kind: "NotFound" } as const);
     }
@@ -1350,7 +1363,9 @@ async function withdrawOnce(
         reason:
           input.by === "system" && input.cancelledInterview
             ? "interview_cancelled"
-            : WITHDRAW_REASON[input.by],
+            : input.by === "system" && input.companyReplied
+              ? "company_replied"
+              : WITHDRAW_REASON[input.by],
         withdrawnAt: now,
       })
       .returning({ id: approvalWithdrawal.id, withdrawnAt: approvalWithdrawal.withdrawnAt });
@@ -1366,13 +1381,21 @@ async function withdrawOnce(
       reason:
         input.by === "system" && input.cancelledInterview
           ? "The interview was cancelled"
-          : WITHDRAW_SENTENCE[input.by],
+          : input.by === "system" && input.companyReplied
+            ? "The company wrote back, so the follow-up wasn't needed"
+            : WITHDRAW_SENTENCE[input.by],
       // Ids and codes only: never content or its hashes.
       payload: {
         withdrawalId: row.id,
         decisionId: closed?.decisionId ?? null,
         withdrawnBy: input.by,
-        reason: WITHDRAW_REASON[input.by],
+        // The reason the row holds, so the feed words each system closure as itself.
+        reason:
+          input.by === "system" && input.cancelledInterview
+            ? "interview_cancelled"
+            : input.by === "system" && input.companyReplied
+              ? "company_replied"
+              : WITHDRAW_REASON[input.by],
         ...(edited ? { edited: true } : {}),
       },
       idempotencyKey: `approval_withdrawal:${row.id}`,

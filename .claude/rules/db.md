@@ -76,8 +76,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   first test's `createTestDb()` only empties it: starting PGlite in the first `beforeEach` was what
   still timed out. Never move that start back into a hook. Since #794's health pass
   `packages/pipeline` uses the same setup file (its vitest config): a fresh PGlite per test ran
-  every query cold and passed the 5 s test limit on a loaded runner. Other packages' tests keep a
-  fresh database per call.
+  every query cold and passed the 5 s test limit on a loaded runner. Since NS-544 so does
+  `packages/funnel`, for the same reason (`status.test.ts` timed out on main). Other packages' tests
+  keep a fresh database per call.
 - Application status changes go through `transitionApplication` only, so each one writes its event.
   Since NS-393 slice 2 its one `queued` → `submitted` move is Paul's "I applied" on a site he
   applies to himself: by `user`, reason code `applied_by_hand`, `submittedVia: "handoff"`, and
@@ -521,6 +522,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   row's application within its candidate; `claimSubmission` takes its cap and gap only as `ApplyLimits`
   (`apply-config.ts`). Its events carry ids, the ATS and reason codes, never field values, URLs
   or HTML.
+  Since NS-549 (ADR-0088) `apply_submission.submitted` also carries `proof: "dom"`, and a mail
+  clearing's `handoff.resolved` `proof: "mail"`: the signal that proved the send, a code only.
   Since NS-389 (migration 0143) `apply_submission_press` is one row per submission that pressed
   submit or may have, append-only (a trigger), the claim the candidate's own (a composite foreign
   key), written only through `recordSubmitPressed` while the claim is `in_progress`. The
@@ -1022,6 +1025,25 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since NS-425 `edited` needs an edit in the chain that changed more than a generic package's
   `laterPageValues`: Paul's tick (`tickGenericLaterValues`) is no edit.
 
+- Run telemetry (NS-546, ADR-0087) has no table: `readRunTelemetryRows` (`run-telemetry-read.ts`,
+  read-only, the candidate's own rows) gives the window's finished `apply_submission` attempts but
+  status conflicts (ATS, status, reason code, a press flag, the handoff's outcome code, the start
+  time) and each application that reached `submitted` in it (an `application.submitted` move, or
+  an `application.created` at `submitted` for Paul's "I applied outside Northstar", as
+  `submissionTimes` reads it; `submittedVia`, its newest attempt's ATS), capped at `MAX_TELEMETRY_ROWS`. Codes, booleans and times only; the rates
+  are `runTelemetry`'s (`packages/funnel`), derived on read. Never store them: a snapshot table
+  needs a new ADR.
+- The failure-evidence export (NS-550, ADR-0089, retention option A) has no table:
+  `readFailureEvidenceRows` (`failure-evidence.ts`, read-only, the candidate's own `needs_human`
+  attempts in the window, newest first, at most `MAX_EVIDENCE_ROWS`, with a count of every stop)
+  selects only the ATS, reason, the diagnostic's step codes and `screenshot_sha256`, a press flag,
+  the handoff's outcome (`open` while it has none) and times. It never selects `screenshot_png`,
+  `requisition_key`, `idempotency_key` or the application and decision ids: never add one, even to
+  drop it later. `recordEvidenceExport` writes one `evidence.exported` by `user` on the candidate
+  per export (a fresh key; the days, item count, capped flag and bundle SHA-256 only). The bundle
+  is `failureEvidence`'s (`packages/funnel`), built on read; never store one without amending
+  ADR-0089.
+
 - Migration 0170 stores job_channel observations through recordJobChannel. A single URL
   can have both channels. Feed expiry filters scoring only without recording ATS closure.
 
@@ -1048,6 +1070,69 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   LinkedIn's connected date and a work email's domain only; never an address, URL or phone.
   `network.imported` and `network.forgotten` carry the kind, scope and counts, never a name,
   company, title or domain, and nothing about these people goes in a span or log.
+- Outreach (NS-538, ADR-0085, migration 0193) is `outreach_target` (a person Paul picked to write
+  to about one of his applications: name, role, how he knows them, a plain lower-case email address
+  (`normalizeAddress`) with its status, `verified` or `pattern_guess`, and its source, a CHECK tying
+  the two; optionally the `network_contact` it came from, `ON DELETE SET NULL` so a newer list import
+  only unlinks it) and `outreach_draft` (one per `outreach` Gate request, its foreign key naming the
+  request's id, candidate, kind and hash as `reply_draft`'s does, and its target's,
+  `ON DELETE CASCADE`), written only through `outreach-write.ts`. Not history: insert and delete
+  are their writes, and a target's only updates are the one-way opt-out and that unlink
+  (`outreach_target_guard`; `outreach_draft_refuse_update`; neither `*_reject_change`, so the app
+  role keeps DELETE). `addOutreachTarget` checks every field by name first, refuses an address any
+  of the candidate's targets opted out (an opt-out holds everywhere), a `pattern` address that isn't
+  `guessAddress` at one of the company's saved domains (`NotAGuess`), and a third active target at
+  one company (`MAX_TARGETS_PER_COMPANY`), under the candidate's lock; `fileOutreachDraft` refuses
+  an opted-out target, an address that isn't the target's own and a note past
+  `MAX_OUTREACH_PER_DAY` (the day's `outreach` Gate requests, which Forget never deletes), then files
+  through `requestApproval` (no rule ever approves `outreach`) and stores the draft in the same
+  transaction (the same note again replays, never counted twice; the insert's own error never carries
+  the note). Opting out marks every target with that address and withdraws their open notes;
+  forgetting withdraws the target's; `readOutreachDraft` never returns a note to an opted-out address. Forget (`forgetOutreachTarget`, and
+  `forgetNetwork` for targets made from a forgotten person) deletes the target and its notes.
+  Addresses, names and bodies never go in an event, span or log: `outreach.*` events carry ids,
+  roles, statuses and counts only.
+  `readApprovedOutreach` (`outreach-approved-read.ts`, slice 3) is the drafts pass's read-only list:
+  `readApprovedReplies`' rule, only Paul's own decisions, never a note to an opted-out address, ids
+  only, at most 50. `outreachRequestIds` (`outreach-approved-read.ts`, slice 4b) tells To approve
+  which requests are notes, so it approves one only once the note was shown. `readOutreachDraftInput`
+  (`outreach-draft-read.ts`, slice 4b-3, read-only) gives what a note is drafted from: the
+  candidate's own target, whether it opted out, whether its application ended, and its job's title,
+  company and posting text (untrusted). What came of writing to someone (slice 4c-1, OUT-007) has
+  no table: `recordOutreachOutcome` (`outreach-outcome-write.ts`) writes one `outreach.outcome`
+  event by `user` on `application:<id>` per person and outcome (`replied`, `referral`, `intro`;
+  keyed `outreach.outcome:<target>:<outcome>`, under the candidate's lock, the candidate's own
+  target only), its payload the application and target ids, the outcome and the role, its reason
+  fixed words; `readOutreachOutcomes` lists them for the page. Forget leaves these events: they
+  name no one. `readOutreachCompanies` (`outreach-companies-read.ts`, slice 4c-2, read-only) gives
+  each application Paul reached out about (its company, job title and start), for search
+  diagnostics' `outreach` channel: one with a person whose note has a Gmail draft record, or with a
+  recorded `outreach.outcome`. Forget removes it. The names stay in the API; never in an event,
+  span or log. The one follow-up to a person (slice 4c-3, OUT-006, migration 0194) is an
+  `outreach_draft` filed under its own Gate subject (`outreachFollowUpSubject`,
+  `outreach_follow_up:<target id>`), only through `fileOutreachFollowUp`: fixed words code writes
+  (`followUpNote`), the target's own address and the first note's cites, and only while
+  `followUpRefusal` (under the candidate's lock, by the Gate's clock) finds the first note in Paul's
+  Gmail drafts at least `FOLLOW_UP_AFTER_DAYS` ago, no follow-up request ever, and no email from
+  the company's own domain (`verified_by = 'company'`) linked to any of his applications there
+  since the person was picked. It answers the note that went into Gmail drafts (a draft record),
+  never one Paul turned down, and the same press again replays. `stopOutreachFollowUps` (under the
+  candidate's lock, as filing) closes an open, unwritten one once such an email is linked, through
+  `withdrawApproval` by `system` with `companyReplied` (reason `company_replied`, in the event's
+  payload too, which 0194's guard allows only for a follow-up with that email), and
+  `readApprovedOutreach` never lists such a follow-up, should the stop not have run. An opt-out
+  and Forget close a person's follow-up as they close the first note. `readOutreachDraft` says
+  `followUp` from the request's subject. Since slice 4c-3b every inbox pass runs the stop after
+  linking mail (`stopFollowUpsStep` in `packages/funnel`'s `inbox-run.ts`: its own span, a count
+  only; a failure is the report's `outreachStoppedBy`, never the pass's), and the API's
+  `POST /outreach/follow-up` files one on Paul's press. Notes use the reply
+  writer's ledger tables, keyed by the decision, through
+  `outreach-ledger.ts`: `claimOutreachDraft` answers `unknown` (taking no claim) while any lapsed
+  attempt is in doubt, that is neither marked `outreach.draft_not_written` (`markNothingWritten`,
+  one event for the caller's own attempt, never the newest) nor older than Paul's Try again on the
+  decision's `mail.outreach_draft` letter (its own kind, whose Try again says to look first); a new
+  claim answers its attempt number; `recordDraft` with kind `outreach` records `outreach.draft_created`. Never let a lapsed
+  attempt count as clean any other way: that could make a second draft to the person.
 - Migration 0186 (NS-515) stores a job-data provider's postings: `job_source.provider` and
   `provider_posting_id` (both or neither, only with method `provider`; one source per candidate,
   provider and posting id) and append-only `provider_posting_removal` (one row per posting and

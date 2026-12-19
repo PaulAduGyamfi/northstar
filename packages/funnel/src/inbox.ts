@@ -40,6 +40,8 @@ export type LetterKind =
   | "calendar.prep_write"
   // NS-281 slice 1 (`funnel drafts`), keyed by the approval's decision id like prep writes.
   | "mail.draft_write"
+  // NS-538: an approved outreach note's, keyed the same way.
+  | "mail.outreach_draft"
   // NS-281 slice 2 (follow-up nudges), keyed by the Gmail id the nudge replies on.
   | "mail.nudge";
 
@@ -117,6 +119,9 @@ export type InboxRunDeps = {
 
 export type InboxRunReport = {
   alertsStoppedBy?: string;
+  // NS-538 slice 4c-3: the error's name when closing outreach follow-ups whose company wrote back
+  // failed this run; absent when it ran. The worker letters it as the `outreach` step.
+  outreachStoppedBy?: string;
   polls: number;
   listed: number;
   linked: number;
@@ -568,6 +573,11 @@ export async function inboxCommand(deps: InboxDeps): Promise<number> {
       );
     }
     if (r.moreToNudge) deps.print("More applications are due a follow-up; run it again later.");
+  }
+  if (r.outreachStoppedBy) {
+    deps.print(
+      `Stopping follow-ups to companies that wrote back didn't finish. ${stopWords(r.outreachStoppedBy)}.`,
+    );
   }
   if (r.alertsStoppedBy) {
     deps.print(`Reading LinkedIn alerts stopped early. ${stopWords(r.alertsStoppedBy)}.`);

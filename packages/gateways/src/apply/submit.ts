@@ -11,12 +11,15 @@ import {
   keptScreenshot,
   type NeedsHumanReason,
   ok,
+  type ProofKind,
   packageSha256,
   packageSubject,
   parsePackage,
   type Result,
   type SubmissionTrace,
+  tierOf,
   traceRecorder,
+  verdictFor,
 } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { type AtsAdapter, adapterFor, hostAllowed } from "./adapters/index.js";
@@ -139,6 +142,9 @@ async function submit(
   if (!parsed.ok) return parsed;
   const pkg = parsed.value;
   span.setAttribute("northstar.apply.ats", pkg.ats);
+  // The tier (NS-547) beside the site, a code only: an exported span's duration is then the
+  // per-tier latency.
+  span.setAttribute("northstar.apply.tier", tierOf(pkg.ats) ?? "unknown");
   const targeted = deterministicTarget(pkg);
   if (!targeted.ok) return targeted;
   const { adapter, postingId } = targeted.value;
@@ -317,6 +323,7 @@ async function submit(
 
   // 8. Proof, then the status. Only this run holds a live claim (a replay leaves it alone until
   // it is stale), so the ledger refusing here means the invariant broke.
+  span.setAttribute("northstar.apply.proof", driven.proof);
   const recorded = await keepProof(
     ports,
     input.candidateId,
@@ -416,6 +423,8 @@ type Driven =
       page: Confirmed;
       fieldValues: Record<string, string | string[]>;
       ats: AtsReport;
+      // The signal that proved it (NS-549, ADR-0088), for the submission's span.
+      proof: ProofKind;
     };
 
 // What a fill-only run saw when every value was in (NS-459): the steps reached and the filled
@@ -494,11 +503,14 @@ export async function drive(
     );
     if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
     if (after.kind === "page") pagePng = keptScreenshot(after.screenshotPng);
-    if (
-      after.kind !== "page" ||
-      !hostAllowed(adapter, after.url) ||
-      !adapter.isConfirmation(after)
-    ) {
+    // The one verdict (NS-549, ADR-0088): only the site's own confirmation, on its own host, proves
+    // the send. The network never does; this path observes none, so it says `unknown`.
+    const dom =
+      after.kind === "page" && hostAllowed(adapter, after.url) && adapter.isConfirmation(after)
+        ? "confirmed"
+        : "none";
+    const proof = verdictFor({ dom, mail: false, network: "unknown" });
+    if (proof.verdict !== "submitted" || after.kind !== "page") {
       return await handoff("no_confirmation", "done");
     }
     const fieldValues: Record<string, string | string[]> = {};
@@ -506,7 +518,7 @@ export async function drive(
       fieldValues[fill.field] = typeof fill.value === "string" ? fill.value : [...fill.value];
     }
     for (const upload of uploads) fieldValues[upload.field] = upload.fileName;
-    return { kind: "confirmed", page: after, fieldValues, ats: OK };
+    return { kind: "confirmed", page: after, fieldValues, ats: OK, proof: proof.by };
   } catch (error) {
     // A fill-only run's press (NS-459): every value is in and nothing was pressed. The page the
     // ATS served is it answering.

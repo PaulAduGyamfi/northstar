@@ -1,4 +1,5 @@
 import { createSocket } from "node:dgram";
+import type { NetworkSignal } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { chromium, type Page, type Request, type Response, type Route } from "playwright-core";
 import { offerVerification, type Puzzle } from "../../verification.js";
@@ -356,6 +357,23 @@ export type GenericLaunchOptions = Omit<GenericBrowserOptions, "isPublicAddress"
   stepTimeoutMs?: number;
 };
 
+// What the network said about the submit POSTs, as one code for the span (NS-549, ADR-0088):
+// `unknown` when no submit request went out or none answered, `ok` when every answer was a 2xx and
+// none failed, else `failed`. Statuses are kept as distinct codes, so a second request still
+// unanswered when the observer finishes doesn't change `ok`. A signal for traces only: the
+// gateway's receipt check never reads it.
+export function networkSignalOf(submit: {
+  requests: number;
+  statuses: readonly number[];
+  failed: number;
+}): NetworkSignal {
+  if (submit.requests === 0 || (submit.statuses.length === 0 && submit.failed === 0)) {
+    return "unknown";
+  }
+  const all2xx = submit.statuses.every((s) => s >= 200 && s < 300);
+  return all2xx && submit.failed === 0 && submit.statuses.length > 0 ? "ok" : "failed";
+}
+
 // The general filler's driver for one submission: the session above, with the driver's own guard
 // on its context as well (defence in depth, ADR-0042 item 6). Its `close()` ends both.
 // Post-click evidence only. An Ashby POST may be telemetry or an upload, so even a 2xx here
@@ -369,6 +387,7 @@ export function observeAshbyPosts(page: Pick<Page, "on" | "off">) {
   const submissions = new WeakSet<Request>();
   const operations = new Map<string, number>();
   let submitRequests = 0;
+  let submitFailures = 0;
   const submitStatuses = new Set<number>();
   const results = new Set<string>();
   const reads: Promise<void>[] = [];
@@ -405,6 +424,7 @@ export function observeAshbyPosts(page: Pick<Page, "on" | "off">) {
   };
   const onFailure = (request: Request) => {
     if (matching.has(request)) failures++;
+    if (submissions.has(request)) submitFailures++;
   };
   page.on("request", onRequest);
   page.on("response", onResponse);
@@ -427,6 +447,15 @@ export function observeAshbyPosts(page: Pick<Page, "on" | "off">) {
           clearTimeout(timer);
         }
       }
+      // The span gets one code only, never a URL, status line or body (ADR-0088 item 5).
+      trace.getActiveSpan()?.setAttribute(
+        "northstar.apply.network_signal",
+        networkSignalOf({
+          requests: submitRequests,
+          statuses: [...submitStatuses],
+          failed: submitFailures,
+        }),
+      );
       console.log(
         JSON.stringify({
           msg: "Ashby post-click network",
@@ -752,14 +781,24 @@ export function liveVerification(
         if (!box || !(await visible()) || !live() || moved) return false;
         // Target the document inside the provider's frame. Playwright also
         // checks that no other element in the parent intercepts the click.
-        // The final user click may remove this frame immediately. Acknowledge
-        // the input without waiting for navigation inside a disappearing
-        // frame. The parent driver independently waits for the actual receipt.
-        await frame.locator("html").click({
-          position: { x: x * box.width, y: y * box.height },
-          timeout: 1200,
-          noWaitAfter: true,
-        });
+        // The final user click may remove this frame immediately, so don't wait
+        // for navigation inside it, and a failure once it is gone counts as
+        // delivered (below). The parent driver independently waits for the receipt.
+        try {
+          await frame.locator("html").click({
+            position: { x: x * box.width, y: y * box.height },
+            timeout: 1200,
+            noWaitAfter: true,
+          });
+        } catch (error) {
+          // NS-543: the page can remove the frame in answer to this click while Playwright is
+          // still finishing its own check inside it, which then times out. The frame was current
+          // and passed every visibility check just before the click, so its going away answers
+          // the click: say it was delivered. Any other failure is still a failed click, and
+          // nothing here presses anything again or reads the receipt.
+          if (frame.isDetached()) return true;
+          throw error;
+        }
         return true;
       },
     });

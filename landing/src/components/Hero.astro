@@ -1,5 +1,5 @@
 ---
-import Navigation from './Navigation.astro';
+import SiteHeader from './SiteHeader.astro';
 import Score from './Score.astro';
 import { jobs } from '../examples.js';
 const current = jobs[0];
@@ -7,26 +7,7 @@ const current = jobs[0];
 
 <section id="sky">
   <div class="horizon"></div>
-  <header>
-    <a class="brand" href="#sky">
-      <img src="/assets/northstar.svg" width="38" height="38" alt="" />
-      Northstar
-    </a>
-    <nav>
-      <Navigation />
-    </nav>
-    <button class="cta black" data-panel="join">
-      Join the waitlist{' '}
-      <svg>
-        <use href="#ne" />
-      </svg>
-    </button>
-    <button class="menu" data-panel="menu" aria-label="Menu">
-      <svg viewBox="0 0 24 24">
-        <path d="M2 8h20M2 16h20" />
-      </svg>
-    </button>
-  </header>
+  <SiteHeader />
   <div class="hero">
     <h1>
       Your job search,
@@ -41,12 +22,12 @@ const current = jobs[0];
           <use href="#arr" />
         </svg>
       </button>
-      <button class="cta frosted" data-show="0">
+      <a class="cta frosted" href="/demo/">
         <svg class="play">
           <use href="#play" />
         </svg>
         Try the demo
-      </button>
+      </a>
     </div>
   </div>
   <div class="world">

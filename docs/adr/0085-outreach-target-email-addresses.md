@@ -1,6 +1,6 @@
 # ADR-0085 — Storing an outreach target's email address
 
-**Status:** Proposed · **Date:** 2026-12-18 · **Amends:** ADR-0082 (item 1)
+**Status:** Accepted (Paul, 2026-12-18: "Ok I approve" in this session, after "yes, write ADR-0084 with those limits" in the orchestrator's; recorded by NS-538, #1359) · **Date:** 2026-12-18 · **Amends:** ADR-0082 (item 1)
 
 ## Context
 OUT-004 and OUT-005 (NS-538, #1359) draft a short note to one person at a company Paul applies to,

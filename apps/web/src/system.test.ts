@@ -211,7 +211,7 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
   it("never offers a switch whose feature isn't built while it is on", () => {
     const list = switchList(
       health(
-        ["outreach_send", "inbox_auto_label"].map((subsystem) => ({
+        ["gmail_labels", "inbox_auto_label"].map((subsystem) => ({
           subsystem,
           kind: "switch" as const,
           health: "healthy" as const,
@@ -242,7 +242,7 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
     const list = switchList(
       health([
         {
-          subsystem: "outreach_send",
+          subsystem: "gmail_labels",
           kind: "switch",
           health: "down",
           reason: "Switched off by you: x",
@@ -265,7 +265,7 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "gmail_drafts", on: true },
       { subsystem: "calendar_writes", on: true },
       { subsystem: "agent:one-click-fill", on: false },
-      { subsystem: "outreach_send", on: false },
+      { subsystem: "gmail_labels", on: false },
     ]);
   });
 });
