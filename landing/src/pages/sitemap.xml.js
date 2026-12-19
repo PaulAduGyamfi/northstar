@@ -1,6 +1,6 @@
 export function GET({ site }) {
   const pages = site
-    ? ["/", "/privacy/", "/terms/"]
+    ? ["/", "/product/", "/privacy/", "/terms/"]
         .map((path) => `<url><loc>${new URL(path, site)}</loc></url>`)
         .join("")
     : "";

@@ -1,0 +1,24 @@
+---
+import Navigation from './Navigation.astro';
+---
+
+<header>
+  <a class="brand" href={Astro.url.pathname.startsWith('/product') ? '/' : '#sky'}>
+    <img src="/assets/northstar.svg" width="38" height="38" alt="" />
+    Northstar
+  </a>
+  <nav>
+    <Navigation />
+  </nav>
+  <button class="cta black" data-panel="join">
+    Join the waitlist{' '}
+    <svg>
+      <use href="#ne" />
+    </svg>
+  </button>
+  <button class="menu" data-panel="menu" aria-label="Menu">
+    <svg viewBox="0 0 24 24">
+      <path d="M2 8h20M2 16h20" />
+    </svg>
+  </button>
+</header>

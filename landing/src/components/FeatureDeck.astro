@@ -1,0 +1,122 @@
+---
+const { chapters, night = false, next } = Astro.props;
+---
+
+<section
+  id={night ? 'career' : 'features'}
+  class:list={['deck', { night }]}
+  aria-label={night ? 'Career DNA and growth' : 'How Northstar works'}
+>
+  <div class="wrap">
+    <div
+      class="chapter-nav"
+      role="group"
+      aria-label={night ? 'Explore your skills' : 'Application steps'}
+    >
+      {chapters.map((step, index) => (
+        <a href={'#' + step.id} data-choose={step.id} aria-current={index === 0 ? 'step' : undefined}>
+          {!night && <span>0{index + 1}</span>}
+          {step.label}
+        </a>
+      ))}
+    </div>
+    {chapters.map((step, index) => {
+      const after = chapters[index + 1] || next;
+      return (
+        <article
+          class="chapter"
+          id={step.id}
+          aria-label={step.screen}
+          data-focus={step.focus.join(',')}
+          data-screen={step.screen}
+        >
+          <div class="explain">
+            <h2>
+              {step.title} <i>{step.accent}</i>
+            </h2>
+            <p>{step.copy}</p>
+            <p>{step.example}</p>
+            <button data-detail>
+              <svg viewBox="0 0 24 24">
+                <circle cx="10" cy="10" r="7" />
+                <path d="m15 15 6 6M7 10h6m-3-3v6" />
+              </svg>
+              {step.detail}
+            </button>
+          </div>
+          <div class="screen">
+            <figure>
+              <figcaption class="screen-bar">
+                <strong>
+                  {step.screen} <span>· Sample data</span>
+                </strong>
+                <button
+                  data-mode
+                  aria-label="Dark screenshot"
+                  aria-pressed={String(night)}
+                  title="Switch screenshot theme"
+                >
+                  <svg viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="9" />
+                    <path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z" />
+                  </svg>
+                </button>
+                <button
+                  data-expand
+                  aria-label={'Expand ' + step.screen + ' screenshot'}
+                  title="Full screen"
+                >
+                  <svg viewBox="0 0 24 24">
+                    <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+                  </svg>
+                </button>
+              </figcaption>
+              <a
+                class="capture"
+                href={'/assets/product/' + step.file + (night ? '-dark' : '') + '.webp'}
+                data-file={step.file}
+                aria-label={'View ' + step.screen + ' at full size'}
+              >
+                <img
+                  src={'/assets/product/' + step.file + (night ? '-dark' : '') + '.webp'}
+                  alt={step.alt}
+                  width={step.width}
+                  height={step.height}
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span
+                  class="pin"
+                  style={`left:${step.focus[0]}%;top:${step.focus[1]}%`}
+                  aria-hidden="true"
+                >
+                  +
+                </span>
+              </a>
+            </figure>
+            <div class="screen-actions">
+              <a
+                class="try-screen"
+                href={'/demo/?view=' + step.file}
+                aria-label={'Try it yourself in ' + step.screen}
+              >
+                Try it yourself
+                <svg aria-hidden="true">
+                  <use href="#ne" />
+                </svg>
+              </a>
+              {after && (
+                <a class="continue" data-jump={after.id} href={'#' + after.id}>
+                  <span>Next</span> {after.label}{' '}
+                  <svg aria-hidden="true">
+                    <use href="#arr" />
+                  </svg>
+                </a>
+              )}
+            </div>
+          </div>
+        </article>
+      );
+    })}
+  </div>
+</section>

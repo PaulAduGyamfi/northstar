@@ -1,0 +1,345 @@
+@font-face {
+  font-family: Inter;
+  src: url("/assets/inter.woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Jakarta;
+  src: url("../../../apps/web/app/fonts/jakarta.woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+:root {
+  --font-inter: Inter;
+  --font-jakarta: Jakarta;
+}
+main:focus {
+  outline: none;
+}
+.sandbox-strip {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  color: #f6f8ff;
+  background: linear-gradient(106deg, #101939, #25295d 54%, #172249);
+  padding: 6px 24px;
+  font-size: 13px;
+  letter-spacing: -0.015em;
+}
+.sandbox-strip strong {
+  font-weight: 500;
+}
+.sandbox-strip strong span {
+  color: #98b4ff;
+  margin: 0 5px;
+}
+.sandbox-strip > div,
+.sandbox-strip a,
+.sandbox-strip button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sandbox-strip > div {
+  justify-self: end;
+  gap: 12px;
+}
+.sandbox-strip .leave {
+  width: fit-content;
+}
+.sandbox-strip a,
+.sandbox-strip button {
+  background: none;
+  color: #fff;
+  border: 0;
+  font: inherit;
+  font-weight: 550;
+  padding: 4px 6px;
+  min-height: 34px;
+  min-width: 30px;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.sandbox-strip button svg {
+  width: 16px;
+  height: 16px;
+}
+.sandbox-strip .early {
+  padding: 5px 14px;
+  border-radius: 40px;
+  background: #f6f8ff;
+  color: #172044;
+}
+.sandbox-strip :is(button, a):hover {
+  background: #ffffff24;
+  color: white;
+}
+.sandbox-strip :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+#sandbox .top-bar .brand-mark {
+  flex-shrink: 0;
+}
+.monogram[data-size="md"] {
+  width: 40px;
+  height: 40px;
+}
+.monogram[data-size="lg"] {
+  width: 56px;
+  height: 56px;
+}
+.sample-detail,
+.profile-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+.sample-detail :is(h1, h2, p, ul),
+.profile-summary :is(h2, p) {
+  margin: 0;
+}
+.sample-detail :is(h1, h2, strong) {
+  text-wrap: balance;
+}
+.sample-detail > h2 {
+  margin-top: 5px;
+}
+.sample-detail > ul {
+  padding-left: 22px;
+}
+.sample-detail > div,
+.sample-detail > section,
+.sample-detail > form {
+  width: 100%;
+}
+.role-title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.role-title .job-grade {
+  margin-left: auto;
+}
+.role-title > div {
+  min-width: 0;
+}
+.role-title h1 {
+  margin: 4px 0;
+}
+.role-title a {
+  display: inline-block;
+  margin-top: 6px;
+}
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 12px;
+}
+.stage-note {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 20px;
+  background: var(--surface-2);
+  border-radius: var(--radius-tile);
+}
+.stage-note > .progress {
+  width: 100%;
+}
+.sample-actions,
+.sample-filter {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.sample-actions a,
+.sample-filter button {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+}
+.sample-filter {
+  gap: 6px;
+  padding-bottom: 12px;
+}
+.sample-filter button {
+  cursor: pointer;
+  border: 0;
+  border-radius: 30px;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.sample-filter button[aria-pressed="true"] {
+  background: var(--nav-active);
+  color: var(--iris);
+}
+.sample-line {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+.sample-line > a {
+  display: block;
+  color: inherit;
+  flex: 1;
+  padding: 16px 2px;
+  text-decoration: none;
+  min-width: 0;
+}
+.sample-line > a:hover {
+  background: var(--hover);
+}
+.sample-line .sample-star {
+  border: 0;
+  background: transparent;
+  padding: 12px;
+  color: var(--ink);
+}
+.sample-evidence {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: center;
+  gap: 20px;
+}
+.sample-evidence details {
+  scroll-margin: 120px;
+}
+.sample-evidence summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 600;
+}
+.sample-evidence p {
+  padding-bottom: 12px;
+}
+.sample-task {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  padding: 6px 0;
+}
+.sample-task input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 2px 0;
+  accent-color: var(--iris);
+}
+.sample-detail progress {
+  width: 100%;
+  accent-color: var(--iris);
+}
+@media (max-width: 980px) {
+  .sandbox-strip {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    padding: 5px 14px 8px;
+  }
+  .sandbox-strip strong {
+    order: 3;
+    text-align: center;
+    width: 100%;
+    font-size: 12px;
+  }
+  .sandbox-strip > div {
+    gap: 5px;
+  }
+}
+@media (max-width: 680px) {
+  .sample-evidence {
+    grid-template-columns: 1fr;
+  }
+  .role-title {
+    gap: 10px;
+  }
+  .role-title h1 {
+    font-size: 20px;
+  }
+  .role-title .monogram {
+    width: 40px;
+    height: 40px;
+  }
+  .sample-detail,
+  .sample-list {
+    padding: 16px;
+  }
+  .sample-filter {
+    gap: 2px;
+  }
+  .sample-filter button {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .stage-note {
+    padding: 14px;
+  }
+}
+@media (max-width: 380px) {
+  .sandbox-strip {
+    padding-inline: 7px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .sandbox-strip > div {
+    gap: 0;
+  }
+  .sandbox-strip .early {
+    padding: 5px 8px;
+  }
+  .sandbox-strip strong {
+    font-size: 11px;
+  }
+}
+#sandbox main > .page-title,
+#sandbox .workspace-heading .page-title {
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+#sandbox main > .page-title .secondary,
+#sandbox .workspace-heading .secondary {
+  font-size: 13px;
+  text-decoration: none;
+  background: var(--surface);
+  padding: 10px 14px;
+  box-shadow: 0 1px 5px #1d347010;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+  font-weight: 600;
+}
+#sandbox .job-panel div > span[role="status"] {
+  padding: 8px 16px 0;
+}
+#sandbox .job-panel .job-list .job-prepare [role="status"] {
+  padding: 0;
+}
+
+.sample-career {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  --orb-size: clamp(58px, 9vw, 100px);
+}
+.sample-detail .feature-actions {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+#matched-jobs {
+  scroll-margin-top: 94px;
+}
