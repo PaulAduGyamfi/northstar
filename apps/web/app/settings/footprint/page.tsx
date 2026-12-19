@@ -1,0 +1,76 @@
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { AppShell } from "../../../src/app-shell";
+import { CantReach, Unreadable } from "../../../src/cant-reach";
+import { webConfig } from "../../../src/config";
+import {
+  FOOTPRINT_INTRO,
+  FOOTPRINT_TITLE,
+  FootprintBody,
+  knownRows,
+  NEVER_VISITS,
+  nextStep,
+  summaryLine,
+} from "../../../src/footprint";
+import { Icon } from "../../../src/icons";
+import { SESSION_COOKIE } from "../../../src/session";
+import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import styles from "../profile-settings.module.css";
+import listStyles from "./footprint.module.css";
+import { SiteRow } from "./site-row";
+
+// Asked for on every request: it needs the session, and a change must show at once.
+export const dynamic = "force-dynamic";
+
+// "Where recruiters can find you" (NS-555, VIS-001/002): the profile footprint checklist, apart
+// from the profile grade's page (NS-554). Every site in priority order with its status in words
+// and a link, the ones you set up once marked. Signed out redirects to sign-in; a list that can't
+// be read says so.
+export default async function FootprintPage() {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
+  const [footprint, health] = await Promise.all([
+    readApi(deps, "/profile/footprint", FootprintBody),
+    readApi(deps, "/system/health", HealthBody),
+  ]);
+  if (footprint.kind === "signed_out") redirect("/sign-in");
+  const rows = footprint.kind === "ok" ? knownRows(footprint.body.rows) : [];
+  const next = nextStep(rows);
+  return (
+    <AppShell current="/settings/footprint" health={dotStatus(health)}>
+      <div className={styles.layout}>
+        <div className={`card ${styles.hero}`}>
+          <div className={styles.heading}>
+            <span className="icon-chip">
+              <Icon name="search" />
+            </span>
+            <h1>{FOOTPRINT_TITLE}</h1>
+          </div>
+          {footprint.kind === "unreachable" ? (
+            <CantReach />
+          ) : footprint.kind !== "ok" ? (
+            <Unreadable what="Your list of profiles" />
+          ) : (
+            <>
+              <p className="muted">{FOOTPRINT_INTRO}</p>
+              <p>
+                {summaryLine(rows)}
+                {next === null ? null : ` ${next}`}
+              </p>
+              <p className="muted">{NEVER_VISITS}</p>
+            </>
+          )}
+        </div>
+        {rows.length === 0 ? null : (
+          <ol className={listStyles.list}>
+            {rows.map((r) => (
+              <li key={r.site} className={`card ${styles.panel}`}>
+                <SiteRow row={r} />
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </AppShell>
+  );
+}

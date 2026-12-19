@@ -41,6 +41,11 @@ export const SETTINGS_GROUPS = [
         line: "People you know, so you can ask them to refer you.",
       },
       {
+        href: "/settings/footprint",
+        title: "Where recruiters can find you",
+        line: "The profiles worth having, busiest first.",
+      },
+      {
         href: "/settings/thesis",
         title: "Professional summary",
         line: "One sentence about your work, backed by your resume.",

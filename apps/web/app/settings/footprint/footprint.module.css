@@ -1,0 +1,29 @@
+/* The footprint checklist (NS-555): a plain ordered list of site cards. */
+.list {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The site's name, its status pill and the "Set up once" badge wrap on a phone. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.head h2 {
+  margin: 0;
+  min-width: 0;
+}
+
+.link {
+  margin: var(--space-2) 0 0;
+  overflow-wrap: anywhere;
+}
