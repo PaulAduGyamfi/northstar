@@ -298,6 +298,13 @@ finds the puzzle frames on the page or in an enclave, and names the one a person
 in its own document and in the page's, with nothing over it in either. Two shown side by side, or none,
 offer nothing. Ashby's rule (exactly one puzzle frame, on the page) is unchanged.
 
+## NS-565 Lever's form asked its own check before the press
+
+Lever's script sends the form by clicking a hidden submit button, so a field the browser's own
+check refuses stops the send with nothing a headless run can see. On Lever's shape the driver now
+asks that check right before the press (`form-validity.ts`). A form it refuses is not pressed, and
+the stop says each field's kind and the check's reason as fixed codes, nothing else.
+
 ## NS-543 A puzzle click its answer removes
 
 The last click on a live puzzle often makes the page remove the puzzle's frame. On a loaded machine
@@ -464,6 +471,23 @@ ADR-0092 draft was dropped.
 
 When this ships the rule approves nothing until Paul turns a site on. Paul accepted ADR-0093 as
 written.
+
+## NS-554 the Profile grade and the page that shows it (GRD-001, GRD-002)
+
+Three PRs. Slice 1 (#1422): `gradeProfile` (`packages/domain/src/profile-grade.ts`) is plain code
+over each source's newest scan. It has five weighted parts (Discoverability 25, Credibility 25,
+Consistency 20, Freshness 10, Target-role alignment 20) and a fixed, capped cost per finding code;
+in each part the caps add up to its weight. A source with no good scan loses every point its codes
+could cost, as one "check" fix. "No public repos" also takes the repo codes it rules out. Every
+lost point belongs to one fix, so the fixes' impacts add up to `100 - score`. `GET /profile/grade`
+(session, read-only) answers it. Slice 2 (#1431): Account → My profile → Profile grade
+(`/settings/profile/grade`) words the score, each part with its weight and each fix with its
+gain ("+N points", or "Up to +N points" for a check not yet run). Every finding code has words
+there, asking for exactly what its check reads, and an unknown one is left out. Slice 3 (#1434):
+the page's forms run the five checks through the `/profile/scan/*` session endpoints and say when
+each last ran. The LinkedIn data files are read in the browser and sent once, held to the API's
+limit by a parity test (`profile-grade-parity.test.ts`, which also holds the page's words to the domain's finding codes). The extension's profile check points to the page. Follow-ups: #1417
+NS-555 (GRD-003, drafted replacements), #1418 NS-556 (GRD-004, history), #1419 NS-557 (VIS-*).
 
 ## NS-564 a per-site daily limit for the built-in rule (ADR-0095, NS-551 slice 2)
 

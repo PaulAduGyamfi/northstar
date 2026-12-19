@@ -35,7 +35,15 @@ it("links to saved details and setup, showing an actual story count and missing 
     }
   });
   const page = renderToStaticMarkup(await MyProfile());
-  for (const path of ["contact", "resume", "jobs", "answers", "stories", "voice"]) {
+  for (const path of [
+    "contact",
+    "resume",
+    "jobs",
+    "answers",
+    "stories",
+    "voice",
+    "profile/grade",
+  ]) {
     expect(page).toContain(`href="/settings/${path}"`);
   }
   expect(page).toContain('href="/?setup=1#profile-setup"');
