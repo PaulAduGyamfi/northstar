@@ -1,5 +1,17 @@
 # NS-551: Autonomous receipt-verified apply (phased, canary-gated rollout)
 
+> **DESIGN SUPERSEDED (2026-12-19). Read the as-built design on branch `ns-552`, not the ADR
+> details below.** Reading the code showed the premise here was wrong: the profile rule already
+> auto-sends profile-only packages to the receipt-backed sites (`agent:profile-send` on by default),
+> so **ADR-0092 is dropped** (it would have duplicated the existing policy) and **ADR-0090's "the
+> freeze routes everything to the Copilot" premise is wrong** (Ashby and Lever already pass
+> `headlessSendSite`). The replacement is **ADR-0093** (amends ADR-0050): the profile rule sends
+> unattended **only on sites Paul admits**, via per-site opt-in switches `agent:profile-send.<site>`
+> where **no row = off**, re-checked at the Gate, by a trigger, and at the gateway before the claim.
+> Net effect: after NS-552 the rule auto-approves **nothing** until Paul turns a specific site on —
+> safer than today's on-by-default. The cap (ADR-0091) and the breaker stay separate slices. This
+> planning doc is kept for history; the authoritative spec/ADR live on `ns-552`.
+
 Status: draft (planning only — no code, nothing auto-sends until Paul accepts the ADRs below AND a
 canary passes)
 Tracker: #1405
