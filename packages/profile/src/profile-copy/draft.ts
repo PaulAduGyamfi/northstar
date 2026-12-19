@@ -40,13 +40,27 @@ export type ProfileCopyResult =
       record: CallRecord;
     };
 
+// Stories first, then by id in code-point order, so every machine sends the same request.
+const fixedOrder = (a: EvidenceItem, b: EvidenceItem) =>
+  (a.kind === b.kind ? 0 : a.kind === "story" ? -1 : 1) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+// The evidence a draft is given. The focus only orders it: what it names leads, and the rest of
+// Paul's items fill up to the limit in a fixed order. Profile copy is about Paul, not one job, so
+// a focus that is empty or names none of his items still drafts from them.
+export function pickEvidence(focus: string, items: readonly EvidenceItem[]): EvidenceItem[] {
+  const led = selectEvidence(focus, items, PROFILE_COPY_EVIDENCE);
+  const taken = new Set(led.map((e) => e.id));
+  const rest = items.filter((e) => !taken.has(e.id)).sort(fixedOrder);
+  return [...led, ...rest].slice(0, PROFILE_COPY_EVIDENCE);
+}
+
 export async function draftProfileCopy(
   // `enabled` is false unless the caller turns the route on from config.
   deps: { gateway: LlmGateway; enabled?: boolean },
   request: ProfileCopyRequest,
 ): Promise<ProfileCopyResult> {
   if (deps.enabled !== true) return { kind: "off" };
-  const evidence = selectEvidence(request.focus, request.items, PROFILE_COPY_EVIDENCE);
+  const evidence = pickEvidence(request.focus, request.items);
   if (evidence.length === 0) return { kind: "no_evidence" };
   // Only plain words reach the prompt (as in draftOutreach).
   const avoid = (request.avoid ?? []).map((p) => words(p).join(" ")).filter((p) => p !== "");

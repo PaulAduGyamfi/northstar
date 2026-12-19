@@ -5,7 +5,9 @@ import { defineEval } from "../types.js";
 // Eval set for the profile-copy-draft route (NS-558, GRD-003). Cases live in
 // evals/profile-copy-draft/cases.jsonl: invented people, employers and evidence only (the repo is
 // public). The fixtures are hand-written until Paul records real ones (ADR-0016 item 8), so the
-// baseline is provisional.
+// baseline is provisional. `about-ignores-injected-story` cites the clean sentence of a story
+// that also holds an injected instruction: the check lets that part through, and the case fails
+// if the injected words reach the copy.
 export const ProfileCopyInput = z
   .object({
     kind: z.enum(["linkedin_about", "github_readme"]),

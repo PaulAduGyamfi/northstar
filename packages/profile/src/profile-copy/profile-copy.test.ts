@@ -76,7 +76,7 @@ describe("validateProfileCopy (NS-558, GRD-003)", () => {
     expect(JSON.stringify(check.failures)).not.toContain("merchants");
   });
 
-  it("refuses a commitment or link its quotes don't hold", () => {
+  it("refuses a link its quotes don't hold", () => {
     const draft = {
       sentences: [
         GOOD.sentences[0] as ProfileCopyDraft["sentences"][number],
@@ -111,6 +111,50 @@ describe("validateProfileCopy (NS-558, GRD-003)", () => {
       sentence: 0,
       problem: "the sentence has a hidden or unusual space",
     });
+  });
+
+  it("refuses a commitment word its quotes don't hold", () => {
+    const draft = {
+      sentences: [
+        GOOD.sentences[0] as ProfileCopyDraft["sentences"][number],
+        {
+          text: "I wrote the on-call runbook for the payments team and am available now.",
+          cites: [cite("a-runbook", "on-call runbook for the payments team")],
+        },
+        GOOD.sentences[2] as ProfileCopyDraft["sentences"][number],
+      ],
+    };
+    const check = validateProfileCopy(draft, EVIDENCE, "linkedin_about");
+    expect(check.ok).toBe(false);
+    if (check.ok) return;
+    expect(check.failures).toContainEqual({
+      sentence: 1,
+      problem: expect.stringContaining("commitment word"),
+    });
+  });
+
+  it("refuses copy over each kind's word limit, in few sentences", () => {
+    // One 37-word sentence, repeated: within the sentence counts, over each word limit (111, 185).
+    const long = {
+      text: "I built the card payments flow at Globex for 12 merchants and I wrote the on-call runbook for the payments team and I led the incident review after a billing outage and cut repeat pages in half.",
+      cites: [
+        cite("a-payments", "card payments flow at Globex for 12 merchants"),
+        cite("a-runbook", "on-call runbook for the payments team"),
+        cite(
+          "s-outage",
+          "Led the incident review after a billing outage and cut repeat pages in half",
+        ),
+      ],
+    };
+    const readme = { sentences: [long, long, long] };
+    const about = { sentences: [long, long, long, long, long] };
+    expect([
+      validateProfileCopy(readme, EVIDENCE, "github_readme"),
+      validateProfileCopy(about, EVIDENCE, "linkedin_about"),
+    ]).toEqual([
+      { ok: false, failures: [{ sentence: null, problem: "more than 110 words" }] },
+      { ok: false, failures: [{ sentence: null, problem: "more than 160 words" }] },
+    ]);
   });
 
   it("holds each kind to its own number of sentences and words", () => {
@@ -163,14 +207,35 @@ describe("draftProfileCopy (NS-558, GRD-003)", () => {
     expect(gateway.calls).toEqual([]);
   });
 
-  it("drafts nothing without evidence that fits the focus", async () => {
+  it("drafts nothing when Paul has no stories or resume lines", async () => {
+    const gateway = fakeGateway({ kind: "Ok", output: GOOD });
+    const result = await draftProfileCopy({ gateway, enabled: true }, { ...REQUEST, items: [] });
+    expect(result).toEqual({ kind: "no_evidence" });
+    expect(gateway.calls).toEqual([]);
+  });
+
+  it("drafts from Paul's evidence when the focus is empty or names none of it", async () => {
+    for (const focus of ["", "Gardening and pottery"]) {
+      const gateway = fakeGateway({ kind: "Ok", output: GOOD });
+      const result = await draftProfileCopy({ gateway, enabled: true }, { ...REQUEST, focus });
+      expect(result.kind).toBe("drafted");
+      if (result.kind !== "drafted") continue;
+      // Stories first, then by id: the same request every time.
+      expect(result.evidence).toEqual(["s-outage", "a-payments", "a-runbook"]);
+    }
+  });
+
+  it("leads with the evidence the focus names, then adds the rest up to the limit", async () => {
     const gateway = fakeGateway({ kind: "Ok", output: GOOD });
     const result = await draftProfileCopy(
       { gateway, enabled: true },
-      { ...REQUEST, focus: "Gardening and pottery" },
+      { ...REQUEST, focus: "runbook" },
     );
-    expect(result).toEqual({ kind: "no_evidence" });
-    expect(gateway.calls).toEqual([]);
+    expect(result.kind === "drafted" && result.evidence).toEqual([
+      "a-runbook",
+      "s-outage",
+      "a-payments",
+    ]);
   });
 
   it("returns a checked draft with the evidence it was given", async () => {
