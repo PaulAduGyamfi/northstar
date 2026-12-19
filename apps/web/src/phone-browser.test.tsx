@@ -6,8 +6,10 @@ import { chromium } from "playwright-core";
 import postcss from "postcss";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { JobDescription } from "../app/jobs/[id]/job-description";
 import { JobListItem } from "../app/jobs/job-list-item";
 import { ApplicationsView } from "../app/pipeline/applications-view";
+import { NO_DESCRIPTION } from "./job-page";
 import { deadProxy } from "./test/dead-proxy.js";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -55,6 +57,71 @@ it("keeps every Applications switch inside the phone without sideways scrolling"
         expect(sizes.end).toBeLessThanOrEqual(width);
         expect(sizes.switchWidth).toBeLessThanOrEqual(sizes.available);
       }
+    }
+  } finally {
+    await browser.close();
+  }
+}, 30000);
+
+it("keeps short and missing job descriptions simple", () => {
+  expect(renderToStaticMarkup(<JobDescription lines={[]} />)).toContain(NO_DESCRIPTION);
+  expect(
+    renderToStaticMarkup(<JobDescription lines={["Requirements", "First aid training."]} />),
+  ).not.toContain("<nav");
+});
+
+it("lets readers jump between job sections by keyboard on phones and desktop", async () => {
+  const styles = await webStyles();
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
+  try {
+    const page = await browser.newPage({ offline: true });
+    page.setDefaultTimeout(3000);
+    const html = renderToStaticMarkup(
+      <JobDescription
+        lines={[
+          "What you’ll do",
+          "•Plan events •Coordinate schedules",
+          "Benefits",
+          "<em>Training</em>",
+          "Work schedule",
+          "x".repeat(200),
+          "Benefits",
+          "Paid time off.",
+        ]}
+      />,
+    );
+    await page.route("https://example.com/jobs/1", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><style>${styles}</style><main class="page"><div class="card job-page">${html}</div></main>`,
+      }),
+    );
+    await page.goto("https://example.com/jobs/1");
+    expect(await page.getByRole("listitem").count()).toBe(2);
+    expect(await page.locator(".job-description em").count()).toBe(0);
+    expect(await page.getByText("<em>Training</em>").isVisible()).toBe(true);
+    const summary = page.locator(".job-reader summary");
+    const links = page.getByRole("link", { name: "Benefits" });
+    for (const width of [320, 390, 860, 1280]) {
+      await page.setViewportSize({ width, height: 720 });
+      const mobile = width < 860;
+      expect(await summary.isVisible()).toBe(mobile);
+      if (mobile) {
+        await summary.press("Enter");
+        expect(await summary.evaluate((el) => getComputedStyle(el, "::before").content)).toBe(
+          "none",
+        );
+      }
+      expect(await links.count()).toBe(2);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await links.last().press("Enter");
+      await page.locator("h3:target:focus").waitFor();
+      expect(await page.locator("h3:target + p").textContent()).toBe("Paid time off.");
+      await page.getByRole("link", { name: "Back to the description" }).press("Enter");
+      await page.locator("#about-the-job:target:focus").waitFor();
+      if (mobile) await summary.press("Enter");
     }
   } finally {
     await browser.close();

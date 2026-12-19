@@ -6,14 +6,11 @@ import { rowPill } from "../../../src/activity-feed";
 import { AppShell } from "../../../src/app-shell";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
-import { parseJobDescription, type TextSegment } from "../../../src/job-description";
 import { JobGrade } from "../../../src/job-grade";
 import {
   BACK_TO_JOBS,
-  DESCRIPTION_HEADING,
   JobDetailBody,
   jobPageView,
-  NO_DESCRIPTION,
   OPEN_POSTING,
   SEE_APPLICATION,
 } from "../../../src/job-page";
@@ -32,24 +29,13 @@ import { RefreshWhileWorking } from "../../refresh-while-working";
 import { WarmPathsCard } from "../../warm-paths";
 import { DuplicateNotice } from "../duplicate-notice";
 import { QueueButton } from "../queue-button";
+import { JobDescription } from "./job-description";
 import { JobResume } from "./job-resume";
 
 // Asked for on every request: a new score or application shows at once, behind Paul's session.
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-function renderSegments(segments: readonly TextSegment[]) {
-  return segments.map((seg, i) =>
-    seg.strong ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: fixed inline segment order
-      <strong key={i}>{seg.text}</strong>
-    ) : (
-      // biome-ignore lint/suspicious/noArrayIndexKey: fixed inline segment order
-      <span key={i}>{seg.text}</span>
-    ),
-  );
-}
 
 // One job's own page (the job queue, slice 1): what the job is, what it pays when the posting
 // says, where, how well it fits and why, its description formatted as plain structured text, the
@@ -94,7 +80,6 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     ? !app.openFailure && (watchPickup(app) || isWorking(app.progress))
     : retryStatusRead(timeline) ||
       (found.kind === "ok" && found.body.application?.status === "submitting");
-  const blocks = job ? parseJobDescription(job.description) : [];
   return (
     <AppShell current="/jobs" health={dotStatus(health)}>
       <Link href="/jobs" className="settings-back">
@@ -207,53 +192,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
               </h2>
               <JobResume jobId={id} jobTitle={job.title} />
             </section>
-            <section className="detail-section" aria-labelledby="about-the-job">
-              <h2 id="about-the-job">{DESCRIPTION_HEADING}</h2>
-              {blocks.length === 0 ? (
-                <p className="muted">{NO_DESCRIPTION}</p>
-              ) : (
-                <div className="job-description">
-                  {blocks.map((block, i) => {
-                    if (block.kind === "heading") {
-                      return (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered posting blocks
-                        <h3 key={i} className="job-desc-heading">
-                          {block.text}
-                        </h3>
-                      );
-                    }
-                    if (block.kind === "bullets") {
-                      return (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered posting blocks
-                        <ul key={i} className="job-desc-list">
-                          {block.items.map((item, j) => (
-                            // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered items
-                            <li key={j}>{renderSegments(item)}</li>
-                          ))}
-                        </ul>
-                      );
-                    }
-                    if (block.kind === "numbered") {
-                      return (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered posting blocks
-                        <ol key={i} className="job-desc-ol">
-                          {block.items.map((item, j) => (
-                            // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered items
-                            <li key={j}>{renderSegments(item)}</li>
-                          ))}
-                        </ol>
-                      );
-                    }
-                    return (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered posting blocks
-                      <p key={i} className="job-desc-p">
-                        {renderSegments(block.segments)}
-                      </p>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+            <JobDescription lines={job.description} />
           </>
         ) : found.kind === "error" && found.status === 404 ? (
           <p className="muted">That job doesn't exist.</p>
