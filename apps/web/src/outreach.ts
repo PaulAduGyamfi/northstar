@@ -150,3 +150,60 @@ export function addBody(
 // Said before an opt-out acts: it can't be undone (ADR-0085 item 5).
 export const OPT_OUT_WARNING =
   "Northstar will never draft a note to this address again, for any job. This can't be undone.";
+
+// "Draft a note" (NS-538 slice 4b-4): offered only while the API says drafting is on
+// (`GET /outreach/drafting`), never for a person who opted out or an application that ended.
+export const DraftingBody = z.object({ on: z.boolean() });
+export const DRAFT_LABEL = "Draft a note";
+// How long the press waits for an answer: one model attempt's limit (two minutes) and a little
+// more. The model's own retries can take longer, and then the note may still arrive after the page
+// stops waiting: DRAFT_TIMED_OUT says so. A second press gets `busy` or `already_waiting`, never a
+// second note.
+export const DRAFT_TIMEOUT_MS = 130_000;
+
+// Said when the page stopped waiting: the note may still arrive in To approve, never here.
+export const DRAFT_TIMED_OUT =
+  "No answer in time. The note may still arrive in To approve, so look there before you try again.";
+
+// The answer to "Draft a note", by the API's code; never the code itself.
+export function draftWords(code: string | null): string {
+  switch (code) {
+    case "drafted":
+      return "Drafted. The note waits in To approve. Nothing is sent.";
+    case "already_waiting":
+      return "A note to this person already waits in To approve.";
+    case "opted_out":
+      return "This person asked not to be written to, so no note was drafted.";
+    case "ended":
+      return "This application has ended, so no note was drafted.";
+    case "daily_limit":
+      return "You've reached today's limit of notes. Try again tomorrow.";
+    case "no_evidence":
+      return "Add a story or your resume first. A note needs something you did to point to.";
+    case "not_drafted":
+      return "Northstar couldn't draft a note your stories back up. Nothing was saved.";
+    case "off":
+    case "paused":
+      return "Drafting notes is paused right now. Nothing was saved.";
+    case "busy":
+      return "A note is already being drafted. Wait a moment, then try again.";
+    case "not_found":
+      return "This person is no longer on the list. Reload the page.";
+    default:
+      return "That didn't work. Try again.";
+  }
+}
+
+// The request id a good "Draft a note" answered with, or null for any other answer.
+export function draftedRequest(ok: boolean, reply: unknown): string | null {
+  if (!ok || typeof reply !== "object" || reply === null) return null;
+  const id = (reply as Record<string, unknown>).requestId;
+  return typeof id === "string" ? id : null;
+}
+
+// To approve, opened on the drafted note, built from a checked id only.
+export function draftedHref(requestId: string): string | null {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(requestId)
+    ? `/approvals?request=${requestId}`
+    : null;
+}

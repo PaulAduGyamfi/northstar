@@ -7,6 +7,12 @@ import {
   addBody,
   addProblem,
   addWords,
+  DRAFT_LABEL,
+  DRAFT_TIMED_OUT,
+  DRAFT_TIMEOUT_MS,
+  draftedHref,
+  draftedRequest,
+  draftWords,
   FORGET_WARNING,
   forgetWords,
   OPT_OUT_WARNING,
@@ -27,15 +33,20 @@ export function OutreachPeople({
   applicationId,
   targets,
   ended,
+  canDraft,
 }: {
   applicationId: string;
   targets: Target[];
   // The application ended: people can still be opted out or forgotten, but none added.
   ended: boolean;
+  // The API drafts notes (slice 4b-4): only then is "Draft a note" offered.
+  canDraft: boolean;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The drafted note's place in To approve, after a good "Draft a note".
+  const [draftedAt, setDraftedAt] = useState<string | null>(null);
   const [confirmForget, setConfirmForget] = useState<string | null>(null);
   const [confirmOptOut, setConfirmOptOut] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -45,30 +56,47 @@ export function OutreachPeople({
     email: "",
   });
 
-  async function post(path: string, body: unknown, words: (code: string | null) => string) {
+  async function post(
+    path: string,
+    body: unknown,
+    words: (code: string | null) => string,
+    timeoutMs?: number,
+  ) {
     setBusy(true);
     setMessage(null);
+    setDraftedAt(null);
     try {
-      const res = await apiFetch(path, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const res = await apiFetch(
+        path,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+        fetch,
+        timeoutMs,
+      );
       const reply = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       const code = res.ok
         ? typeof reply?.result === "string"
           ? reply.result
           : reply?.forgotten === true
             ? "forgotten"
-            : "added"
+            : draftedRequest(res.ok, reply) !== null
+              ? "drafted"
+              : "added"
         : typeof reply?.error === "string"
           ? reply.error
           : null;
       setMessage(words(code));
+      const drafted = draftedRequest(res.ok, reply);
+      if (drafted !== null) setDraftedAt(draftedHref(drafted));
       if (res.ok) router.refresh();
       return res.ok;
     } catch (caught) {
-      setMessage(isTimeout(caught) ? TIMED_OUT_MESSAGE : words(null));
+      // A draft that ran out of time may still be filed: say where it would show.
+      const timedOut = words === draftWords ? DRAFT_TIMED_OUT : TIMED_OUT_MESSAGE;
+      setMessage(isTimeout(caught) ? timedOut : words(null));
       return false;
     } finally {
       setBusy(false);
@@ -103,6 +131,24 @@ export function OutreachPeople({
                 </p>
               ))}
               <div className="preview-actions">
+                {canDraft && !ended && !t.optedOut ? (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    aria-label={`${DRAFT_LABEL} to ${t.firstName} ${t.lastName}`}
+                    onClick={() =>
+                      void post(
+                        "/api/outreach/draft",
+                        { targetId: t.id },
+                        draftWords,
+                        DRAFT_TIMEOUT_MS,
+                      )
+                    }
+                  >
+                    {DRAFT_LABEL}
+                  </button>
+                ) : null}
                 {!t.optedOut && confirmOptOut === t.id ? (
                   <>
                     <span role="status">{OPT_OUT_WARNING}</span>
@@ -218,6 +264,11 @@ export function OutreachPeople({
         </form>
       ) : null}
       {message ? <p role="status">{message}</p> : null}
+      {draftedAt ? (
+        <a className="link-arrow" href={draftedAt}>
+          See it in To approve
+        </a>
+      ) : null}
     </section>
   );
 }

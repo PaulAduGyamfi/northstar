@@ -3,6 +3,11 @@ import {
   addBody,
   addProblem,
   addWords,
+  DRAFT_TIMED_OUT,
+  DraftingBody,
+  draftedHref,
+  draftedRequest,
+  draftWords,
   FORGET_WARNING,
   forgetWords,
   GUESS_WARNING,
@@ -169,5 +174,69 @@ describe("addBody (NS-538 slice 4b-2)", () => {
     expect(OPT_OUT_WARNING).toBe(
       "Northstar will never draft a note to this address again, for any job. This can't be undone.",
     );
+  });
+});
+
+describe("drafting a note (NS-538 slice 4b-4)", () => {
+  it("words every answer of the drafting route, never its code", () => {
+    const codes = [
+      "drafted",
+      "already_waiting",
+      "opted_out",
+      "ended",
+      "daily_limit",
+      "no_evidence",
+      "not_drafted",
+      "off",
+      "paused",
+      "busy",
+      "not_found",
+      "unavailable",
+      null,
+    ];
+    expect(codes.map(draftWords)).toEqual([
+      "Drafted. The note waits in To approve. Nothing is sent.",
+      "A note to this person already waits in To approve.",
+      "This person asked not to be written to, so no note was drafted.",
+      "This application has ended, so no note was drafted.",
+      "You've reached today's limit of notes. Try again tomorrow.",
+      "Add a story or your resume first. A note needs something you did to point to.",
+      "Northstar couldn't draft a note your stories back up. Nothing was saved.",
+      "Drafting notes is paused right now. Nothing was saved.",
+      "Drafting notes is paused right now. Nothing was saved.",
+      "A note is already being drafted. Wait a moment, then try again.",
+      "This person is no longer on the list. Reload the page.",
+      "That didn't work. Try again.",
+      "That didn't work. Try again.",
+    ]);
+  });
+
+  it("reads a drafted note only from a good answer carrying a request id", () => {
+    expect([
+      draftedRequest(true, { requestId: "44444444-4444-4444-8444-444444444444" }),
+      draftedRequest(true, { id: "44444444-4444-4444-8444-444444444444" }),
+      draftedRequest(false, { requestId: "44444444-4444-4444-8444-444444444444" }),
+      draftedRequest(true, null),
+    ]).toEqual(["44444444-4444-4444-8444-444444444444", null, null, null]);
+  });
+
+  it("says a timed-out draft may still arrive in To approve", () => {
+    expect(DRAFT_TIMED_OUT).toBe(
+      "No answer in time. The note may still arrive in To approve, so look there before you try again.",
+    );
+  });
+
+  it("links to the drafted note in To approve only from a checked id", () => {
+    expect([
+      draftedHref("44444444-4444-4444-8444-444444444444"),
+      draftedHref("../settings"),
+    ]).toEqual(["/approvals?request=44444444-4444-4444-8444-444444444444", null]);
+  });
+
+  it("reads whether drafting is on as a yes or no only", () => {
+    expect([
+      DraftingBody.safeParse({ on: true }).success,
+      DraftingBody.safeParse({ on: "yes" }).success,
+    ]).toEqual([true, false]);
   });
 });

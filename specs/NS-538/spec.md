@@ -78,6 +78,9 @@ diagnostics.
    drafts use, builds the subject in code (`noteSubject`), cites only the ids the note cites, and
    files through `fileOutreachDraft`. An opted-out person or an ended application costs no model
    call; a failed check files nothing; every outcome is a fixed code.
+   Built in 4b-4: the application page's "Draft a note" per person (`outreach-people.tsx`), shown
+   only while drafting is on, the person hasn't opted out and the application is open; its answer
+   in words (`draftWords`) with a link to the note in To approve.
    Originally: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
 
