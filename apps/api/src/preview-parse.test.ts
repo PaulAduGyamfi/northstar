@@ -46,8 +46,8 @@ describe("the preview's parse process", () => {
   });
 
   it("refuses a small PDF that inflates past its memory, outside V8's heap", async () => {
-    // 400 MB of page text in a file of under a megabyte, behind a comment a text scan would miss.
-    const bomb = deflateSync(Buffer.alloc(400 * 1024 * 1024, 0x20), { level: 9 });
+    // 160 MB of page text in a small file, behind a comment a text scan would miss.
+    const bomb = deflateSync(Buffer.alloc(160 * 1024 * 1024, 0x20), { level: 9 });
     const bytes = Buffer.concat([
       Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"),
       Buffer.from("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"),
@@ -64,6 +64,20 @@ describe("the preview's parse process", () => {
       { ok: false },
     ]);
   }, 30_000);
+
+  it("lets the process write no core dump, and starts it outside the API's own folder", async () => {
+    const parse = createPreviewParser(
+      PARSE_LIMITS,
+      fake(
+        'const core = require("node:fs").readFileSync("/proc/self/limits", "utf8").split("\\n").find((l) => l.startsWith("Max core file size")).split(/\\s{2,}/).slice(1, 3).join(); process.stdout.write(JSON.stringify({ ok: true, text: core + " " + process.cwd(), pages: 0 }));',
+      ),
+    );
+    expect(await parse({ kind: "pdf", bytes: one })).toEqual({
+      ok: true,
+      text: `0,0 ${tmpdir()}`,
+      pages: 0,
+    });
+  });
 
   it("refuses a parse that runs past its wall clock", async () => {
     const parse = createPreviewParser(

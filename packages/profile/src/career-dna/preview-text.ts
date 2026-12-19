@@ -2,7 +2,7 @@ import { readPdf, resumeBytesToText } from "../text.js";
 import { capPreviewText } from "./preview.js";
 
 // A stranger's uploaded resume as text for the public preview (NS-540, ADR-0086 item 3). It runs
-// inside the API's parse worker, with that worker's memory and time limits. Nothing here is
+// inside the API's parse process, under its memory, CPU and time limits. Nothing here is
 // stored or logged, and a refusal never says why: every failure is the same `unreadable`.
 
 // The most PDF pages read for a stranger (Paul's own limit of 20 is unchanged).

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { PREVIEW_MAX_BYTES, type PreviewText } from "@northstar/profile";
 import { z } from "zod";
@@ -6,7 +7,8 @@ import { z } from "zod";
 // Parses a stranger's resume in its own process (NS-540, ADR-0086 item 3), never in the API's.
 // pdf.js inflates streams and decodes images into buffers outside V8's heap, so a heap limit
 // alone never bounds it: a 1 MB PDF reached 2.2 GB. The process runs under `prlimit` with a hard
-// cap on its data memory, which counts those buffers, plus V8's own heap cap, a CPU limit and a
+// cap on its data memory, which counts those buffers, plus V8's own heap cap, a CPU limit, no
+// core dump (a killed parse would otherwise write the stranger's file to disk) and a
 // 5-second wall clock (SIGKILL), one parse at a time, with an empty environment. A parse that
 // crashes, hits a limit, runs out of time or can't start is the same `{ ok: false }` (the
 // endpoint's `unreadable`). Where `prlimit` is missing nothing is parsed (like the OCR in
@@ -87,6 +89,8 @@ function parseOnce(
       [
         `--data=${limits.dataBytes}`,
         `--cpu=${limits.cpuSeconds}`,
+        // A parse killed by a limit dumps core by default, and the dump holds the file.
+        "--core=0",
         "--",
         process.execPath,
         ...command.node(input.kind),
@@ -98,6 +102,8 @@ function parseOnce(
         maxBuffer: MAX_ANSWER_BYTES,
         // No secret reaches the process that reads untrusted bytes: only where to find prlimit.
         env: { PATH: "/usr/bin:/bin" },
+        // Never the API's own folder (it may be the checkout): anything left lands in tmp.
+        cwd: tmpdir(),
       },
       (error, stdout) => {
         // Any failure (no prlimit, a limit hit, a crash, the clock) is the same refusal.
