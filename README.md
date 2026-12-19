@@ -350,3 +350,7 @@ CI also runs repository scans, boundary and parity tests, replay evaluations and
 <div align="center">
   <sub>Built with care under the <a href="LICENSE">Apache-2.0 License</a>. Public repository — all screenshots and fixtures use 100% synthetic data.</sub>
 </div>
+
+### Cross-industry evidence
+
+[ADR-0095](docs/adr/0095-unified-growth-evidence.md) describes the shared evidence format. A source proposes skills. You choose which ones count. The format is independent of locked résumé facts and permission to send applications.
