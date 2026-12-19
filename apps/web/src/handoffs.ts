@@ -99,7 +99,7 @@ export function handoffPrompt(card: HandoffCard): string {
   if (card.kind === "account") return "Sign in on the job site to finish.";
   if (card.kind === "code") return "Use the code or link in your email.";
   if (card.kind === "person_check") return "Show the job site you’re a person.";
-  if (card.checkSubmission && card.kind === "maybe_sent") return "No receipt yet.";
+  if (card.checkSubmission && card.kind === "maybe_sent") return "No receipt yet";
   return card.reason ? stopReasonSummary(card.reason, card.diagnosticSteps) : card.title;
 }
 
@@ -198,14 +198,13 @@ export const FORWARD_WORDS = {
   verified: "I've verified it, try again",
   openSite: "Open the site",
   retry: "Try again now",
-  wentThrough: "It went through",
-  notSent: "It didn't go through, prepare it again",
+  wentThrough: "Mark as sent",
+  notSent: "Prepare again",
   submitted: "I submitted it",
   confirm: "Yes, prepare it again",
   cancel: "Not yet",
-  // Said beside the button and again before it acts: Paul may be wrong about a send.
-  notSentWarning:
-    "Check the site or your email before you send it again. If it did go through, this sends a second application.",
+  // Keep the duplicate risk visible even before the user opens the confirmation.
+  notSentWarning: "Check the site or your email to avoid applying twice.",
   retryAfter:
     "Northstar will try now or at the next pass if busy. You’ll review it before it goes out.",
 } as const;
@@ -267,7 +266,7 @@ export function cardActions(input: {
 
 // One main step on a card (NS-432): the first of `cardActions`, which moves it forward. The rest
 // go under "Other options". A card that may have gone out (a "didn't go through" retry) keeps every
-// step and its checks in view: hiding "It went through" or the page to check would leave the
+// step and its checks in view: hiding "Mark as sent" or the page to check would leave the
 // step that can send a second application as the only one shown.
 export const OTHER_OPTIONS = "Other options";
 export function splitActions(actions: readonly CardAction[]): {

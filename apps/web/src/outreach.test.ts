@@ -21,6 +21,7 @@ import {
   optOutWords,
   outcomeLines,
   outcomeWords,
+  PEOPLE_INTRO,
   SHOW_NOTE_FIRST,
   targetLines,
   VERIFIED_LINE,
@@ -98,6 +99,12 @@ describe("targetLines (NS-538 slice 4b-2)", () => {
 });
 
 describe("the people form's words (NS-538 slice 4b-2)", () => {
+  it("states the company limit and makes clear that approval only creates a draft", () => {
+    expect(PEOPLE_INTRO).toBe(
+      "Add up to two people per company. Notes you approve go to Gmail drafts. Nothing is sent.",
+    );
+  });
+
   it("words each answer of adding someone, and never shows a code", () => {
     expect(
       [
