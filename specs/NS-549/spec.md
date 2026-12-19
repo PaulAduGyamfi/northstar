@@ -1,11 +1,11 @@
 # NS-549: An explicit two-signal submission-proof verdict (VECTRA Phase 1)
 
-Status: draft, waiting on Paul's plan approval and ADR-0088 (Proposed,
+Status: approved (Paul, 2026-12-19); ADR-0088 Accepted as written (
 [docs/adr/0088-two-signal-submission-proof-verdict.md](../../docs/adr/0088-two-signal-submission-proof-verdict.md));
 build also waits for `packages/gateways` and `packages/db` to be free of other work
 Requirements: APPLY-006, APPLY-008 (network success alone is insufficient), RES-006, OBS-004,
 OBV-001
-Rules that apply: ADR-0088 (Proposed, this ticket), ADR-0059 (Accepted: "Network success alone is
+Rules that apply: ADR-0088 (Accepted, this ticket), ADR-0059 (Accepted: "Network success alone is
 never proof"), ADR-0061, ADR-0002, ADR-0016 item 6; NS-436, NS-427, NS-529; `.claude/rules/gateways.md`,
 `.claude/rules/db.md`, `.claude/rules/ticket-rules.md`; parent #1388
 (`specs/vectra-architecture.md` §4 Phase 1 item 2 on branch `vectra-step1-audit`)
@@ -89,10 +89,6 @@ inferring it.
 - A stored per-lock column set (unless Paul chooses it in ADR-0088).
 - The evidence export (Phase 1 item 3).
 
-## Open questions (Paul, through ADR-0088)
-1. Should the proof code live in the existing event payloads (proposed), or in a new append-only
-   column set on the submission (a migration)?
-2. Should the Greenhouse embed keep its 2xx as a necessary condition inside its DOM check
-   (proposed), or drop it?
-3. Should `verdictFor` stay two-state now (proposed), leaving a third `pending` state for a later
-   receipt-wait ticket?
+## Open questions
+None: Paul accepted ADR-0088 as written (the proof code in existing event payloads, the Greenhouse
+embed's 2xx kept as a precondition, two states now).

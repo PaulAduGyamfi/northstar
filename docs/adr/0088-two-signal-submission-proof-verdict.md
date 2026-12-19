@@ -1,6 +1,6 @@
 # ADR-0088 — One two-signal submission-proof verdict; the network is a span signal only
 
-**Status:** Proposed · **Date:** 2026-12-19 · **Needs:** Paul (ADR-0016 item 6) ·
+**Status:** Accepted as written (Paul, 2026-12-19: "Yes" to the NS-549 plan and this record; all three open questions settled as proposed) · **Date:** 2026-12-19 ·
 **Builds on:** ADR-0059 (Accepted, unchanged: "Network success alone is never proof"), ADR-0061
 
 ## Context
@@ -70,7 +70,7 @@ asks for an explicit submission-proof record.
 - It touches `packages/gateways` and `packages/db` (event payloads only), so it is built when those
   are free of other work.
 
-## Open questions for Paul
-1. The proof code in event payloads (item 4), or a new column set?
-2. Keep the Greenhouse embed's 2xx precondition (item 2)?
-3. Two states now, `pending` later (item 6)?
+## Settled on acceptance
+1. The proof code goes in the existing event payloads (item 4); no new column set.
+2. The Greenhouse embed keeps its 2xx as a precondition inside its DOM check (item 2).
+3. Two states now; a `pending` state waits for its own ticket and ADR (item 6).
