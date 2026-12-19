@@ -26,7 +26,7 @@ import type {
   writeReplyDraft,
 } from "@northstar/gateways";
 import type { CallGuard } from "@northstar/llm";
-import type { DraftsRunDeps, DraftWriter } from "./drafts.js";
+import { type DraftsRunDeps, type DraftWriter, LETTER_KINDS } from "./drafts.js";
 import type { PrepWriteDeps } from "./prep.js";
 
 // The stored records the two writers use (NS-415 slice 3): the same for `funnel drafts`,
@@ -49,11 +49,14 @@ export function storedDraftsDeps(db: Db, candidateId: CandidateId): Omit<DraftsR
         ...o,
       })),
     ],
-    letters: () => readDeadLetterKeys(db, candidateId, "mail.draft_write"),
+    letters: async () => [
+      ...(await readDeadLetterKeys(db, candidateId, "mail.draft_write")),
+      ...(await readDeadLetterKeys(db, candidateId, "mail.outreach_draft")),
+    ],
     recordLetter: async (reply, reason, key) => {
       const saved = await recordDeadLetter(db, {
         candidateId,
-        kind: "mail.draft_write",
+        kind: LETTER_KINDS[reply.kind],
         subject: `approval_decision:${reply.decisionId}`,
         reasonCode: reason,
         attempts: 1,

@@ -16,7 +16,8 @@ export const DRAFT_CLAIM_LEASE_MS = 5 * 60_000;
 
 // The claim's answer, shared with the gateway's MailPorts (packages/gateways imports this type).
 export type DraftClaim =
-  | { state: "new" }
+  // `attempt` (NS-538): the attempt this claim took, so a run marks only its own.
+  | { state: "new"; attempt?: number }
   | { state: "done"; draftMessageId: string }
   | { state: "in_progress"; retryAt: Date }
   | { state: "unknown" };

@@ -33,11 +33,11 @@ const claim = () => claimOutreachDraft(db, candidateId, DECISION);
 async function letterRetriedByPaul(): Promise<void> {
   const letter = await recordDeadLetter(db, {
     candidateId,
-    kind: "mail.draft_write",
+    kind: "mail.outreach_draft",
     subject: `approval_decision:${DECISION}`,
     reasonCode: "draft_outcome_unknown",
     attempts: 1,
-    idempotencyKey: `mail.draft_write:${DECISION}:0`,
+    idempotencyKey: `mail.outreach_draft:${DECISION}:1`,
   });
   if (!letter.ok) throw new Error(letter.error.field);
   const resolved = await resolveDeadLetter(db, {
@@ -52,7 +52,7 @@ async function letterRetriedByPaul(): Promise<void> {
 describe("claimOutreachDraft (NS-538)", () => {
   it("takes the first claim, and a second caller waits while it is live", async () => {
     expect([await claim(), await claim()]).toEqual([
-      { state: "new" },
+      { state: "new", attempt: 1 },
       { state: "in_progress", retryAt: new Date(T0.getTime() + 5 * 60_000) },
     ]);
   });
@@ -71,9 +71,9 @@ describe("claimOutreachDraft (NS-538)", () => {
 
   it("claims afresh after an attempt the writer marked as writing nothing", async () => {
     await claim();
-    await markNothingWritten(db, candidateId, DECISION);
+    await markNothingWritten(db, candidateId, DECISION, 1);
     await lapse(1);
-    expect(await claim()).toEqual({ state: "new" });
+    expect(await claim()).toEqual({ state: "new", attempt: 2 });
   });
 
   it("claims afresh once Paul presses Try again on the can't-tell letter", async () => {
@@ -81,7 +81,7 @@ describe("claimOutreachDraft (NS-538)", () => {
     await lapse(1);
     await claim();
     await letterRetriedByPaul();
-    expect(await claim()).toEqual({ state: "new" });
+    expect(await claim()).toEqual({ state: "new", attempt: 2 });
   });
 
   it("is in doubt again after a new attempt that ends with no outcome, even after Paul's Try again", async () => {
@@ -95,10 +95,21 @@ describe("claimOutreachDraft (NS-538)", () => {
     expect(await claim()).toEqual({ state: "unknown" });
   });
 
+  it("never lets a late run's mark clear a newer run's attempt", async () => {
+    await claim();
+    await markNothingWritten(db, candidateId, DECISION, 1);
+    await lapse(1);
+    await claim();
+    // The first run, late, marks its own attempt again; the second attempt stays in doubt.
+    await markNothingWritten(db, candidateId, DECISION, 1);
+    await lapse(2);
+    expect(await claim()).toEqual({ state: "unknown" });
+  });
+
   it("marks an attempt once however often it is marked", async () => {
     await claim();
-    await markNothingWritten(db, candidateId, DECISION);
-    await markNothingWritten(db, candidateId, DECISION);
+    await markNothingWritten(db, candidateId, DECISION, 1);
+    await markNothingWritten(db, candidateId, DECISION, 1);
     const rows = (await db.execute(
       `select count(*)::int as n from domain_event where type = 'outreach.draft_not_written'`,
     )) as unknown as { rows: { n: number }[] };

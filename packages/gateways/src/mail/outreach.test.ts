@@ -48,6 +48,8 @@ type Options = {
   // The note read again after the claim (an opt-out or Forget in between gives null).
   noteAfterClaim?: ReturnType<typeof stored> | null;
   ledger?: ReturnType<typeof fakeLedger>;
+  // The run's clock (writeOutreachDraft's budget).
+  clock?: () => number;
 };
 
 function ports(o: Options) {
@@ -72,11 +74,16 @@ function ports(o: Options) {
         effectiveAt: new Date(0),
       });
     },
-    claimDraft: ledger.claimDraft,
-    recordDraft: ledger.recordDraft,
-    markNothingWritten: async (_c, decisionId) => {
-      marks.push(decisionId);
+    // The fake ledger's claim, with the attempt number the database's claim hands back.
+    claimDraft: async (c, d) => {
+      const got = await ledger.claimDraft(c, d);
+      return got.state === "new" ? { state: "new", attempt: 1 } : got;
     },
+    recordDraft: ledger.recordDraft,
+    markNothingWritten: async (_c, decisionId, attempt) => {
+      marks.push(`${decisionId}#${attempt}`);
+    },
+    ...(o.clock ? { now: o.clock } : {}),
     guard: () => ({
       isOn: async (subsystem) => {
         switchCalls++;
@@ -244,7 +251,7 @@ describe("writeOutreachDraft (NS-538, ADR-0085)", () => {
     );
     const { ports: p, marks } = ports({ fetch: gmail.fetch });
     const thrown = await writeOutreachDraft(p, composeAccess(), input).catch((e: Error) => e.name);
-    expect([thrown, marks]).toEqual(["DraftWriteError", [DECISION]]);
+    expect([thrown, marks]).toEqual(["DraftWriteError", [`${DECISION}#1`]]);
   });
 
   it("leaves the attempt in doubt when Gmail answers 503, since a draft may have been made", async () => {
@@ -260,7 +267,7 @@ describe("writeOutreachDraft (NS-538, ADR-0085)", () => {
     expect([await writeOutreachDraft(p, composeAccess(), input), gmail.calls, marks]).toEqual([
       { ok: false, error: { kind: "NotFound" } },
       [],
-      [DECISION],
+      [`${DECISION}#1`],
     ]);
   });
 
@@ -279,7 +286,20 @@ describe("writeOutreachDraft (NS-538, ADR-0085)", () => {
         error: { kind: "HeldBack", by: "kill_switch", what: OUTREACH_SUBSYSTEM, retryAt: null },
       },
       [],
-      [DECISION],
+      [`${DECISION}#1`],
+    ]);
+  });
+
+  it("writes nothing, and marks its own attempt, when the run stalled past its budget after the claim", async () => {
+    const gmail = fakeGmail(() => created());
+    let t = 0;
+    // Each look at the clock is three minutes later: past the two-minute budget by the create.
+    const { ports: p, marks } = ports({ fetch: gmail.fetch, clock: () => (t += 3 * 60_000) });
+    const result = await writeOutreachDraft(p, composeAccess(), input);
+    expect([result.ok ? "written" : result.error.kind, gmail.calls, marks]).toEqual([
+      "InProgress",
+      [],
+      [`${DECISION}#1`],
     ]);
   });
 

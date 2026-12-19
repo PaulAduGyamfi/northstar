@@ -147,8 +147,7 @@ export const KINDS: Record<string, KindWords> = {
     },
   },
   // NS-281 slice 1: an approved reply `funnel drafts` couldn't write as a Gmail draft. Nothing was
-  // sent, and a draft already written is never written twice (one per approval). Since NS-538 an
-  // approved outreach note's letter has this kind too (its words still say "reply").
+  // sent, and a draft already written is never written twice (one per approval).
   "mail.draft_write": {
     what: "Putting an approved reply in your Gmail drafts",
     next: {
@@ -157,6 +156,19 @@ export const KINDS: Record<string, KindWords> = {
       skip: "Northstar won't put this reply in your Gmail drafts. Nothing was sent.",
       hand_off:
         "Northstar won't put this reply in your Gmail drafts. Nothing was sent: write the reply in Gmail yourself if you still want to.",
+    },
+  },
+  // NS-538: an approved note to a person the drafts pass couldn't put in Gmail drafts, or whose
+  // earlier try may have made one. Northstar can't look, so Try again is Paul's word that it isn't
+  // there: the next run writes it once.
+  "mail.outreach_draft": {
+    what: "Putting an approved note in your Gmail drafts",
+    next: {
+      retry:
+        "Northstar writes this note into your Gmail drafts again. Press this only if it isn't there already, or you'll get two.",
+      skip: "Northstar won't put this note in your Gmail drafts. Nothing was sent.",
+      hand_off:
+        "Northstar won't put this note in your Gmail drafts. Nothing was sent: write it in Gmail yourself if you still want to.",
     },
   },
   // NS-281 slice 2: an application `funnel inbox` couldn't file a follow-up nudge for. Nothing was
@@ -509,6 +521,7 @@ export const FIXES: Record<string, LetterFix> = {
   "mail.reply": { label: "Open the Inbox", href: "/inbox" },
   "mail.nudge": { label: "Open the Inbox", href: "/inbox" },
   "mail.draft_write": { label: "Check Gmail and Calendar", href: "/settings/google" },
+  "mail.outreach_draft": { label: "Check Gmail and Calendar", href: "/settings/google" },
   "push.notify": { label: "Check notifications", href: "/" },
   "pipeline.job": { label: "Check the application", href: "/pipeline" },
   "pipeline.start": { label: "Check what Northstar does for you", href: "/settings/features" },

@@ -1076,8 +1076,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   only, at most 50. Notes use the reply writer's ledger tables, keyed by the decision, through
   `outreach-ledger.ts`: `claimOutreachDraft` answers `unknown` (taking no claim) while any lapsed
   attempt is in doubt, that is neither marked `outreach.draft_not_written` (`markNothingWritten`,
-  one event per attempt) nor older than Paul's Try again on the decision's `draft_outcome_unknown`
-  letter; `recordDraft` with kind `outreach` records `outreach.draft_created`. Never let a lapsed
+  one event for the caller's own attempt, never the newest) nor older than Paul's Try again on the
+  decision's `mail.outreach_draft` letter (its own kind, whose Try again says to look first); a new
+  claim answers its attempt number; `recordDraft` with kind `outreach` records `outreach.draft_created`. Never let a lapsed
   attempt count as clean any other way: that could make a second draft to the person.
 - Migration 0186 (NS-515) stores a job-data provider's postings: `job_source.provider` and
   `provider_posting_id` (both or neither, only with method `provider`; one source per candidate,

@@ -21,7 +21,8 @@ import { appendEvent, inSpan } from "./resilience-event.js";
 // - an unmarked attempt is in doubt, and while one is, the claim answers `unknown` and takes no
 //   attempt (the writer letters it, asking Paul to look in his Gmail drafts);
 // - Paul's Try again on that letter (a `draft_outcome_unknown` letter resolved `retry`) is his own
-//   check, so attempts before it no longer count as in doubt, and the next run writes once.
+//   check, so attempts before it no longer count as in doubt, and the next run writes once. Its
+//   letter is its own kind, `mail.outreach_draft`, whose Try again says to look first.
 
 export const NOTHING_WRITTEN_TYPE = "outreach.draft_not_written";
 
@@ -87,32 +88,34 @@ export async function claimOutreachDraft(
         .insert(replyDraftClaim)
         .values({ candidateId, decisionId, attempt: newest + 1, claimedAt: at });
       answer("new");
-      return { state: "new" as const };
+      return { state: "new" as const, attempt: newest + 1 };
     }),
   );
 }
 
-// Marks the decision's newest attempt as one that wrote nothing, with a fixed-word feed line and
-// ids only. Safe to repeat: one mark per attempt.
+// Marks one attempt (the caller's own, from its claim) as one that wrote nothing, with a fixed-word
+// feed line and ids only. Never the decision's newest: a late run must not clear a newer run's
+// attempt. Safe to repeat: one mark per attempt.
 export async function markNothingWritten(
   db: Db,
   candidateId: CandidateId,
   decisionId: string,
+  attempt: number,
 ): Promise<void> {
   await inSpan("db.outreach_draft.nothing_written", {}, (span) =>
     db.transaction(async (tx) => {
       await lockDecision(tx, candidateId, decisionId);
       const [row] = await tx
-        .select({ attempt: sql<number>`max(${replyDraftClaim.attempt})` })
+        .select({ attempt: replyDraftClaim.attempt })
         .from(replyDraftClaim)
         .where(
           and(
             eq(replyDraftClaim.candidateId, candidateId),
             eq(replyDraftClaim.decisionId, decisionId),
+            eq(replyDraftClaim.attempt, attempt),
           ),
         );
-      const attempt = row?.attempt ?? null;
-      if (attempt === null) return;
+      if (!row) return;
       const key = `outreach_draft:${candidateId}:${decisionId}:attempt:${attempt}:nothing_written`;
       // Under the decision's lock, so two marks of one attempt can't both pass this.
       const marked = (await tx.execute(sql`
@@ -125,7 +128,7 @@ export async function markNothingWritten(
         type: NOTHING_WRITTEN_TYPE,
         actor: "system",
         reason: "Your approved note didn't reach Gmail yet; Northstar tries again",
-        payload: { decisionId, attempt: Number(attempt) },
+        payload: { decisionId, attempt },
         idempotencyKey: key,
         at: await gateNow(tx),
       });
@@ -155,7 +158,7 @@ async function paulCheckedAt(
   const result = (await tx.execute(sql`
     select max(r.resolved_at) as at from dead_letter l
     join dead_letter_resolution r on r.dead_letter_id = l.id and r.candidate_id = l.candidate_id
-    where l.candidate_id = ${candidateId} and l.kind = 'mail.draft_write'
+    where l.candidate_id = ${candidateId} and l.kind = 'mail.outreach_draft'
       and l.subject = ${`approval_decision:${decisionId}`}
       and l.reason_code = 'draft_outcome_unknown' and r.action = 'retry'
   `)) as unknown as { rows: { at: Date | string | null }[] };
@@ -171,7 +174,7 @@ export function dbOutreachLedger(db: Db) {
       claimOutreachDraft(db, candidateId, decisionId, round),
     recordDraft: (candidateId: CandidateId, decisionId: string, draftMessageId: string) =>
       recordDraft(db, candidateId, decisionId, draftMessageId, "outreach"),
-    markNothingWritten: (candidateId: CandidateId, decisionId: string) =>
-      markNothingWritten(db, candidateId, decisionId),
+    markNothingWritten: (candidateId: CandidateId, decisionId: string, attempt: number) =>
+      markNothingWritten(db, candidateId, decisionId, attempt),
   };
 }

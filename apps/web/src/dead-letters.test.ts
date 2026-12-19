@@ -229,6 +229,19 @@ describe("nextStep", () => {
     ]);
   });
 
+  it("tells Paul to retry a note only when it isn't already in his Gmail drafts (NS-538)", () => {
+    const note = { ...ITEM, kind: "mail.outreach_draft", attempts: 1 };
+    expect([
+      letterLine(note).what,
+      letterLine({ ...note, reasonCode: "draft_outcome_unknown" }).why,
+      nextStep("mail.outreach_draft", "retry"),
+    ]).toEqual([
+      "Putting an approved note in your Gmail drafts",
+      "It stopped after 1 try: Northstar can't tell if the draft was made, so look in your Gmail drafts.",
+      "Northstar writes this note into your Gmail drafts again. Press this only if it isn't there already, or you'll get two.",
+    ]);
+  });
+
   it("names an application it couldn't prepare a follow-up for, with its reasons", () => {
     const nudge = { ...ITEM, kind: "mail.nudge", attempts: 1 };
     expect([

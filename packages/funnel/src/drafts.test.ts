@@ -236,14 +236,25 @@ describe("runDrafts with outreach notes (NS-538)", () => {
     expect([h.consents(), h.kinds, report.written]).toEqual([1, ["reply", "outreach"], 2]);
   });
 
-  it("letters a note whose earlier write has an unknown outcome, and writes nothing for it", async () => {
+  it("letters a note whose earlier write has an unknown outcome under the note's own kind, and writes nothing", async () => {
     const h = harness([note(1)], { [note(1).decisionId]: err({ kind: "OutcomeUnknown" }) });
     const report = await runDrafts(h.deps);
-    expect([h.letters.map((l) => l.reason), report.written, report.stuck]).toEqual([
-      ["draft_outcome_unknown"],
+    expect([h.letters.map((l) => [l.reason, l.key]), report.written, report.stuck]).toEqual([
+      [["draft_outcome_unknown", `mail.outreach_draft:${note(1).decisionId}:1`]],
       0,
       1,
     ]);
+  });
+});
+
+describe("runDrafts passes over a lettered note by the note's own kind (NS-538)", () => {
+  it("passes over a note with an open letter, and not a reply with the same id", async () => {
+    const lettered: LetterRow[] = [
+      { idempotencyKey: `mail.outreach_draft:${note(1).decisionId}:1`, action: null },
+    ];
+    const h = harness([note(1), reply(1)], {}, lettered);
+    const report = await runDrafts(h.deps);
+    expect([h.kinds, report.passedOver]).toEqual([["reply"], 1]);
   });
 });
 

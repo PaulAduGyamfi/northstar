@@ -59,9 +59,10 @@ diagnostics.
    the worker's `gmail_drafts` pass; `outreach_send` no longer listed as unbuilt.
    Built: `writeOutreachDraft` (`packages/gateways/src/mail/outreach.ts`), `readApprovedOutreach`,
    the drafts pass (`runDrafts`, CLI and worker) writing replies and notes on one consent. A claim
-   whose outcome is unknown writes nothing and becomes a `draft_outcome_unknown` letter: a new
-   thread can't be searched for its marked draft without reading Paul's mail. Stuck work still
-   words a note's letter as a reply; slice 4 can give notes their own words.
+   whose outcome is unknown writes nothing and becomes a `draft_outcome_unknown` letter of its own
+   kind (`mail.outreach_draft`): a new thread can't be searched for its draft without reading
+   Paul's mail, so his Try again (after looking in his drafts) lets the next run write once. An
+   attempt the writer knows made nothing is marked, and the note waits as a reply does.
 4. **App and outcomes**: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
 

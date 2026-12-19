@@ -1,4 +1,9 @@
-import type { readOutreachDraft, VerifyError, verifyApproval } from "@northstar/db";
+import {
+  DRAFT_CLAIM_LEASE_MS,
+  type readOutreachDraft,
+  type VerifyError,
+  type verifyApproval,
+} from "@northstar/db";
 import {
   type CandidateId,
   err,
@@ -14,6 +19,7 @@ import type { GmailComposeAccess } from "./access.js";
 import { createDraftsClient, DRAFTS_DEPENDENCY, DRAFTS_SUBSYSTEM } from "./drafts.js";
 import { DraftHeldBack, DraftRequestError, DraftWriteError } from "./errors.js";
 import {
+  DRAFT_WRITE_BUDGET_MS,
   type DraftClaim,
   type DraftRefusal,
   type DraftWritten,
@@ -31,8 +37,9 @@ import { buildNewThreadMessage } from "./message.js";
 //   draft beside it; Paul checks his Drafts instead, and his Try again lets the next run write
 //   once (no blind retry, NS-453). An attempt the writer knows made nothing is marked, so a 429 or
 //   a pause just waits for a later run (claimOutreachDraft in packages/db).
-// No run budget check (writeReplyDraft's DRAFT_WRITE_BUDGET_MS): nothing slow runs between the
-// claim and the create here, since there is no thread to search.
+// The run's budget (writeReplyDraft's DRAFT_WRITE_BUDGET_MS) is checked right before the create:
+// the checks after the claim are database round trips, and a run that stalled past it must not
+// create beside a later run's draft (re-review). A run marks only its own attempt.
 
 export const OUTREACH_SUBSYSTEM = "outreach_send";
 
@@ -47,7 +54,11 @@ export type OutreachMailPorts = Omit<MailPorts, "readReplyDraft"> & {
   ) => ReturnType<typeof verifyApproval>;
   // Marks the decision's newest attempt as one that certainly wrote nothing, so the next run may
   // claim it afresh (claimOutreachDraft). Called only when Gmail can't have made the draft.
-  markNothingWritten: (candidateId: CandidateId, decisionId: string) => Promise<void>;
+  markNothingWritten: (
+    candidateId: CandidateId,
+    decisionId: string,
+    attempt: number,
+  ) => Promise<void>;
 };
 
 export type WriteOutreachInput = {
@@ -117,28 +128,43 @@ export async function writeOutreachDraft(
       if (claim.state === "unknown") {
         return done(err({ kind: "OutcomeUnknown" as const }), "outcome_unknown");
       }
+      const now = ports.now ?? Date.now;
+      const claimedAt = now();
+      // A claim without its attempt can't be marked: nothing is marked, so it stays in doubt.
+      const own = { ...input, attempt: claim.attempt };
       // 7. Once more right before Gmail (security review): an opt-out, a Forget, a withdrawal or a
       // pause that landed while this run was claiming writes nothing. Only the one Gmail call
       // itself is left in the window.
       const again = await checkNote(ports, input);
       if (!again.ok) {
-        await nothingWritten(ports, input, span);
+        await nothingWritten(ports, own, span);
         return done(err(again.error), again.outcome);
       }
       const pausedNow = await heldNow(guard, () => null, [DRAFTS_SUBSYSTEM, OUTREACH_SUBSYSTEM]);
       if (pausedNow !== null) {
-        await nothingWritten(ports, input, span);
+        await nothingWritten(ports, own, span);
         return done(err({ kind: "HeldBack" as const, ...pausedNow }), "held_back");
       }
       // 8. The one Gmail write, in a new thread, then the ledger. An answer that says Gmail made
       // nothing marks the attempt, so the note waits for a later run, as a reply does; no answer,
       // or a server error, leaves it in doubt (`OutcomeUnknown` next time, never a blind retry).
+      // Past the run's budget the claim's lease may have lapsed and another run may be writing.
+      if (now() - claimedAt > DRAFT_WRITE_BUDGET_MS) {
+        await nothingWritten(ports, own, span);
+        return done(
+          err({
+            kind: "InProgress" as const,
+            retryAt: new Date(claimedAt + DRAFT_CLAIM_LEASE_MS),
+          }),
+          "over_budget",
+        );
+      }
       const client = createDraftsClient({ access, guard });
       let draftMessageId: string;
       try {
         draftMessageId = await client.createDraft(raw, null, span);
       } catch (error) {
-        if (madeNothing(error)) await nothingWritten(ports, input, span);
+        if (madeNothing(error)) await nothingWritten(ports, own, span);
         throw error;
       }
       await ports.recordDraft(candidateId, decisionId, draftMessageId);
@@ -178,11 +204,12 @@ function madeNothing(error: unknown): boolean {
 // Best effort: a mark that fails leaves the attempt in doubt, the safe side.
 async function nothingWritten(
   ports: OutreachMailPorts,
-  input: WriteOutreachInput,
+  run: WriteOutreachInput & { attempt: number | undefined },
   span: Span,
 ): Promise<void> {
+  if (run.attempt === undefined) return;
   try {
-    await ports.markNothingWritten(input.candidateId, input.decisionId);
+    await ports.markNothingWritten(run.candidateId, run.decisionId, run.attempt);
   } catch {
     span.setAttribute("northstar.mail.mark_failed", true);
   }
