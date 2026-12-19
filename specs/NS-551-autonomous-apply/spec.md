@@ -10,7 +10,9 @@
 > where **no row = off**, re-checked at the Gate, by a trigger, and at the gateway before the claim.
 > Net effect: after NS-552 the rule auto-approves **nothing** until Paul turns a specific site on —
 > safer than today's on-by-default. The cap (ADR-0091) and the breaker stay separate slices. This
-> planning doc is kept for history; the authoritative spec/ADR live on `ns-552`.
+> planning doc is kept for history; the authoritative spec/ADR live on `ns-552` (Slice 1 / ADR-0093)
+> and `ns-564` (Slice 2 cap / **ADR-0095**, which supersedes this branch's dropped ADR-0091 — the
+> cap lives at the Gate as a per-site count of today's profile-only decisions, no migration).
 
 Status: draft (planning only — no code, nothing auto-sends until Paul accepts the ADRs below AND a
 canary passes)
