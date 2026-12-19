@@ -513,12 +513,15 @@ details.alerts[open] > summary::before {
     flex-direction: column;
   }
   .tabs {
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: 1fr 1.32fr 1.44fr 0.78fr;
     width: 100%;
-    gap: 0;
+    gap: 2px;
+    padding-inline: var(--space-1);
+    text-align: center;
   }
   .tabs a {
-    padding-inline: 6px;
+    padding-inline: 2px;
   }
 
   .toolbar {
@@ -601,7 +604,7 @@ details.alerts[open] > summary::before {
 @container (max-width: 330px) {
   .tabs a {
     font-size: 12px;
-    padding-inline: 4px;
+    padding-inline: 1px;
   }
   .pager {
     padding-inline: var(--space-1);

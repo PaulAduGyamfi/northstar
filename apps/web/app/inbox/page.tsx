@@ -10,7 +10,6 @@ import {
   applicationTitle,
   type GradeView,
   INBOX_EMPTY,
-  INBOX_INTRO,
   InboxBody,
   LinkTargetsBody,
   originBadge,
@@ -64,35 +63,28 @@ export default async function InboxPage() {
     inbox.kind === "ok" && inbox.body.applications.length === 0 && inbox.body.queued.length === 0;
   return (
     <AppShell current="/inbox" health={dotStatus(health)}>
-      <SectionNav current="/inbox" />
       <div className={styles.inbox}>
-        <div className={`card ${styles.intro}`}>
-          <div className={styles.heading}>
-            <span className="icon-chip">
-              <Icon name="inbox" />
-            </span>
-            <h1>Inbox</h1>
-          </div>
-          {inbox.kind !== "ok" ? (
-            <Unreadable what="Your inbox" unreachable={inbox.kind === "unreachable"} />
-          ) : empty ? (
-            <>
-              <p>{INBOX_EMPTY}</p>
-              <Link href="/pipeline" className={`link-arrow ${styles.direction}`}>
-                See your applications
-              </Link>
-            </>
-          ) : (
-            <p className="muted">{INBOX_INTRO}</p>
-          )}
+        <div className={styles.pageHead}>
+          <SectionNav current="/inbox" />
+          <h1>Inbox</h1>
+          <GoogleAccess
+            state={google.kind === "ok" ? google.body : null}
+            writes={googleWrites.kind === "ok" ? googleWrites.body : null}
+            health={health.kind === "ok" ? health.body : null}
+            context="mail"
+          />
         </div>
         <WaitingWrites context="mail" health={health} writes={googleWrites} loops={loops} />
-        <GoogleAccess
-          state={google.kind === "ok" ? google.body : null}
-          writes={googleWrites.kind === "ok" ? googleWrites.body : null}
-          health={health.kind === "ok" ? health.body : null}
-          context="mail"
-        />
+        {inbox.kind !== "ok" ? (
+          <Unreadable what="Your inbox" unreachable={inbox.kind === "unreachable"} />
+        ) : empty ? (
+          <div className="card">
+            <p>{INBOX_EMPTY}</p>
+            <Link href="/pipeline" className={`link-arrow ${styles.direction}`}>
+              See your applications
+            </Link>
+          </div>
+        ) : null}
         {proposals.kind === "ok" && proposals.body.items.length > 0 ? (
           <section className={`card ${styles.section}`} aria-labelledby="status-proposals">
             <div className={styles.heading}>
@@ -106,9 +98,9 @@ export default async function InboxPage() {
               {proposalRows(proposals.body.items, now).map((p) => (
                 <li key={p.key} className={styles.row}>
                   <div className={styles.message}>
-                    <strong>{p.title}</strong>
-                    <div>
-                      <JobGrade score={p.fit?.score} band={p.fit?.band} />
+                    <div className={styles.heading}>
+                      <strong>{p.title}</strong>
+                      {p.fit ? <JobGrade score={p.fit.score} band={p.fit.band} /> : null}
                     </div>
                     <span>
                       {p.kind}. {p.means}
@@ -174,7 +166,7 @@ export default async function InboxPage() {
         {inbox.kind === "ok"
           ? inbox.body.applications.map((a) => (
               <section key={a.applicationId} className={`card ${styles.section}`}>
-                <div className={styles.heading}>
+                <div className={styles.jobHeading}>
                   {a.company ? (
                     <Monogram name={a.company} />
                   ) : (
@@ -194,21 +186,21 @@ export default async function InboxPage() {
                       </span>
                     </Link>
                   </h2>
-                </div>
-                <p className={styles.status}>
-                  <JobGrade score={a.fit?.score} band={a.fit?.band} />
-                  <span className="badge" data-tone="info">
-                    {statusWord(a)}
+                  <span className={styles.status}>
+                    {a.fit ? <JobGrade score={a.fit.score} band={a.fit.band} /> : null}
+                    <span className="badge" data-tone="info">
+                      {statusWord(a)}
+                    </span>
                   </span>
-                  <span className="muted">{originBadge(a)}</span>
-                </p>
+                </div>
                 <ul className={styles.rows}>
                   {threadRows(a, now).map((t, i) => (
                     <li key={t.key} className={styles.row}>
                       <div className={styles.message}>
                         <strong>{t.kind}</strong>
                         <span className={`muted ${styles.metadata}`}>
-                          {t.messages}, {t.received}
+                          {t.messages ? `${t.messages}, ` : null}
+                          {t.received}
                         </span>
                         {t.grade ? <span>{t.grade}</span> : null}
                         {t.paulGrade ? <span>{t.paulGrade}</span> : null}
@@ -222,7 +214,8 @@ export default async function InboxPage() {
                         {/* How it was matched matters only when something looks wrong (NS-301). */}
                         <details className="fold">
                           <summary>Show details</summary>
-                          <span className="muted">{t.linked}.</span>
+                          <div className="muted">{originBadge(a)}</div>
+                          <div className="muted">{t.linked}.</div>
                         </details>
                         <Regrade
                           gmailThreadId={t.key}

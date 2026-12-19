@@ -2,7 +2,7 @@
 
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { JobBar } from "../../src/dna-requirements";
 import { JobGrade } from "../../src/job-grade";
 import { jobPage } from "../../src/jobs";
@@ -20,6 +20,17 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
     [],
   );
   const max = useMemo(() => Math.max(...bars.map((b) => Math.max(b.matched, b.missing))), [bars]);
+  // Keep each employer target at least 44px wide. Only load logos in the current
+  // group, but keep the scale and keyboard range consistent across all jobs.
+  const [pageSize, setPageSize] = useState(6);
+  const measure = useCallback((element: HTMLDivElement | null) => {
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setPageSize(Math.max(1, Math.min(10, Math.floor(entry.contentRect.width / 44))));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const [index, setIndex] = useState(0);
   const selected = Math.min(index, bars.length - 1);
   const job = bars[selected];
@@ -29,28 +40,36 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
         This chart will appear once we can check your work against job requirements.
       </p>
     );
-  const step = 720 / bars.length;
-  const barWidth = Math.min(18, step * 0.63);
+  const start = Math.floor(selected / pageSize) * pageSize;
+  const visible = bars.slice(start, start + pageSize);
+  const step = 720 / visible.length;
+  const barWidth = Math.min(30, step * 0.5);
   // A native slider places its first and last stops at the edges. Touch and mouse
   // need a full, equal-width target around the centre of each bar instead.
   function selectAt(plot: SVGSVGElement, x: number) {
     const { left, width } = plot.getBoundingClientRect();
     if (!width) return;
-    const slot = Math.floor(((x - left) * bars.length) / width);
-    const next = Math.max(0, Math.min(bars.length - 1, slot));
+    const slot = Math.floor(((x - left) * visible.length) / width);
+    const next = start + Math.max(0, Math.min(visible.length - 1, slot));
     if (selected !== next) setIndex(next);
   }
   const summary = `${job.matched} matched · ${job.missing} missing`;
   const title = job.title || "Job opening";
   const company = job.company || "Unknown company";
-  // Every bar uses the same scale on both sides of zero. The range gives dense plots
-  // a single keyboard stop, while the two arrow buttons work without a drag.
+  const posting = (
+    <span className={styles.posting}>
+      <span>{company}</span> <span>{title}</span>
+    </span>
+  );
+  // Every bar uses the same scale on both sides of zero. The range reaches
+  // every job by keyboard, while the two arrow buttons work without a drag.
   return (
-    <div>
+    <div ref={measure}>
       <div className={styles.legend}>
         <span>Matched</span>
         <span>Missing</span>
         <span>
+          {bars.length > pageSize && `${start + 1}–${start + visible.length} of `}
           {bars.length} {bars.length === 1 ? "job" : "jobs"} by fit
         </span>
       </div>
@@ -92,12 +111,12 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
               <stop offset="1" stopColor="var(--dna-violet)" />
             </linearGradient>
           </defs>
-          {bars.map((b, i) => {
+          {visible.map((b, i) => {
             const up = (62 * b.matched) / max;
             const down = (62 * b.missing) / max;
             const x = (i + 0.5) * step - barWidth / 2;
             return (
-              <g key={b.rank} className={styles.bar} data-selected={selected === i}>
+              <g key={b.rank} className={styles.bar} data-selected={selected === start + i}>
                 <rect
                   fill="url(#met)"
                   x={x}
@@ -131,20 +150,40 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
           />
         )}
       </div>
+      <div className={styles.employers}>
+        {visible.map((bar, i) => {
+          const employer = bar.company || "Unknown company";
+          const label = `${employer}, ${bar.title || "Job opening"}`;
+          return (
+            <button
+              key={bar.rank}
+              className={styles.employer}
+              type="button"
+              aria-label={label}
+              aria-pressed={selected === start + i}
+              title={label}
+              onClick={() => setIndex(start + i)}
+            >
+              <Monogram name={employer} />
+              <span className={styles.name}>{employer}</span>
+            </button>
+          );
+        })}
+      </div>
       <div className={styles.detail}>
-        <Monogram name={company} />
-        <div className={styles.job} aria-live="polite" aria-atomic="true">
-          {job.id ? (
-            <Link prefetch={false} href={jobPage(job.id)}>
-              {company} · {title} <ArrowUpRight size={14} aria-hidden="true" />
-            </Link>
-          ) : (
-            <strong>
-              {company} · {title}
-            </strong>
-          )}
-          <span className={styles.counts}>{summary}</span>
-          <JobGrade score={job.fit?.score} band={job.fit?.band} />
+        <div className={styles.selection} aria-live="polite" aria-atomic="true">
+          <div className={styles.job}>
+            {job.id ? (
+              <Link prefetch={false} href={jobPage(job.id)}>
+                {posting}
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            ) : (
+              <strong>{posting}</strong>
+            )}
+            <span className={styles.counts}>{summary}</span>
+          </div>
+          {job.fit && <JobGrade score={job.fit.score} band={job.fit.band} />}
         </div>
         {bars.length > 1 && (
           <div className={styles.step}>

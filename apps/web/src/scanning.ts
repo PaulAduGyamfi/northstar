@@ -6,8 +6,18 @@ export { type ScanPhase, scanPhase } from "./manual-scan";
 type ScanState = { headline: string; detail: string; tone: "working" | "off" | "trouble" };
 
 // A completed pass is evidence of a check, not proof that a scan is happening this instant.
-function boardTime(at: string | null, zone: string) {
+function boardTime(at: string | null, zone: string, now?: number) {
   if (!at) return "No successful board scan yet";
+  if (now !== undefined) {
+    const minutes = Math.floor((now - Date.parse(at)) / 60_000);
+    // Leave the full timestamp in Scan details, and on screen for clock skew.
+    if (minutes >= 0) {
+      if (!minutes) return "Scanned just now";
+      if (minutes < 60) return `Scanned ${minutes}m ago`;
+      if (minutes < 1440) return `Scanned ${Math.floor(minutes / 60)}h ago`;
+      return `Scanned ${Math.floor(minutes / 1440)}d ago`;
+    }
+  }
   const time = new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
@@ -103,6 +113,7 @@ export function scanMessage(
   loops: Loops | null,
   zone = "UTC",
   linkedin?: AlertScan,
+  now?: number,
 ): ScanState & { running: boolean; link?: { href: string; label: string } } {
   // A board check can finish before Gmail or fail independently. Only describe
   // both checks when the server reported them for this run.
@@ -168,7 +179,7 @@ export function scanMessage(
         headline: phase === "done" ? "Scan complete" : "Job scan",
         detail:
           loops?.lastBoardScan !== undefined && boards?.setting?.on !== false
-            ? boardTime(loops.lastBoardScan, zone)
+            ? boardTime(loops.lastBoardScan, zone, now)
             : checked && boards.lastPass
               ? `Checked ${ago(boards.lastPass.minutesAgo)}`
               : background.detail,
