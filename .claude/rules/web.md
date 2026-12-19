@@ -828,7 +828,7 @@ are CSS variables in `apps/web/app/globals.css`.
   only), each with a Copy button (never `.primary`). With no summary, or a stale one, it links to
   "Your one-line summary". Nothing is posted anywhere.
   Since NS-560 (VIS-004) "Link your profiles together" (`app/settings/footprint/same-as-card.tsx`,
-  `src/same-as.ts`) builds, in the browser, a schema.org Person snippet for the candidate's own
+  `src/same-as.ts`) builds, on the page's server render, a schema.org Person snippet for the candidate's own
   website: `url` the saved website link, `sameAs` every other set-up site's https link in order,
   `name` from `GET /settings/contact` only when both parts are plain text (else left out, never
   guessed). Its JSON escapes `<`, `>`, `&`, U+2028 and U+2029 so a saved link can't close the

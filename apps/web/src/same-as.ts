@@ -4,8 +4,10 @@ import { safeHref } from "./handoffs";
 
 // sameAs structured data for the candidate's own website (NS-560, VIS-004): a schema.org Person
 // whose `sameAs` lists the profile links the candidate saved on the checklist, so search engines
-// can tell those profiles are one person. Built in the browser from what the page already read:
-// nothing is guessed, stored, fetched or written to the website. The candidate pastes it.
+// can tell those profiles are one person. Built when the page renders on Northstar's own server,
+// from what the page already read; only the finished snippet reaches the browser (never the
+// contact's email or phone). Nothing is guessed, stored, fetched or written to the website: the
+// candidate pastes it.
 
 export const SAME_AS_TITLE = "Link your profiles together";
 export const SAME_AS_INTRO =

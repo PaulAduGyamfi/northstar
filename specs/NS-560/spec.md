@@ -26,8 +26,9 @@ never fetches the links or writes to the website.
 ## Behavior
 
 - **Where:** a "Link your profiles together" card on `/settings/footprint`, under the profile kit.
-- **The snippet** is built in the browser by `sameAsSnippet` (`apps/web/src/same-as.ts`, plain
-  code) from the checklist rows the page already reads and the contact details. It is a
+- **The snippet** is built when the page renders on Northstar's own server, by `sameAsSnippet`
+  (`apps/web/src/same-as.ts`, plain code), from the checklist rows the page already reads and the
+  contact details. Only the finished snippet reaches the browser, never the email or phone. It is a
   `<script type="application/ld+json">` block holding a schema.org `Person`:
   - `url`: the candidate's own website link;
   - `name`: the first and last name, when both are saved and plain text, at most 100 characters
@@ -61,7 +62,7 @@ never fetches the links or writes to the website.
 
 ## Observability
 
-Built in the browser and read only, so nothing new to emit.
+Built when the page renders, read only, so nothing new to emit.
 
 ## Out of scope
 
@@ -71,7 +72,7 @@ Built in the browser and read only, so nothing new to emit.
 
 ## Decisions made without Paul
 
-1. **Built in the browser, not the API.** All the inputs are already on the page, so no new
-   endpoint is needed.
+1. **Built in the web app, not the API.** All the inputs are already on the page, so no new
+   endpoint is needed. The card's styles go in the footprint page's CSS module.
 2. **Name from contact details only.** A Person with no name is less useful, but a guessed name
    would be a fabrication. The name is left out rather than guessed.

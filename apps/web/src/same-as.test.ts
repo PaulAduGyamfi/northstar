@@ -47,7 +47,7 @@ describe("sameAsSnippet", () => {
     ).toEqual([true, true]);
   });
 
-  it("leaves out a missing site, a link that isn't https and an unknown site", () => {
+  it("leaves out a missing site, a link that isn't https and a site it has no words for", () => {
     const result = sameAsSnippet(
       [
         row("linkedin", "missing", "https://www.linkedin.com/in/example-dev"),
@@ -92,5 +92,34 @@ describe("sameAsSnippet", () => {
           ]
         : result,
     ).toEqual([2, false, "https://dev.example.com/%3C/script%3E%3Cb%3Ex"]);
+  });
+
+  it("escapes a name and a link's characters so nothing can end the script tag, and reads back the same", () => {
+    const name = { firstName: "Al</script><b>", lastName: "Ex\u2028ample" };
+    const site = row("personal_site", "exists", "https://dev.example.com/?a=1&b=2");
+    const result = sameAsSnippet([GITHUB, site], name);
+    expect(
+      result.ok
+        ? [
+            result.snippet.split("</script>").length,
+            result.snippet.includes("<b>"),
+            result.snippet.includes("&"),
+            result.snippet.includes("\u2028"),
+            data(result.snippet),
+          ]
+        : result,
+    ).toEqual([
+      2,
+      false,
+      false,
+      false,
+      {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        name: "Al</script><b> Ex\u2028ample",
+        url: "https://dev.example.com/?a=1&b=2",
+        sameAs: ["https://github.com/example-dev"],
+      },
+    ]);
   });
 });
