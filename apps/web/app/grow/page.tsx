@@ -14,6 +14,7 @@ import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { UdemyCoursesBody } from "../../src/udemy";
 import { AiProjects } from "./ai-projects";
 import styles from "./grow.module.css";
+import { Learning } from "./learning";
 import { PlanButton } from "./plan-button";
 import { ReviewButton } from "./review-button";
 import { UdemyCourses } from "./udemy-courses";
@@ -71,6 +72,7 @@ export default async function GrowPage() {
         {projects.kind === "ok" ? (
           <AiProjects initial={projects.body.projects} nowIso={nowIso} />
         ) : null}
+        <Learning />
         {courses.kind === "ok" ? <UdemyCourses initial={courses.body} nowIso={nowIso} /> : null}
         {grow.kind === "ok" && grow.body.tracks.length > 0 ? (
           <div className={styles.trackGrid}>

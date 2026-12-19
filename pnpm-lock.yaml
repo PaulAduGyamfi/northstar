@@ -41,6 +41,9 @@ importers:
       '@northstar/gateways':
         specifier: workspace:*
         version: link:../../packages/gateways
+      '@northstar/inbox':
+        specifier: workspace:*
+        version: link:../../packages/inbox
       '@northstar/llm':
         specifier: workspace:*
         version: link:../../packages/llm

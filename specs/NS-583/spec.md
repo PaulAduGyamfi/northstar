@@ -11,3 +11,9 @@ Verification
 Test permissions, review isolation, safe imports and idempotent verified sync.
 
 Keep evidence separate from locked employment facts and submission permissions. Synthetic fixtures only.
+
+## Using Grow
+
+In Courses and credentials, choose a public badge, enter a course or capstone, select a line from a local PDF, or pick a supported LinkedIn export CSV. Review the proposed skills, uncheck any that do not apply and confirm. Dismiss or remove hides the entry and removes its support. Local history remains append-only, and an identical import stays dismissed.
+
+Badge checks need public JSON. Verification records a match at import time against a connected mailbox when explicitly requested. Northstar does not continuously monitor for revocations. If the issuer withdraws a credential, remove it. A failed public read leaves history untouched. For a topic suggestion only the topic entered for that purpose may go to a model. Do not include private information.
