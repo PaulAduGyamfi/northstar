@@ -13,10 +13,12 @@ import {
   summaryLine,
 } from "../../../src/footprint";
 import { Icon } from "../../../src/icons";
+import { KitBody, linksBlock } from "../../../src/profile-kit";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import styles from "../profile-settings.module.css";
 import listStyles from "./footprint.module.css";
+import { ProfileKit } from "./profile-kit";
 import { SiteRow } from "./site-row";
 
 // Asked for on every request: it needs the session, and a change must show at once.
@@ -25,12 +27,14 @@ export const dynamic = "force-dynamic";
 // "Where recruiters can find you" (NS-555, VIS-001/002): the profile footprint checklist, apart
 // from the profile grade's page (NS-554). Every site in priority order with its status in words
 // and a link, the ones you set up once marked. Signed out redirects to sign-in; a list that can't
-// be read says so.
+// be read says so. Since NS-559 "Your profile kit" sits above the list, read apart.
 export default async function FootprintPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [footprint, health] = await Promise.all([
+  const [footprint, kit, health] = await Promise.all([
     readApi(deps, "/profile/footprint", FootprintBody),
+    // Read apart from the checklist, so either one can fail alone (NS-559).
+    readApi(deps, "/profile/kit", KitBody),
     readApi(deps, "/system/health", HealthBody),
   ]);
   if (footprint.kind === "signed_out") redirect("/sign-in");
@@ -61,6 +65,15 @@ export default async function FootprintPage() {
             </>
           )}
         </div>
+        {footprint.kind === "unreachable" ? null : (
+          <div className={`card ${styles.panel}`}>
+            {kit.kind === "ok" ? (
+              <ProfileKit kit={kit.body} links={linksBlock(rows)} />
+            ) : (
+              <Unreadable what="Your profile kit" />
+            )}
+          </div>
+        )}
         {rows.length === 0 ? null : (
           <ol className={listStyles.list}>
             {rows.map((r) => (

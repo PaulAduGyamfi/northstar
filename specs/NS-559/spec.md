@@ -1,6 +1,6 @@
 # NS-559: A profile kit to copy for each site (VIS-003)
 
-Status: draft
+Status: built
 Requirements: VIS-003 (docs/requirements/07-profile-optimization.md)
 Parent: #1421 (NS-555) → #1327 → #1257
 Rules that apply: ADR-0004 (no fabrication), ADR-0003 (Northstar never writes to a profile site),
@@ -42,8 +42,8 @@ called and nothing is stored.
 - **Missing or stale summary.** With no saved summary, or one the resume no longer backs, the kit
   shows no headline or bios. It says why and links to "Your one-line summary".
 - **API:** `GET /profile/kit`, session only and candidate-scoped. It returns
-  `{ headline: { status: "ready", text, fits: [{ site, limit, fits }] } | { status: "stale" | "none" }, shortBio, longBio }`.
-  The bios are null unless the headline is ready.
+  `{ ready: true, headline: { text, fits: [{ site, limit, fits }] }, shortBio, longBio }` or
+  `{ ready: false, reason: "none" | "stale" }`.
 - **Web:** a "Your profile kit" section at the top of `/settings/footprint`. Each piece has a Copy
   button (never `.primary`), and the links block is a text block with its own Copy.
 - Northstar never posts any of this anywhere. The candidate pastes it.
