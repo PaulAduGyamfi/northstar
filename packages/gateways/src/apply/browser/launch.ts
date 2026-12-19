@@ -755,11 +755,21 @@ export function liveVerification(
         // The final user click may remove this frame immediately. Acknowledge
         // the input without waiting for navigation inside a disappearing
         // frame. The parent driver independently waits for the actual receipt.
-        await frame.locator("html").click({
-          position: { x: x * box.width, y: y * box.height },
-          timeout: 1200,
-          noWaitAfter: true,
-        });
+        try {
+          await frame.locator("html").click({
+            position: { x: x * box.width, y: y * box.height },
+            timeout: 1200,
+            noWaitAfter: true,
+          });
+        } catch (error) {
+          // NS-543: the page can remove the frame in answer to this click while Playwright is
+          // still finishing its own check inside it, which then times out. The frame was current
+          // and passed every visibility check just before the click, so its going away answers
+          // the click: say it was delivered. Any other failure is still a failed click, and
+          // nothing here presses anything again or reads the receipt.
+          if (frame.isDetached()) return true;
+          throw error;
+        }
         return true;
       },
     });
