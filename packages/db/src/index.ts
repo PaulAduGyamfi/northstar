@@ -1005,8 +1005,11 @@ export {
 export * as profileScanSchema from "./profile-scan-schema.js";
 // Profile scans and their findings (NS-530 slice 5, PRF-001…005).
 export {
+  type GradeSnapshot,
+  MAX_GRADE_HISTORY,
   MAX_SCAN_FINDINGS,
   type ProfileScanInput,
+  readGradeHistory,
   readLatestProfileScans,
   type SaveProfileScanError,
   type StoredProfileScan,

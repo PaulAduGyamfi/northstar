@@ -1178,6 +1178,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   and the `profile.scan` span carry the source, the outcome code and the count, never a subject
   (a subject may be an employer name from Paul's profiles). `readLatestProfileScans` gives each
   source's newest scan.
+  Since NS-556 (GRD-004, migration 0197) the same transaction also stores the grade after the
+  scan: `profile_grade_snapshot` (one per scan, its composite foreign key the scan's own
+  candidate's), the score, the letter and each part's points from `gradeProfile` over
+  `readLatestProfileScans`, under the candidate's row lock so each sees every scan before it.
+  Append-only (`approval_reject_change` triggers); CHECKs hold each part to its weight and the
+  score to their sum. Numbers and a letter only. `readGradeHistory` gives the newest
+  `MAX_GRADE_HISTORY`, oldest first.
 
 - The profile footprint checklist (NS-555, VIS-001/002, migration 0196) is `profile_footprint`:
   one row per change of one site's status (`missing`, `exists`, `optimized`) and link, the newest

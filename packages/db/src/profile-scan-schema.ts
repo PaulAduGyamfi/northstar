@@ -86,3 +86,48 @@ export const profileFinding = pgTable(
     check("profile_finding_position_shape", sql`${t.position} between 0 and 499`),
   ],
 );
+
+// The Profile grade after each scan (NS-556, GRD-004): `gradeProfile` (`packages/domain`) over
+// each source's newest scan, stored in the same transaction as the scan that changed it. Numbers
+// and a letter only, never a finding's subject. Append-only (migration trigger), written only
+// through profile-scan-write.ts.
+export const profileGradeSnapshot = pgTable(
+  "profile_grade_snapshot",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidate.id),
+    // The scan whose storing made this grade.
+    scanId: uuid("scan_id").notNull(),
+    score: integer("score").notNull(),
+    letter: text("letter").notNull(),
+    // Each part's points (GRADE_WEIGHTS in `packages/domain`: 25, 25, 20, 10, 20).
+    discoverability: integer("discoverability").notNull(),
+    credibility: integer("credibility").notNull(),
+    consistency: integer("consistency").notNull(),
+    freshness: integer("freshness").notNull(),
+    alignment: integer("alignment").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // The scan is the snapshot's own candidate's.
+    foreignKey({
+      name: "profile_grade_snapshot_scan_same_candidate_fk",
+      columns: [t.scanId, t.candidateId],
+      foreignColumns: [profileScan.id, profileScan.candidateId],
+    }),
+    unique("profile_grade_snapshot_scan_unique").on(t.scanId),
+    index("profile_grade_snapshot_candidate_idx").on(t.candidateId, t.createdAt),
+    check("profile_grade_snapshot_letter_shape", sql`${t.letter} in ('A', 'B', 'C', 'D', 'F')`),
+    check(
+      "profile_grade_snapshot_parts_shape",
+      sql`${t.discoverability} between 0 and 25 and ${t.credibility} between 0 and 25 and ${t.consistency} between 0 and 20 and ${t.freshness} between 0 and 10 and ${t.alignment} between 0 and 20`,
+    ),
+    // The score is its parts' sum, so it is 0–100 too.
+    check(
+      "profile_grade_snapshot_score_shape",
+      sql`${t.score} = ${t.discoverability} + ${t.credibility} + ${t.consistency} + ${t.freshness} + ${t.alignment}`,
+    ),
+  ],
+);

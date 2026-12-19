@@ -1,4 +1,4 @@
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, gradeProfile } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import {
   BasicTracerProvider,
@@ -8,9 +8,11 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
-import { profileFinding, profileScan } from "./profile-scan-schema.js";
+import { profileFinding, profileGradeSnapshot, profileScan } from "./profile-scan-schema.js";
 import {
+  MAX_GRADE_HISTORY,
   MAX_SCAN_FINDINGS,
+  readGradeHistory,
   readLatestProfileScans,
   saveProfileScan,
 } from "./profile-scan-write.js";
@@ -22,6 +24,7 @@ import { createTestDb, sqlState } from "./test/pglite.js";
 const RESTRICT_VIOLATION = "23001";
 const CHECK_VIOLATION = "23514";
 const FOREIGN_KEY_VIOLATION = "23503";
+const UNIQUE_VIOLATION = "23505";
 
 const exporter = new InMemorySpanExporter();
 beforeAll(() => {
@@ -302,5 +305,129 @@ describe("profile scan tables (NS-530 slice 5)", () => {
         ),
       ),
     ).toBe(CHECK_VIOLATION);
+  });
+});
+
+describe("profile grade snapshots (NS-556, GRD-004)", () => {
+  const snapshots = () =>
+    db.select().from(profileGradeSnapshot).where(eq(profileGradeSnapshot.candidateId, candidateId));
+
+  it("stores, with each scan, the grade of the newest scans", async () => {
+    await saveProfileScan(db, { candidateId, source: "github", outcome: "ok", findings: [] });
+    const saved = await saveProfileScan(db, {
+      candidateId,
+      source: "site",
+      outcome: "ok",
+      findings: [{ source: "site", code: "site_no_title", subject: null, profile: null }],
+    });
+    const rows = await snapshots();
+    const latest = gradeProfile(await readLatestProfileScans(db, candidateId));
+    const second = rows.find((r) => saved.ok && r.scanId === saved.value.scanId);
+    expect(rows).toHaveLength(2);
+    expect([second?.score, second?.letter, second?.discoverability]).toEqual([
+      latest.score,
+      latest.letter,
+      latest.dimensions.find((d) => d.dimension === "discoverability")?.points,
+    ]);
+    // Only GitHub (31 points) and the site (16, less a 2-point title) are checked.
+    expect(second?.score).toBe(45);
+  });
+
+  it("stores nothing for a scan it refuses", async () => {
+    await saveProfileScan(db, { candidateId, source: "site", outcome: "not_a_code", findings: [] });
+    expect(await snapshots()).toEqual([]);
+  });
+
+  it("reads the newest snapshots oldest first, the candidate's own only", async () => {
+    for (const source of ["site", "github", "linkedin"] as const) {
+      await saveProfileScan(db, { candidateId, source, outcome: "ok", findings: [] });
+    }
+    const [other] = await db.insert(candidate).values({ displayName: "Other" }).returning();
+    await saveProfileScan(db, {
+      candidateId: CandidateId.parse(other?.id),
+      source: "github",
+      outcome: "ok",
+      findings: [],
+    });
+    const history = await readGradeHistory(db, candidateId);
+    expect(history.map((h) => [h.score, h.letter])).toEqual([
+      [16, "F"],
+      [47, "F"],
+      [60, "D"],
+    ]);
+    expect(history.every((h) => h.at instanceof Date)).toBe(true);
+  });
+
+  it(`keeps the history to the newest ${MAX_GRADE_HISTORY}`, async () => {
+    for (let i = 0; i < MAX_GRADE_HISTORY + 3; i += 1) {
+      await saveProfileScan(db, {
+        candidateId,
+        source: "site",
+        outcome: "ok",
+        findings:
+          i === MAX_GRADE_HISTORY + 2
+            ? []
+            : [{ source: "site", code: "site_no_title", subject: null, profile: null }],
+      });
+    }
+    const history = await readGradeHistory(db, candidateId);
+    expect([history.length, history.at(-1)?.score]).toEqual([MAX_GRADE_HISTORY, 16]);
+  });
+
+  it("refuse an update, delete or truncate of a snapshot", async () => {
+    await saveProfileScan(db, { candidateId, source: "github", outcome: "ok", findings: [] });
+    expect(await sqlState(db.update(profileGradeSnapshot).set({ score: 100 }))).toBe(
+      RESTRICT_VIOLATION,
+    );
+    expect(await sqlState(db.delete(profileGradeSnapshot))).toBe(RESTRICT_VIOLATION);
+    expect(await sqlState(db.execute(sql`truncate profile_grade_snapshot`))).toBe(
+      RESTRICT_VIOLATION,
+    );
+  });
+
+  it("refuse a score that isn't its parts' sum, an unknown letter and a part over its weight", async () => {
+    const saved = await saveProfileScan(db, {
+      candidateId,
+      source: "github",
+      outcome: "ok",
+      findings: [],
+    });
+    const scanId = saved.ok ? saved.value.scanId : "";
+    const row = {
+      candidateId,
+      scanId,
+      score: 10,
+      letter: "F",
+      discoverability: 10,
+      credibility: 0,
+      consistency: 0,
+      freshness: 0,
+      alignment: 0,
+    };
+    // A second snapshot of the same scan is refused too, so each case uses its own scan.
+    const fresh = async () => {
+      const s = await saveProfileScan(db, {
+        candidateId,
+        source: "site",
+        outcome: "ok",
+        findings: [],
+      });
+      return s.ok ? s.value.scanId : "";
+    };
+    expect([
+      await sqlState(
+        db.insert(profileGradeSnapshot).values({ ...row, scanId: await fresh(), score: 11 }),
+      ),
+      await sqlState(
+        db.insert(profileGradeSnapshot).values({ ...row, scanId: await fresh(), letter: "E" }),
+      ),
+      await sqlState(
+        db
+          .insert(profileGradeSnapshot)
+          .values({ ...row, scanId: await fresh(), score: 26, discoverability: 26 }),
+      ),
+    ]).toEqual([CHECK_VIOLATION, CHECK_VIOLATION, CHECK_VIOLATION]);
+    // One snapshot per scan: the scan above already has its own.
+    expect(await sqlState(db.insert(profileGradeSnapshot).values(row))).toBe(UNIQUE_VIOLATION);
   });
 });
