@@ -158,6 +158,7 @@ import {
   readResumeChoices,
   readResumeTracks,
   readRun,
+  readRunTelemetryRows,
   readSavedApplicationAnswers,
   readSavedJobs,
   readScorableJobs,
@@ -281,6 +282,8 @@ import {
   mergeRecords,
   readBaselines,
   runBackfillWith,
+  runTelemetry,
+  telemetryWindow,
 } from "@northstar/funnel";
 import {
   finishGoogleConnect,
@@ -458,6 +461,7 @@ import { storyHelperEndpoints } from "./story-helper.js";
 import { storyInterviewEndpoints } from "./story-interview.js";
 import { latencyEndpoints } from "./submission-latency.js";
 import { systemEndpoints } from "./system.js";
+import { telemetryEndpoints } from "./telemetry.js";
 import { thesisEndpoints } from "./thesis.js";
 import { trackerImportEndpoints } from "./tracker-import.js";
 import { typedAnswerEndpoints } from "./typed-answers.js";
@@ -894,6 +898,14 @@ try {
       ]);
       const { records } = mergeRecords(gmailRecords(messages, now), manual);
       return buildDiagnostics(records, baselines, facts, now);
+    },
+  });
+  // Run telemetry (NS-546, ADR-0087): the session's candidate's own submission ledger, read now.
+  const telemetry = telemetryEndpoints({
+    read: async (days) => {
+      const window = telemetryWindow(new Date(), days);
+      const rows = await readRunTelemetryRows(db, await candidateId(), window.since);
+      return runTelemetry(rows, window.days);
     },
   });
   const scan = createManualScan(pollBoards, scanAlerts);
@@ -2028,6 +2040,7 @@ try {
       ...loops,
       ...diagnostics,
       ...latency,
+      ...telemetry,
       ...manualScan,
       ...sendForMe,
       ...typedAnswers,

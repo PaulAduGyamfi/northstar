@@ -79,8 +79,8 @@ export type WorkerConfig = {
   // Paul's `job_embeddings` setting, read on every pass; without a key nothing is ever sent.
   // Optional so a config built by hand (tests) needs no key.
   embedding?: EmbeddingKey | null;
-  // Interview prep planning (NS-355 slice 2): off unless WORKER_PREP_PLAN=on; then `funnel prep`'s
-  // own settings (PREP_TIME_ZONE, else ALERT_TIME_ZONE, required; PREP_WORKING_HOURS;
+  // Interview prep planning (NS-355 slice 2): WORKER_PREP_PLAN, on by default once a zone is named
+  // (NS-427); then `funnel prep`'s own settings (PREP_TIME_ZONE, else ALERT_TIME_ZONE, required; PREP_WORKING_HOURS;
   // PREP_BUFFER_MINUTES). A missing or bad one never stops the worker: no loop starts, and
   // `problem` names the setting, never a value.
   // Optional so a config built by hand (tests) needs none.
@@ -275,17 +275,21 @@ function googleWrites(settings: Record<string, string | undefined>): GoogleReads
   return { client, vaultKeyFile: keyFile };
 }
 
-// Prep planning in the worker (NS-355 slice 2): off unless WORKER_PREP_PLAN=on (a bad value stops
-// the worker at start, as for the other WORKER_* switches). On, it needs `funnel prep`'s own
-// settings and, like the command, a zone Paul named (PREP_TIME_ZONE, else ALERT_TIME_ZONE): a
-// plan is stored once per interview, so it is never made in a guessed zone. A missing or bad one
-// never stops the worker; the problem is only ever a setting's name.
+// Prep planning in the worker (NS-355 slice 2): WORKER_PREP_PLAN=on or off (a bad value stops the
+// worker at start, as for the other WORKER_* switches). Unset, it is on once Paul named a zone
+// (NS-427 item 3) and off without one, silently: he never asked for prep, so there is nothing to
+// warn about. On, it needs `funnel prep`'s own settings and, like the command, a zone Paul named
+// (PREP_TIME_ZONE, else ALERT_TIME_ZONE): a plan is stored once per interview, so it is never made
+// in a guessed zone. A missing or bad one never stops the worker; the problem is only ever a
+// setting's name. It only proposes plans to the Gate; it never reads or writes a calendar.
 function prep(settings: Record<string, string | undefined>): NonNullable<WorkerConfig["prep"]> {
-  const value = raw(settings, "WORKER_PREP_PLAN") ?? "off";
-  if (value !== "on" && value !== "off") throw new Error("WORKER_PREP_PLAN: on or off");
-  if (value === "off") return { config: null, problem: null };
   const own = raw(settings, "PREP_TIME_ZONE");
   const alert = raw(settings, "ALERT_TIME_ZONE");
+  // The default follows whether a zone was named, never the machine's zone.
+  const named = own !== undefined || alert !== undefined;
+  const value = raw(settings, "WORKER_PREP_PLAN") ?? (named ? "on" : "off");
+  if (value !== "on" && value !== "off") throw new Error("WORKER_PREP_PLAN: on or off");
+  if (value === "off") return { config: null, problem: null };
   try {
     const config = loadPrepConfig({
       PREP_TIME_ZONE: own ?? alert,

@@ -87,6 +87,20 @@ export {
   TOO_NEW_DAYS,
   wilson,
 } from "./report.js";
+// Run telemetry, derived on read (NS-546, ADR-0087).
+export {
+  type AttemptMetrics,
+  type AutonomousMetrics,
+  type RunTelemetry,
+  runTelemetry,
+  SILENT_STATES,
+  type SilentState,
+  TELEMETRY_DEFAULT_DAYS,
+  TELEMETRY_MAX_DAYS,
+  TELEMETRY_MIN_DAYS,
+  type TelemetryAts,
+  telemetryWindow,
+} from "./run-telemetry.js";
 export {
   draftWriterPorts,
   outreachWriterPorts,

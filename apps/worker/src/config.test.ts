@@ -293,10 +293,42 @@ describe("the embedding key (NS-355)", () => {
 });
 
 describe("the prep planning settings (NS-355 slice 2)", () => {
-  it("is off by default, whatever the prep settings say", () => {
+  // NS-427 item 3: on by default once Paul named a zone (was "is off by default, whatever the prep
+  // settings say", which expected { config: null, problem: null } here).
+  it("is on by default when Paul named a zone, planning 09:00 to 17:00 in it", () => {
     expect(loadWorkerConfig({ PREP_TIME_ZONE: "America/Chicago" }, "UTC").prep).toEqual({
-      config: null,
+      config: {
+        timeZone: "America/Chicago",
+        workingHours: { start: 540, end: 1020 },
+        bufferMinutes: 15,
+      },
       problem: null,
+    });
+  });
+
+  it("is on by default with only ALERT_TIME_ZONE named, in that zone", () => {
+    expect(loadWorkerConfig({ ALERT_TIME_ZONE: "Asia/Tokyo" }, "UTC").prep?.config?.timeZone).toBe(
+      "Asia/Tokyo",
+    );
+  });
+
+  it("stays off and names nothing when no zone is named and WORKER_PREP_PLAN is unset", () => {
+    expect(loadWorkerConfig({}, "Europe/London").prep).toEqual({ config: null, problem: null });
+  });
+
+  it("stays off with WORKER_PREP_PLAN=off, whatever zone is named", () => {
+    expect(
+      loadWorkerConfig(
+        { WORKER_PREP_PLAN: "off", PREP_TIME_ZONE: "America/Chicago", ALERT_TIME_ZONE: "UTC" },
+        "UTC",
+      ).prep,
+    ).toEqual({ config: null, problem: null });
+  });
+
+  it("names a bad zone when it is on by default, and plans nothing", () => {
+    expect(loadWorkerConfig({ ALERT_TIME_ZONE: "Mars/Base" }, "UTC").prep).toEqual({
+      config: null,
+      problem: "ALERT_TIME_ZONE",
     });
   });
 

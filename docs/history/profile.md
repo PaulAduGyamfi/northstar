@@ -531,3 +531,7 @@ Where the two disagree, AGENTS.md and the code win.
   `reviewVoiceProfile` (`409 changed` when it doesn't decide every phrase of the newest version).
   `readNewestVoice` also gives the measurements and the newest review's kept phrases. The web
   app's "How you write" (`/settings/voice`, `src/voice-settings.ts`), listed on `/settings`.
+
+- NS-530 added profile scanners (GitHub, LinkedIn export and open tab, Paul's site, consistency
+  with the official record, keywords against matched jobs) that store fixed finding codes, never
+  page text; see `docs/history/tickets.md` and `specs/NS-530/spec.md`.

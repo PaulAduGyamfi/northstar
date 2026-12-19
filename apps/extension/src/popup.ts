@@ -36,6 +36,8 @@ import {
 } from "./page-tally.js";
 import { type FillResult, fillForm } from "./prefill.js";
 import { type PrefillPorts, runPrefill } from "./prefill-run.js";
+import { profileTabUrl, readProfileTab, type TabFacts, type TabRefusal } from "./profile-tab.js";
+import { profileTabRequest, profileTabResult } from "./profile-tab-send.js";
 import {
   isUdemyCourseUrl,
   type UdemySnapshot,
@@ -84,6 +86,50 @@ button.addEventListener("click", () => {
   void save().finally(() => {
     button.disabled = false;
   });
+});
+
+// "Check my profile" (NS-530 slice 7b): only on Paul's click, the open profile tab is read in its
+// main frame (three yes/no facts, never its words), then the facts alone go to Northstar.
+const profileTabButton = document.getElementById("check-profile-tab") as HTMLButtonElement;
+const profileTabStatus = document.getElementById("profile-tab-status") as HTMLParagraphElement;
+
+async function checkProfileTab(): Promise<string> {
+  const checked = await readSettings();
+  if (!checked.ok) return `${checked.message} Open the extension's options.`;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const source = profileTabUrl(tab?.url);
+  if (tab?.id === undefined || !source) return "Open your own profile first.";
+  const [injected] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id, frameIds: [0] },
+    // The extension's own isolated world: the page's scripts can't change what the read sees.
+    world: "ISOLATED",
+    func: readProfileTab,
+    args: [source],
+  });
+  const facts = injected?.result as TabFacts | TabRefusal | undefined;
+  if (facts === "not_own") return "This isn't your own profile. Open yours, then check again.";
+  if (!facts || facts === "stop") return "This page couldn't be read. Reload it, then check again.";
+  const { url, init } = profileTabRequest(checked.settings, facts);
+  try {
+    const res = await fetch(url, init);
+    return profileTabResult(res.status, await res.json().catch(() => null));
+  } catch {
+    return profileTabResult(0, null);
+  }
+}
+
+profileTabButton.addEventListener("click", () => {
+  profileTabButton.disabled = true;
+  profileTabStatus.textContent = "Checking…";
+  void checkProfileTab()
+    // Chrome refuses to run the read on some pages; nothing was read or sent then.
+    .catch(() => "This page couldn't be read. Reload it, then check again.")
+    .then((message) => {
+      profileTabStatus.textContent = message;
+    })
+    .finally(() => {
+      profileTabButton.disabled = false;
+    });
 });
 
 // "Fill this form" (NS-192 slice 4, ADR-0030): the pasted code goes to runPrefill and is cleared
@@ -784,6 +830,11 @@ async function showPage() {
     return;
   }
   const symbol = document.getElementById("symbol");
+  if (page.kind === "profile-tab") {
+    // A person: the profile check is the only action on this page.
+    symbol?.setAttribute("d", "M12 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8m-8 9q0-6 8-6t8 6");
+    return;
+  }
   symbol?.setAttribute(
     "d",
     page.kind === "udemy"

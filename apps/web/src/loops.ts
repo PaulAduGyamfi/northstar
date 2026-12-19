@@ -50,7 +50,8 @@ export const LOOP_OFF_WORDS: Record<string, (ago: string) => string> = {
   google_inbox: (ago) => googleOff(ago),
   google_interviews: (ago) => googleOff(ago),
   prep_plan: (ago) =>
-    `Off. It stays off until you turn it on, as ${inGuide("turningOn")} says. It last checked ${ago}.`,
+    // NS-427: on by default once a time zone is named, so "off" means no zone or WORKER_PREP_PLAN=off.
+    `Off. It starts once your time zone is set, unless WORKER_PREP_PLAN is off, as ${inGuide("turningOn")} says. It last checked ${ago}.`,
   gmail_drafts: (ago) => writesOff(ago),
   prep_writes: (ago) => writesOff(ago),
 };
