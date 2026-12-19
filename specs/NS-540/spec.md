@@ -36,12 +36,22 @@ without amending ADR-0081. So this ticket starts with that record.
   preview's own footer, provenance.
 
 ## Acceptance criteria (part 1a)
-- [x] `buildRequest` sends `thinking: disabled`, no fallbacks and `maxRetries: 0` only for a route
-  that opts out; every other route's request bytes are unchanged.
+- [x] `buildRequest` turns thinking off, sends no fallbacks and `maxRetries: 0` only for a route
+  that opts out; every other route's request bytes are unchanged. (1b: "off" is `between_tools`
+  on Sonnet 5.5, `disabled` on Haiku 5.5, refused on Opus 5.5 and above effort `high`.)
 - [x] `PreviewView` is strict: fixed archetype and dimension names, bands, and its own footer.
 - [x] `previewFromExtract` drops any atom that fails `validateProvenance` before the rubric, and
   refuses when none survives; nothing from the resume reaches the view.
 - [x] `capPreviewText` cuts to 8,000 UTF-8 bytes without splitting a character.
+
+## Acceptance criteria (part 1b)
+- [x] `career-dna-preview` route: mid tier, text capped at 8,000 bytes, thinking off
+  (`between_tools` on Sonnet 5.5), no fallback, no retries, 2,000 output tokens, low priority.
+- [x] Prompt v2 asks for at most ten verbatim bullets and their tools; `PreviewExtract` holds no
+  more, and its grader passes a case only when every atom survives the preview's checks.
+- [x] Paul's live run of v2: 6/6 synthetic cases, none cut off, about $0.0065 a report (recorded
+  in ADR-0086 with v1's run).
+- [x] An eval's API failure names its HTTP status.
 
 ## Out of scope
 Accounts for other people (Q-02), a public origin (Q-10), a market-gap job store, GitHub by

@@ -14,6 +14,8 @@ export const TIER_PINS: Readonly<Record<string, string>> = {
   "outreach-draft": "claude-opus-5-5",
   "positioning-thesis": "claude-sonnet-5-5",
   "profile-extract": "claude-sonnet-5-5",
+  // NS-540 (ADR-0086): mid, thinking off, recorded by its own live run.
+  "career-dna-preview": "claude-sonnet-5-5",
   "question-confirm": "claude-haiku-5-5",
   "recruiter-extract": "claude-haiku-5-5",
   "reply-draft": "claude-opus-5-5",

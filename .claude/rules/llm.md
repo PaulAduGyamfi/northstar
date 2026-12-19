@@ -103,6 +103,13 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   never a value), and its picks go through `mapPicks` (code's pick first) and then `checkFieldMap`,
   never straight into a package. It is off by default (`enabled: true` turns it on) and has no
   caller; its fixtures are real Opus recordings since NS-480 (Haiku failed its injection case).
+- The `career-dna-preview` route (NS-540, ADR-0086) lives in
+  `packages/profile/src/career-dna/preview-route.ts`. Use its output only through
+  `previewFromExtract`, which keeps only verbatim quotes of four words or more, once each, scored
+  from the quote alone, into the fixed-name `PreviewView`. Its prompt (v2) asks for at most ten
+  bullets and their tools. It runs for strangers, so it opts out of thinking, fallbacks and
+  retries (`thinking: "off"` maps per model in `request.ts`). It has no caller yet; part 2's public
+  endpoint is its one. Its fixtures are Paul's real recordings (6/6, about $0.0065 a report).
 - A new route with no real recordings gets hand-written fixtures (ADR-0016 item 8). Write the
   expected outputs to `evals/<route>/handwritten.jsonl` and run
   `node evals/dist/handwrite-bin.js <route>` (after building `evals`). Each fixture is marked

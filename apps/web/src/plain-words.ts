@@ -17,7 +17,7 @@ export const UNKNOWN_SITE = "a job site";
 // worker's pools (NS-225).
 export const PARTS: Record<string, string> = {
   auto_apply: "Sending applications",
-  outreach_send: "Sending messages to people",
+  outreach_send: "Putting outreach notes in Gmail drafts",
   inbox_auto_label: "Labelling your email",
   push: "Notifications",
   vault: "Saved passwords",
@@ -56,6 +56,7 @@ export const SITES: Record<string, string> = {
 // folder in packages/prompts/prompts, plus the embedding route and the email status step.
 export const ROUTES: Record<string, string> = {
   "answer-draft": "Drafting answers to application questions",
+  "career-dna-preview": "Reading visitors' resumes for the free preview",
   "cover-letter": "Drafting cover letters",
   "form-map": "Matching form fields to your saved answers",
   "interview-brief-summary": "Summing up your interview briefs",
