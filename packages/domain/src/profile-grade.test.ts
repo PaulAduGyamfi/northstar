@@ -151,6 +151,33 @@ describe("gradeProfile", () => {
     expect(grade.dimensions.find((d) => d.dimension === "freshness")?.points).toBe(0);
   });
 
+  it("grades an account with no public repos no higher than one whose repos need polish", () => {
+    const empty = gradeProfile(
+      allOk.map((s) =>
+        s.source === "github"
+          ? ok("github", [finding("github_no_public_repos"), finding("github_no_demo_links")])
+          : s,
+      ),
+    );
+    // Every repo-level code at its cap: five stale repos lacking a description, license and topics.
+    const repos = ["a", "b", "c", "d", "e"].flatMap((r) =>
+      [
+        "github_repo_no_description",
+        "github_repo_no_license",
+        "github_repo_no_topics",
+        "github_repo_stale",
+      ].map((code) => finding(code, r)),
+    );
+    const worn = gradeProfile(
+      allOk.map((s) =>
+        s.source === "github" ? ok("github", [...repos, finding("github_no_demo_links")]) : s,
+      ),
+    );
+    expect([empty.score, worn.score]).toEqual([73, 79]);
+    expect(empty.fixes[0]).toMatchObject({ code: "github_no_public_repos", impact: 23 });
+    expect(empty.dimensions.find((d) => d.dimension === "freshness")?.points).toBe(0);
+  });
+
   it("names the profiles a keyword or consistency finding is about, in a fixed order", () => {
     const keywords = ok("keywords", [
       { code: "missing_keyword", subject: "Kubernetes", profile: "site" },

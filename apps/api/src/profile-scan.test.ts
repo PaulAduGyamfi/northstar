@@ -409,7 +409,7 @@ describe("GET /profile/grade", () => {
   it("answers 503 without the store's error when the scans can't be read", async () => {
     failLatest = true;
     const res = await grade();
-    expect([res.status, res.body.includes("secret detail")]).toEqual([503, false]);
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
   });
 });
 

@@ -1,6 +1,7 @@
 import {
   GRADE_DIMENSIONS,
   gradeProfile,
+  MAX_FIX_SUBJECTS,
   PROFILE_FINDING_CODES,
   PROFILE_KINDS,
   PROFILE_SCAN_OUTCOMES,
@@ -131,7 +132,11 @@ const GradeAnswer = z.object({
   score: z.number().int().min(0).max(100),
   letter: z.enum(["A", "B", "C", "D", "F"]),
   dimensions: z.array(
-    z.object({ dimension: z.enum(GRADE_DIMENSIONS), weight: z.number(), points: z.number() }),
+    z.object({
+      dimension: z.enum(GRADE_DIMENSIONS),
+      weight: z.number().int().min(1).max(100),
+      points: z.number().int().min(0).max(100),
+    }),
   ),
   fixes: z.array(
     z.discriminatedUnion("kind", [
@@ -140,16 +145,16 @@ const GradeAnswer = z.object({
         source: z.enum(PROFILE_SCAN_SOURCES),
         code: z.enum(ALL_CODES),
         dimension: z.enum(GRADE_DIMENSIONS),
-        impact: z.number(),
-        count: z.number(),
-        subjects: z.array(z.string()),
+        impact: z.number().int().min(1).max(100),
+        count: z.number().int().min(1),
+        subjects: z.array(z.string()).max(MAX_FIX_SUBJECTS),
         profiles: z.array(z.enum(PROFILE_KINDS)),
       }),
       z.object({
         kind: z.literal("check"),
         source: z.enum(PROFILE_SCAN_SOURCES),
         outcome: z.enum(PROFILE_SCAN_OUTCOMES).nullable(),
-        impact: z.number(),
+        impact: z.number().int().min(1).max(100),
       }),
     ]),
   ),

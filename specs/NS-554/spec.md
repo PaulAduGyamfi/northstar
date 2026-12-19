@@ -41,9 +41,16 @@ every check and fixing every finding always reaches 100.
   consistency and keywords, the profiles;
 - one per unchecked source.
 
-A fix's impact is the points it costs, so the impacts always add up to `100 - score`. This holds
-the requirement's check (all fixes applied and re-scanned → the grade rises by their sum, ± 5)
-exactly. The fixes are sorted by impact. Their words live in the web app.
+A fix's impact is the points it costs, so the impacts always add up to `100 - score`. For a
+finding fix this holds the requirement's check exactly (all fixes applied and re-scanned → the
+grade rises by their sum, ± 5). A check fix's impact is the most it can win back: running the
+check may find gaps of its own, so the page words it "up to +N". The fixes are sorted by impact.
+Their words live in the web app.
+
+A finding can rule others out. With no public repos, no repo can lack a description, a license or
+topics, or be stale. So "no public repos" also takes every point those codes could cost, in their
+own dimensions, inside the same fix. An empty account never grades above one whose public work
+needs polish.
 
 **The page.** A Profile grade page in `apps/web`, linked next to Paul's profile settings, shows:
 - the score and letter;
@@ -84,9 +91,10 @@ Reading the grade writes no event: it changes nothing, and the scans already hav
 `profile.scanned`. The API's request span carries the route and status, as for every endpoint.
 
 ## Out of scope (follow-ups filed)
-- GRD-003: drafted replacement headline, About and README text (a model route with an eval set).
-- GRD-004: grade history and its chart.
-- VIS-*: the footprint checklist.
+- GRD-003: drafted replacement headline, About and README text, a model route with an eval set
+  (#1417, NS-555).
+- GRD-004: grade history and its chart (#1418, NS-556).
+- VIS-*: the footprint checklist (#1419, NS-557).
 - A weekly re-scan (PRF-006).
 
 ## Decisions
@@ -95,5 +103,7 @@ Reading the grade writes no event: it changes nothing, and the scans already hav
 - **Repo-level codes cost per repo, capped.** One stale repo costs 2, but five or more cost the
   full 10, so a large account isn't punished without limit.
 - **LinkedIn tab and export scans** each see only part of the LinkedIn checks (NS-530). The
-  newest one counts, so a tab scan can't lose `linkedin_few_skills` points. That is accepted
-  until the two are merged.
+  newest one counts, so a tab scan can't lose `linkedin_few_skills` points, and an export scan
+  can't lose `linkedin_no_featured` points. Switching between the two kinds of scan can move the
+  grade by up to 4 points with nothing changed on the profile. That is accepted until the two are
+  merged.

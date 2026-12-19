@@ -73,6 +73,18 @@ export const FINDING_COSTS: Record<ProfileFindingCode, Cost> = {
   missing_keyword: { dimension: "alignment", each: 2, cap: 20 },
 };
 
+// A finding that rules others out: with no public repos, no repo can lack a description, a
+// license or topics, or be stale. Its fix also takes every point those could cost, so an empty
+// account never grades above one whose public work needs polish.
+const RULES_OUT: Partial<Record<ProfileFindingCode, readonly ProfileFindingCode[]>> = {
+  github_no_public_repos: [
+    "github_repo_no_description",
+    "github_repo_no_license",
+    "github_repo_no_topics",
+    "github_repo_stale",
+  ],
+};
+
 // What the grade reads: a source's newest scan, as `readLatestProfileScans` gives it.
 export type GradeScan = {
   source: ProfileScanSource;
@@ -147,13 +159,21 @@ export function gradeProfile(scans: readonly GradeScan[]): ProfileGrade {
       fixes.push({ kind: "check", source, outcome, impact });
       continue;
     }
+    const present = new Set(scan.findings.map((f) => f.code));
+    const ruledOut = new Set(codes.flatMap((c) => (present.has(c) ? (RULES_OUT[c] ?? []) : [])));
     for (const code of codes) {
       // Only this source's own codes count; anything else in the row is left out, not guessed.
       const found = scan.findings.filter((f) => f.code === code);
-      if (found.length === 0) continue;
+      // A code another finding rules out is already charged in full by that finding's fix.
+      if (found.length === 0 || ruledOut.has(code)) continue;
       const cost = FINDING_COSTS[code];
-      const impact = Math.min(cost.cap, cost.each * found.length);
+      let impact = Math.min(cost.cap, cost.each * found.length);
       lost[cost.dimension] += impact;
+      for (const other of RULES_OUT[code] ?? []) {
+        const ruled = FINDING_COSTS[other];
+        lost[ruled.dimension] += ruled.cap;
+        impact += ruled.cap;
+      }
       const subjects = [...new Set(found.flatMap((f) => (f.subject ? [f.subject] : [])))];
       const profiles = PROFILE_KINDS.filter((k) => found.some((f) => f.profile === k));
       fixes.push({
