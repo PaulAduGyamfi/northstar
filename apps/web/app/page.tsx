@@ -1,5 +1,4 @@
 import {
-  ArrowUpRight,
   BriefcaseBusiness,
   CalendarDays,
   ChevronRight,
@@ -44,7 +43,6 @@ import { JobGrade } from "../src/job-grade";
 import { jobPage } from "../src/job-page";
 import { freshMatch, JobsBody, type JobView, jobLocation } from "../src/jobs";
 import { LoopsBody } from "../src/loops";
-import { MotionSurface } from "../src/motion-surface";
 import { reviewWork } from "../src/nav-status";
 import { ApplicationsBody } from "../src/pipeline";
 import { isWorking } from "../src/progress";
@@ -73,6 +71,7 @@ import { TryAgain } from "../src/try-again";
 import { ListRow, Monogram, PillLink, RowList, SectionHeader } from "../src/ui";
 import { WaitingBody, waitingView } from "../src/waiting-to-send";
 import { ActivityFeed } from "./activity-feed";
+import { ActivityHeader } from "./activity-header";
 import { ActivitySetup } from "./activity-setup";
 import { RequestGrade } from "./approvals/request-grade";
 import { AutoApproved } from "./auto-approved";
@@ -275,20 +274,7 @@ export default async function ActivityPage({
     ) : null;
   return (
     <AppShell current="/" health={dotStatus(health)}>
-      <MotionSurface as="header" className="activity-command">
-        <div className="activity-command-title">
-          <h1>Your activity</h1>
-          <p className="activity-command-sub">{mode.label}</p>
-        </div>
-        <Link
-          href="/pipeline?view=live"
-          className="live-chip inline-flex min-h-(--tap) shrink-0 items-center gap-2 rounded-full border border-hairline bg-track px-4 text-sub font-medium text-ink no-underline hover:bg-hover"
-          data-working={working ? "true" : "false"}
-        >
-          <span className="live-chip-dot size-2 rounded-full" aria-hidden="true" />
-          See progress <ArrowUpRight size={17} aria-hidden="true" />
-        </Link>
-      </MotionSurface>
+      <ActivityHeader mode={mode.label} working={working} />
       {offer.kind === "ok" && offer.body.show && <CoverLetterOffer />}
 
       <section className="kpi-grid" aria-label="At a glance">
