@@ -9,7 +9,8 @@ export const EVIDENCE_INTRO = [
   "If someone is helping you work out why applications stop, give them this file.",
   "It says where each one stopped and why, in short codes.",
   "It never holds your answers, your files, links or pictures of a job site.",
-  "Northstar keeps no copy. The file is yours to share or delete.",
+  "Northstar keeps no copy, only a line in your activity saying you got one.",
+  "The file is yours to share or delete.",
 ] as const;
 
 export const EVIDENCE_BUTTON = "Download failure evidence";
