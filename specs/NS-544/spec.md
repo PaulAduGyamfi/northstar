@@ -27,7 +27,12 @@ outage without a model or a second send" timed out at 5 s on main's CI. The runs
   each `createTestDb()`;
 - `maxWorkers: "50%"`.
 
-No timeout is raised and no assertion changes.
+The `hookTimeout` comment is reworded to match (value unchanged), and `.claude/rules/db.md`'s
+NS-368 paragraph names `packages/funnel` beside `packages/pipeline`.
+
+No timeout is raised and no assertion changes. The setup file loads for all 25 test files, so
+the 19 without database tests also start a PGlite, outside every hook: setup is most of the
+run's wall time, the same trade pipeline made. No requirement ID applies (test infrastructure).
 
 ## Measured (local, `status.test.ts`)
 | | Old (fresh PGlite per test) | New (shared) |

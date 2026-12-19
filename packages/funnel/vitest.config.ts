@@ -9,10 +9,10 @@ export default defineConfig({
     // worker holds a PGlite. Slower, never different.
     maxWorkers: "50%",
     globalSetup: ["../db/dist/test/global-setup.js"],
-    // Each database test's beforeEach opens a PGlite from that snapshot: past the default 10 s
-    // hook limit on a busy CI runner (mail-link-step and verification-store timed out on #305's
-    // run). The same fix as apps/worker's and apps/api's. Only the setup gets longer; every
-    // assertion is unchanged.
+    // Headroom for the hooks: before NS-544 each database test's beforeEach opened a PGlite from
+    // that snapshot, which passed the default 10 s on a busy CI runner (mail-link-step and
+    // verification-store on #305's run). With the shared database below, a hook starts a fresh
+    // PGlite only after a test that changed the schema. Every assertion is unchanged.
     hookTimeout: 30_000,
     // One database per test file, emptied before each createTestDb call, as packages/db and
     // packages/pipeline do (NS-368, #794): a fresh PGlite per test made every query run cold, and
