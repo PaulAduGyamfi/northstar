@@ -3,7 +3,6 @@ import { basename, extname } from "node:path";
 import mammoth from "mammoth";
 import { extractText, getDocumentProxy, getResolvedPDFJS } from "unpdf";
 import { type PositionedText, pageText } from "./pdf-layout.js";
-import { pdfWithinLimit } from "./pdf-limit.js";
 import { zipWithinLimit } from "./zip-limit.js";
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -78,7 +77,8 @@ export async function pdfToText(bytes: Uint8Array, requireAllPages = false): Pro
 
 // How a stranger's PDF is read (NS-540, ADR-0086 item 3), while Paul's keeps pdf.js's defaults:
 // - fewer pages;
-// - every stream measured first (pdf-limit.ts), since pdf.js inflates outside the V8 heap;
+// - read only in the API's parse process, whose data memory `prlimit` caps (pdf.js inflates
+//   outside the V8 heap, so nothing in-process can bound it);
 // - `useWasm: false`: ADR-0086 asks for `isEvalSupported: false`, but this pdf.js has no eval path
 //   and no such option (preview-text.test.ts pins that); its successor compiles a PDF's own
 //   PostScript functions to WebAssembly, so that is turned off and its plain-JS fallback runs;
@@ -94,7 +94,6 @@ export async function readPdf(
   // The same cap fileToText puts on files, so bytes from anywhere can't exhaust pdf.js.
   if (bytes.byteLength > MAX_BYTES) throw new Error("PDF larger than 10 MB");
   const maxPages = untrusted?.maxPages ?? MAX_PDF_PAGES;
-  if (untrusted && !pdfWithinLimit(bytes)) throw new Error("PDF streams expand too far");
   // A copy: pdf.js detaches the buffer it is given, which would leave the caller's bytes empty
   // (the rendered resume NS-146 stores after scoring it).
   const pdf = await getDocumentProxy(

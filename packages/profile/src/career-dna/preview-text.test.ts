@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deflateSync } from "node:zlib";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { PREVIEW_MAX_BYTES } from "./preview.js";
@@ -48,20 +47,6 @@ describe("previewFileText (NS-540)", () => {
 
   it("refuses a PDF page with no text layer instead of reading it with OCR", async () => {
     expect(await previewFileText("pdf", await pdfWithPages(1, ""))).toEqual({ ok: false });
-  });
-
-  it("refuses a small PDF whose page text inflates past the limit, before pdf.js reads it", async () => {
-    const bomb = deflateSync(Buffer.alloc(64 * 1024 * 1024, 0x20), { level: 9 });
-    const bytes = Buffer.concat([
-      Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n"),
-      Buffer.from(`2 0 obj\n<< /Filter /FlateDecode /Length ${bomb.length} >>\nstream\n`),
-      bomb,
-      Buffer.from("\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"),
-    ]);
-    expect([bytes.length < 128 * 1024, await previewFileText("pdf", bytes)]).toEqual([
-      true,
-      { ok: false },
-    ]);
   });
 
   it("reads a DOCX's text, with no page count", async () => {

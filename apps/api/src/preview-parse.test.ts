@@ -1,24 +1,26 @@
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { createPreviewParser, PARSE_LIMITS } from "./preview-parse.js";
+import { createPreviewParser, PARSE_LIMITS, type ParseCommand } from "./preview-parse.js";
 
-// The public preview's parse worker (NS-540, ADR-0086 item 3). The real worker reads the profile
-// package's synthetic fixtures; `data:` workers stand in for a file that hangs, eats memory or
-// answers wrongly. Loopback and local threads only.
+// The public preview's parse process (NS-540, ADR-0086 item 3). The real child reads the profile
+// package's synthetic fixtures and a synthetic bomb; `node -e` children stand in for a process
+// that hangs, answers wrongly or reads its environment. Local processes only, never the network.
 
 const sample = (name: string) =>
   new Uint8Array(
     readFileSync(new URL(`../../../packages/profile/src/test/fixtures/${name}`, import.meta.url)),
   );
 
-// A worker made from a few lines of code, for the cases a real file can't produce on demand.
-const fake = (code: string) => ({
-  url: new URL(`data:text/javascript,${encodeURIComponent(code)}`),
-  execArgv: [],
-});
+// A child made from a few lines of code, still started under prlimit with the same limits.
+const fake = (code: string): ParseCommand => ({ prlimit: "prlimit", node: () => ["-e", code] });
 
-describe("the preview's parse worker", () => {
-  it("reads a PDF's text and page count in its own thread", async () => {
+const one = new Uint8Array(1);
+
+describe("the preview's parse process", () => {
+  it("reads a PDF's text and page count in its own process", async () => {
     const parse = createPreviewParser();
     expect(await parse({ kind: "pdf", bytes: sample("sample.pdf") })).toEqual({
       ok: true,
@@ -31,7 +33,7 @@ describe("the preview's parse worker", () => {
     });
   });
 
-  it("reads a DOCX in its own thread", async () => {
+  it("reads a DOCX in its own process", async () => {
     const parse = createPreviewParser();
     const read = await parse({ kind: "docx", bytes: sample("sample.docx") });
     expect([read.ok, read.ok && read.text.includes("Alex Example")]).toEqual([true, true]);
@@ -43,80 +45,87 @@ describe("the preview's parse worker", () => {
     expect(await parse({ kind: "pdf", bytes })).toEqual({ ok: false });
   });
 
-  it("refuses a parse that runs past its wall clock", async () => {
-    const parse = createPreviewParser(
-      { ...PARSE_LIMITS, timeoutMs: 200 },
-      fake("setInterval(() => {}, 1000);"),
-    );
-    expect(await parse({ kind: "pdf", bytes: new Uint8Array(1) })).toEqual({ ok: false });
-  });
-
-  it("refuses a parse that runs out of its memory", async () => {
-    const parse = createPreviewParser(
-      { heapMb: 16, timeoutMs: 20_000 },
-      fake("const held = []; for (;;) held.push(new Array(1_000_000).fill(1.5));"),
-    );
-    expect(await parse({ kind: "pdf", bytes: new Uint8Array(1) })).toEqual({ ok: false });
-    // V8 collects hard before it gives up, which takes a few seconds even at 16 MB.
+  it("refuses a small PDF that inflates past its memory, outside V8's heap", async () => {
+    // 400 MB of page text in a file of under a megabyte, behind a comment a text scan would miss.
+    const bomb = deflateSync(Buffer.alloc(400 * 1024 * 1024, 0x20), { level: 9 });
+    const bytes = Buffer.concat([
+      Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"),
+      Buffer.from("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"),
+      Buffer.from(
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R >>\nendobj\n",
+      ),
+      Buffer.from(`4 0 obj\n<< /Filter /FlateDecode /Length ${bomb.length} >> %note\nstream\n`),
+      bomb,
+      Buffer.from("\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"),
+    ]);
+    const parse = createPreviewParser({ ...PARSE_LIMITS, dataBytes: 192 * 1024 * 1024 });
+    expect([bytes.length < 1024 * 1024, await parse({ kind: "pdf", bytes })]).toEqual([
+      true,
+      { ok: false },
+    ]);
   }, 30_000);
 
-  it("gives the worker no environment, so it can read none of the API's settings", async () => {
+  it("refuses a parse that runs past its wall clock", async () => {
+    const parse = createPreviewParser(
+      { ...PARSE_LIMITS, timeoutMs: 300 },
+      fake("setInterval(() => {}, 1000);"),
+    );
+    expect(await parse({ kind: "pdf", bytes: one })).toEqual({ ok: false });
+  });
+
+  it("gives the process no environment but where to find prlimit", async () => {
     process.env.NORTHSTAR_PREVIEW_TEST = "test-key";
     const parse = createPreviewParser(
       PARSE_LIMITS,
       fake(
-        'import { parentPort } from "node:worker_threads"; parentPort.postMessage({ ok: true, text: JSON.stringify(Object.keys(process.env)), pages: 0 });',
+        "process.stdout.write(JSON.stringify({ ok: true, text: Object.keys(process.env).join(), pages: 0 }));",
       ),
     );
-    const read = await parse({ kind: "pdf", bytes: new Uint8Array(1) });
+    const read = await parse({ kind: "pdf", bytes: one });
     delete process.env.NORTHSTAR_PREVIEW_TEST;
-    expect(read).toEqual({ ok: true, text: "[]", pages: 0 });
-  });
-
-  it("refuses an answer longer than the preview's text limit", async () => {
-    const parse = createPreviewParser(
-      PARSE_LIMITS,
-      fake(
-        'import { parentPort } from "node:worker_threads"; parentPort.postMessage({ ok: true, text: "x".repeat(8001), pages: 1 });',
-      ),
-    );
-    expect(await parse({ kind: "pdf", bytes: new Uint8Array(1) })).toEqual({ ok: false });
-  });
-
-  it("refuses, rather than throws, when the worker can't start", async () => {
-    const parse = createPreviewParser(PARSE_LIMITS, {
-      url: new URL("data:text/javascript,"),
-      execArgv: ["--not-a-real-node-option"],
-    });
-    expect(await parse({ kind: "pdf", bytes: new Uint8Array(1) })).toEqual({ ok: false });
+    expect(read).toEqual({ ok: true, text: "PATH", pages: 0 });
   });
 
   it("refuses an answer that isn't text or a refusal", async () => {
     const parse = createPreviewParser(
       PARSE_LIMITS,
-      fake(
-        'import { parentPort } from "node:worker_threads"; parentPort.postMessage({ ok: true, text: 1 });',
-      ),
+      fake("process.stdout.write(JSON.stringify({ ok: true, text: 1 }));"),
     );
-    expect(await parse({ kind: "pdf", bytes: new Uint8Array(1) })).toEqual({ ok: false });
+    expect(await parse({ kind: "pdf", bytes: one })).toEqual({ ok: false });
+  });
+
+  it("refuses an answer longer than the preview's text limit", async () => {
+    const parse = createPreviewParser(
+      PARSE_LIMITS,
+      fake('process.stdout.write(JSON.stringify({ ok: true, text: "x".repeat(8001), pages: 1 }));'),
+    );
+    expect(await parse({ kind: "pdf", bytes: one })).toEqual({ ok: false });
+  });
+
+  it("refuses rather than parse when prlimit isn't there", async () => {
+    const parse = createPreviewParser(PARSE_LIMITS, {
+      prlimit: "/nonexistent/prlimit",
+      node: () => ["-e", ""],
+    });
+    expect(await parse({ kind: "pdf", bytes: one })).toEqual({ ok: false });
   });
 
   it("runs one parse at a time", async () => {
-    // Each fake worker counts itself in shared memory while it runs, and records the most seen.
+    // Each child takes a lock file only it may hold while it runs; a second at once would fail.
+    const lock = join(tmpdir(), `preview-parse-${process.pid}.lock`);
     const parse = createPreviewParser(
       PARSE_LIMITS,
       fake(`
-        import { parentPort, workerData } from "node:worker_threads";
-        const counts = new Int32Array(workerData.bytes.buffer);
-        const now = Atomics.add(counts, 0, 1) + 1;
-        if (now > Atomics.load(counts, 1)) Atomics.store(counts, 1, now);
-        Atomics.wait(counts, 2, 0, 50);
-        Atomics.sub(counts, 0, 1);
-        parentPort.postMessage({ ok: false });
+        const fs = require("node:fs");
+        let held = true;
+        try { fs.writeFileSync(${JSON.stringify(lock)}, "", { flag: "wx" }); } catch { held = false; }
+        setTimeout(() => {
+          if (held) fs.unlinkSync(${JSON.stringify(lock)});
+          process.stdout.write(JSON.stringify(held ? { ok: true, text: "", pages: 0 } : { ok: false }));
+        }, 100);
       `),
     );
-    const bytes = new Uint8Array(new SharedArrayBuffer(12));
-    await Promise.all([1, 2, 3].map(() => parse({ kind: "pdf", bytes })));
-    expect(new Int32Array(bytes.buffer)[1]).toBe(1);
+    const answers = await Promise.all([1, 2, 3].map(() => parse({ kind: "pdf", bytes: one })));
+    expect(answers).toEqual(Array(3).fill({ ok: true, text: "", pages: 0 }));
   });
 });
