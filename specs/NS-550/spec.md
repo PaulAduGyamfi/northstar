@@ -1,6 +1,6 @@
 # NS-550: Export failure evidence for a handoff engineer, codes and hashes only
 
-Status: draft (stops for Paul's plan approval: #1388 is Paul-directed work, ADR-0016 item 6)
+Status: approved (Paul, 2026-12-19: "Yes whatever you suggest would be best"; decisions settled as recommended, see "Decisions for Paul")
 Requirements: OBV-010, OBV-001, OBS-001, RES-* (fail small), NFR-SEC-004
 Rules that apply: ADR-0010, ADR-0012, ADR-0059, ADR-0087; `.claude/rules/db.md`,
 `.claude/rules/api.md`, `.claude/rules/tests.md`; NS-537 (no Paul text in evidence)
@@ -156,6 +156,9 @@ Retention options B and C below would each add a migration and move this ticket 
 lane.
 
 ## Decisions for Paul
+
+**Settled 2026-12-19, as recommended:** retention option A; session-only export; full timestamps;
+ADR-0089 accepted.
 
 1. **Retention policy for evidence bundles: Paul's call; this plan does not pick one.** Under this
    plan Northstar stores no bundle (it is built on read), so "retention" is about the files Paul

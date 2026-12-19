@@ -1,6 +1,6 @@
 # ADR-0089 — Failure-evidence export for a handoff engineer: codes and hashes only
 
-**Status:** Proposed (NS-550, #1398; waiting for Paul. Agents may not accept it, ADR-0016 item 6) · **Date:** 2026-12-19
+**Status:** Accepted (Paul, 2026-12-19: "Yes whatever you suggest would be best" to the NS-550 plan; settled as below) · **Date:** 2026-12-19
 
 ## Context
 VECTRA's Phase 1 (`specs/vectra-architecture.md` §4 item 3, approved by Paul on 2026-12-19 and
@@ -62,7 +62,8 @@ Four facts shape the decision:
    - **C.** Stored bundles kept N days, then deleted (a table that isn't append-only, plus pruning).
    - **Also open:** whether the reach-back cap should be shorter.
 
-   Paul's choice is written here on acceptance.
+   **Settled: option A.** Northstar stores no bundle, only the `evidence.exported` event. The file
+   Paul downloads is his to keep or delete, and the export reaches back at most 365 days.
 
 ## Alternatives considered
 - **Export the screenshot, redacted.** Rejected for now. Redacting Paul's pixels reliably needs
@@ -82,3 +83,10 @@ Four facts shape the decision:
   Paul.
 - No schema change under options A and the defaults; options B and C add one.
 - Full timestamps reveal when Paul applied. Dates only is the alternative (NS-550's decision 3).
+
+## Settled on acceptance
+Paul said "Yes whatever you suggest would be best" on 2026-12-19, so the agent's recommendations stand:
+1. **Retention:** option A. Nothing is stored beyond the event: no migration, and no kept copy that
+   could leak.
+2. **Who exports:** Paul's signed-in session only.
+3. **Timestamps:** full start and finish times, so an engineer can line runs up with logs.
