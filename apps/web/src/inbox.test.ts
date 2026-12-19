@@ -51,6 +51,16 @@ const APP: InboxApplicationView = {
 };
 
 describe("threadRows", () => {
+  it("summarizes an uncategorized conversation by stage without claiming an invite", () => {
+    const thread = APP.threads[0] as InboxApplicationView["threads"][number];
+    const [row] = threadRows(
+      { ...APP, status: "in_process", threads: [{ ...thread, kind: "info_other" }] },
+      NOW,
+    );
+    expect(row?.kind).toBe("Interview stage · 2 messages");
+    expect(row?.unverified).toBe("Northstar couldn't confirm who sent it");
+  });
+
   it("says how each thread was linked, its count, when, and that it isn't classified yet", () => {
     expect(threadRows(APP, NOW)).toEqual([
       {

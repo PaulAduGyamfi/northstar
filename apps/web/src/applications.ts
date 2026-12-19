@@ -156,7 +156,7 @@ export function waitingLine(apps: readonly ApplicationView[]): string | null {
 }
 
 // The company links open the same application as the list rows.
-export const MARKS_LINE = "Select a company to view its application.";
+export const MARKS_LINE = "Active includes sending and preparing. Select a company for details.";
 
 // The Queue view (NS-405 slice 3): applications that haven't gone out, in the order they'll go.
 // Being prepared first, starred ones before the rest and then the freshest, as the starter takes

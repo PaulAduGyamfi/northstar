@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Pause, Play } from "lucide-react";
+import { ArrowUpRight, Pause, Play, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { MotionSurface } from "../src/motion-surface";
@@ -13,10 +13,12 @@ export function ActivityHeader({ mode, working }: { mode: string; working: boole
   return (
     <MotionSurface as="header" className="activity-command" data-paused={paused}>
       <div className="activity-command-title">
-        <h1>
-          Your <em>activity</em>
-        </h1>
-        <p className="activity-command-sub">{mode}</p>
+        <h1>Your activity</h1>
+        <Link href="/health#pause-or-resume" className="activity-command-sub">
+          {mode}
+          <SlidersHorizontal size={15} aria-hidden="true" />
+          <span className="visually-hidden">Pause or resume sending</span>
+        </Link>
       </div>
       <Link
         href="/pipeline?view=live"
@@ -52,7 +54,10 @@ export function ActivityHeader({ mode, working }: { mode: string; working: boole
         aria-label={paused ? "Resume sky animation" : "Pause sky animation"}
         onClick={() => setPaused(!paused)}
       >
-        <Playback size={16} fill="currentColor" aria-hidden="true" />
+        <Playback size={13} fill="currentColor" aria-hidden="true" />
+        <span>
+          {paused ? "Resume sky" : "Pause sky"} <span>animation</span>
+        </span>
       </button>
     </MotionSurface>
   );
