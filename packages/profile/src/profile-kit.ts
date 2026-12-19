@@ -1,5 +1,5 @@
 import type { OfficialPosition } from "@northstar/db";
-import { HEADLINE_MAX_CHARS } from "./thesis-headline.js";
+import { KIT_LIMITS, type KitSite } from "./kit-limits.js";
 
 // The profile kit (NS-559, VIS-003): the words a candidate copies into every profile site, so each
 // one tells the same story. Plain code from text already approved or recorded: the approved
@@ -7,18 +7,7 @@ import { HEADLINE_MAX_CHARS } from "./thesis-headline.js";
 // facts the candidate set, DX-011). No model writes any of it, and Northstar never posts it
 // anywhere (ADR-0003): the candidate pastes it.
 
-// Where a site's headline or bio limit is known, in characters. The web app names each key (X and
-// Bluesky are one checklist site; footprint-parity holds the names to these keys). The check counts
-// JavaScript characters, so it is close, not exact: X, for one, counts some characters and links
-// differently.
-export const KIT_LIMITS = [
-  { site: "linkedin", limit: HEADLINE_MAX_CHARS },
-  { site: "github", limit: 160 },
-  { site: "x", limit: 160 },
-  { site: "bluesky", limit: 256 },
-] as const;
-
-export type KitSite = (typeof KIT_LIMITS)[number]["site"];
+export { KIT_LIMITS, type KitSite };
 
 export type ProfileKit =
   | {

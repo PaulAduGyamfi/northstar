@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as shared from "../../../packages/domain/src/footprint";
-import * as kit from "../../../packages/profile/src/profile-kit";
+import * as kit from "../../../packages/profile/src/kit-limits";
 import { SITE_WORDS, STATUSES } from "./footprint";
 import { KIT_SITE_NAMES } from "./profile-kit";
 

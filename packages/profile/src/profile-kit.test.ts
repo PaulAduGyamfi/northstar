@@ -1,6 +1,7 @@
 import type { OfficialPosition } from "@northstar/db";
 import { describe, expect, it } from "vitest";
-import { longBio, profileKit } from "./profile-kit.js";
+import { KIT_LIMITS, longBio, profileKit } from "./profile-kit.js";
+import { HEADLINE_MAX_CHARS } from "./thesis-headline.js";
 
 // The profile kit (NS-559). Invented roles and companies only.
 const SUMMARY = "Backend engineer who builds reliable payment systems.";
@@ -98,5 +99,11 @@ describe("longBio", () => {
     expect(longBio(SUMMARY, [NOW, other])).toBe(
       `${SUMMARY} Currently Senior Software Engineer at Example Pay. Also Software Engineer at Sample Corp.`,
     );
+  });
+});
+
+describe("KIT_LIMITS", () => {
+  it("uses the headline's own limit for LinkedIn", () => {
+    expect(KIT_LIMITS.find((l) => l.site === "linkedin")?.limit).toBe(HEADLINE_MAX_CHARS);
   });
 });
