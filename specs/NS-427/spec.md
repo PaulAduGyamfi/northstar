@@ -170,3 +170,36 @@ Schedule one application approval notification per hour. Keep Approve for a sing
 Worker scheduling uses the existing push ledger and candidate locks. Direct, unscheduled callers retain immediate mode. No schema change. The cross-package diff includes the browser service worker and both sides of the Activity offer.
 
 Synthetic scheduled and immediate deliveries, claim windows, service worker parity, cover letter eligibility, session isolation and type checks. Receipt handoffs were addressed in #1027 and #1146. The prep default remains pending approval to change the existing default-off assertion.
+
+## Last slice: prep planning on by default (item 3, P2; claimed 2026-12-19 by ns-427-prep)
+
+Paul cleared `needs:paul` on 2026-12-19, approving the change to the default-off assertion.
+
+**Behavior.** In `apps/worker/src/config.ts`, `prep()`:
+- `WORKER_PREP_PLAN` unset: **on** when `PREP_TIME_ZONE` or `ALERT_TIME_ZONE` is set, else off.
+- Unset with no zone: off, with no start-log warning, because Paul never asked for prep.
+- `WORKER_PREP_PLAN=off` keeps it off whatever zone is set.
+- `WORKER_PREP_PLAN=on` is unchanged. With no zone it plans nothing and names `PREP_TIME_ZONE`.
+- A bad value still stops the worker at start.
+- On by default with a bad zone or setting: it plans nothing and names that setting, as with `on`.
+
+Plans are still only proposed and filed with the Gate. Nothing reads or writes a calendar, and
+writing approved plans stays with `funnel prep` and the write grant.
+
+**Tests (`apps/worker/src/config.test.ts`).**
+- One changed assertion, old → new: "is off by default, whatever the prep settings say" (`PREP_TIME_ZONE` set → `{config: null, problem: null}`) becomes "is on by default when Paul named a zone" (`PREP_TIME_ZONE` set → the 09:00–17:00 config in that zone).
+- New tests:
+  - `ALERT_TIME_ZONE` alone turns it on.
+  - No zone keeps it off with no problem.
+  - `off` with a zone keeps it off.
+
+**Docs.**
+- `.env.example`: the prep comment and `WORKER_PREP_PLAN`.
+- `docs/runbooks/beta.md` step 6.
+- `.claude/rules/worker.md`: replace "Never default it on."
+- `docs/history/worker.md`.
+- The `loop-pass.ts` and `worker-loops.ts` comments, if they say "off unless".
+
+**Acceptance.**
+- [ ] The four default cases above hold, each tested.
+- [ ] Worker lint, typecheck and tests pass.
