@@ -98,6 +98,21 @@ Decided in slice 1, before storage fixes the shape:
 7. **Extension.** On the user's click only, the popup reads their own open LinkedIn profile tab
    through `activeTab` (headline, About, Featured present). It sends findings, never the page's
    text. `no-background-linkedin.test.ts` keeps passing, and no host permission is added.
+   Built as two PRs:
+   - **7a, the API.** `POST /extension/profile-tab` (`auth: "extension"`) takes only three
+     booleans (headline, About, Featured shown; a strict schema, so no text can be sent), turns
+     them into the LinkedIn check's findings with the skills count unknown, and stores the
+     scan. Decision: the extension key may store a scan, as it saves a job, because the endpoint
+     reads none of Paul's data and answers only codes derived from what it was sent. Its
+     `profile.scanned` event is by `agent:extension`, so the feed tells it from his own scans;
+     its body limit is 1 KB (ADR-0019). Like the extension's other writes it has no rate limit
+     on a valid key: a stolen key could only add LinkedIn scans, and older ones stay stored.
+     Decision: the newest LinkedIn scan wins on the Profile page, and each says only what its
+     source can tell: a tab scan can't count skills (no `linkedin_few_skills`), an export
+     scan can't see Featured (no `linkedin_no_featured`). Merging the two is left for later.
+   - **7b, the extension.** The popup's button on a `https://www.linkedin.com/in/…` tab, the
+     injected reader and the request, in separate files so `no-background-linkedin.test.ts`
+     holds. The extension can't prove the profile is Paul's own: his click is the consent.
 
 ## Acceptance criteria
 - [ ] Each scanner's findings come from fixed codes, and a test fails on any other.
