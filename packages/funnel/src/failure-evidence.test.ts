@@ -140,7 +140,11 @@ describe("failureEvidence (NS-550)", () => {
       Array.isArray(v)
         ? v.map(reversed)
         : v !== null && typeof v === "object"
-          ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, reversed(x)]))
+          ? Object.fromEntries(
+              Object.entries(v)
+                .reverse()
+                .map(([k, x]) => [k, reversed(x)]),
+            )
           : v;
     expect(sha256(canonicalJson(reversed(rest)))).toBe(bundleSha256);
   });

@@ -25,9 +25,9 @@ export {
 } from "./asked-as.js";
 export * from "./autonomy-presets.js";
 export * from "./breaker.js";
+export * from "./by-hand-site.js";
 // JSON with keys sorted at every level (NS-550 hashes its evidence bundle with it).
 export { canonicalJson } from "./canonical-json.js";
-export * from "./by-hand-site.js";
 // The Career DNA share card's allow-listed public view and its page and image (NS-525, ADR-0081).
 export * from "./career-dna-card.js";
 export * from "./career-dna-card-render.js";
