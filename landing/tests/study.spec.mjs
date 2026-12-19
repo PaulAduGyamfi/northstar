@@ -12,7 +12,7 @@ test("ordinary visits, declining and uninvited study links never send metrics", 
   await expect(page).toHaveURL("/");
   await page.getByRole("button", { name: "Get early access" }).click();
   await page.goto("/study/b/");
-  await page.getByRole("button", { name: "Try the demo" }).click();
+  await page.getByRole("link", { name: "Try the demo" }).click();
   expect(requests).toEqual([]);
 });
 
@@ -51,7 +51,7 @@ test("participants stay on one headline, count once and can leave without losing
   await page.getByRole("link", { name: "Leave study" }).click();
   await expect(page).toHaveURL("/");
   await page.goto(url);
-  await page.getByRole("button", { name: "Try the demo" }).click();
+  await page.getByRole("link", { name: "Try the demo" }).click();
   expect(goals).toEqual(["visit", "waitlist_open"]);
 });
 

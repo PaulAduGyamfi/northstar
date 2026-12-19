@@ -1072,9 +1072,9 @@ html.rest * {
   html {
     scroll-behavior: auto;
   }
-  *,
-  *:after,
-  *:before {
+  html:not(.allow-motion) *,
+  html:not(.allow-motion) *:after,
+  html:not(.allow-motion) *:before {
     animation: none !important;
     transition: none !important;
   }
@@ -1803,4 +1803,27 @@ html.rest dialog[open] {
     background: #fff;
     padding-top: 42px;
   }
+}
+
+header nav [aria-current="page"],
+.links [aria-current="page"] {
+  color: var(--blue);
+  font-weight: 650;
+}
+@media (min-width: 761px) and (max-width: 875px) {
+  header nav {
+    position: static;
+    transform: none;
+    gap: 16px;
+    font-size: 13px;
+  }
+  header .black {
+    padding-inline: 13px;
+    gap: 6px;
+  }
+}
+#demo .section-head a {
+  color: #244de2;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

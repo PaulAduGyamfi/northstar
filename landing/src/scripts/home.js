@@ -1,14 +1,12 @@
 import { openDemo, syncDemo } from "./demo.js";
-import { goal } from "./events.js";
 import { drawHelix } from "./helix.js";
 import { $, $$, motion, reducedMotion } from "./motion.js";
+import { bindPanels } from "./panels.js";
 import { finishSpin, renderSky } from "./sky.js";
-import "./waitlist.js";
 
 const sky = $("#sky"),
   dna = $("#dna"),
-  demo = $("#demo"),
-  modal = $("dialog");
+  demo = $("#demo");
 const visible = new Set();
 let last = -1,
   frame = 0;
@@ -67,37 +65,9 @@ $$(".motion").forEach((b) => {
   b.addEventListener("click", () => setMotion(motion.paused));
 });
 
-function openPanel(name) {
-  for (const panel of $$("article", modal)) {
-    panel.hidden = $("h2", panel).id !== name + "-title";
-  }
-  modal.setAttribute("aria-labelledby", name + "-title");
-  if (!modal.open) modal.showModal();
-  else $(".dismiss").focus();
-  syncDemo();
-}
-modal.addEventListener("click", (e) => {
-  if (e.target === modal || e.target.closest(".dismiss")) modal.close();
-});
-document.addEventListener("click", (e) => {
-  const el = e.target.closest("button,a");
-  if (!el) return;
-  const { panel, show } = el.dataset;
-  if (panel) {
-    e.preventDefault();
-    if (panel === "join") goal("waitlist_open");
-    openPanel(panel);
-    return;
-  }
-  if (show !== undefined) {
-    e.preventDefault();
-    if (modal.open) modal.close();
-    finishSpin();
-    goal("demo_open");
-    openDemo(show);
-    demo.focus({ preventScroll: true });
-    demo.scrollIntoView({ behavior: motion.paused ? "instant" : "smooth" });
-  } else if (el.closest(".links")) {
-    modal.close();
-  }
-});
+bindPanels((show) => {
+  finishSpin();
+  openDemo(show);
+  demo.focus({ preventScroll: true });
+  demo.scrollIntoView({ behavior: motion.paused ? "instant" : "smooth" });
+}, syncDemo);

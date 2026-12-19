@@ -1,0 +1,114 @@
+---
+import '../styles/home.css';
+import '../styles/product.css';
+import Meta from '../components/Meta.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import Icons from '../components/Icons.astro';
+import ProductStack from '../components/ProductStack.astro';
+import FeatureDeck from '../components/FeatureDeck.astro';
+import Panels from '../components/Panels.astro';
+import PolicyLinks from '../components/PolicyLinks.astro';
+import { journey, career } from '../product.js';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <Meta
+      title="How Northstar works | Job matches, applications and interview prep"
+      description="Explore Northstar with real app screens. See why jobs fit, tailor your resume, choose what gets sent, track replies and turn your work into interview stories."
+    />
+  </head>
+  <body class="product">
+    <Icons />
+    <SiteHeader />
+    <main>
+      <section class="intro" aria-labelledby="intro-title">
+        <div class="wrap">
+          <div class="pitch">
+            <div class="overline">
+              <svg viewBox="0 0 24 24">
+                <path
+                  fill="currentColor"
+                  stroke="none"
+                  d="M12 0Q13 11 24 12 13 13 12 24 11 13 0 12 11 11 12 0Z"
+                />
+              </svg>
+              Inside Northstar
+            </div>
+            <h1 id="intro-title">
+              From first match
+              <br />
+              <i>to interview.</i>
+            </h1>
+            <p>
+              Northstar finds jobs that fit, tailors your resume and fills out applications. You decide
+              what gets sent.
+            </p>
+            <div class="tour-actions">
+              <a href="#features" class="cta primary">
+                Explore features{' '}
+                <svg>
+                  <use href="#arr" />
+                </svg>
+              </a>
+              <a href="/demo/" class="cta frosted">
+                <svg class="play">
+                  <use href="#play" />
+                </svg>
+                Try the demo
+              </a>
+            </div>
+          </div>
+          <ProductStack chapters={journey} />
+          <button class="motion" aria-label="Pause animations">
+            <svg>
+              <use href="#pause" />
+            </svg>
+          </button>
+        </div>
+      </section>
+      <FeatureDeck chapters={journey} next={career[0]} />
+      <FeatureDeck chapters={career} night />
+      <section class="closing">
+        <img src="/assets/star.webp" width="108" height="108" alt="" loading="lazy" />
+        <h2>
+          Ready for <i>your next role?</i>
+        </h2>
+        <button class="cta primary" data-panel="join">
+          Get early access{' '}
+          <svg>
+            <use href="#arr" />
+          </svg>
+        </button>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="/">
+        <img src="/assets/northstar.svg" width="30" height="30" alt="" /> Northstar
+      </a>
+      <PolicyLinks>
+        <a href="/demo/">Try the demo</a>
+        <a href="#faq" data-panel="faq">
+          FAQ
+        </a>
+      </PolicyLinks>
+    </footer>
+    <Panels />
+    <dialog id="viewer" aria-labelledby="viewer-title">
+      <div class="viewer-head">
+        <h2 id="viewer-title"></h2>
+        <button class="zoom">Zoom in</button>
+        <button class="dismiss" aria-label="Close screenshot">
+          <svg>
+            <use href="#cross" />
+          </svg>
+        </button>
+      </div>
+      <div class="viewport" tabindex="0" role="region" aria-label="Screenshot">
+        <img alt="" />
+      </div>
+    </dialog>
+    <script src="../scripts/product.js"></script>
+  </body>
+</html>
