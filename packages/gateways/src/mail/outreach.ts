@@ -2,16 +2,17 @@ import type { readOutreachDraft, VerifyError, verifyApproval } from "@northstar/
 import {
   type CandidateId,
   err,
+  type OutreachPackage,
   ok,
   outreachContentSha256,
   outreachSubject,
   parseOutreachPackage,
   type Result,
 } from "@northstar/domain";
-import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { GmailComposeAccess } from "./access.js";
 import { createDraftsClient, DRAFTS_DEPENDENCY, DRAFTS_SUBSYSTEM } from "./drafts.js";
-import { DraftHeldBack } from "./errors.js";
+import { DraftHeldBack, DraftRequestError, DraftWriteError } from "./errors.js";
 import {
   type DraftClaim,
   type DraftRefusal,
@@ -27,7 +28,11 @@ import { buildNewThreadMessage } from "./message.js";
 // - it answers to the `outreach_send` switch too, so pausing outreach holds every note back;
 // - a claim whose earlier run's outcome is unknown writes nothing (`OutcomeUnknown`). A new
 //   thread has no thread to look in for the marked draft, so a second create could make a second
-//   draft beside it; Paul checks his Drafts instead (no blind retry, NS-453).
+//   draft beside it; Paul checks his Drafts instead, and his Try again lets the next run write
+//   once (no blind retry, NS-453). An attempt the writer knows made nothing is marked, so a 429 or
+//   a pause just waits for a later run (claimOutreachDraft in packages/db).
+// No run budget check (writeReplyDraft's DRAFT_WRITE_BUDGET_MS): nothing slow runs between the
+// claim and the create here, since there is no thread to search.
 
 export const OUTREACH_SUBSYSTEM = "outreach_send";
 
@@ -40,6 +45,9 @@ export type OutreachMailPorts = Omit<MailPorts, "readReplyDraft"> & {
   verifyApproval: (
     input: Parameters<typeof verifyApproval>[1],
   ) => ReturnType<typeof verifyApproval>;
+  // Marks the decision's newest attempt as one that certainly wrote nothing, so the next run may
+  // claim it afresh (claimOutreachDraft). Called only when Gmail can't have made the draft.
+  markNothingWritten: (candidateId: CandidateId, decisionId: string) => Promise<void>;
 };
 
 export type WriteOutreachInput = {
@@ -70,46 +78,10 @@ export async function writeOutreachDraft(
     };
     try {
       const { candidateId, decisionId } = input;
-      // 1–2. The stored note, checked and re-hashed: what goes to Gmail is what Paul approved.
-      const stored = await ports.readOutreachDraft(candidateId, input.requestId);
-      if (!stored) return done(err({ kind: "NotFound" as const }), "not_found");
-      const parsed = parseOutreachPackage({
-        targetId: stored.targetId,
-        to: stored.to,
-        subject: stored.subject,
-        body: stored.body,
-        cites: stored.cites,
-      });
-      if (!parsed.ok) return done(err({ kind: "ContentMismatch" as const }), "content_mismatch");
-      const pkg = parsed.value;
-      const contentSha256 = outreachContentSha256(pkg);
-      if (contentSha256 !== stored.contentSha256) {
-        return done(err({ kind: "ContentMismatch" as const }), "content_mismatch");
-      }
-      // 3. The Gate, at the moment it acts (ADR-0002 item 3).
-      const verified = await ports.verifyApproval({
-        candidateId,
-        decisionId,
-        kind: "outreach",
-        subject: outreachSubject(pkg.targetId),
-        contentSha256,
-      });
-      if (!verified.ok) return done(err(notApproved(verified.error)), "not_approved");
-      if (verified.value.requestId !== input.requestId) {
-        span.setAttribute("northstar.mail.refused", "RequestMismatch");
-        return done(
-          err({ kind: "NotApproved" as const, reason: "RequestMismatch" as const }),
-          "not_approved",
-        );
-      }
-      // No rule ever approves outreach (migration 0138's guard); refuse one anyway.
-      if (verified.value.decidedBy !== "user") {
-        span.setAttribute("northstar.mail.refused", "NotByPaul");
-        return done(
-          err({ kind: "NotApproved" as const, reason: "NotByPaul" as const }),
-          "not_approved",
-        );
-      }
+      // 1–3. The stored note, re-hashed, and the Gate's live approval of it by Paul himself.
+      const checked = await checkNote(ports, input);
+      if (!checked.ok) return done(err(checked.error), checked.outcome);
+      const pkg = checked.value;
       // 4. No compose scope: nothing goes to Gmail (ADR-0025 item 6).
       if (!access.hasComposeScope()) {
         return done(
@@ -122,7 +94,6 @@ export async function writeOutreachDraft(
         to: pkg.to,
         subject: pkg.subject,
         body: pkg.body,
-        decisionId,
       });
       // 5. Held back now (either switch, or the breaker)? Then claim nothing (NS-428).
       const guard = ports.guard(candidateId);
@@ -146,9 +117,30 @@ export async function writeOutreachDraft(
       if (claim.state === "unknown") {
         return done(err({ kind: "OutcomeUnknown" as const }), "outcome_unknown");
       }
+      // 7. Once more right before Gmail (security review): an opt-out, a Forget, a withdrawal or a
+      // pause that landed while this run was claiming writes nothing. Only the one Gmail call
+      // itself is left in the window.
+      const again = await checkNote(ports, input);
+      if (!again.ok) {
+        await nothingWritten(ports, input, span);
+        return done(err(again.error), again.outcome);
+      }
+      const pausedNow = await heldNow(guard, () => null, [DRAFTS_SUBSYSTEM, OUTREACH_SUBSYSTEM]);
+      if (pausedNow !== null) {
+        await nothingWritten(ports, input, span);
+        return done(err({ kind: "HeldBack" as const, ...pausedNow }), "held_back");
+      }
+      // 8. The one Gmail write, in a new thread, then the ledger. An answer that says Gmail made
+      // nothing marks the attempt, so the note waits for a later run, as a reply does; no answer,
+      // or a server error, leaves it in doubt (`OutcomeUnknown` next time, never a blind retry).
       const client = createDraftsClient({ access, guard });
-      // 7. The one Gmail write, in a new thread, then the ledger.
-      const draftMessageId = await client.createDraft(raw, null, span);
+      let draftMessageId: string;
+      try {
+        draftMessageId = await client.createDraft(raw, null, span);
+      } catch (error) {
+        if (madeNothing(error)) await nothingWritten(ports, input, span);
+        throw error;
+      }
       await ports.recordDraft(candidateId, decisionId, draftMessageId);
       return done(ok({ kind: "created" as const, draftMessageId }), "created");
     } catch (error) {
@@ -173,6 +165,73 @@ export async function writeOutreachDraft(
       span.end();
     }
   });
+}
+
+// Whether a failed create certainly made no draft: held back or refused before the request, or a
+// 4xx answer (429 included). No answer (status 0) and a 5xx may have made one.
+function madeNothing(error: unknown): boolean {
+  if (error instanceof DraftHeldBack || error instanceof DraftRequestError) return true;
+  if (error instanceof DraftWriteError) return error.status >= 400 && error.status < 500;
+  return false;
+}
+
+// Best effort: a mark that fails leaves the attempt in doubt, the safe side.
+async function nothingWritten(
+  ports: OutreachMailPorts,
+  input: WriteOutreachInput,
+  span: Span,
+): Promise<void> {
+  try {
+    await ports.markNothingWritten(input.candidateId, input.decisionId);
+  } catch {
+    span.setAttribute("northstar.mail.mark_failed", true);
+  }
+}
+
+type Checked =
+  | { ok: true; value: OutreachPackage }
+  | { ok: false; error: DraftRefusal; outcome: string };
+
+// The stored note, parsed and re-hashed (what goes to Gmail is what Paul approved), then the Gate
+// for this exact note, this request and Paul's own decision (ADR-0002 item 3).
+async function checkNote(ports: OutreachMailPorts, input: WriteOutreachInput): Promise<Checked> {
+  const { candidateId, decisionId } = input;
+  const stored = await ports.readOutreachDraft(candidateId, input.requestId);
+  if (!stored) return { ok: false, error: { kind: "NotFound" }, outcome: "not_found" };
+  const parsed = parseOutreachPackage({
+    targetId: stored.targetId,
+    to: stored.to,
+    subject: stored.subject,
+    body: stored.body,
+    cites: stored.cites,
+  });
+  const mismatch = {
+    ok: false,
+    error: { kind: "ContentMismatch" },
+    outcome: "content_mismatch",
+  } as const;
+  if (!parsed.ok) return mismatch;
+  const contentSha256 = outreachContentSha256(parsed.value);
+  if (contentSha256 !== stored.contentSha256) return mismatch;
+  const verified = await ports.verifyApproval({
+    candidateId,
+    decisionId,
+    kind: "outreach",
+    subject: outreachSubject(parsed.value.targetId),
+    contentSha256,
+  });
+  if (!verified.ok)
+    return { ok: false, error: notApproved(verified.error), outcome: "not_approved" };
+  // The ledger is keyed by the decision, the note by the request: they must be one approval.
+  if (verified.value.requestId !== input.requestId) return refused("RequestMismatch");
+  // No rule ever approves outreach (migration 0138's guard); refuse one anyway.
+  if (verified.value.decidedBy !== "user") return refused("NotByPaul");
+  return { ok: true, value: parsed.value };
+}
+
+function refused(reason: "RequestMismatch" | "NotByPaul"): Checked {
+  trace.getActiveSpan()?.setAttribute("northstar.mail.refused", reason);
+  return { ok: false, error: { kind: "NotApproved", reason }, outcome: "not_approved" };
 }
 
 // The Gate's refusal, with the window's end when it is the undo window (a retry, never a drop).

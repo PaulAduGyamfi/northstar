@@ -28,9 +28,14 @@ Never add `include_granted_scopes` or a second scope.
 Since NS-538 (ADR-0085) `writeOutreachDraft` (`src/mail/outreach.ts`) writes an approved outreach
 note as a draft in a new thread: `drafts.create` with `raw` alone, the only new request the
 allowlist takes. It makes `writeReplyDraft`'s checks in the same order, also refuses a decision
-that isn't Paul's own (`NotByPaul`) and answers to the `outreach_send` switch. A claim with an
-unknown outcome writes nothing (`OutcomeUnknown`): a new thread has no thread to search for the
-marked draft, so never create a second one or search Paul's mail for it. It never sends.
+that isn't Paul's own (`NotByPaul`) and answers to the `outreach_send` switch; after the claim it
+reads the note, asks the Gate and both switches again right before the one create. Its message has
+no approval marker. A claim with an attempt in doubt writes nothing (`OutcomeUnknown`): a new
+thread has no thread to search for the draft, so never create a second one or search Paul's mail
+for it. Only an attempt it knows made nothing (refused before the request, a 4xx or 429, or its
+last check refusing) is marked (`markNothingWritten`), and only Paul's Try again on the "can't
+tell" letter clears doubt (`claimOutreachDraft`). Never mark a 5xx or a missed answer. It never
+sends, and Forget can't take a draft back out of Gmail (no delete scope).
 The Calendar Gateway's writer (NS-241 slice 3, ADR-0031) is `src/calendar/`, built the same way:
 its token `CalendarWriteAccess` comes only from `authorizeCalendarWrite` (`calendar.app.created`
 alone, PKCE, no refresh token, a wider grant refused), only `requests.ts` reads it back

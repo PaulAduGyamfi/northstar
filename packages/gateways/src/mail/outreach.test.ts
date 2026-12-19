@@ -15,6 +15,7 @@ import {
   DECISION,
   fakeGmail,
   fakeLedger,
+  json,
   REQUEST,
 } from "./test/fixtures.js";
 
@@ -42,14 +43,25 @@ type Options = {
   refusal?: VerifyError;
   decidedBy?: "user" | "policy";
   off?: string;
+  // Paused only from the given isOn call on (1-based), to pause after the claim.
+  offFromCall?: number;
+  // The note read again after the claim (an opt-out or Forget in between gives null).
+  noteAfterClaim?: ReturnType<typeof stored> | null;
   ledger?: ReturnType<typeof fakeLedger>;
 };
 
 function ports(o: Options) {
   const verified: unknown[] = [];
+  const marks: string[] = [];
   const ledger = o.ledger ?? fakeLedger();
+  let reads = 0;
+  let switchCalls = 0;
   const p: OutreachMailPorts = {
-    readOutreachDraft: async () => (o.note === undefined ? stored() : o.note),
+    readOutreachDraft: async () => {
+      reads++;
+      if (reads > 1 && o.noteAfterClaim !== undefined) return o.noteAfterClaim;
+      return o.note === undefined ? stored() : o.note;
+    },
     verifyApproval: async (input) => {
       verified.push(input);
       if (o.refusal) return err(o.refusal);
@@ -62,14 +74,21 @@ function ports(o: Options) {
     },
     claimDraft: ledger.claimDraft,
     recordDraft: ledger.recordDraft,
+    markNothingWritten: async (_c, decisionId) => {
+      marks.push(decisionId);
+    },
     guard: () => ({
-      isOn: async (subsystem) => subsystem !== o.off,
+      isOn: async (subsystem) => {
+        switchCalls++;
+        if (o.offFromCall !== undefined && switchCalls < o.offFromCall) return true;
+        return subsystem !== o.off;
+      },
       acquire: async () => ({ allowed: true, probe: false }),
       report: async () => {},
     }),
   };
   vi.stubGlobal("fetch", o.fetch);
-  return { ports: p, verified, ledger };
+  return { ports: p, verified, ledger, marks };
 }
 
 const input = { candidateId: CANDIDATE, decisionId: DECISION, requestId: REQUEST };
@@ -101,7 +120,6 @@ describe("writeOutreachDraft (NS-538, ADR-0085)", () => {
     expect(head?.split("\r\n")).toEqual([
       "To: dana.reyes@example.com",
       "Subject: Platform engineer role at Example Co",
-      `X-Northstar-Approval: ${DECISION}`,
       "MIME-Version: 1.0",
       "Content-Type: text/plain; charset=UTF-8",
       "Content-Transfer-Encoding: base64",
@@ -112,19 +130,18 @@ describe("writeOutreachDraft (NS-538, ADR-0085)", () => {
     expect(ledger.rows.get(DECISION)).toBe("18c2f0a1b2c3d4aa");
   });
 
-  it("asks the Gate for this exact note: kind outreach, the target's subject and the note's hash", async () => {
+  it("asks the Gate for this exact note twice, before the claim and again right before Gmail", async () => {
     const gmail = fakeGmail(() => created());
     const { ports: p, verified } = ports({ fetch: gmail.fetch });
     await writeOutreachDraft(p, composeAccess(), input);
-    expect(verified).toEqual([
-      {
-        candidateId: CANDIDATE,
-        decisionId: DECISION,
-        kind: "outreach",
-        subject: outreachSubject(TARGET),
-        contentSha256: outreachContentSha256(NOTE),
-      },
-    ]);
+    const asked = {
+      candidateId: CANDIDATE,
+      decisionId: DECISION,
+      kind: "outreach",
+      subject: outreachSubject(TARGET),
+      contentSha256: outreachContentSha256(NOTE),
+    };
+    expect(verified).toEqual([asked, asked]);
   });
 
   it("writing the same approval twice makes one draft", async () => {
@@ -218,6 +235,51 @@ describe("writeOutreachDraft (NS-538, ADR-0085)", () => {
     expect([await writeOutreachDraft(p, composeAccess(), input), gmail.calls]).toEqual([
       { ok: false, error: { kind: "OutcomeUnknown" } },
       [],
+    ]);
+  });
+
+  it("marks the attempt as writing nothing when Gmail answers 429, so the note waits for a later run", async () => {
+    const gmail = fakeGmail(() =>
+      json(429, { error: { errors: [{ reason: "rateLimitExceeded" }] } }),
+    );
+    const { ports: p, marks } = ports({ fetch: gmail.fetch });
+    const thrown = await writeOutreachDraft(p, composeAccess(), input).catch((e: Error) => e.name);
+    expect([thrown, marks]).toEqual(["DraftWriteError", [DECISION]]);
+  });
+
+  it("leaves the attempt in doubt when Gmail answers 503, since a draft may have been made", async () => {
+    const gmail = fakeGmail(() => json(503, {}));
+    const { ports: p, marks } = ports({ fetch: gmail.fetch });
+    const thrown = await writeOutreachDraft(p, composeAccess(), input).catch((e: Error) => e.name);
+    expect([thrown, marks]).toEqual(["DraftWriteError", []]);
+  });
+
+  it("writes nothing, and marks the attempt, when the person opts out after the claim", async () => {
+    const gmail = fakeGmail(() => created());
+    const { ports: p, marks } = ports({ fetch: gmail.fetch, noteAfterClaim: null });
+    expect([await writeOutreachDraft(p, composeAccess(), input), gmail.calls, marks]).toEqual([
+      { ok: false, error: { kind: "NotFound" } },
+      [],
+      [DECISION],
+    ]);
+  });
+
+  it("writes nothing, and marks the attempt, when outreach is paused after the claim", async () => {
+    const gmail = fakeGmail(() => created());
+    // The two switches are asked before the claim (calls 1–2); the pause lands after it.
+    const { ports: p, marks } = ports({
+      fetch: gmail.fetch,
+      off: OUTREACH_SUBSYSTEM,
+      offFromCall: 3,
+    });
+    const result = await writeOutreachDraft(p, composeAccess(), input);
+    expect([result, gmail.calls, marks]).toEqual([
+      {
+        ok: false,
+        error: { kind: "HeldBack", by: "kill_switch", what: OUTREACH_SUBSYSTEM, retryAt: null },
+      },
+      [],
+      [DECISION],
     ]);
   });
 

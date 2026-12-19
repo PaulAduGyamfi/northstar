@@ -183,16 +183,6 @@ export async function recordDraft(
   );
 }
 
-// Binds the ledger to writeOutreachDraft's ports (NS-538): the same claims, its own event.
-export function dbOutreachLedger(db: Db) {
-  return {
-    claimDraft: (candidateId: CandidateId, decisionId: string, round?: number) =>
-      claimDraft(db, candidateId, decisionId, round),
-    recordDraft: (candidateId: CandidateId, decisionId: string, draftMessageId: string) =>
-      recordDraft(db, candidateId, decisionId, draftMessageId, "outreach"),
-  };
-}
-
 // Binds the ledger to writeReplyDraft's ports (MailPorts.claimDraft / recordDraft).
 export function dbMailLedger(db: Db) {
   return {

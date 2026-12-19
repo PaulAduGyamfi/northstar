@@ -67,15 +67,16 @@ export function buildDraftMessage(content: DraftContent): string {
 
 // An approved outreach note's fields (NS-538, ADR-0085): a new thread, so no In-Reply-To or
 // References.
-export type NewThreadContent = { to: string; subject: string; body: string; decisionId: string };
+export type NewThreadContent = { to: string; subject: string; body: string };
 
 // The note as an RFC 5322 message starting a new thread. The address and subject are checked again
-// with the package's own schema (`OutreachPackage`), so a line break can't add a header.
+// with the package's own schema (`OutreachPackage`), so a line break can't add a header. No approval
+// marker (security review): nothing looks a note up by it, and a header kept when Paul sends the
+// draft would show the person an id.
 export function buildNewThreadMessage(content: NewThreadContent): string {
   if (!OutreachPackage.shape.to.safeParse(content.to).success) throw new DraftInputError("to");
   if (!OutreachPackage.shape.subject.safeParse(content.subject).success)
     throw new DraftInputError("subject");
-  if (!UUID.test(content.decisionId)) throw new DraftInputError("decisionId");
   if (content.body.length === 0) throw new DraftInputError("body");
   const body = (
     Buffer.from(content.body, "utf8")
@@ -85,7 +86,6 @@ export function buildNewThreadMessage(content: NewThreadContent): string {
   const lines = [
     `To: ${content.to}`,
     `Subject: ${encodeHeader(content.subject)}`,
-    `${APPROVAL_HEADER}: ${content.decisionId}`,
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: base64",
