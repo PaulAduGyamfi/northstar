@@ -259,4 +259,3 @@ thinking off (`between_tools`: Sonnet 5.5 answers `disabled` with a 400), no ret
   - **The other bound.** A resume made of block tags could reach about $0.041. Both bounds stay
     under item 4's $0.0435.
 - Still required before the switch can be turned on: the reading of Anthropic's retention terms.
-
