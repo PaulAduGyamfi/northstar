@@ -8,8 +8,18 @@ paths:
 Every endpoint that acts for Paul or reads his data uses `auth: "session"` (AGENTS.md), with one
 named exception: `auth: "public"`, on `public-card.ts` alone (`GET /p/:token` and
 `GET /p/:token/card.svg`), pinned by `auth-modes.test.ts` with the `"none"` list (sign-in,
-passkeys, the Google callback). Never add another public or open endpoint without amending
-ADR-0081 and that test.
+passkeys, the Google callback). The one other is `public-dna.ts`'s `POST /try/career-dna`
+(NS-540, ADR-0086 item 2); from part 2b, bin.ts registers it only while `PUBLIC_CAREER_DNA`
+is on, and the kill switch answers the same 404. Never add another
+public or open endpoint without amending ADR-0081 (or ADR-0086) and that test.
+
+- The public POST is allowed by its fixed path (`PUBLIC_POSTS` in server.ts) and must have
+  `admit`, which runs on the socket's peer address before a byte of the body is read; over a
+  limit it answers 429 and closes the connection. It reads no cookie, skips the Origin check (no
+  abuse control) and answers JSON with `PUBLIC_CARD_HEADERS` on every status. Refusals are fixed
+  codes (`bad_file`, `no_consent`, `unreadable`, `too_long`, `busy`, `paused`) that name nothing
+  from the file. Its span holds the route template, an outcome code, the page count and the cost
+  (ADR-0086 item 7): never the file's name, text, the address or a hash of them. Its ports read nothing of Paul's.
 
 - The server allows a route template only on a public GET page, a public endpoint only as one,
   and a page only on a public endpoint (`checkPublic`); a fixed route always wins.

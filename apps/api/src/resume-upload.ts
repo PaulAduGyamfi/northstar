@@ -118,7 +118,7 @@ export function uploadName(raw: string): string | null {
   return name;
 }
 
-function kindOf(name: string): Kind | null {
+export function kindOf(name: string): Kind | null {
   const dot = name.lastIndexOf(".");
   return dot < 0 ? null : (KIND_OF[name.slice(dot).toLowerCase()] ?? null);
 }
