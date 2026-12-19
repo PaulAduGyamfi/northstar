@@ -17,6 +17,8 @@ test("the old headline parameter keeps version A and both CTAs offer signup and 
   await button(page, "Get early access").click();
   await dialog.getByRole("link", { name: "Explore the demo" }).click();
   await expect(page).toHaveURL(/\/demo\/$/);
+  await expect(page.getByRole("heading", { name: "Your activity" })).toBeVisible();
+  await page.getByRole("link", { name: "See all your jobs" }).click();
   await expect(page.getByRole("heading", { name: "Browse jobs" })).toBeVisible();
 });
 

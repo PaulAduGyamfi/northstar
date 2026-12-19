@@ -588,6 +588,13 @@ the form runs first. On that shape (`leverPress`) the driver asks it right befor
 `form_validity`, with only `kind.reason` codes from fixed lists. Never pass a field's name, label
 or value through it, and never widen it to another site without seeing how that site sends.
 
+NS-569: when the form's POST didn't leave, the "Lever post-click form" line also says how many
+POSTs the page made to the check's service after the press (`checkAsked`) and whether the check's
+answer field holds anything (`checkAnswered`: true, false or `"unread"`, from `leverCheckAnswered`,
+asked only while the page is still the one pressed), and how many form sends the guard refused
+(`sendRefused`). Never put the answer itself on a line or span, never read it anywhere else, and
+never let any of these decide "sent" or allow another press.
+
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one
 over more than one control, or one the field's own label contradicts), and leaves out, never fills,

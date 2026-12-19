@@ -90,6 +90,8 @@ it("separates GitHub connection and local storage failures using fixed messages"
 
 it.each([
   ["project_schema", "missing a database update"],
+  ["project_column", "missing a project field"],
+  ["project_function", "can’t run a step needed for project sync"],
   ["project_access", "permissions"],
   ["project_disk", "disk space"],
   ["project_busy", "Wait a few seconds"],
@@ -98,6 +100,10 @@ it.each([
 ])("gives a next step for %s without showing database details", (error, expected) => {
   const text = githubProjectResult(503, { error, detail: "private details" });
   expect(text).toContain(expected);
+  if (["project_schema", "project_column", "project_function"].includes(error)) {
+    expect(text).toContain("Start the latest version of Northstar");
+    expect(text).toContain("Northstar address in Options");
+  }
   expect(text).not.toContain("private details");
 });
 
@@ -110,4 +116,13 @@ it("only forwards a canonical milestone path and drops tracking data", () => {
       ),
     ).toEqual({ repositoryUrl: url, username: "coder" });
   }
+});
+
+it("confirms tools-only activity and rejects invalid tool evidence", () => {
+  expect(githubProjectResult(200, { ...response, languages: [], tools: ["Docker"] })).toContain(
+    "Saved code-change evidence",
+  );
+  expect(githubProjectResult(200, { ...response, languages: [], tools: [{}] })).toContain(
+    "Could not confirm",
+  );
 });

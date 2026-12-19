@@ -22,6 +22,7 @@ export const GitHubProjectsBody = z.object({
             z.object({
               sha: z.string().regex(/^[a-f\d]{40}$/),
               languages: z.array(z.string().max(80)).max(20),
+              tools: z.array(z.string().max(80)).max(20).optional(),
             }),
           )
           .max(2),
@@ -40,7 +41,9 @@ export function githubEvidenceLine(project: GitHubProject): string {
     return "Stats saved. We could not check your code changes. Sync again later.";
   if (project.attribution === "none")
     return `No recent changes linked to ${project.username} were found in this check.`;
-  const languages = [...new Set(project.commits.flatMap((c) => c.languages))].sort();
+  const languages = [
+    ...new Set(project.commits.flatMap((c) => [...c.languages, ...(c.tools ?? [])])),
+  ].sort();
   return languages.length
     ? `GitHub links ${languages.join(", ")} changes to ${project.username}.`
     : "The checked changes gave no language evidence.";

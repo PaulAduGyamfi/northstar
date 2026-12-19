@@ -56,6 +56,10 @@ export function githubProjectResult(status: number, body: unknown): string {
     ? `${message} Your Career DNA report has not updated yet. Sync again to retry.`
     : message;
 }
+
+const UPDATE_NORTHSTAR =
+  "Start the latest version of Northstar. If you already did, check the Northstar address in Options.";
+
 function syncResult(status: number, body: unknown): string {
   if (status === 401 || status === 403)
     return "Your extension key was not accepted. Check Options.";
@@ -65,7 +69,11 @@ function syncResult(status: number, body: unknown): string {
     const code = body && typeof body === "object" && "error" in body ? body.error : null;
     switch (code) {
       case "project_schema":
-        return "Northstar is missing a database update. Restart Northstar on your computer to apply it, then sync again.";
+        return `Northstar is missing a database update. ${UPDATE_NORTHSTAR}`;
+      case "project_column":
+        return `Northstar’s database is missing a project field. ${UPDATE_NORTHSTAR}`;
+      case "project_function":
+        return `Northstar’s database can’t run a step needed for project sync. ${UPDATE_NORTHSTAR}`;
       case "project_access":
         return "Northstar was denied access to project data. Check the database permissions on the computer running Northstar, then sync again.";
       case "project_disk":
@@ -108,6 +116,7 @@ function syncResult(status: number, body: unknown): string {
     attribution?: unknown;
     commits?: unknown;
     languages?: unknown;
+    tools?: unknown;
     projectId?: unknown;
     cached?: unknown;
     careerDnaLater?: unknown;
@@ -121,6 +130,10 @@ function syncResult(status: number, body: unknown): string {
     !Number.isInteger(result.commits) ||
     result.commits < 0 ||
     result.commits > 2 ||
+    (result.tools !== undefined &&
+      (!Array.isArray(result.tools) ||
+        result.tools.length > 20 ||
+        !result.tools.every((t) => typeof t === "string" && t.length > 0 && t.length <= 80))) ||
     !Array.isArray(result.languages) ||
     result.languages.length > 20 ||
     !result.languages.every((l) => typeof l === "string" && l.length > 0 && l.length <= 80)
@@ -140,7 +153,7 @@ function syncResult(status: number, body: unknown): string {
     !Array.isArray(result.languages)
   )
     return "Could not confirm the sync. Try again.";
-  return result.languages.length > 0
+  return result.languages.length > 0 || (Array.isArray(result.tools) && result.tools.length > 0)
     ? "Saved code-change evidence. Open Career DNA to see the sources and project stats."
     : "Saved public project stats. The checked changes gave no language evidence.";
 }

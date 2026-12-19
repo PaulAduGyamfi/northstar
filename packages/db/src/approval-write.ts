@@ -14,7 +14,9 @@ import {
   PackageFacts,
   type PolicyOutcome,
   type PolicyRule,
+  PROFILE_RULE_NAME,
   PROFILE_SEND_SWITCH,
+  type ProfileSite,
   parseDomainEvent,
   parsePolicySet,
   profileSiteSwitch,
@@ -193,6 +195,9 @@ export async function policyApprovalsToday(
   // ADR-0053: only decisions under these rule names, for rule kinds that share a request kind (a
   // nudge and a recruiter reply are both email replies). Omitted, every rule counts.
   ruleNames?: readonly string[],
+  // ADR-0095 (NS-564): only the built-in "Your profile only" rule's decisions whose request's stored
+  // facts name this job site, for the site's own daily limit. Omitted, every site counts.
+  site?: ProfileSite,
 ): Promise<number> {
   await tx.execute(sql`select 1 from candidate where id = ${candidateId} for no key update`);
   const byName =
@@ -204,6 +209,10 @@ export async function policyApprovalsToday(
             ruleNames.map((n) => sql`${n}`),
             sql`, `,
           )})`;
+  const bySite =
+    site === undefined
+      ? sql`true`
+      : sql`d.rule_name = ${PROFILE_RULE_NAME} and r.facts ->> 'site' = ${site}`;
   const result = (await tx.execute(sql`
     select count(*)::int as n from ${approvalDecision} d
     join ${approvalRequest} r on r.id = d.request_id
@@ -211,6 +220,7 @@ export async function policyApprovalsToday(
       and r.kind = ${kind}
       and d.decided_by = 'policy'
       and ${byName}
+      and ${bySite}
       and (d.decided_at at time zone 'UTC')::date = (northstar_gate_now() at time zone 'UTC')::date
       and not exists (select 1 from ${approvalUndo} u where u.decision_id = d.id)
   `)) as unknown as { rows: { n: number }[] };
@@ -755,10 +765,16 @@ async function requestOnce(
       const siteOn =
         site !== null &&
         (await isSubsystemOn(tx as unknown as Db, candidateId, profileSiteSwitch(site)));
+      // ADR-0095: the site's own daily limit, counted under the same candidate lock.
+      const siteToday =
+        siteOn && site !== null
+          ? await policyApprovalsToday(tx, candidateId, req.kind, undefined, site)
+          : 0;
       const profile = evaluateProfileRule(
         req.facts,
         await policyApprovalsToday(tx, candidateId, req.kind),
         siteOn ? [site] : [],
+        siteToday,
       );
       if (profile.auto) {
         outcome = profile;

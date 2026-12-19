@@ -8,6 +8,7 @@ import { ArrowLeft, Moon, RotateCcw, Sun } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { career, journey } from "../product";
+import { Activity } from "./activity";
 import { Career } from "./career";
 import { Inbox } from "./inbox";
 import { Jobs, Posting } from "./jobs";
@@ -25,8 +26,19 @@ function Screen({ path, data }) {
   const item = items.find((i) => i.id === id);
   if (section === "jobs" && id && role(id)) return <Posting job={role(id)} item={item} />;
   if (section === "pipeline" && item) return <Application item={item} now={now} />;
-  if (section === "pipeline" || section === "")
-    return <Pipeline items={items} now={now} activity={!section} />;
+  if (route === "/") return <Activity data={data} />;
+  if (section === "pipeline") {
+    const query = new URLSearchParams(params);
+    return (
+      <Pipeline
+        key={path}
+        items={items}
+        now={now}
+        lane={query.get("lane")}
+        live={query.get("view") === "live"}
+      />
+    );
+  }
   if (section === "approvals")
     return (
       <>
@@ -118,7 +130,7 @@ function Screen({ path, data }) {
 function address() {
   const view = new URLSearchParams(location.search).get("view");
   if (view === "settings/send-for-me") return "/settings/send-for-me";
-  if (view === "activity") return "/";
+  if (!view || view === "activity") return "/";
   if (
     view &&
     /^(jobs|approvals|pipeline|inbox|interviews|career-dna|grow|health|settings)(\/[a-z]+)?$/.test(
@@ -221,7 +233,8 @@ function App() {
             onClick={() => {
               act(null, "reset");
               setVersion((n) => n + 1);
-              go("/jobs", { replace: true });
+              savedJobs.current = "/jobs";
+              go("/", { replace: true });
             }}
           >
             <RotateCcw /> Reset
@@ -243,8 +256,7 @@ function App() {
         key={version + current}
         ref={enterScreen}
         className={
-          "page" +
-          (["/jobs", "/pipeline", "/", "/career-dna"].includes(current) ? " page-wide" : "")
+          "page" + (["/jobs", "/pipeline", "/career-dna"].includes(current) ? " page-wide" : "")
         }
       >
         <Screen path={path} data={data} />

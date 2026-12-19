@@ -14,6 +14,7 @@ function fixture(
     oversized?: boolean;
     mismatch?: boolean;
     attributionFailed?: boolean;
+    files?: { filename: string; additions: number; status?: string; patch?: string }[];
     now?: () => number;
   } = {},
 ) {
@@ -47,7 +48,7 @@ function fixture(
                 sha: over.mismatch ? "b".repeat(40) : SHA,
                 author: { login: over.author ?? "coder" },
                 parents: over.merge ? [{ sha: SHA }, { sha: SHA }] : [],
-                files: [
+                files: over.files ?? [
                   { filename: "src/main.ts", additions: 4 },
                   { filename: "vendor/a.py", additions: 7 },
                 ],
@@ -101,9 +102,64 @@ describe("bounded public GitHub metadata and attribution", () => {
     expect(await reader(URL, "coder")).toMatchObject({ ok: true, cached: true });
     expect(calls).toHaveLength(4);
   });
-  it("never turns another author or merged changes into personal language evidence", async () => {
+  it("keeps only deduplicated skill names from attributed additions", async () => {
+    const { reader, calls } = fixture({
+      files: [
+        { filename: "src/main.mts", status: "added", additions: 2, patch: "untrusted input" },
+        { filename: "src/view.tsx", additions: 2 },
+        { filename: "ui/next.config.mjs", status: "modified", additions: 2 },
+        { filename: "ui/App.vue", additions: 3 },
+        { filename: "api/Dockerfile", additions: 3 },
+        { filename: "web/Dockerfile", additions: 2 },
+        { filename: "main.tf", status: "removed", additions: 1 },
+        { filename: "angular.json", status: "deleted", additions: 3 },
+        { filename: ".github/workflows/ci.yml", additions: 0 },
+        { filename: "node_modules/lib/vite.config.ts", additions: 2 },
+      ],
+    });
+    const result = await reader(URL, "coder");
+    expect(result.ok && result.snapshot.commits).toEqual([
+      {
+        sha: SHA,
+        languages: ["JavaScript", "TypeScript"],
+        tools: ["Docker", "Next.js", "Vue.js"],
+      },
+    ]);
+    expect(calls).toHaveLength(4);
+  });
+  it("accepts a tools-only pull request and rejects unrelated or removed files", async () => {
+    const files = [{ filename: ".github/workflows/checks.yaml", additions: 2 }];
+    expect(await fixture({ files }).reader(`${URL}/pull/29`, "coder")).toMatchObject({
+      ok: true,
+      snapshot: {
+        attribution: "matched",
+        commits: [{ sha: SHA, languages: [], tools: ["GitHub Actions"] }],
+      },
+    });
+    const removed = fixture({
+      files: [
+        { filename: "docs/README.md", additions: 1 },
+        { filename: "Dockerfile", additions: 0 },
+      ],
+    });
+    expect(await removed.reader(`${URL}/pull/29`, "coder")).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
+  });
+  it("bounds multilingual commits before validating the snapshot", async () => {
+    const extensions =
+      "ts js py go rs java cs c cpp rb php swift kt scala sql sh dart css html ps1 gql";
+    const files = extensions.split(" ").map((ext) => ({ filename: `main.${ext}`, additions: 1 }));
+    const result = await fixture({ files }).reader(URL, "coder");
+    expect(result.ok && result.snapshot.commits[0]?.languages).toHaveLength(20);
+  });
+  it("never turns another author or merged changes into personal language or tool evidence", async () => {
     for (const options of [{ author: "someone-else" }, { merge: true }]) {
-      const { reader } = fixture(options);
+      const { reader } = fixture({
+        ...options,
+        files: [{ filename: "next.config.ts", additions: 3 }],
+      });
       expect(await reader(URL, "coder")).toMatchObject({
         ok: true,
         snapshot: { commits: [], attribution: "none" },

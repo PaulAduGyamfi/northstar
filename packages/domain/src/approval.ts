@@ -173,6 +173,15 @@ export const PROFILE_RULE_MAX_PER_DAY = 25;
 // the same way (ADR-0050 item 4).
 export const PROFILE_SEND_SWITCH = "agent:profile-send";
 
+// Each site's own daily limit for the built-in rule (ADR-0095): approvals it makes on that site in
+// a UTC day, under the rule's 25 across all sites. Ashby starts at 2 for its canary (Paul,
+// 2026-12-19). Raising one needs its verified-submit rate and, above 5, the approaching-limit alert.
+export const PROFILE_SITE_DAILY_LIMIT: Readonly<Record<ProfileSite, number>> = {
+  greenhouse: 5,
+  lever: 5,
+  ashby: 2,
+};
+
 // Each site's opt-in switch (ADR-0093 item 2): unlike every other switch, a site is admitted only
 // while its newest row says on, so no row means off. The prefix is the database check's too.
 export const PROFILE_SITE_SWITCH_PREFIX = `${PROFILE_SEND_SWITCH}.`;
@@ -185,10 +194,13 @@ export function profileSiteSwitch(site: ProfileSite): string {
 // 26th policy approval. Paul's own rules are tried first (evaluatePolicies).
 // Since NS-552 (ADR-0093) it also needs the package's site among the sites Paul has switched on
 // (`admitted`, read by the caller): no site, or one he hasn't admitted, waits for him.
+// Since NS-564 (ADR-0095) also under the site's own daily limit (`siteApprovedToday`: the rule's
+// approvals on the package's site today, counted by the caller).
 export function evaluateProfileRule(
   facts: PackageFacts | null,
   approvedToday: number,
   admitted: readonly ProfileSite[],
+  siteApprovedToday: number,
 ): PolicyOutcome {
   if (facts === null) return { auto: false, why: "missing_facts" };
   const failed: PolicyCondition[] = [];
@@ -196,6 +208,7 @@ export function evaluateProfileRule(
   if (facts.newAccount === true) failed.push("new_account");
   const site = facts.site ?? null;
   if (site === null || !admitted.includes(site)) failed.push("site_not_admitted");
+  else if (siteApprovedToday >= PROFILE_SITE_DAILY_LIMIT[site]) failed.push("site_daily_limit");
   if (approvedToday >= PROFILE_RULE_MAX_PER_DAY) failed.push("daily_limit");
   if (failed.length === 0) return { auto: true, rule: PROFILE_RULE_NAME };
   return { auto: false, why: [{ rule: PROFILE_RULE_NAME, failed }] };
@@ -247,7 +260,9 @@ export type PolicyCondition =
   // ADR-0050: a value the package sends isn't one Paul stored or approved himself.
   | "profile_only"
   // ADR-0093: the package's job site isn't one Paul has switched on for the built-in rule.
-  | "site_not_admitted";
+  | "site_not_admitted"
+  // ADR-0095: the built-in rule made its daily limit of approvals on this job site today.
+  | "site_daily_limit";
 
 export type PolicyOutcome =
   | { auto: true; rule: string }

@@ -237,6 +237,8 @@ it("retries a rolled-back save once using the same snapshot without reading GitH
 
 it.each([
   ["42P01", "project_schema", 1],
+  ["42703", "project_column", 1],
+  ["42883", "project_function", 1],
   ["42501", "project_access", 1],
   ["53100", "project_disk", 1],
   ["23505", "project_constraint", 1],

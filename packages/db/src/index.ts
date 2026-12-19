@@ -560,6 +560,7 @@ export {
   type GrowthEvidenceAtom,
   type GrowthEvidenceKind,
   readGrowthEvidence,
+  readGrowthSources,
 } from "./growth-evidence.js";
 export * as growthSchema from "./growth-schema.js";
 export { GrowthStorageError } from "./growth-storage-error.js";
