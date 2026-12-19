@@ -1,0 +1,39 @@
+/* The Profile grade's history (NS-556): one thin line on a recessive grid, in the theme's tokens. */
+.chart {
+  margin: 0;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+.grid {
+  stroke: var(--hairline);
+  stroke-width: 1;
+}
+.axis {
+  fill: var(--muted);
+  font-size: 10px;
+}
+.line {
+  fill: none;
+  stroke: var(--action);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+/* An 8px marker with a surface ring, so overlapping points stay apart. */
+.point {
+  fill: var(--action);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.point:hover,
+.point:focus-visible {
+  r: 6px;
+}
+.point:focus-visible {
+  outline: none;
+  stroke: var(--ink);
+}
