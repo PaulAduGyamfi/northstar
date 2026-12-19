@@ -57,6 +57,7 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
         commits: z.number().int(),
         languages: z.array(z.string()),
         tools: z.array(z.string()).max(20).optional(),
+        repositorySkillCount: z.number().int().min(0).max(80).optional(),
         cached: z.boolean(),
         careerDnaLater: z.boolean(),
       }),
@@ -122,6 +123,9 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
                 .sort()
                 .slice(0, 20),
               ...(tools.length ? { tools } : {}),
+              ...(read.snapshot.repositorySkills
+                ? { repositorySkillCount: read.snapshot.repositorySkills.length }
+                : {}),
               cached: read.cached,
               careerDnaLater: !refreshed,
             },

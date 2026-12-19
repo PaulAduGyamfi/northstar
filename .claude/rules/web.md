@@ -821,6 +821,19 @@ are CSS variables in `apps/web/app/globals.css`.
   `POST /profile/footprint`, worded by `saveWords`, never `.primary`. `SITE_WORDS` is held to the
   domain's sites by `footprint-parity.test.ts`; an unknown site is left out. It is apart from the
   profile grade's page (NS-554).
+  Since NS-559 (VIS-003) "Your profile kit" sits above the list (`app/settings/footprint/profile-kit.tsx`,
+  words in `src/profile-kit.ts`), read apart from `GET /profile/kit`: the approved summary as the
+  headline with which sites it fits (`fitLines`, never a cut-down headline), a short and a longer
+  bio, and the links block built in the browser from the checklist's rows (`linksBlock`, https
+  only), each with a Copy button (never `.primary`). With no summary, or a stale one, it links to
+  "Your one-line summary". Nothing is posted anywhere.
+  Since NS-560 (VIS-004) "Link your profiles together" (`app/settings/footprint/same-as-card.tsx`,
+  `src/same-as.ts`) builds, on the page's server render, a schema.org Person snippet for the candidate's own
+  website: `url` the saved website link, `sameAs` every other set-up site's https link in order,
+  `name` from `GET /settings/contact` only when both parts are plain text (else left out, never
+  guessed). Its JSON escapes `<`, `>`, `&`, U+2028 and U+2029 so a saved link can't close the
+  script tag. With no website or no other profile it says what to save first. A Copy button only
+  (never `.primary`); nothing is written to the website.
 - The Profile grade's text fixes (NS-558, GRD-003, words in `src/profile-copy.ts`): the About and
   README fixes offer "Draft it" (`DraftFix`, never `.primary`) only while
   `GET /profile/grade/drafting` says on (a failed read offers nothing). It posts only `{ kind }` to

@@ -170,13 +170,14 @@ it("shows only this application's handoff and asks the user to check an uncertai
     { ...item, applicationId: "other", applyUrl: "https://other.example.com/form" },
   ]);
   expect(html).toContain("the site gave no clear receipt");
-  expect(html).toContain("Check the site or your email before you send it again.");
+  expect(html).toContain("No receipt yet");
+  expect(html).toContain("Check the site or your email to avoid applying twice.");
   expect(html).toContain(`href="${postingUrl}"`);
-  // NS-420: where it may have gone, "I submitted it" reads "It went through", beside Paul's
-  // "It didn't go through" and its warning.
-  expect(html).toContain("It went through");
-  expect(html).toContain("It didn&#x27;t go through, prepare it again");
-  expect(html).toContain("If it did go through, this sends a second application.");
+  // NS-420: both outcomes stay visible alongside the duplicate warning before any retry.
+  expect(html).toContain("Mark as sent");
+  expect(html).toContain("Prepare again");
+  expect(html.indexOf("avoid applying twice")).toBeLessThan(html.indexOf("Prepare again"));
+  expect(html).not.toContain("Yes, prepare it again");
   expect(html).toContain("I gave up");
   expect(html).not.toContain("Pre-fill");
   expect(html).not.toContain("other.example.com");

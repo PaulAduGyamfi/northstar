@@ -1,6 +1,7 @@
 # NS-540: Public Career DNA preview from an uploaded resume, off by default
 
-Status: ADR-0086 accepted by Paul (2026-12-18); part 0 merged (#1365); part 1 in progress
+Status: ADR-0086 accepted by Paul (2026-12-18); parts 0, 1a, 1b, 2a (#1451) and 2b-i (#1460)
+merged; part 2b-ii in progress
 Requirements: DNA-010, NFR-SEC-004, NFR-SEC-005
 Rules that apply: ADR-0086 (Accepted), ADR-0081, ADR-0044, ADR-0076, ADR-0065, `.claude/rules/api.md`,
 `.claude/rules/web.md`
@@ -23,7 +24,11 @@ without amending ADR-0081. So this ticket starts with that record.
    `--live --update-baseline`. That run is also the measured cost ADR-0086 requires.
 2. The config switch, `POST /try/career-dna` in `apps/api/src/public-dna.ts` with its limits and
    parse worker, the one public POST in `server.ts`, and the auth tests amended as ADR-0086 item 2
-   says. No migration: pausing uses `agent:career-dna-preview`.
+   says. No migration: pausing uses `agent:career-dna-preview`. Built as:
+   **2a:** the endpoint, its admission and deadlines, unregistered (#1451).
+   **2b-i:** the parse worker and the compression-bomb guard for a stranger's PDF.
+   **2b-ii:** the preview's own gateway (its own breaker key and meter), Paul's sums leaving the
+   route out, the `PUBLIC_CAREER_DNA` switch with its route-cap start check, and bin.ts wiring.
 3. The web page `/try/career-dna`: consent, upload, the card, and the waitlist link.
 
 ## Acceptance criteria (part 0)
@@ -52,6 +57,44 @@ without amending ADR-0081. So this ticket starts with that record.
 - [x] Paul's live run of v2: 6/6 synthetic cases, none cut off, about $0.0065 a report (recorded
   in ADR-0086 with v1's run).
 - [x] An eval's API failure names its HTTP status.
+
+## Acceptance criteria (part 2a, #1451)
+- [x] The one public POST is allowed by its fixed path, admitted by peer address before its body
+  is read (429 and close), with the public headers on every status and fixed refusal codes.
+- [x] 3 an hour per client (salted hash, IPv6 /64), 2 in flight, 200 a UTC day; 15 s to send the
+  body and 60 s in all, or the place is freed. The kill switch answers 404 before any check.
+
+## Acceptance criteria (part 2b-i)
+- [x] A stranger's PDF is read with at most 5 pages (Paul's 20 unchanged), every page needing a
+  text layer (no OCR), and its text cut to 8,000 UTF-8 bytes; a DOCX goes through the zip-bomb
+  check and mammoth. Any failure is one refusal that names nothing.
+- [x] Each parse runs in its own process, never the API's, under `prlimit`: data memory capped at
+  512 MiB (it counts what pdf.js inflates and decodes outside V8's heap; in-process, a 1 MB PDF
+  reached 2.2 GB, and a text pre-scan of the PDF was bypassed many ways), V8's heap at 256 MB, a
+  CPU limit, a 5 s wall clock (SIGKILL), one at a time, an environment holding only `PATH`, stderr
+  dropped, its answer re-checked (text within 8,000 bytes). No `prlimit`, no parse.
+- [x] pdf.js runs with `useWasm: false` and `verbosity: 0`. The bundled pdf.js has no eval path
+  and no `isEvalSupported` option (a test pins that); `useWasm` is its successor.
+- [x] Paul's own PDF reading is unchanged (the same pdf.js call and limits).
+
+## Acceptance criteria (part 2b-ii-a)
+- [x] `createLlmGateway` takes an optional `dependency` (the breaker key, `anthropic` when unset),
+  so the preview's gateway never opens the breaker Paul's routes share.
+- [x] `readLlmSpend` leaves `STRANGER_ROUTES` (`career-dna-preview`) out of Paul's daily and
+  monthly sums; the route's own spend is still recorded and read per route.
+- [x] `PUBLIC_CAREER_DNA` is `on` or `off` (off when unset, anything else stops the API), and the
+  API refuses to start with it on and no `career-dna-preview` cap in `LLM_ROUTE_DAILY_CAPS_USD`.
+  This differs from ADR-0086 item 1's "any value but `on` reads as off" on purpose: like the other
+  switches (`OUTREACH_DRAFT`, `INTERVIEW_BRIEF_SUMMARY`), a typo stops the API by name instead of
+  passing unnoticed. Both readings keep a typo from ever reading as on.
+
+## Acceptance criteria (part 2b-ii-b)
+- [x] The preview's gateway is built in one place: `dependency` its own breaker key, and a budget
+  of the route cap alone (`{ dailyUsd: null, monthlyUsd: null, routeDailyUsd:
+  { "career-dna-preview": cap } }`), never Paul's `llmBudget`; a test shows it refuses a call once
+  the route's spend today reaches the cap.
+- [x] The endpoint is registered only while `PUBLIC_CAREER_DNA` is on, with one parser for the
+  process and an exact copy of each upload's bytes; the new breaker has a plain name on Health.
 
 ## Out of scope
 Accounts for other people (Q-02), a public origin (Q-10), a market-gap job store, GitHub by
