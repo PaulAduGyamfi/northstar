@@ -133,7 +133,7 @@ describe("the people form's words (NS-538 slice 4b-2)", () => {
     ]).toEqual([
       null,
       "Add their first and last name.",
-      "Add an email address like name@company.com.",
+      "Add an email address like name@example.com.",
     ]);
   });
 

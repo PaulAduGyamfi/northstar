@@ -125,7 +125,7 @@ export function addProblem(input: {
   if (input.firstName.trim() === "" || input.lastName.trim() === "")
     return "Add their first and last name.";
   if (!/^[^\s@<>,"]+@[^\s@<>,"]+\.[^\s@<>,"]+$/.test(input.email.trim()))
-    return "Add an email address like name@company.com.";
+    return "Add an email address like name@example.com.";
   return null;
 }
 
