@@ -14,3 +14,12 @@ it("selects one action from the tab without showing query strings or assuming au
   expect(currentPage("https://github.com.example.com/org/app").kind).toBe("jobs");
   expect(currentPage("chrome://extensions").kind).toBe("none");
 });
+
+it("offers the profile check only on a LinkedIn profile's own page", () => {
+  expect(currentPage("https://www.linkedin.com/in/alex-example/")).toEqual({
+    kind: "profile-tab",
+    source: "LinkedIn profile",
+    title: "Check your profile",
+  });
+  expect(currentPage("https://www.linkedin.com/jobs/view/42/").kind).toBe("jobs");
+});

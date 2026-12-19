@@ -382,6 +382,24 @@ for, never in a batch, and Account → Career DNA card (choices, ask, publish on
 Career DNA page itself keeps no share (Paul, 2026-12-02). `share_card` stays off with no switch
 on any page until a hosting ADR (ADR-0081 item 12), and Next never proxies `/p/`.
 
+## NS-530 profile scanners: GitHub, LinkedIn, personal site, consistency and keywords
+
+Eleven slice PRs (#1330 to #1387) plus #1369, which made the site checks' timing test steadier. Plain-code checks in `packages/sources/src/profile-scan/` (GitHub,
+site) and `packages/profile` (LinkedIn export, consistency against the official record, keywords
+against queue-band jobs) answer fixed finding codes (`PROFILE_FINDING_CODES`) with cleaned
+subjects, never page text. Migrations 0191–0192 store them in append-only `profile_scan` and
+`profile_finding` through `saveProfileScan`, which refuses any outcome outside
+`PROFILE_SCAN_OUTCOMES`; `profile.scanned` and the `profile.scan` span carry the source, outcome
+and count only. The session endpoints `POST /profile/scan/{github,site,linkedin,consistency,keywords}`
+and `GET /profile/scans` (newest scan per source) are in `apps/api/src/profile-scan.ts`: GitHub
+through the NS-448 client's shared budget (`github-public.ts`), Paul's site through
+`readProfileSite` (terms, robots.txt for that path, `hideHost`), the LinkedIn export parsed in
+memory and dropped. The extension's "Check my profile" (`profile-tab.ts`, `profile-tab-send.ts`)
+reads Paul's own open profile tab after his click (headline, About, Featured shown, and only when
+LinkedIn's owner-only button shows) and sends three booleans to `POST /extension/profile-tab`
+(`auth: "extension"`, 1 KB, event by `agent:extension`); the newest LinkedIn scan wins. No page
+shows the findings and no grade is computed yet: that is the next ticket.
+
 ## NS-546 run telemetry, derived on read (ADR-0087)
 
 VECTRA Phase 1, item 1. `GET /pipeline/telemetry` (`auth: "session"`, `?days=7..365`, 90 by
