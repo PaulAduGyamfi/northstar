@@ -1,0 +1,36 @@
+{
+  "requestSha256": "871f94ccc10fc5e4fa71034c6277aec11091e83fac854ad3757d03485d636328",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011CiBUCAt5v4UxkmR6TEhAa",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"atoms\":[{\"sourceQuote\":\"Built the warehouse ingestion layer on Airflow and dbt that loads 120 source tables every hour.\",\"how\":[\"Airflow\",\"dbt\"]},{\"sourceQuote\":\"Cut the monthly warehouse bill by 35% by partitioning the largest fact tables and removing unused models.\",\"how\":[\"partitioning\"]},{\"sourceQuote\":\"Hired and managed a team of 5 data engineers and set up a weekly design review.\",\"how\":[]},{\"sourceQuote\":\"Defined data quality checks for 300 critical columns, with alerts routed to the owning team.\",\"how\":[]},{\"sourceQuote\":\"Worked with the privacy office to mask patient identifiers before data reached analysts.\",\"how\":[]},{\"sourceQuote\":\"Migrated 40 nightly SQL Server jobs to Spark on Databricks, shortening the overnight window from 6 hours to 90 minutes.\",\"how\":[\"SQL Server\",\"Spark\",\"Databricks\"]},{\"sourceQuote\":\"Wrote the product-catalog change-data-capture pipeline that keeps search results current within 2 minutes.\",\"how\":[\"change-data-capture\"]},{\"sourceQuote\":\"Built a self-serve sandbox so analysts could test queries without touching production.\",\"how\":[]},{\"sourceQuote\":\"Documented every pipeline in a shared catalog and ran onboarding sessions for new analysts.\",\"how\":[]},{\"sourceQuote\":\"Designed the weekly sales dashboard used by 25 regional managers.\",\"how\":[]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 652,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 891,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 521,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

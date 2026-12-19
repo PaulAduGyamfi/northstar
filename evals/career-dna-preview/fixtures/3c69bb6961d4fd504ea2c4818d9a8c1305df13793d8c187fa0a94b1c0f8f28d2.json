@@ -1,0 +1,36 @@
+{
+  "requestSha256": "3c69bb6961d4fd504ea2c4818d9a8c1305df13793d8c187fa0a94b1c0f8f28d2",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011CiBUDBgEgP4E2sbToro5y",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"atoms\":[{\"sourceQuote\":\"Built the claims triage model in PyTorch that routes 60% of simple claims without manual review.\",\"how\":[\"PyTorch\"]},{\"sourceQuote\":\"Set up the feature store and model registry so retraining runs weekly instead of quarterly.\",\"how\":[\"feature store\",\"model registry\"]},{\"sourceQuote\":\"Explained model decisions to the claims and compliance teams with plain-language reports.\",\"how\":[\"plain-language reports\"]},{\"sourceQuote\":\"Wrote the monitoring that flags drift in 25 input features and pages the owning engineer.\",\"how\":[]},{\"sourceQuote\":\"Published two workshop papers on label noise in medical imaging datasets.\",\"how\":[]},{\"sourceQuote\":\"Maintained the lab's GPU cluster scheduler for 30 researchers.\",\"how\":[\"GPU cluster scheduler\"]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 386,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 891,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 299,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

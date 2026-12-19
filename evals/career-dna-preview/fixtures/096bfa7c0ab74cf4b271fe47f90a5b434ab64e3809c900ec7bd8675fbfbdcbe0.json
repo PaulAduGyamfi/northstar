@@ -1,0 +1,36 @@
+{
+  "requestSha256": "096bfa7c0ab74cf4b271fe47f90a5b434ab64e3809c900ec7bd8675fbfbdcbe0",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011CiBUCjMD2TSh5eeNKdbza",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"atoms\":[{\"sourceQuote\":\"Ran the Kubernetes clusters for Tallowbrook Energy's internal platform across 2 regions with a 99.95% availability target.\",\"how\":[\"Kubernetes\"]},{\"sourceQuote\":\"Wrote Terraform and Ansible for Tallowbrook Energy's network and compute, reviewed by a change board every week.\",\"how\":[\"Terraform\",\"Ansible\"]},{\"sourceQuote\":\"Cut the time to restore a failed node at Tallowbrook Energy from 40 minutes to 12 minutes with scripted runbooks.\",\"how\":[\"scripted runbooks\"]},{\"sourceQuote\":\"Moved Tallowbrook Energy's metrics from scattered scripts to Prometheus and Grafana with shared alert rules.\",\"how\":[\"Prometheus\",\"Grafana\"]},{\"sourceQuote\":\"Led the post-incident reviews at Tallowbrook Energy and published the findings to every engineering team.\",\"how\":[\"post-incident reviews\"]},{\"sourceQuote\":\"Trained 3 colleagues at Tallowbrook Energy on the on-call tooling and kept the runbooks current.\",\"how\":[]},{\"sourceQuote\":\"Planned and ran Tallowbrook Energy's quarterly disaster recovery test, restoring a full service from backups each time.\",\"how\":[\"disaster recovery test\"]},{\"sourceQuote\":\"Cut the time to restore a failed node at Granitevale Bank from 40 minutes to 11 minutes with scripted runbooks.\",\"how\":[\"scripted runbooks\"]},{\"sourceQuote\":\"Trained 4 colleagues at Granitevale Bank on the on-call tooling and kept the runbooks current.\",\"how\":[]},{\"sourceQuote\":\"Kept Tallowbrook Energy's patching on schedule, with every server on a supported release within 30 days.\",\"how\":[]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 3044,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 891,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 635,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}
