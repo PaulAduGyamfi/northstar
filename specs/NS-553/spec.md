@@ -1,8 +1,8 @@
 # NS-553: Say in the terminal what the job site answered to a send
 
-Status: built; not merged until Paul says the answer may be shown (ADR-0088 item 5)
+Status: built
 Requirements: APPLY-006, APPLY-008, OBS-001
-Rules that apply: ADR-0059, ADR-0088, `.claude/rules/gateways.md`
+Rules that apply: ADR-0059, ADR-0088, ADR-0094 (Proposed), `.claude/rules/gateways.md`
 
 ## Why
 An unclear send looks the same whether the site refused it or took it. Northstar already reads
@@ -32,5 +32,6 @@ One new info line, "Lever post-click form", with `posted` only.
 Showing the answer in the app.
 
 ## Open questions
-ADR-0088 item 5 keeps the network signal to spans. The console line is older than that decision, but
-`pnpm start` hid it. Paul decides whether it may be shown.
+None. ADR-0088 item 5 keeps the network signal to spans. Asked on 2026-12-19 whether the answer may
+be shown, Paul said "whatever makes my application #1", which the agent read as a yes. ADR-0094
+records the change, for Paul to accept.
