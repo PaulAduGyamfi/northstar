@@ -93,15 +93,13 @@ main:focus {
   width: 56px;
   height: 56px;
 }
-.sample-detail,
-.profile-summary {
+.sample-detail {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 16px;
 }
-.sample-detail :is(h1, h2, p, ul),
-.profile-summary :is(h2, p) {
+.sample-detail :is(h1, h2, p, ul) {
   margin: 0;
 }
 .sample-detail :is(h1, h2, strong) {
@@ -329,6 +327,15 @@ main:focus {
   padding: 0;
 }
 
+.sample-live {
+  padding: var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-hero);
+  margin-bottom: var(--space-4);
+}
+.sample-live .live-mark {
+  text-decoration: none;
+}
 .sample-career {
   display: flex;
   align-items: center;
@@ -342,4 +349,77 @@ main:focus {
 }
 #matched-jobs {
   scroll-margin-top: 94px;
+}
+
+/* The demo imports the app styles without a Tailwind runtime. Supply the layout
+   utilities used by ActivityHeader and the shared list components here. */
+.activity-command .live-chip,
+.sample-matches .pill-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  gap: var(--space-2);
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+.activity-command .live-chip-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+}
+.sample-matches {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-8);
+}
+.sample-matches h2,
+.sample-matches p,
+.sample-matches .row-list {
+  margin: 0;
+}
+.sample-matches .row-list {
+  padding: 0;
+  list-style: none;
+}
+.sample-matches .row-link {
+  display: block;
+  color: var(--ink);
+  text-decoration: none;
+}
+.sample-matches .pill-link {
+  color: var(--ink);
+  border: 1px solid var(--hairline);
+}
+:where(.sample-matches) .list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+:where(.sample-matches) .list-row-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--hairline);
+}
+.sample-matches .list-row-body p + p {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.sample-matches .list-row-body p:first-child {
+  font-weight: 600;
+}
+:where(.sample-matches) .list-row-body > div:last-child {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: flex-end;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--muted);
 }

@@ -4,6 +4,101 @@ const button = (scope, name) =>
   scope.getByRole("button", { name, exact: typeof name === "string" });
 const link = (scope, name) => scope.getByRole("link", { name, exact: typeof name === "string" });
 
+test("the Activity sky spins, pauses independently and stays still with reduced motion", async ({
+  page,
+}) => {
+  await page.goto("/demo/?view=activity");
+  const sky = page.locator(".activity-sky");
+  const spin = button(page, "Spin Northstar");
+  const animationStates = () =>
+    sky.evaluate((el) => [
+      ...new Set(
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) => a instanceof CSSAnimation)
+          .map((a) => a.playState),
+      ),
+    ]);
+  await expect(spin).toBeVisible();
+  await expect.poll(animationStates).toEqual(["running"]);
+  await spin.press("Enter");
+  await expect(sky.locator(".sky-gem")).toHaveAttribute("data-spinning", "true");
+  await button(page, "Pause sky animation").click();
+  await expect.poll(animationStates).toEqual(["paused"]);
+  await expect(link(page, /Automatic sending on/)).toBeVisible();
+  await button(page, "Dark mode").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect.poll(animationStates).toEqual(["paused"]);
+  await button(page, "Resume sky animation").click();
+  await expect.poll(animationStates).toEqual(["running"]);
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(animationStates).toEqual([]);
+  await expect(spin).toBeHidden();
+  await expect(button(page, "Pause sky animation")).toBeHidden();
+  await expect(link(page, "See progress")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await link(page, "See progress").click();
+  await expect(page.getByRole("heading", { name: "Applications" })).toBeVisible();
+  await expect(button(page, "Live")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".live-mark")).toHaveCount(1);
+  await expect(page.locator(".live-total")).toHaveText("0");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await link(page.locator(".live-stage"), /Airbnb/).click();
+  await expect(page.getByRole("heading", { name: "Design Engineer" })).toBeVisible();
+});
+
+test("Activity links open the matching sample lists, review and sending controls", async ({
+  page,
+}) => {
+  await page.goto("/demo/");
+  const home = link(page, "Activity");
+  const counts = page.getByRole("region", { name: "At a glance" });
+  await link(counts, /Strong matches/).click();
+  await expect(link(page, "Not applied")).toHaveAttribute("aria-current", "page");
+  await home.click();
+  await link(counts, /In queue/).click();
+  await expect(button(page, "Preparing")).toHaveAttribute("aria-pressed", "true");
+  await expect(link(page, /Stripe/)).toHaveCount(0);
+  await home.click();
+  await link(counts, /Sent/).click();
+  await expect(button(page, "Sent")).toHaveAttribute("aria-pressed", "true");
+  await expect(link(page, /Stripe/)).toBeVisible();
+  await expect(link(page, /Airbnb/)).toHaveCount(0);
+  await home.click();
+  await link(page, "Start review").click();
+  await expect(button(page, "Approve")).toBeEnabled();
+  await home.click();
+  await link(page, /Automatic sending on/).click();
+  await button(page, "Pause sending").click();
+  await home.click();
+  await expect(link(page.locator(".activity-command"), /Sending paused/)).toBeVisible();
+  await link(counts, /Needs review/).click();
+  await expect(button(page, "Approve")).toBeDisabled();
+});
+
+test("Activity and Live follow a sample approval through sending without a reload", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/demo/");
+  await link(page, "Start review").click();
+  await button(page, "Approve").click();
+  await link(page, "Activity").click();
+  await expect(link(page, /In queue/)).toContainText("1");
+  await expect(link(page, "See progress")).toHaveAttribute("data-working", "true");
+  await link(page, "See progress").click();
+  await expect(page.locator(".live-total")).toHaveText("1");
+  await expect(page.locator('.live-mark[data-tone="sending"]')).toHaveCount(1);
+  await page.clock.fastForward(10500);
+  await expect(page.locator(".live-total")).toHaveText("0");
+  await expect(page.locator(".live-mark")).toHaveCount(0);
+  await link(page, "Activity").click();
+  await expect(link(page, "See progress")).toHaveAttribute("data-working", "false");
+  await expect(link(page.getByRole("region", { name: "At a glance" }), /Sent/)).toContainText("2");
+});
+
 test("a chosen job stays connected through review, sent materials, reply and interview without API access", async ({
   page,
 }) => {
@@ -25,6 +120,8 @@ test("a chosen job stays connected through review, sent materials, reply and int
   await link(page.locator("main"), "Try the demo").click();
   await expect(page).toHaveURL(/\/demo\/$/);
   await expect(page.getByText(/Nothing is sent/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your activity" })).toBeVisible();
+  await link(page, "Jobs").click();
   const input = page.getByRole("searchbox");
   await input.fill("s");
   await expect(page.locator(".job-list-item").first()).toBeVisible();
@@ -74,6 +171,8 @@ test("a chosen job stays connected through review, sent materials, reply and int
   await expect(page.getByText(answer)).toBeVisible();
   await expect(button(page, "Edit")).toHaveCount(0);
   await button(page, "Reset").click();
+  await expect(page.getByRole("heading", { name: "Your activity" })).toBeVisible();
+  await link(page, "Jobs").click();
   await expect(page.locator(".job-list-item").filter({ hasText: "Spotify" })).toContainText(
     "Prepare an application",
   );
@@ -91,7 +190,9 @@ test("mobile visitors can check again, page, filter, use Career DNA, change them
   });
   await page.goto("/");
   await link(page, "Try the demo").tap();
+  await expect(page.getByRole("heading", { name: "Your activity" })).toBeVisible();
   await expect(button(page, "Check now")).toBeVisible({ timeout: 10000 });
+  await link(page, "Jobs").tap();
   await link(page, "Next page").first().tap();
   await expect(page.locator(".job-list-item")).toHaveCount(2);
   await button(page, "Check now").tap();
