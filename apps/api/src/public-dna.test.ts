@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import { buildPreviewView, PUBLIC_CARD_HEADERS } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import {
@@ -44,10 +44,13 @@ let answer: { ok: true; view: NonNullable<typeof VIEW> } | { ok: false; code: Pr
 let seen: { kind: string; text: string }[];
 let clock: number;
 let throwing: boolean;
+// When set, the preview never answers, like a hung worker or model call.
+let hanging: boolean;
 
 beforeEach(async () => {
   paused = false;
   throwing = false;
+  hanging = false;
   answer = { ok: true, view: VIEW as NonNullable<typeof VIEW> };
   seen = [];
   clock = Date.UTC(2026, 11, 19, 12, 0, 0);
@@ -59,7 +62,9 @@ beforeEach(async () => {
     ports(),
     previewAdmission(() => clock),
   );
-  server.on("request", createApi({ config, sessions, extra }));
+  // Short deadlines, so a test can see a stalled or hung request free its place.
+  const publicPostDeadlines = { bodyMs: 200, totalMs: 400 };
+  server.on("request", createApi({ config, sessions, extra, publicPostDeadlines }));
 });
 
 // Fake ports over this test's `paused`, `answer`, `throwing` and `seen`.
@@ -68,6 +73,7 @@ const ports = (): PublicDnaPorts => ({
   preview: async ({ kind, bytes }) => {
     seen.push({ kind, text: Buffer.from(bytes).toString("latin1") });
     if (throwing) throw new Error("synthetic failure");
+    if (hanging) return new Promise(() => {});
     return answer;
   },
 });
@@ -101,6 +107,30 @@ const upload = (over: Record<string, unknown> = {}) =>
 // The public headers a response carries, by name.
 const publicHeaders = (r: Sent) =>
   Object.fromEntries(Object.keys(PUBLIC_CARD_HEADERS).map((h) => [h, r.headers[h]]));
+
+// A request that sends its headers and part of a body, then stops; resolves when the server cuts
+// the connection.
+const stalled = (body: string, length: number) =>
+  new Promise<void>((done) => {
+    const port = portOf(server);
+    const req = request({
+      host: "127.0.0.1",
+      port,
+      method: "POST",
+      path: PATH,
+      headers: {
+        host: `127.0.0.1:${port}`,
+        "content-type": "application/json",
+        "content-length": String(length),
+      },
+    });
+    req.on("error", () => done());
+    req.on("response", (res) => {
+      res.resume();
+      res.on("close", () => done());
+    });
+    req.write(body);
+  });
 
 const answered = (r: Sent) => ({ status: r.status, body: JSON.parse(r.body) as unknown });
 
@@ -268,6 +298,30 @@ describe("the public preview endpoint (NS-540)", () => {
       { status: 500, body: { error: "internal" } },
       PUBLIC_CARD_HEADERS,
       200,
+    ]);
+  });
+
+  it("cuts off two stalled uploads at the body deadline and frees both places", async () => {
+    await Promise.all([stalled("{", 1000), stalled("{", 1000)]);
+    expect((await upload()).status).toBe(200);
+  });
+
+  it("cuts off two hung previews at the overall deadline and frees both places", async () => {
+    hanging = true;
+    const body = JSON.stringify({ fileName: "resume.pdf", contentBase64: PDF, consent: true });
+    await Promise.all([stalled(body, body.length), stalled(body, body.length)]);
+    hanging = false;
+    expect((await upload()).status).toBe(200);
+  });
+
+  it("answers a misdirected request on its path with the public headers", async () => {
+    const r = await post(
+      { fileName: "resume.pdf", contentBase64: PDF, consent: true },
+      { "content-type": "application/json", host: "elsewhere.example.com" },
+    );
+    expect([answered(r), publicHeaders(r)]).toEqual([
+      { status: 421, body: { error: "misdirected" } },
+      PUBLIC_CARD_HEADERS,
     ]);
   });
 

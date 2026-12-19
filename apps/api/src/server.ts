@@ -67,6 +67,14 @@ function matchTemplate(template: string, path: string): string | null {
 
 // The one public POST (NS-540, ADR-0086 item 2), by its fixed path. Any other needs its own ADR.
 const PUBLIC_POSTS: ReadonlySet<string> = new Set(["/try/career-dna"]);
+const onPublicPost = (req: IncomingMessage) =>
+  PUBLIC_POSTS.has((req.url ?? "/").split("?", 1)[0] ?? "");
+
+// How long the public POST may hold one of its few in-flight places (ADR-0086 item 5): its body
+// must arrive within `bodyMs` of admission, and the whole request must end within `totalMs`
+// (the parse's 5 s and the model's 30 s fit inside). Past either, the connection is destroyed
+// and the place freed, so a stalled upload or a hung handler can't lock strangers out.
+export const PUBLIC_POST_DEADLINES = { bodyMs: 15_000, totalMs: 60_000 };
 
 // Only a public GET page may have a template, and a public endpoint must be one (ADR-0081 item 6),
 // but for the one named public POST, which must admit before its body is read (ADR-0086 item 2).
@@ -95,7 +103,10 @@ export function createApi(deps: {
   // The extension token's SHA-256 (config.ts loadExtensionTokenHash); null refuses the extension.
   extensionTokenSha256?: string | null;
   extra?: AnyEndpoint[];
+  // Tests shorten the public POST's deadlines; the API uses PUBLIC_POST_DEADLINES.
+  publicPostDeadlines?: { bodyMs: number; totalMs: number };
 }) {
+  const deadlines = deps.publicPostDeadlines ?? PUBLIC_POST_DEADLINES;
   const endpoints = [...authEndpoints(deps.config, deps.sessions), ...(deps.extra ?? [])];
   for (const ep of endpoints) checkPublic(ep);
   const tracer = trace.getTracer("@northstar/api");
@@ -121,7 +132,11 @@ export function createApi(deps: {
           message: error instanceof Error ? error.name : "Error",
         });
         span.setAttribute("http.response.status_code", 500);
-        if (!res.headersSent) reply(res, 500, { error: "internal" });
+        if (!res.headersSent) {
+          // The public POST's path answers with the public headers here too (ADR-0086 item 2).
+          if (onPublicPost(req)) replyPublicJson(res, 500, { error: "internal" });
+          else reply(res, 500, { error: "internal" });
+        }
       } finally {
         span.end();
       }
@@ -129,11 +144,14 @@ export function createApi(deps: {
   };
 
   async function handle(req: IncomingMessage, res: ServerResponse, span: Span): Promise<number> {
-    if (!ownHosts.has(req.headers.host ?? "")) return reply(res, 421, { error: "misdirected" });
+    // The public POST's path answers its 421 with the public headers too (ADR-0086 item 2).
+    const misdirected = () =>
+      onPublicPost(req)
+        ? replyPublicJson(res, 421, { error: "misdirected" })
+        : reply(res, 421, { error: "misdirected" });
+    if (!ownHosts.has(req.headers.host ?? "")) return misdirected();
     const forwarded = req.headers["x-forwarded-host"];
-    if (forwarded !== undefined && forwarded !== webHost) {
-      return reply(res, 421, { error: "misdirected" });
-    }
+    if (forwarded !== undefined && forwarded !== webHost) return misdirected();
     // The query string never selects a route; a GET endpoint reads it as its input.
     const [path = "/", query = ""] = (req.url ?? "/").split("?", 2);
     const forPath = endpoints.filter((e) => e.path === path);
@@ -304,6 +322,14 @@ export function createApi(deps: {
       res.setHeader("connection", "close");
       return replyPublicJson(res, 429, { error: "busy" });
     }
+    // A stalled body is destroyed with an error, so readBody rejects and `finally` frees the place.
+    const bodyTimer = setTimeout(() => req.destroy(new Error("body deadline")), deadlines.bodyMs);
+    // A request still running at the end frees its place and is cut off; a hung handler's late
+    // answer then goes nowhere, and its own release does nothing the second time.
+    const totalTimer = setTimeout(() => {
+      release();
+      req.socket.destroy();
+    }, deadlines.totalMs);
     try {
       if (!/^application\/json(;|$)/.test(req.headers["content-type"] ?? "")) {
         // Closed, so the unread body isn't drained after this request has freed its place.
@@ -311,6 +337,7 @@ export function createApi(deps: {
         return replyPublicJson(res, 415, { error: "bad_file" });
       }
       const body = await readBody(req, ep.maxBodyBytes ?? MAX_BODY_BYTES);
+      clearTimeout(bodyTimer);
       if (body === null) {
         res.setHeader("connection", "close");
         return replyPublicJson(res, 413, { error: "bad_file" });
@@ -341,6 +368,8 @@ export function createApi(deps: {
       }
       return replyPublicJson(res, 200, output.data);
     } finally {
+      clearTimeout(bodyTimer);
+      clearTimeout(totalTimer);
       release();
     }
   }
