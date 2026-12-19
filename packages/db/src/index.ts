@@ -1277,6 +1277,12 @@ export {
 } from "./run-telemetry-read.js";
 export * as schema from "./schema.js";
 export { JOB_PROVIDERS, type JobProvider, PROVIDER_POSTING_ID } from "./schema.js";
+// The "search yourself" check (NS-561, VIS-005).
+export {
+  readLastSelfSearch,
+  recordSelfSearch,
+  SELF_SEARCH_CHECKED,
+} from "./self-search-write.js";
 export { readSentApplication, type SentApplication } from "./sent-read.js";
 // Profile settings for factual questions (NS-141, ANS-001).
 export {
