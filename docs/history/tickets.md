@@ -289,6 +289,15 @@ offers it to the signed-in person, as Ashby's is (ADR-0061): `liveVerification` 
 host and finds its puzzle frame through `LIVE_CHECKS`. After it goes, the driver keeps watching for
 the site's own send. The pending check carries the site's name for the app to show.
 
+## NS-563 Lever's puzzle inside hCaptcha's enclave frame
+
+NS-533 was built before a live puzzle was seen. On Lever's live page hCaptcha keeps its frames in
+two "enclave" frames of its own, so the puzzle frame is an enclave's child, never the page's, and
+`liveVerification` found none: no puzzle was offered and the form never went out. `livePuzzle` now
+finds the puzzle frames on the page or in an enclave, and names the one a person is shown: checked
+in its own document and in the page's, with nothing over it in either. Two shown side by side, or none,
+offer nothing. Ashby's rule (exactly one puzzle frame, on the page) is unchanged.
+
 ## NS-543 A puzzle click its answer removes
 
 The last click on a live puzzle often makes the page remove the puzzle's frame. On a loaded machine

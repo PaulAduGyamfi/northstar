@@ -329,7 +329,12 @@ For every gateway (the Apply Gateway now, the others when they land):
   formless email controls. Never persist codes or puzzle images. Suppress the screenshot
   and keep only the receipt excerpt after live verification. The same holds on a hosted Lever
   posting for the one visible hCaptcha frame named `frame=challenge` (NS-533, `LIVE_CHECKS`): no
-  email code there, and the site's script sends the form from that one press. Unresolved challenges
+  email code there, and the site's script sends the form from that one press. Since NS-563 that
+  frame may be a child of hCaptcha's own `frame=enclave` frame, itself a direct child of the page
+  (`livePuzzle`): only the one puzzle shown counts, checked in both documents with nothing over it,
+  two shown side by side offer nothing, and one covered by another is not shown. Never take a
+  puzzle frame nested any other way, or on another site, without a reading of its live page.
+  Unresolved challenges
   return `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
   `unmapped_required` (NS-361), passing the missing fields' names only, never a value, and since
