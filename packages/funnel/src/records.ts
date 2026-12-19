@@ -264,3 +264,16 @@ export function mergeRecords(
   records.sort((a, b) => a.appliedAt.getTime() - b.appliedAt.getTime());
   return { records, conflicts };
 }
+
+// Records at a company Paul reached out at (NS-538 slice 4c-2, DX-013: readOutreachCompanies) count
+// under the `outreach` channel. A channel his tracker gives, or Gmail knows (a recruiter's first
+// message), stays: only a record with none is counted as outreach.
+export function withOutreachChannel(
+  records: readonly FunnelRecord[],
+  outreachCompanies: readonly string[],
+): FunnelRecord[] {
+  const companies = new Set(outreachCompanies.map(nameKey).filter((k) => k !== ""));
+  return records.map((r) =>
+    r.channel === null && companies.has(nameKey(r.company)) ? { ...r, channel: "outreach" } : r,
+  );
+}

@@ -861,6 +861,8 @@ export {
   outreachRequestIds,
   readApprovedOutreach,
 } from "./outreach-approved-read.js";
+// The companies Paul reached out at, for diagnostics' outreach channel (NS-538 slice 4c-2).
+export { readOutreachCompanies } from "./outreach-companies-read.js";
 // What a note to one person is drafted from (NS-538 slice 4b-3), read-only.
 export { type OutreachDraftInput, readOutreachDraftInput } from "./outreach-draft-read.js";
 // The outreach note writer's claims (NS-538): an attempt in doubt is never followed by a blind

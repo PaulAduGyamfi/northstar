@@ -2,7 +2,14 @@ import { type FunnelMessageRow, funnelSchema, type ManualRowInput } from "@north
 import { MAIL_STATUS_KINDS } from "@northstar/domain";
 import { MAIL_KINDS, STAGE_SIGNALS } from "@northstar/inbox";
 import { describe, expect, it } from "vitest";
-import { gmailRecords, mergeRecords, nameKey, placeMessage } from "./records.js";
+import {
+  type FunnelRecord,
+  gmailRecords,
+  mergeRecords,
+  nameKey,
+  placeMessage,
+  withOutreachChannel,
+} from "./records.js";
 
 // Synthetic companies and ids only (the repo is public).
 let n = 0;
@@ -242,5 +249,35 @@ describe("mergeRecords", () => {
   it("keeps a row outside the 14-day window as its own record", () => {
     const { records } = mergeRecords(gmail, [{ ...row, appliedOn: "2026-05-01" }]);
     expect(records.map((r) => r.source)).toEqual(["gmail", "manual"]);
+  });
+});
+
+describe("withOutreachChannel (NS-538 slice 4c-2)", () => {
+  const record = (company: string, channel: FunnelRecord["channel"]): FunnelRecord => ({
+    company,
+    role: "Backend Engineer",
+    appliedAt: new Date("2026-12-01T00:00:00.000Z"),
+    stage: "applied",
+    outcome: "open",
+    outcomeAt: null,
+    channel,
+    source: "gmail",
+  });
+
+  it("counts a record with no channel at a company Paul reached out at as outreach", () => {
+    expect(
+      withOutreachChannel([record("Initech, Inc.", null), record("Globex", null)], ["Initech"]).map(
+        (r) => r.channel,
+      ),
+    ).toEqual(["outreach", null]);
+  });
+
+  it("keeps a channel the tracker or Gmail already gives", () => {
+    expect(
+      withOutreachChannel(
+        [record("Initech", "referral"), record("Initech", "recruiter_inbound")],
+        ["Initech"],
+      ).map((r) => r.channel),
+    ).toEqual(["referral", "recruiter_inbound"]);
   });
 });
