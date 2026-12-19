@@ -42,6 +42,12 @@ Update this file after every release or account change. Mark a live item complet
 - [x] Verified all seven mobile chapter links into the [live demo](https://meetnorthstar.app/demo/) and back. On desktop, tested a sample job search, application preparation, resume review, undo, approval, recruiter reply and interview brief. The browser made no API requests during the simulation.
 - [x] Checked that the published demo script and stylesheet match the release files. Verified the demo blocks network connections and form submissions, carries a noindex directive and stays out of the sitemap.
 
+### Activity in the interactive demo
+
+- [x] Open the demo and Reset on **Your activity**. Use the app’s sky, star, pause control and reduced motion settings. Keep the product tour links pointed at their individual screens.
+- [x] Connect matching jobs, applications, review, sending controls and **See progress** to the same sample session. A visitor can open a company in the Live view and follow its application.
+- [ ] Verify the updated demo on Cloudflare Pages, including desktop and mobile motion controls, application progress and the seven product tour links.
+
 ## Completed preparation
 
 - [x] Prepare the [www Single Redirect](cloudflare/www-redirect.json). Cloudflare Pages ignores hostname rules in `_redirects`, so use the zone rule instead.

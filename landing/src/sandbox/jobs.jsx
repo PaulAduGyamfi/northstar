@@ -17,20 +17,32 @@ const order = {
   "": (a, b) => a.rank - b.rank,
 };
 
+export function SampleScan() {
+  return <ScanStatus initial={loops()} companies={roles.slice(0, 4).map((j) => j.company)} />;
+}
+
+// Activity and Jobs reveal the same matches as the first sample scan advances.
+export function visibleJobs(data) {
+  return roles
+    .filter((job) => {
+      if (data.hasScanned) return true;
+      if (job.id === "vercel") return false;
+      return job.id !== "github" || data.now - data.scanStart >= 1600;
+    })
+    .map((job) => {
+      const item = data.items.find((i) => i.id === job.id && i.stage !== "declined");
+      const application = item ? { id: item.id, open: true, status: status[item.stage] } : null;
+      return { ...job, application };
+    });
+}
+
 export function Jobs({ data, params }) {
   const search = jobSearch(params);
   const { view, filters, sort, href } = search;
   const { q, work, source, score, age } = filters;
-  const matches = roles
+  const matches = visibleJobs(data)
     .filter((job) => {
-      // Two new matches arrive during the first check.
-      if (
-        !data.hasScanned &&
-        (job.id === "vercel" || (job.id === "github" && data.now - data.scanStart < 1600))
-      )
-        return false;
-      const active = data.items.some((item) => item.id === job.id && item.stage !== "declined");
-      if (!matchesView({ ...job, application: active }, view)) return false;
+      if (!matchesView(job, view)) return false;
       if ((work && job.remote !== work) || (age && job.ageHours > 24 * Number(age))) return false;
       if (score === "unscored" || Number(score) > job.score) return false;
       if (
@@ -71,7 +83,7 @@ export function Jobs({ data, params }) {
           </Link>
         </div>
       </div>
-      <ScanStatus initial={loops()} companies={roles.slice(0, 4).map((j) => j.company)} />
+      <SampleScan />
       <section className={"card job-panel " + styles.results} aria-labelledby="matched-jobs">
         <header className={styles.heading}>
           <h2 id="matched-jobs" tabIndex={-1}>
@@ -116,13 +128,9 @@ export function Jobs({ data, params }) {
               <JobPages {...paging} />
             )}
             <ul className="job-list">
-              {pageJobs.map((job) => {
-                const item = data.items.find((i) => i.id === job.id && i.stage !== "declined");
-                const application = item
-                  ? { id: item.id, open: true, status: status[item.stage] }
-                  : null;
-                return <JobListItem key={job.id} job={{ ...job, application }} block={null} />;
-              })}
+              {pageJobs.map((job) => (
+                <JobListItem key={job.id} job={job} block={null} />
+              ))}
             </ul>
             {pages > 1 && <JobPages {...paging} bottom />}
           </div>

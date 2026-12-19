@@ -25,9 +25,9 @@ The [tour content](src/product.js) pairs each step with real [application screen
 
 ## Interactive demo
 
-**Try the demo** opens `/demo/` without signup. **Try it yourself** on each product chapter opens the matching screen. Exit returns to that chapter. To explore the sample workspace, try these paths.
+**Try the demo** opens `/demo/` on **Activity** without signup. Select the star to spin it or use the sky control to pause motion. The header respects reduced motion. **See progress** opens the Live view, where you can select a company to see its application. **Try it yourself** on each product chapter opens the matching screen. Exit returns to that chapter. To explore the sample workspace, try these paths.
 
-- Search for Spotify and open **UX Researcher**. Prepare an application, review the resume, edit an answer and approve. The demo allows ten seconds to undo an approval. The actual app allows two minutes.
+- Choose **Jobs**, search for Spotify and open **UX Researcher**. Prepare an application, review the resume, edit an answer and approve. The demo allows ten seconds to undo an approval. The actual app allows two minutes.
 - Open **Inbox**. Draft a reply, confirm a sample invitation under **Interviews** and open the brief. A previous Stripe submission and an Airbnb review are available from the start.
 - Open **Account → Send applications for me**. Try the GitHub job with the rule on and off. It uses only an unchanged sample resume and a saved answer. Jobs with drafted answers always wait for review. Pausing in **Status** cancels pending sends.
 - Open **Activity → Career DNA**. Select a skill, compare the previous report and check off tasks in **Growth plan**.
