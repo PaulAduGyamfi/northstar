@@ -145,6 +145,7 @@ export function sculpture(canvas) {
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS))
     throw new Error(gl.getProgramInfoLog(program));
+  // biome-ignore lint/correctness/useHookAtTopLevel: WebGLRenderingContext.useProgram selects a shader program and requires a working WebGL context.
   gl.useProgram(program);
 
   const pi = Math.PI,
