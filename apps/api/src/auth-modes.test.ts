@@ -8,7 +8,7 @@ import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 
 // Which endpoints run without a session (NS-525, ADR-0081 item 6). `"public"` is the card's own
-// read and nothing else; `"none"` is sign-in, passkeys and the Google callbacks, by name, so no new
+// read and (NS-540, ADR-0086 item 2) the preview's one POST, nothing else; `"none"` is sign-in, passkeys and the Google callbacks, by name, so no new
 // endpoint without a session can read Paul's data unnoticed.
 
 const SRC = new URL(".", import.meta.url);
@@ -30,8 +30,8 @@ function filesUsing(mode: string): Record<string, number> {
 }
 
 describe("endpoints without a session (NS-525)", () => {
-  it("are public only in the card's own file", () => {
-    expect(filesUsing("public")).toEqual({ "public-card.ts": 2 });
+  it("are public only in the card's own file and the preview's", () => {
+    expect(filesUsing("public")).toEqual({ "public-card.ts": 2, "public-dna.ts": 1 });
   });
 
   it("are open only for sign-in, passkeys and the Google callbacks", () => {
@@ -100,5 +100,32 @@ describe("the server's public routes (NS-525)", () => {
         }),
       ),
     ).toThrow("public routes are templates only");
+  });
+
+  // The one named public POST (NS-540, ADR-0086 item 2), admitted before its body is read.
+  const admit = () => () => {};
+
+  it("allows the preview's one public POST with admission", () => {
+    expect(
+      build(endpoint({ ...page, method: "POST", path: "/try/career-dna", auth: "public", admit })),
+    ).not.toThrow();
+  });
+
+  it("refuses a second public POST, even with admission", () => {
+    expect(
+      build(endpoint({ ...page, method: "POST", path: "/try/other", auth: "public", admit })),
+    ).toThrow("a public endpoint is a GET page");
+  });
+
+  it("refuses the preview's POST without admission", () => {
+    expect(
+      build(endpoint({ ...page, method: "POST", path: "/try/career-dna", auth: "public" })),
+    ).toThrow("a public endpoint is a GET page");
+  });
+
+  it("refuses admission on any endpoint but the public POST", () => {
+    expect(
+      build(endpoint({ ...page, method: "POST", path: "/try/career-dna", auth: "session", admit })),
+    ).toThrow("only the public POST admits");
   });
 });

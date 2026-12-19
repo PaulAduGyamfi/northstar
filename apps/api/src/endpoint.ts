@@ -17,7 +17,7 @@ export type Result<O> =
   | { ok: true; body: O; cookies?: string[] }
   | {
       ok: false;
-      status: 400 | 401 | 403 | 404 | 409 | 429 | 503;
+      status: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 503;
       error: string;
       cookies?: string[];
     };
@@ -28,8 +28,9 @@ export type Endpoint<I = unknown, O = unknown> = {
   // "session": refused with 401 before the body is read unless Paul is signed in.
   // "extension": the same, unless the request carries the extension's own token (NS-128). The two
   // never stand in for each other.
-  // "public" (NS-525, ADR-0081 item 6): only `public-card.ts`'s GETs, a test pins that. No session
-  // is read, the path may hold one `:token` segment, and every refusal is the same public 404.
+  // "public" (NS-525, ADR-0081 item 6): only `public-card.ts`'s GETs and (NS-540, ADR-0086 item 2)
+  // `public-dna.ts`'s one POST, a test pins both. No session is read. A GET's path holds one
+  // `:token` segment and every refusal is the same public 404.
   auth: "none" | "session" | "extension" | "public";
   // The largest body this endpoint reads, in bytes (server.ts's MAX_BODY_BYTES when unset).
   maxBodyBytes?: number;
@@ -41,6 +42,10 @@ export type Endpoint<I = unknown, O = unknown> = {
   redirect?: (body: O) => string;
   // A GET that returns raw raster image bytes (e.g. a cached company logo) instead of JSON.
   binary?: (body: O) => { contentType: string; bytes: Uint8Array; cacheControl?: string };
+  // The one public POST's admission (NS-540, ADR-0086 items 2 and 5), asked with the peer's address
+  // before any byte of the body is read: a release to call when the request ends, or null to
+  // refuse it with 429. Only that POST may have one.
+  admit?: (peerAddress: string) => (() => void) | null;
   // A public GET that answers a page or an image as text (NS-525), sent with the public headers.
   page?: (body: O) => { contentType: PageType; text: string };
 };

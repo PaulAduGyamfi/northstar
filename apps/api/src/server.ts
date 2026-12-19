@@ -65,9 +65,20 @@ function matchTemplate(template: string, path: string): string | null {
   return token;
 }
 
-// Only a public GET page may have a template, and a public endpoint must be one (ADR-0081 item 6).
+// The one public POST (NS-540, ADR-0086 item 2), by its fixed path. Any other needs its own ADR.
+const PUBLIC_POSTS: ReadonlySet<string> = new Set(["/try/career-dna"]);
+
+// Only a public GET page may have a template, and a public endpoint must be one (ADR-0081 item 6),
+// but for the one named public POST, which must admit before its body is read (ADR-0086 item 2).
 function checkPublic(ep: AnyEndpoint): void {
   const templated = ep.path.includes(":");
+  if (ep.auth === "public" && ep.method === "POST") {
+    if (!PUBLIC_POSTS.has(ep.path) || ep.page !== undefined || ep.admit === undefined) {
+      throw new Error("a public endpoint is a GET page, or /try/career-dna's POST with admission");
+    }
+    return;
+  }
+  if (ep.admit !== undefined) throw new Error("only the public POST admits");
   if (templated && !TEMPLATE.test(ep.path)) throw new Error(`bad route template ${ep.path}`);
   if (templated !== (ep.auth === "public")) throw new Error(`public routes are templates only`);
   if (ep.auth === "public" && (ep.method !== "GET" || ep.page === undefined)) {
@@ -146,8 +157,13 @@ export function createApi(deps: {
     }
     if (forPath.length === 0) return reply(res, 404, { error: "not_found" });
     const ep = forPath.find((e) => e.method === req.method);
+    // The public POST's path answers every refusal with the public headers (ADR-0086 item 2).
+    if (!ep && forPath.some((e) => e.auth === "public")) {
+      return replyPublicJson(res, 405, { error: "method_not_allowed" });
+    }
     if (!ep) return reply(res, 405, { error: "method_not_allowed" });
     span.setAttribute("http.route", ep.path);
+    if (ep.auth === "public") return handlePublicPost(ep, req, res, span);
 
     // The extension calls the API directly, from its own chrome-extension:// origin, whatever the
     // method.
@@ -273,6 +289,60 @@ export function createApi(deps: {
     return replyPublic(res, 200, page.text, page.contentType);
   }
 
+  // The one public POST (NS-540, ADR-0086 item 2): no cookie read, no Origin check (any client
+  // can set one, so it is no abuse control). Admission by the peer's address comes before a byte
+  // of the body is read; over a limit the connection is closed unread. Every answer is JSON with
+  // the public headers, and a refusal is a fixed code that never names anything from the file.
+  async function handlePublicPost(
+    ep: AnyEndpoint,
+    req: IncomingMessage,
+    res: ServerResponse,
+    span: Span,
+  ): Promise<number> {
+    const release = ep.admit?.(req.socket.remoteAddress ?? "") ?? null;
+    if (release === null) {
+      res.setHeader("connection", "close");
+      return replyPublicJson(res, 429, { error: "busy" });
+    }
+    try {
+      if (!/^application\/json(;|$)/.test(req.headers["content-type"] ?? "")) {
+        return replyPublicJson(res, 415, { error: "bad_file" });
+      }
+      const body = await readBody(req, ep.maxBodyBytes ?? MAX_BODY_BYTES);
+      if (body === null) {
+        res.setHeader("connection", "close");
+        return replyPublicJson(res, 413, { error: "bad_file" });
+      }
+      let raw: unknown;
+      try {
+        raw = JSON.parse(body);
+      } catch {
+        return replyPublicJson(res, 400, { error: "bad_file" });
+      }
+      const input = ep.input.safeParse(raw);
+      if (!input.success) return replyPublicJson(res, 400, { error: "bad_file" });
+      let result: Awaited<ReturnType<AnyEndpoint["handler"]>>;
+      try {
+        result = await ep.handler(input.data, { session: null, span });
+      } catch (error) {
+        span.setStatus({
+          code: SpanStatusCode.ERROR,
+          message: error instanceof Error ? error.name : "Error",
+        });
+        return replyPublicJson(res, 500, { error: "internal" });
+      }
+      if (!result.ok) return replyPublicJson(res, result.status, { error: result.error });
+      const output = ep.output.safeParse(result.body);
+      if (!output.success) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: "OutputSchemaMismatch" });
+        return replyPublicJson(res, 500, { error: "internal" });
+      }
+      return replyPublicJson(res, 200, output.data);
+    } finally {
+      release();
+    }
+  }
+
   // Does the Bearer token hash to the configured extension token? Constant time.
   function extensionTokenOk(header: string | undefined): boolean {
     const hash = deps.extensionTokenSha256 ?? null;
@@ -355,6 +425,11 @@ function replyPublic(
   res.setHeader("content-type", contentType);
   res.end(text);
   return status;
+}
+
+// The public POST's answers (NS-540): JSON with the public headers on every status, never a cookie.
+function replyPublicJson(res: ServerResponse, status: number, body: unknown): number {
+  return replyPublic(res, status, JSON.stringify(body), "application/json; charset=utf-8");
 }
 
 function reply(res: ServerResponse, status: number, body: unknown, cookies: string[] = []): number {
