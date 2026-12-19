@@ -520,6 +520,15 @@ post-click observer's result is the span attribute `northstar.apply.network_sign
 caller on the submission's own span from the verdict it returned), codes only, and never reaches the
 page state. A new send path calls `verdictFor` too; never decide "sent" inline or on a network signal.
 
+NS-552 (ADR-0093): a decision by the built-in "Your profile only" rule is checked again at send by
+`profileRuleSwitches` (`steps.ts`), in `submit.ts` and `generic.ts` right after `verifyApproval`:
+the site comes from the loaded package only (`profileSiteOf`), a site the rule may never send on
+(`PROFILE_RULE_SITES`: Greenhouse, hosted Lever, Ashby) is `PolicyNotAllowed`, and `admit()` asks
+`agent:profile-send` and the site's own switch (`agent:profile-send.<site>`, off until Paul turns it
+on) last, so pausing either holds the send back with nothing claimed. Paul's approval and his own
+saved rules ask nothing more. Never take the site from a caller, and never let a site switch read
+as on with no row.
+
 NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a visible invalid
 control. The gateway records `validation_failed` or `unconfirmed`, retaining `no_confirmation`
 and the press ledger. These diagnostics never authorize a second click or prove rejection.

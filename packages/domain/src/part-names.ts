@@ -80,6 +80,10 @@ export const ROUTES: Record<string, string> = {
   // Not a model route: the built-in rule that sends an application made only from Paul's own
   // details without asking (NS-407, ADR-0050).
   "profile-send": "Sending applications made only from your details",
+  // NS-552 (ADR-0093): that rule on one job site, off until Paul turns it on.
+  "profile-send.greenhouse": "Sending applications made only from your details on Greenhouse",
+  "profile-send.lever": "Sending applications made only from your details on Lever",
+  "profile-send.ashby": "Sending applications made only from your details on Ashby",
   // NS-522 (ADR-0080): the extension filling an application you got ready for it.
   "one-click-fill": "Filling an application in one click from the extension",
 };
