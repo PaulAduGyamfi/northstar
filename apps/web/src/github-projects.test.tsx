@@ -52,3 +52,14 @@ describe("GitHub project sources", () => {
     ).toBe(false);
   });
 });
+
+it("lists tools at the exact commit even if no programming language was found", () => {
+  const body = GitHubProjectsBody.parse({
+    projects: [
+      { ...project, commits: [{ sha: "a".repeat(40), languages: [], tools: ["Docker"] }] },
+    ],
+  });
+  const html = renderToStaticMarkup(<GitHubProjects projects={body.projects} />);
+  expect(html).toContain("Docker changes");
+  expect(html).toContain("View change aaaaaaa</a> · Docker");
+});

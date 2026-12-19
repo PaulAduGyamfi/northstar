@@ -62,6 +62,7 @@ import { GitHubProjects } from "./github-projects";
 import { MakeTrack } from "./make-track";
 import { Requirements } from "./requirements";
 import { Sheet } from "./sheet";
+import { SkillSources, SkillSourcesBody } from "./skill-sources";
 import { WorkSamples } from "./work-samples";
 
 export const dynamic = "force-dynamic";
@@ -173,16 +174,18 @@ function Proof({ gaps }: { gaps: ProofGap[] }) {
 export default async function CareerDnaPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [dna, directions, overlooked, health, jobs, growth, github, samples] = await Promise.all([
-    readApi(deps, "/career-dna", CareerDnaBody),
-    readApi(deps, "/career-dna/directions", DirectionsBody),
-    readApi(deps, "/career-dna/overlooked", OverlookedBody),
-    readApi(deps, "/system/health", HealthBody),
-    readApi(deps, "/jobs", JobsBody),
-    readApi(deps, "/career-dna/growth", CareerDnaGrowthBody),
-    readApi(deps, "/growth/github", GitHubProjectsBody),
-    readApi(deps, "/growth/work-samples", WorkSamplesBody),
-  ]);
+  const [dna, directions, overlooked, health, jobs, growth, github, samples, skills] =
+    await Promise.all([
+      readApi(deps, "/career-dna", CareerDnaBody),
+      readApi(deps, "/career-dna/directions", DirectionsBody),
+      readApi(deps, "/career-dna/overlooked", OverlookedBody),
+      readApi(deps, "/system/health", HealthBody),
+      readApi(deps, "/jobs", JobsBody),
+      readApi(deps, "/career-dna/growth", CareerDnaGrowthBody),
+      readApi(deps, "/growth/github", GitHubProjectsBody),
+      readApi(deps, "/growth/work-samples", WorkSamplesBody),
+      readApi(deps, "/career-dna/skills", SkillSourcesBody),
+    ]);
   if (dna.kind === "signed_out") redirect("/sign-in");
   const report = dna.kind === "ok" ? dna.body.report : null;
   const where = directions.kind === "ok" ? directions.body.directions : null;
@@ -361,6 +364,16 @@ export default async function CareerDnaPage() {
             </section>
           )}
 
+          <section className={`${styles.panel} ${styles.growth}`} aria-labelledby="skill-sources">
+            {skills.kind === "ok" ? (
+              <SkillSources skills={skills.body.skills} />
+            ) : (
+              <>
+                <h2 id="skill-sources">Skills from your sources</h2>
+                <Unreadable what="Your skills" unreachable={skills.kind === "unreachable"} />
+              </>
+            )}
+          </section>
           <section className={`${styles.panel} ${styles.growth}`} aria-labelledby="work-samples">
             {samples.kind === "ok" ? (
               <WorkSamples items={samples.body.items} />

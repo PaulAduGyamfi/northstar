@@ -384,6 +384,7 @@ import { cardPublishEndpoints } from "./career-dna-publish.js";
 import { cardPublishPorts, publicCardPorts } from "./career-dna-publish-ports.js";
 import { careerDnaWording } from "./career-dna-wording.js";
 import { careerOverlookedEndpoints } from "./career-overlooked.js";
+import { careerSkillEndpoints, concurrentSkillReads, readCareerSkills } from "./career-skills.js";
 import { commonAnswerEndpoints, commonAnswerPorts } from "./common-answers.js";
 import { companyDomainEndpoints } from "./company-domains.js";
 import {
@@ -1787,19 +1788,10 @@ try {
   const publicCard = publicCardEndpoints(publicCardPorts(db));
   // Directions and evidence gaps on the same page (NS-130 slice 9): the Fit Score's readers plus
   // confirmed Grow evidence, the newest report's dimensions, and Paul's growth tracks. Read-only.
+  const skillsByOwner = concurrentSkillReads((id) => readCareerSkills(db, id));
+  const ownerSkills = async () => skillsByOwner(await candidateId());
   const careerDirections = careerDirectionsEndpoints({
-    profile: async () => {
-      const owner = await candidateId();
-      const [base, growAtoms] = await Promise.all([
-        readScoringProfile(db, owner),
-        readGrowthEvidence(db, owner),
-      ]);
-      if (!base) return null;
-      return {
-        ...base,
-        atoms: [...base.atoms, ...growAtoms.map((a) => ({ id: a.id, what: a.what, how: a.how }))],
-      };
-    },
+    profile: async () => (await ownerSkills()).profile,
     jobs: async () => {
       const id = await candidateId();
       const [scorable, listed] = await Promise.all([readScorableJobs(db, id), listJobs(db, id)]);
@@ -2183,6 +2175,7 @@ try {
       }),
       ...githubProjects,
       ...workSampleEndpoints({
+        readText: resumeBytesToText,
         list: async () => readWorkSamples(db, await candidateId()),
         change: async (input) => changeWorkSample(db, await candidateId(), input),
         refresh: refreshOwnerCareerDna,
@@ -2214,6 +2207,7 @@ try {
       ...cardPublish,
       ...publicCard,
       ...careerDnaGrowth,
+      ...careerSkillEndpoints(ownerSkills),
       ...careerDirections,
       ...careerOverlooked,
       ...profileScans,
