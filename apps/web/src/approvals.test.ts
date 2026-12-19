@@ -436,7 +436,7 @@ describe("one decision at a time (NS-296 slice 2)", () => {
       "If you approve, Northstar saves this answer and reuses it on later forms.",
       "If you approve, this reply is kept ready for your Gmail drafts. Nothing is sent, and you send it yourself.",
       "If you approve, these prep times are kept ready for your Northstar calendar. Nothing is added yet.",
-      "Approving this doesn't send or change anything yet.",
+      "If you approve, this note is kept ready for your Gmail drafts. Nothing is sent, and you send it yourself.",
     ]);
   });
 

@@ -600,12 +600,14 @@ export const APPROVE_MEANS: Record<ApprovalKind, string> = {
   application_package:
     "If you approve, Northstar can send this application for you, or ask you to finish it yourself.",
   answer: "If you approve, Northstar saves this answer and reuses it on later forms.",
-  // These two wait for a step Paul runs (`funnel drafts`, `funnel prep`): nothing happens by itself.
+  // These wait for a step Paul runs (`funnel drafts`, `funnel prep`): nothing happens by itself.
   email_reply:
     "If you approve, this reply is kept ready for your Gmail drafts. Nothing is sent, and you send it yourself.",
   prep_plan:
     "If you approve, these prep times are kept ready for your Northstar calendar. Nothing is added yet.",
-  outreach: NOT_YET,
+  // NS-548 (Paul, 2026-12-19): an approved note goes to Gmail drafts, as a reply does (NS-538).
+  outreach:
+    "If you approve, this note is kept ready for your Gmail drafts. Nothing is sent, and you send it yourself.",
   profile_fix: NOT_YET,
   growth_plan: NOT_YET,
   vault_reveal: NOT_YET,

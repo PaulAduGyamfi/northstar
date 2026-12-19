@@ -154,7 +154,7 @@ describe("statusView", () => {
       () => "",
     );
     expect(view.problems.map((p) => [p.label, p.meaning])).toEqual([
-      ["Paused", "Sending messages to people is paused. You can resume it below."],
+      ["Paused", "Putting outreach notes in Gmail drafts is paused. You can resume it below."],
     ]);
   });
 
