@@ -248,3 +248,34 @@ export function outcomeWords(code: string | null): string {
       return "That didn't work. Try again.";
   }
 }
+
+// "Draft a follow-up" (NS-538 slice 4c-3b, OUT-006): the one follow-up to a person, fixed words for
+// Paul's OK in To approve. Offered for anyone who hasn't opted out on an open application; the
+// server decides whether it is time, and says why not.
+export const FOLLOW_UP_LABEL = "Draft a follow-up";
+
+// The answer to "Draft a follow-up", by the API's code; never the code itself.
+export function followUpWords(code: string | null): string {
+  switch (code) {
+    case "drafted":
+      return "Drafted. The follow-up waits in To approve. Nothing is sent.";
+    case "no_first_note":
+      return "Your first note to them isn't in your Gmail drafts yet.";
+    case "too_soon":
+      return "Your first note went into your drafts less than a week ago. Try again later.";
+    case "already_followed_up":
+      return "This person already has a follow-up. They get only one.";
+    case "company_replied":
+      return "The company wrote back, so there's no follow-up to write.";
+    case "opted_out":
+      return "This person asked not to be written to, so no follow-up was drafted.";
+    case "ended":
+      return "This application has ended, so no follow-up was drafted.";
+    case "daily_limit":
+      return "You've reached today's limit of notes. Try again tomorrow.";
+    case "not_found":
+      return "This person is no longer on the list. Reload the page.";
+    default:
+      return "That didn't work. Try again.";
+  }
+}

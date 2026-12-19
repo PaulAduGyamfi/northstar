@@ -416,3 +416,22 @@ table:
 Every rate is the domain's `rate()` (nothing under 20). `readRunTelemetryRows` (packages/db) reads;
 `runTelemetry` (packages/funnel) computes. Numbers and fixed codes only. Paul accepted ADR-0087 as
 written.
+
+## NS-549 one two-signal submission-proof verdict (ADR-0088)
+
+VECTRA Phase 1, item 2. `verdictFor` (`packages/domain`, pure) is the one place that says what
+proves a send:
+- a visible confirmation (`dom`);
+- a tagged, verified-sender receipt email after the latest press (`mail`).
+
+Its `network` input never changes the answer, and a test over every combination pins that. The
+deterministic `drive`, the general filler's `driveGeneric` and the Oracle branch call it with their
+own predicates unchanged.
+
+What is recorded:
+- `apply_submission.submitted` carries `proof: "dom"`, and a mail clearing's `handoff.resolved`
+  carries `proof: "mail"`.
+- The Ashby post-click observer's result is the span attribute `northstar.apply.network_signal`
+  (`networkSignalOf`), beside `northstar.apply.proof`.
+
+No outcome changed, and no table or migration was added. Paul accepted ADR-0088 as written.

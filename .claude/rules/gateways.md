@@ -506,6 +506,15 @@ For every gateway (the Apply Gateway now, the others when they land):
   `prohibited`). `prohibited` can't be enabled.
 - Tests run against recorded fixtures of ATS pages and APIs, never the live site.
 
+NS-549 (ADR-0088): every send path decides "sent" only through `verdictFor` (`packages/domain`):
+`drive`, `driveGeneric` and the Oracle branch pass their own confirmation predicate as `dom`, and the
+verdict sends only on a visible confirmation (`by: "dom"`) or a qualifying receipt email
+(`by: "mail"`, set by `clearHandoffByMail`). Its `network` input never changes the answer: the Ashby
+post-click observer's result is the span attribute `northstar.apply.network_signal` (`ok`, `failed`,
+`unknown`, from `networkSignalOf`) beside `northstar.apply.proof` (`dom`, set by each send path's
+caller on the submission's own span from the verdict it returned), codes only, and never reaches the
+page state. A new send path calls `verdictFor` too; never decide "sent" inline or on a network signal.
+
 NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a visible invalid
 control. The gateway records `validation_failed` or `unconfirmed`, retaining `no_confirmation`
 and the press ledger. These diagnostics never authorize a second click or prove rejection.

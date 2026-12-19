@@ -339,7 +339,8 @@ describe("clearHandoffByMail", () => {
       "system",
       { from: "submitted", to: "confirmed", reasonCode: "mail_verified", mailKind: "confirmation" },
       "system",
-      { applicationId, outcome: "mail_confirmed" },
+      // NS-549: the receipt email is named as the proof (ADR-0088).
+      { applicationId, outcome: "mail_confirmed", proof: "mail" },
     ]);
   });
 

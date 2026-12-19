@@ -1,10 +1,18 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createSocket } from "node:dgram";
 import { EventEmitter } from "node:events";
 import { readdirSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SpanStatusCode, trace } from "@opentelemetry/api";
+import {
+  type Context,
+  type ContextManager,
+  context,
+  ROOT_CONTEXT,
+  SpanStatusCode,
+  trace,
+} from "@opentelemetry/api";
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
@@ -27,6 +35,7 @@ import {
   launchGenericBrowser,
   launchGenericDriver,
   launchSession,
+  networkSignalOf,
   observeAshbyPosts,
   UnsafeBrowser,
   webRtcHeld,
@@ -70,6 +79,91 @@ it("records only correlated Ashby POST counts, failures and status codes", async
   } finally {
     log.mockRestore();
   }
+});
+
+// A context manager over Node's AsyncLocalStorage (as refuse.test.ts's), so a span stays active
+// across the observer's awaits: the package has no OpenTelemetry context manager of its own.
+class StoreContextManager implements ContextManager {
+  private store = new AsyncLocalStorage<Context>();
+  active(): Context {
+    return this.store.getStore() ?? ROOT_CONTEXT;
+  }
+  with<A extends unknown[], F extends (...args: A) => ReturnType<F>>(
+    ctx: Context,
+    fn: F,
+    thisArg?: ThisParameterType<F>,
+    ...args: A
+  ): ReturnType<F> {
+    return this.store.run(ctx, () => fn.call(thisArg, ...args));
+  }
+  bind<T>(_ctx: Context, target: T): T {
+    return target;
+  }
+  enable(): this {
+    return this;
+  }
+  disable(): this {
+    return this;
+  }
+}
+
+describe("the Ashby observer's network signal on the active span (NS-549, ADR-0088)", () => {
+  const submit = {
+    url: () => "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiSubmitMultipleFormsAction",
+    method: () => "POST",
+  };
+  // Runs the observer inside an active span and returns only that span's attributes.
+  const observed = async (emit: (page: EventEmitter) => void) => {
+    const exporter = new InMemorySpanExporter();
+    const provider = new BasicTracerProvider({
+      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    context.setGlobalContextManager(new StoreContextManager());
+    try {
+      await provider.getTracer("test").startActiveSpan("apply.submit", async (span) => {
+        const page = new EventEmitter();
+        const { finish } = observeAshbyPosts(page as unknown as Pick<Page, "on" | "off">);
+        emit(page);
+        await finish();
+        span.end();
+      });
+      return exporter.getFinishedSpans()[0]?.attributes;
+    } finally {
+      context.disable();
+      log.mockRestore();
+    }
+  };
+
+  it("names a submit request answered with a 2xx as ok, and puts nothing else on the span", async () => {
+    const body = Buffer.from(JSON.stringify({ data: {} }));
+    const attributes = await observed((page) => {
+      page.emit("request", submit);
+      page.emit("response", {
+        request: () => submit,
+        status: () => 200,
+        headers: () => ({
+          "content-type": "application/json",
+          "content-length": String(body.length),
+        }),
+        body: async () => body,
+      });
+    });
+    expect(attributes).toEqual({ "northstar.apply.network_signal": "ok" });
+  });
+
+  it("names a submit request that failed as failed", async () => {
+    const attributes = await observed((page) => {
+      page.emit("request", submit);
+      page.emit("requestfailed", submit);
+    });
+    expect(attributes).toEqual({ "northstar.apply.network_signal": "failed" });
+  });
+
+  it("names a click that sent no submit request as unknown", async () => {
+    const attributes = await observed(() => {});
+    expect(attributes).toEqual({ "northstar.apply.network_signal": "unknown" });
+  });
 });
 
 it("reports a hosted submission error hidden inside HTTP 200 without logging its text", async () => {
@@ -721,5 +815,30 @@ describe("closing the general filler's browser (NS-343)", () => {
     await driver.close();
     // The driver's proxy is the real checking proxy here, so it doesn't write to the log.
     expect(log.slice(3)).toEqual(["browser.close", "left_running:TypeError"]);
+  });
+});
+
+describe("networkSignalOf (NS-549, ADR-0088)", () => {
+  it("says unknown when no submit request went out or none was answered", () => {
+    expect([
+      networkSignalOf({ requests: 0, statuses: [], failed: 0 }),
+      networkSignalOf({ requests: 1, statuses: [], failed: 0 }),
+    ]).toEqual(["unknown", "unknown"]);
+  });
+
+  it("says ok only when every submit answer was a 2xx and none failed", () => {
+    expect([
+      networkSignalOf({ requests: 1, statuses: [200], failed: 0 }),
+      networkSignalOf({ requests: 2, statuses: [200, 204], failed: 0 }),
+    ]).toEqual(["ok", "ok"]);
+  });
+
+  it("says failed on any other answer or a failed request", () => {
+    expect([
+      networkSignalOf({ requests: 1, statuses: [500], failed: 0 }),
+      networkSignalOf({ requests: 2, statuses: [200, 422], failed: 0 }),
+      networkSignalOf({ requests: 2, statuses: [200], failed: 1 }),
+      networkSignalOf({ requests: 1, statuses: [], failed: 1 }),
+    ]).toEqual(["failed", "failed", "failed", "failed"]);
   });
 });

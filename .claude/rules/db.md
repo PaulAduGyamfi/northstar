@@ -522,6 +522,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   row's application within its candidate; `claimSubmission` takes its cap and gap only as `ApplyLimits`
   (`apply-config.ts`). Its events carry ids, the ATS and reason codes, never field values, URLs
   or HTML.
+  Since NS-549 (ADR-0088) `apply_submission.submitted` also carries `proof: "dom"`, and a mail
+  clearing's `handoff.resolved` `proof: "mail"`: the signal that proved the send, a code only.
   Since NS-389 (migration 0143) `apply_submission_press` is one row per submission that pressed
   submit or may have, append-only (a trigger), the claim the candidate's own (a composite foreign
   key), written only through `recordSubmitPressed` while the claim is `in_progress`. The
@@ -1120,7 +1122,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   payload too, which 0194's guard allows only for a follow-up with that email), and
   `readApprovedOutreach` never lists such a follow-up, should the stop not have run. An opt-out
   and Forget close a person's follow-up as they close the first note. `readOutreachDraft` says
-  `followUp` from the request's subject. Notes use the reply
+  `followUp` from the request's subject. Since slice 4c-3b every inbox pass runs the stop after
+  linking mail (`stopFollowUpsStep` in `packages/funnel`'s `inbox-run.ts`: its own span, a count
+  only; a failure is the report's `outreachStoppedBy`, never the pass's), and the API's
+  `POST /outreach/follow-up` files one on Paul's press. Notes use the reply
   writer's ledger tables, keyed by the decision, through
   `outreach-ledger.ts`: `claimOutreachDraft` answers `unknown` (taking no claim) while any lapsed
   attempt is in doubt, that is neither marked `outreach.draft_not_written` (`markNothingWritten`,

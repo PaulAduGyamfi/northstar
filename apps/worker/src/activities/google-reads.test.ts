@@ -301,6 +301,21 @@ describe("an inbox run whose steps stopped partway (NS-375)", () => {
     expect([letter.reasonCode, letter.attempts]).toEqual(["client_refused", 1]);
   });
 
+  it("letters a failed outreach follow-up stop as its own step (NS-538 slice 4c-3b)", () => {
+    const stops = inboxStops({ outreachStoppedBy: "DatabaseError" });
+    const letter = googleReadsLetter(
+      CandidateId.parse(CANDIDATE),
+      "inbox",
+      "k",
+      "stopped",
+      "outreach",
+    );
+    expect([stops, letter.reasonCode]).toEqual([
+      [{ step: "outreach", by: "DatabaseError" }],
+      "inbox_outreach_stopped",
+    ]);
+  });
+
   it("reads mail waiting for a Claude key as the sorting step held back, never a fault (NS-374 item 38)", () => {
     expect(inboxStops({ classifyStoppedBy: null, needsModel: 3 })).toEqual([
       { step: "classify", by: "NeedsModel" },
