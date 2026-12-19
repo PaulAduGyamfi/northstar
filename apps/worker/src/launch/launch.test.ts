@@ -391,6 +391,37 @@ describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
     ]);
   });
 
+  it.each([
+    [{ submitResults: ["application_blocked"] }, "Ashby refused the application"],
+    [{ submitResults: ["graphql_error"] }, "Ashby answered with an error"],
+    [{ submitResults: ["api_error"] }, "Ashby answered with an error"],
+    [{ submitResults: ["form_returned"] }, "Ashby sent the form back"],
+    [{ submitResults: ["success_reported"] }, "Ashby reported success"],
+    [{ submitResults: ["body_unavailable"] }, "Ashby's answer couldn't be read"],
+    [{ submitResults: ["a_new_code"] }, "Ashby's answer couldn't be read"],
+    [{ submitResults: [], submitStatuses: [200] }, "Ashby's answer couldn't be read"],
+    [{ submitResults: [], submitStatuses: [] }, "Northstar saw no answer from Ashby"],
+    [{ submitRequests: 0 }, "Ashby: Northstar didn't see an application go out"],
+    [
+      { submitRequests: 2, submitResults: ["application_blocked"] },
+      "Ashby refused the application; 2 requests went out, and an answer may be missing",
+    ],
+  ])("says what Ashby answered to a send, never as proof: %o (NS-553)", (seen, words) => {
+    const show = serviceLines("worker", () => 0);
+    const line = JSON.stringify({ msg: "Ashby post-click network", submitRequests: 1, ...seen });
+    const shown = `[worker] ${words} (not proof: look for a receipt or email before applying again)`;
+    // Each line is about one send: the same answer to the next one is shown too.
+    expect([show(line), show(line)]).toEqual([shown, shown]);
+  });
+
+  it("says whether it saw a Lever form go out, never as proof (NS-553)", () => {
+    const line = (posted: boolean) => JSON.stringify({ msg: "Lever post-click form", posted });
+    expect([shownLine("worker", line(true)), shownLine("worker", line(false))]).toEqual([
+      "[worker] Lever: Northstar let the form go out (not proof: look for a receipt or email before applying again)",
+      "[worker] Lever: Northstar didn't see the form go out (not proof: look for a receipt or email before applying again)",
+    ]);
+  });
+
   it("says in one line that the server didn't answer the web app (NS-534)", () => {
     const show = serviceLines("app", () => 0);
     const dump = ["    at ignore-listed frames {", "  errno: -111,", "  code: 'ECONNREFUSED'", "}"];

@@ -490,6 +490,8 @@ export {
   saveFitScore,
   savePreferences,
 } from "./fit-write.js";
+// The profile footprint checklist (NS-555, VIS-001/002).
+export { readFootprint, setFootprint } from "./footprint-write.js";
 export * as funnelSchema from "./funnel-schema.js";
 export {
   type Channel,

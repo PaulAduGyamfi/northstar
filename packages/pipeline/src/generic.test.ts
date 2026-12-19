@@ -819,6 +819,8 @@ describe("a built package at the Gate", () => {
       ],
       // No score stored, so no queue band: not sent unseen (ADR-0050).
       profileOnly: false,
+      // A company's own career site: never one the built-in rule sends on (NS-552).
+      site: null,
     });
   });
 

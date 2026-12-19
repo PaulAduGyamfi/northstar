@@ -8,6 +8,7 @@ export default defineConfig({
     "./src/schema.ts",
     "./src/package-signal-schema.ts",
     "./src/address-schema.ts",
+    "./src/footprint-schema.ts",
     "./src/profile-schema.ts",
     "./src/story-schema.ts",
     "./src/funnel-schema.ts",

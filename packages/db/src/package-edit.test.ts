@@ -105,6 +105,8 @@ describe("editPackage", () => {
       answers: [{ source: "new", freeTextWords: 7 }],
       // Paul's edited words aren't an answer he approved yet (ADR-0050): never sent unseen.
       profileOnly: false,
+      // The site the built-in rule would send on (NS-552), derived again from the stored package.
+      site: "greenhouse",
     });
   });
 

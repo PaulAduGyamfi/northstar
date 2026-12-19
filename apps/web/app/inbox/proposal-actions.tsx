@@ -66,7 +66,7 @@ export function ProposalActions({
         <>
           <button
             type="button"
-            className="secondary"
+            className="primary"
             disabled={busy}
             aria-label={`Yes, move it: ${label}`}
             onClick={() => void decide("confirm")}

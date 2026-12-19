@@ -799,7 +799,48 @@ describe("the generic path's own guards", () => {
     expect(world.submissions).toEqual([]);
   });
 
+  // NS-552 (ADR-0093): the rule sends only on a site Paul switched on, never a company's own career
+  // site, so these use an Ashby page (the fakes read every switch as on unless told).
+  const ruleAshbyUrl =
+    "https://jobs.ashbyhq.com/examplecorp/00000000-0000-4000-8000-000000000001/application";
+  const ruleAshbyPage = { ...PAGE, actionHost: "jobs.ashbyhq.com" };
+  const byRule = (switchesOff: string[] = []) =>
+    fakeWorld({
+      genericOpen: async () => ({ kind: "form" as const, url: ruleAshbyUrl, page: ruleAshbyPage }),
+      genericSubmit: async () => ({ kind: "page" as const, url: ruleAshbyUrl }),
+      decidedBy: "policy",
+      ruleName: "Your profile only",
+      switchesOff,
+    });
+  const onAshby = () =>
+    pkg({ applyUrl: ruleAshbyUrl, firstPage: { ...pkg().firstPage, page: ruleAshbyPage } });
+
   it("sends a package the built-in 'Your profile only' rule approved (ADR-0050)", async () => {
+    const world = byRule();
+    const p = onAshby();
+    await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect(world.submissions).toHaveLength(1);
+  });
+
+  it("holds back what the rule approved, nothing claimed, once Paul turned Ashby off for it (NS-552)", async () => {
+    const world = byRule(["agent:profile-send.ashby"]);
+    const p = onAshby();
+    const result = await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect([result.ok ? null : result.error, world.submissions]).toEqual([
+      { kind: "HeldBack", by: "kill_switch", what: "agent:profile-send.ashby", retryAt: null },
+      [],
+    ]);
+  });
+
+  it("refuses the rule's decision for a company's own career site, claiming nothing (NS-552)", async () => {
     const world = fakeWorld({
       genericOpen: form,
       genericSubmit: thanks,
@@ -807,12 +848,13 @@ describe("the generic path's own guards", () => {
       ruleName: "Your profile only",
     });
     const p = pkg();
-    await submitApplication(world.ports, {
+    const refused = submitApplication(world.ports, {
       candidateId,
       decisionId: world.approveGeneric(p),
       package: p,
     });
-    expect(world.submissions).toHaveLength(1);
+    await expect(refused).rejects.toThrow(new NotApprovedError("PolicyNotAllowed"));
+    expect([world.submissions, world.generic.fills]).toEqual([[], []]);
   });
 
   it("never drives a package with an account step while the account steps aren't bound (NS-316 slice 8c)", async () => {

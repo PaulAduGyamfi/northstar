@@ -39,6 +39,7 @@ import {
   OK,
   OPEN_TIMEOUT_MS,
   pressRecorder,
+  profileRuleSwitches,
   StepTimeout,
   SUBMIT_TIMEOUT_MS,
   stepReporter,
@@ -169,6 +170,9 @@ async function submit(
     }
     throw new NotApprovedError(verified.error.kind);
   }
+  // The built-in rule's decision, checked again now (NS-552, ADR-0093): its site from this package,
+  // and the switches the guard below must find on.
+  const ruleSwitches = profileRuleSwitches(verified.value, pkg.ats, pkg.applyUrl);
 
   // 2. The files Paul approved, by hash.
   const files = await approvedFiles(ports, input.candidateId, pkg);
@@ -184,7 +188,15 @@ async function submit(
   // 4. The kill switches and the ATS's breaker, now (RES-002, RES-008): held back, nothing is
   // claimed or moved and the browser never opens, so a later call simply tries again.
   const dependency = atsDependency(pkg.ats);
-  const admitted = await admit(ports, input.candidateId, pkg.ats, span);
+  const admitted = await admit(
+    ports,
+    input.candidateId,
+    pkg.ats,
+    span,
+    dependency,
+    [],
+    ruleSwitches,
+  );
   if (!admitted.ok) return admitted;
   // Only the browser step below reports it: a path that returns before then (a refused claim, a
   // replay, a status conflict) leaves a probe unreported until its 2-minute window ends. That is

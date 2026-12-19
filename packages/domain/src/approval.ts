@@ -92,6 +92,12 @@ export function revealContentSha256(tenantKey: string): string {
   return createHash("sha256").update(`vault_reveal:${tenantKey}`).digest("hex");
 }
 
+// ADR-0093: the only sites the built-in rule may ever send on, the no-gate sites the freeze
+// (ADR-0078) already lets send. The database's own check holds the same list (migration 0195,
+// `profile-rule-sql.test.ts`).
+export const PROFILE_RULE_SITES = ["greenhouse", "lever", "ashby"] as const;
+export type ProfileSite = (typeof PROFILE_RULE_SITES)[number];
+
 // What a producer tells the Gate about an application package. Numbers and flags only: never
 // answer text, job titles or company names, since facts are stored with the request.
 export const PackageFacts = z
@@ -117,6 +123,10 @@ export const PackageFacts = z
     // Every value the package sends is something Paul already stored or approved (ADR-0050 item
     // 1), decided by the Gate from storage. Absent in facts stored before NS-407: reads as false.
     profileOnly: z.boolean().optional(),
+    // The job site the package sends on, when it is one the built-in rule may ever send on
+    // (ADR-0093 item 3), from `profileSiteOf` over the stored package; null for any other site.
+    // Absent in facts stored before NS-552: reads as no site, so the rule waits for Paul.
+    site: z.enum(PROFILE_RULE_SITES).nullable().optional(),
   })
   .strict();
 export type PackageFacts = z.infer<typeof PackageFacts>;
@@ -163,17 +173,29 @@ export const PROFILE_RULE_MAX_PER_DAY = 25;
 // the same way (ADR-0050 item 4).
 export const PROFILE_SEND_SWITCH = "agent:profile-send";
 
+// Each site's opt-in switch (ADR-0093 item 2): unlike every other switch, a site is admitted only
+// while its newest row says on, so no row means off. The prefix is the database check's too.
+export const PROFILE_SITE_SWITCH_PREFIX = `${PROFILE_SEND_SWITCH}.`;
+export function profileSiteSwitch(site: ProfileSite): string {
+  return `${PROFILE_SITE_SWITCH_PREFIX}${site}`;
+}
+
 // ADR-0050: whether the built-in rule approves a package. Only facts the Gate derived from storage
 // say `profileOnly`; a new account (accepting a site's terms) always waits, and so does the day's
 // 26th policy approval. Paul's own rules are tried first (evaluatePolicies).
+// Since NS-552 (ADR-0093) it also needs the package's site among the sites Paul has switched on
+// (`admitted`, read by the caller): no site, or one he hasn't admitted, waits for him.
 export function evaluateProfileRule(
   facts: PackageFacts | null,
   approvedToday: number,
+  admitted: readonly ProfileSite[],
 ): PolicyOutcome {
   if (facts === null) return { auto: false, why: "missing_facts" };
   const failed: PolicyCondition[] = [];
   if (facts.profileOnly !== true) failed.push("profile_only");
   if (facts.newAccount === true) failed.push("new_account");
+  const site = facts.site ?? null;
+  if (site === null || !admitted.includes(site)) failed.push("site_not_admitted");
   if (approvedToday >= PROFILE_RULE_MAX_PER_DAY) failed.push("daily_limit");
   if (failed.length === 0) return { auto: true, rule: PROFILE_RULE_NAME };
   return { auto: false, why: [{ rule: PROFILE_RULE_NAME, failed }] };
@@ -223,7 +245,9 @@ export type PolicyCondition =
   // A new account on a third party's site, accepting its terms: Paul taps once per new employer.
   | "new_account"
   // ADR-0050: a value the package sends isn't one Paul stored or approved himself.
-  | "profile_only";
+  | "profile_only"
+  // ADR-0093: the package's job site isn't one Paul has switched on for the built-in rule.
+  | "site_not_admitted";
 
 export type PolicyOutcome =
   | { auto: true; rule: string }

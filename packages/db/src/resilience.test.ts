@@ -181,6 +181,19 @@ describe("kill switches", () => {
     ]);
   });
 
+  it("a job site's switch for the built-in rule reads as off until Paul turns it on, and off again after (NS-552)", async () => {
+    const site = "agent:profile-send.ashby";
+    const before = await isSubsystemOn(db, candidateId, site);
+    await on(site);
+    const turnedOn = await isSubsystemOn(db, candidateId, site);
+    await off(site);
+    expect([before, turnedOn, await isSubsystemOn(db, candidateId, site)]).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
   it("turning a subsystem off takes effect at once, and on again restores it", async () => {
     expect(await off("adapter:lever")).toEqual({ ok: true, changed: true });
     expect(await isSubsystemOn(db, candidateId, "adapter:lever")).toBe(false);

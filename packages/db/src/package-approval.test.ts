@@ -44,7 +44,7 @@ import { writeProfileImport } from "./profile-write.js";
 import { ruleAnswerReview, ruleBankedAnswerPackages } from "./rule-answer-read.js";
 import { application, company, job, jobSource } from "./schema.js";
 import { saveTailoredResume } from "./tailor-write.js";
-import { createReusableTestDb, seedApplication } from "./test/pglite.js";
+import { admitProfileSites, createReusableTestDb, seedApplication } from "./test/pglite.js";
 
 // The Gate derives an application package's policy facts itself (NS-213 slice 1). Synthetic data
 // only; the seeded company is "Example Corp".
@@ -542,6 +542,8 @@ describe("requestPackageApproval", () => {
       ],
       // Two fields that aren't Paul's approved words (ADR-0050): not built only from his details.
       profileOnly: false,
+      // The site the built-in rule would send on (NS-552), from the stored package.
+      site: "greenhouse",
     });
   });
 
@@ -1438,6 +1440,8 @@ describe("readDecisionPackage", () => {
 
 describe("the built-in 'Your profile only' rule on a Greenhouse package (ADR-0050, NS-407)", () => {
   beforeEach(storeBoardSource);
+  // The rule sends only on a site Paul switched on (NS-552, ADR-0093): Greenhouse is, here.
+  beforeEach(() => admitProfileSites(db, candidateId, ["greenhouse"]));
   it("sends a package whose every field is an answer Paul banked himself, with no rule of his", async () => {
     await saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions: FORM });
     const id = await bankAnswer("I want to build at {company}.");

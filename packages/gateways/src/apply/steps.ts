@@ -1,4 +1,11 @@
-import { ASHBY_HOST, type CallOutcome } from "@northstar/domain";
+import {
+  ASHBY_HOST,
+  type CallOutcome,
+  PROFILE_RULE_NAME,
+  PROFILE_SEND_SWITCH,
+  profileSiteOf,
+  profileSiteSwitch,
+} from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
 import type { ApplyPorts, ApplyStep } from "./ports.js";
 
@@ -25,6 +32,22 @@ export class NotApprovedError extends Error {
   get retryAt(): Date | null {
     return this.#retryAt;
   }
+}
+
+// NS-552 (ADR-0093): the built-in "Your profile only" rule's decision is checked again at the
+// moment of acting. Its site comes from the loaded package only, never the caller: a site the rule
+// may never send on refuses the decision. Otherwise its answer is the switches `admit` must find on,
+// the rule's own and the site's (off until Paul turns it on), so pausing either holds the send back
+// with nothing claimed. Any other decision (Paul's, or his own saved rule's) asks nothing more.
+export function profileRuleSwitches(
+  verified: { decidedBy: string; ruleName?: string | null },
+  ats: string,
+  applyUrl: string,
+): readonly string[] {
+  if (verified.decidedBy !== "policy" || verified.ruleName !== PROFILE_RULE_NAME) return [];
+  const site = profileSiteOf(ats, applyUrl);
+  if (site === null) throw new NotApprovedError("PolicyNotAllowed");
+  return [PROFILE_SEND_SWITCH, profileSiteSwitch(site)];
 }
 
 // Time limits around each browser step (.claude/rules/gateways.md). Together they stay well under

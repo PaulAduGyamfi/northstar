@@ -17,7 +17,7 @@ export const UNKNOWN_SITE = "a job site";
 // worker's pools (NS-225).
 export const PARTS: Record<string, string> = {
   auto_apply: "Sending applications",
-  outreach_send: "Sending messages to people",
+  outreach_send: "Putting outreach notes in Gmail drafts",
   inbox_auto_label: "Labelling your email",
   push: "Notifications",
   vault: "Saved passwords",
@@ -56,6 +56,7 @@ export const SITES: Record<string, string> = {
 // folder in packages/prompts/prompts, plus the embedding route and the email status step.
 export const ROUTES: Record<string, string> = {
   "answer-draft": "Drafting answers to application questions",
+  "career-dna-preview": "Reading visitors' resumes for the free preview",
   "cover-letter": "Drafting cover letters",
   "form-map": "Matching form fields to your saved answers",
   "interview-brief-summary": "Summing up your interview briefs",
@@ -83,6 +84,10 @@ export const ROUTES: Record<string, string> = {
   // Not a model route: the built-in rule that sends an application made only from Paul's own
   // details without asking (NS-407, ADR-0050).
   "profile-send": "Sending applications made only from your details",
+  // NS-552 (ADR-0093): that rule on one job site, off until Paul turns it on.
+  "profile-send.greenhouse": "Sending applications made only from your details on Greenhouse",
+  "profile-send.lever": "Sending applications made only from your details on Lever",
+  "profile-send.ashby": "Sending applications made only from your details on Ashby",
   // NS-522 (ADR-0080): the extension filling an application you got ready for it.
   "one-click-fill": "Filling an application in one click from the extension",
 };

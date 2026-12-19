@@ -55,6 +55,25 @@ describe("job scan status", () => {
 });
 
 describe("Jobs radar", () => {
+  it("dates actual board reads compactly and never masks a failed or disabled check", () => {
+    const read = { ...loops, lastBoardScan: "2026-02-20T17:15:23.000Z" };
+    const at = Date.parse(read.lastBoardScan);
+    const message = (minutes: number, source: Loops = read) =>
+      scanMessage("idle", source, "UTC", undefined, at + minutes * 60000).detail;
+    expect(message(0)).toBe("Scanned just now");
+    expect(message(7)).toBe("Scanned 7m ago");
+    expect(message(65)).toBe("Scanned 1h ago");
+    expect(message(2890)).toBe("Scanned 2d ago");
+    expect(message(-1)).not.toContain("ago");
+    expect(message(7, { ...read, lastBoardScan: null })).toContain("No successful");
+    expect(
+      message(7, {
+        ...read,
+        loops: loops.loops.map((l) => ({ ...l, lastPass: { outcome: "failed", minutesAgo: 1 } })),
+      }),
+    ).toContain("failed");
+  });
+
   it("shows the successful board read even when the latest worker pass was just now", () => {
     const recent = {
       loops: loops.loops.map((l) => ({ ...l, lastPass: { outcome: "ran", minutesAgo: 0 } })),

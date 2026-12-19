@@ -66,6 +66,7 @@ import {
   readShownWords,
   shownWords,
 } from "./driver.js";
+import { invalidKinds, readInvalid } from "./form-validity.js";
 import { checkGenericCollected, collectGenericPage } from "./generic-collect.js";
 import { collectApplyEntries, nextApplyEntry, sameApplyEntry } from "./generic-entry.js";
 import {
@@ -1322,6 +1323,23 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             });
           }
         }
+        // Lever's script sends the form by clicking its hidden submit, so the browser's own check
+        // of the form decides first (NS-565): a field it finds not valid would stop the send with
+        // nothing to see. Ask it here, and press nothing on a form it refuses.
+        if (opened.leverPress) {
+          stage = "form_validity";
+          detail = "none";
+          guard();
+          const invalid = invalidKinds(await page.evaluate(readInvalid, opened.index));
+          if (invalid === null || invalid.length > 0) {
+            detail = invalid === null ? "unread" : `invalid:${invalid.join(",")}`;
+            throw new DriverError(
+              invalid === null
+                ? "the form's own check can't be read"
+                : "the form's own check finds a field that isn't valid",
+            );
+          }
+        }
         stage = "submit_button";
         detail = "none";
         submit =
@@ -1561,6 +1579,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         }
       } finally {
         await posts?.finish();
+        // For a person at the terminal (NS-553): whether the form's one POST left, nothing else.
+        if (hosted && host === LEVER_HOST)
+          console.log(JSON.stringify({ msg: "Lever post-click form", posted }));
       }
       // After submit the page is reported as it is: a challenge, a later form of the application
       // (ADR-0034 item 6, NS-162), read as `open` reads one and opened for the next press, or

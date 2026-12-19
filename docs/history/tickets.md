@@ -289,6 +289,22 @@ offers it to the signed-in person, as Ashby's is (ADR-0061): `liveVerification` 
 host and finds its puzzle frame through `LIVE_CHECKS`. After it goes, the driver keeps watching for
 the site's own send. The pending check carries the site's name for the app to show.
 
+## NS-563 Lever's puzzle inside hCaptcha's enclave frame
+
+NS-533 was built before a live puzzle was seen. On Lever's live page hCaptcha keeps its frames in
+two "enclave" frames of its own, so the puzzle frame is an enclave's child, never the page's, and
+`liveVerification` found none: no puzzle was offered and the form never went out. `livePuzzle` now
+finds the puzzle frames on the page or in an enclave, and names the one a person is shown: checked
+in its own document and in the page's, with nothing over it in either. Two shown side by side, or none,
+offer nothing. Ashby's rule (exactly one puzzle frame, on the page) is unchanged.
+
+## NS-565 Lever's form asked its own check before the press
+
+Lever's script sends the form by clicking a hidden submit button, so a field the browser's own
+check refuses stops the send with nothing a headless run can see. On Lever's shape the driver now
+asks that check right before the press (`form-validity.ts`). A form it refuses is not pressed, and
+the stop says each field's kind and the check's reason as fixed codes, nothing else.
+
 ## NS-543 A puzzle click its answer removes
 
 The last click on a live puzzle often makes the page remove the puzzle's frame. On a loaded machine
@@ -435,3 +451,40 @@ What is recorded:
   (`networkSignalOf`), beside `northstar.apply.proof`.
 
 No outcome changed, and no table or migration was added. Paul accepted ADR-0088 as written.
+
+## NS-552 the built-in rule sends only on sites Paul admits (ADR-0093, NS-551 slice 1)
+
+NS-551's plan assumed nothing sent unattended yet. In fact ADR-0050's built-in "Your profile only"
+rule already approved profile-only packages, and the freeze let Greenhouse, Ashby and hosted Lever
+send them with no click. Paul chose to harden that rule rather than add a second policy, so the
+ADR-0092 draft was dropped.
+
+- `PROFILE_RULE_SITES` (Greenhouse, Lever, Ashby) are the only sites the rule may ever send on.
+  `profileSiteOf` names a package's site from the stored package; the Gate stores it as the
+  `site` fact.
+- Each site has its own switch, `agent:profile-send.<site>`, off until Paul turns it on in Status
+  (`OFF_UNTIL_TURNED_ON`). The canary is Paul turning on Ashby.
+- The Gate (`site_not_admitted`), the database's check (migration 0195) and the Apply Gateway at
+  send (`profileRuleSwitches`) each check it. Pausing the rule or a site now holds back an approved,
+  unsent application too, with nothing claimed.
+- Status says `site_not_admitted` for a profile-only package waiting for that.
+
+When this ships the rule approves nothing until Paul turns a site on. Paul accepted ADR-0093 as
+written.
+
+## NS-554 the Profile grade and the page that shows it (GRD-001, GRD-002)
+
+Three PRs. Slice 1 (#1422): `gradeProfile` (`packages/domain/src/profile-grade.ts`) is plain code
+over each source's newest scan. It has five weighted parts (Discoverability 25, Credibility 25,
+Consistency 20, Freshness 10, Target-role alignment 20) and a fixed, capped cost per finding code;
+in each part the caps add up to its weight. A source with no good scan loses every point its codes
+could cost, as one "check" fix. "No public repos" also takes the repo codes it rules out. Every
+lost point belongs to one fix, so the fixes' impacts add up to `100 - score`. `GET /profile/grade`
+(session, read-only) answers it. Slice 2 (#1431): Account → My profile → Profile grade
+(`/settings/profile/grade`) words the score, each part with its weight and each fix with its
+gain ("+N points", or "Up to +N points" for a check not yet run). Every finding code has words
+there, asking for exactly what its check reads, and an unknown one is left out. Slice 3 (#1434):
+the page's forms run the five checks through the `/profile/scan/*` session endpoints and say when
+each last ran. The LinkedIn data files are read in the browser and sent once, held to the API's
+limit by a parity test (`profile-grade-parity.test.ts`, which also holds the page's words to the domain's finding codes). The extension's profile check points to the page. Follow-ups: #1417
+NS-555 (GRD-003, drafted replacements), #1418 NS-556 (GRD-004, history), #1419 NS-557 (VIS-*).

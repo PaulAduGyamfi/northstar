@@ -108,6 +108,7 @@ import {
   readFeedAfter,
   readFeedNames,
   readFitWhy,
+  readFootprint,
   readFunnelMessages,
   readGitHubProjects,
   readGoogleGrantStatus,
@@ -250,6 +251,7 @@ import {
   setEmploymentFacts,
   setFeaturePreset,
   setFeatureSetting,
+  setFootprint,
   setGrowthSettings,
   setGrowthTracks,
   setIndependentWork,
@@ -408,6 +410,7 @@ import { evidenceEndpoints } from "./evidence.js";
 import { evidenceExportPorts } from "./evidence-ports.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
 import { createFillArms, createMatchLimiter, fillMatchEndpoints } from "./fill-match.js";
+import { footprintEndpoints } from "./footprint.js";
 import { createGitHubProfileReader } from "./github-profile-read.js";
 import { createGitHubReader, resolveGitHubHost } from "./github-project-fetch.js";
 import { githubProjectEndpoints } from "./github-projects.js";
@@ -1087,6 +1090,12 @@ try {
       if (result.ok && result.value.saved) await commonAnswers.afterSave({ kind: "address" });
       return result;
     },
+  });
+  // "Where recruiters can find you" (NS-555): the profile footprint checklist, read and saved
+  // through `setFootprint`, behind the session. Links are only stored, never fetched.
+  const footprint = footprintEndpoints({
+    read: async () => readFootprint(db, await candidateId()),
+    save: async (entry) => setFootprint(db, { candidateId: await candidateId(), entry }),
   });
   // "Your cover letter" on Settings (NS-390 slice 2a): Paul's own PDF, stored through
   // `setCoverLetter`. No package uses it until slice 2b.
@@ -2132,6 +2141,7 @@ try {
       ...contact,
       ...plainEmail,
       ...address,
+      ...footprint,
       ...coverLetter,
       ...applicationFiles,
       ...jobPreferences,

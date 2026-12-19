@@ -7,7 +7,7 @@ import {
 } from "@opentelemetry/sdk-trace-base";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageState } from "./driver.js";
-import { OPEN_TIMEOUT_MS, submitApplication } from "./submit.js";
+import { NotApprovedError, OPEN_TIMEOUT_MS, submitApplication } from "./submit.js";
 import { type FakeWorld, fakeWorld } from "./test/fakes.js";
 import { APPLY_URLS, CONFIRMATIONS, FORMS, makePackage } from "./test/fixtures.js";
 
@@ -214,5 +214,62 @@ describe("what the ATS's breaker is told", () => {
     expect([result.ok && result.value.outcome, world.status()]).toEqual(["submitted", "submitted"]);
     const span = exporter.getFinishedSpans().find((s) => s.name === "apply.submit");
     expect(span?.attributes["northstar.apply.breaker_report_failed"]).toBe(true);
+  });
+});
+
+describe("the built-in 'Your profile only' rule, checked again at send (NS-552, ADR-0093)", () => {
+  const byRule = (switchesOff: string[] = [], ruleName = "Your profile only") =>
+    fakeWorld({ open: form, submit: confirmed, decidedBy: "policy", ruleName, switchesOff });
+
+  it("sends a Greenhouse package the rule approved while the rule and Greenhouse are on", async () => {
+    const world = byRule();
+    const result = await run(world);
+    expect([result.ok && result.value.outcome, world.submissions.length]).toEqual(["submitted", 1]);
+  });
+
+  it("holds it back, nothing claimed, once Paul turned Greenhouse off for the rule", async () => {
+    const world = byRule(["agent:profile-send.greenhouse"]);
+    expect(await run(world)).toEqual({
+      ok: false,
+      error: {
+        kind: "HeldBack",
+        by: "kill_switch",
+        what: "agent:profile-send.greenhouse",
+        retryAt: null,
+      },
+    });
+    expect(untouched(world)).toEqual([0, "awaiting_approval", 0, 0]);
+  });
+
+  it("holds it back, nothing claimed, once Paul paused the rule itself", async () => {
+    const world = byRule(["agent:profile-send"]);
+    expect(await run(world)).toEqual({
+      ok: false,
+      error: { kind: "HeldBack", by: "kill_switch", what: "agent:profile-send", retryAt: null },
+    });
+    expect(untouched(world)).toEqual([0, "awaiting_approval", 0, 0]);
+  });
+
+  it("still sends what Paul's own saved rule approved, whatever the built-in rule's switches say", async () => {
+    const world = byRule(["agent:profile-send", "agent:profile-send.greenhouse"], "strong");
+    const result = await run(world);
+    expect([result.ok && result.value.outcome, world.submissions.length]).toEqual(["submitted", 1]);
+  });
+
+  it("refuses the rule's decision for a site it may never send on, claiming nothing", async () => {
+    const lever = makePackage("lever");
+    const world = fakeWorld({
+      open: async () => ({ kind: "form", url: APPLY_URLS.lever, fields: FORMS.lever }),
+      submit: confirmed,
+      decidedBy: "policy",
+      ruleName: "Your profile only",
+    });
+    const refused = submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approve(lever),
+      package: lever,
+    });
+    await expect(refused).rejects.toThrow(new NotApprovedError("PolicyNotAllowed"));
+    expect(untouched(world)).toEqual([0, "awaiting_approval", 0, 0]);
   });
 });

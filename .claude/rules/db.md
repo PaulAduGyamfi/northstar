@@ -251,6 +251,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   the switch name in that SQL equal to `PROFILE_RULE_NAME` and `PROFILE_SEND_SWITCH`
   (`profile-rule-sql.test.ts`). `profileOnly` comes only from the Gate's own derivation
   (`derivePackage`, `fromPaulsDetails`), never from a producer.
+  Since NS-552 (ADR-0093, migration 0195) it also needs the package's `site` fact (set only by
+  `derivePackage` and the generic facts, from `profileSiteOf` over the stored package) in
+  `PROFILE_RULE_SITES`, and that site's switch `agent:profile-send.<site>` on: those switches are in
+  `OFF_UNTIL_TURNED_ON`, so no row means off. The Gate, the trigger and the Apply Gateway each
+  check it; `profile-rule-sql.test.ts` holds 0195's list and prefix equal to the constants. A
+  profile-only package waiting for that reads `site_not_admitted` in `auto-submit-blocker-read.ts`.
   Since NS-408 (ADR-0053, migration 0158) the CHECK also allows a null set for the built-in
   fixed-text kind rules (`BUILT_IN_KIND_RULES`: prep plans, follow-ups, recruiter replies), and
   the deferred `approval_policy_builtin_check` refuses at commit any policy decision of those kinds,
@@ -1172,6 +1178,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   and the `profile.scan` span carry the source, the outcome code and the count, never a subject
   (a subject may be an employer name from Paul's profiles). `readLatestProfileScans` gives each
   source's newest scan.
+
+- The profile footprint checklist (NS-555, VIS-001/002, migration 0196) is `profile_footprint`:
+  one row per change of one site's status (`missing`, `exists`, `optimized`) and link, the newest
+  per candidate and site current, append-only (`approval_reject_change` triggers), written only
+  through `footprint-write.ts` (`setFootprint`, `readFootprint`), which checks with the domain's
+  `footprintLinkProblem` first; the same value stores nothing. CHECKs hold the site list equal to
+  `FOOTPRINT_SITE_KEYS` (a test reads the migration; a new site needs a migration) and a link
+  exactly when not `missing` (https, at most 500 characters). The link is the candidate's own
+  profile address: `profile.footprint_set` and its span carry the site and status only, and
+  nothing ever fetches a stored link.
 
 ## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
 

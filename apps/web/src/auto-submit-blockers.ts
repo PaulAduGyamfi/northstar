@@ -35,6 +35,7 @@ export type BlockerLine = { code: string; text: string; link?: BlockerLink };
 const LINKS = {
   resumeSending: { href: "/health#pause-or-resume", label: "Resume sending on Status" },
   resumeOnStatus: { href: "/health#pause-or-resume", label: "Resume it on Status" },
+  turnOnOnStatus: { href: "/health#pause-or-resume", label: "Turn it on in Status" },
   turnOnSending: { href: "/settings/features", label: "Turn on sending" },
   checkStatus: { href: "/health", label: "Check Status" },
   sendForMe: { href: "/settings/send-for-me", label: "Check Send applications for me" },
@@ -90,6 +91,10 @@ const BLOCKER_WORDS: Record<string, { text: string; link?: BlockerLink }> = {
   profile_send_paused: {
     text: "Auto-send for profile-only forms is paused.",
     link: LINKS.resumeOnStatus,
+  },
+  site_not_admitted: {
+    text: "Sending by itself isn't turned on for this job site.",
+    link: LINKS.turnOnOnStatus,
   },
   auto_send_off: {
     text: "Your own auto-send rule is off.",
