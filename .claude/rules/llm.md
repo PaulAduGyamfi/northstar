@@ -192,3 +192,5 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   new private measure the same way. The duplicate threshold's report, `eval dupes` (NS-284),
   embeds only its synthetic pair set (`evals/job-embed/`), so its recorded vectors are public;
   never add a real job to that set.
+
+NS-582. coursework-skills and course-section-skills v1 use the small tier. Both replay 6/6 on Haiku and Opus. Keep learner identity, course names and document text out of prompts. No model use for CSV parsing or credential reads.
