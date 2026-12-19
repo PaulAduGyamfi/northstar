@@ -305,6 +305,13 @@ check refuses stops the send with nothing a headless run can see. On Lever's sha
 asks that check right before the press (`form-validity.ts`). A form it refuses is not pressed, and
 the stop says each field's kind and the check's reason as fixed codes, nothing else.
 
+## NS-569 Lever's check: asked and answered, after the press
+
+A Lever press that sends nothing now says two more things on its "Lever post-click form" line: how
+many times the page asked its invisible check after the press, and whether the check's answer field
+holds anything (`lever-check.ts`). `pnpm start` turns them into words. They are fixed values for
+finding a cause, never proof of a send and never a reason to press again.
+
 ## NS-543 A puzzle click its answer removes
 
 The last click on a live puzzle often makes the page remove the puzzle's frame. On a loaded machine

@@ -530,7 +530,14 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
       );
       // NS-553: one line says whether the form went out, and nothing else.
       expect(lines).toEqual([
-        JSON.stringify({ msg: "Lever post-click form", posted: posts === 1 }),
+        // NS-569: with the check's two fixed values (this page has no answer field to read).
+        JSON.stringify({
+          msg: "Lever post-click form",
+          posted: posts === 1,
+          checkAsked: 0,
+          checkAnswered: "unread",
+          sendRefused: 0,
+        }),
       ]);
       check(after, {
         posts,
@@ -817,6 +824,97 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
       { slow: true, quiet: true },
     );
   }, 30_000);
+
+  // NS-569: a press that sends nothing says whether Lever's check was asked and whether it
+  // answered, as a count and a yes or no. The answer itself never leaves the page.
+  it.each([
+    { asks: 2, token: "secret-answer", answered: true, refused: 0, send: "" },
+    { asks: 1, token: "", answered: false, refused: 0, send: "" },
+    { asks: 0, token: "", answered: false, refused: 0, send: "" },
+    // The page tries to send the form somewhere else: the guard refuses it, and the line says so.
+    // The refused send leaves the browser's own error page, which is never asked: unread.
+    { asks: 1, token: "t", answered: "unread", refused: 1, send: "/globex/other/apply" },
+  ])(
+    "says whether Lever's check was asked and answered when the form stays (case %#)",
+    async (c) => {
+      const host = "jobs.lever.co";
+      const path = "/globex/00000000-0000-4000-8000-000000000015";
+      const apply = `https://${host}${path}/apply`;
+      const service = "https://api.hcaptcha.com/getcaptcha/x";
+      const lever = `<!doctype html><html><body><form id="application" method="post">
+      <label for="first">First name</label><input id="first" name="first" required>
+      <input type="hidden" id="hcaptchaResponseInput" name="h-captcha-response">
+      <button type="button" id="btn-submit">Submit application</button>
+      <button type="submit" id="hidden" class="h-captcha" style="display:none" data-sitekey="x">Send</button>
+      </form><iframe src="https://newassets.hcaptcha.com/captcha" style="display:none"></iframe>
+      <script>
+      // Asked before the press: never counted.
+      fetch("${service}", { method: "POST" }).catch(() => {});
+      document.getElementById("btn-submit").onclick = () => {
+        for (let i = 0; i < ${c.asks}; i++) fetch("${service}", { method: "POST" }).catch(() => {});
+        document.getElementById("hcaptchaResponseInput").value = "${c.token}";
+        if ("${c.send}") {
+          const form = document.getElementById("application");
+          form.action = "${c.send}";
+          form.submit();
+        }
+      };
+      </script></body></html>`;
+      const context = await browser.newContext();
+      let posts = 0;
+      try {
+        await context.route("**/*", (route) => {
+          const request = route.request();
+          if (request.url() === service)
+            return route.fulfill({
+              headers: { "access-control-allow-origin": "*" },
+              contentType: "application/json",
+              body: "{}",
+            });
+          if (request.url() !== apply) return route.abort();
+          if (request.method() === "POST") posts++;
+          return route.fulfill({ contentType: "text/html", body: lever });
+        });
+        const page = await context.newPage();
+        const driver = createGenericDriver({
+          page: page as unknown as DriverPage,
+          context: context as unknown as GuardContext,
+          host,
+          checks: {
+            isPublicAddress: () => true,
+            resolvesPublic: async () => true,
+            prohibited: () => false,
+          },
+          stepTimeoutMs: 4000,
+          onClose: async () => {},
+        });
+        expect((await driver.open(apply)).kind).toBe("form");
+        const lines: string[] = [];
+        const log = vi.spyOn(console, "log").mockImplementation((line) => {
+          lines.push(String(line));
+        });
+        await driver
+          .fillAndSubmit(submitted, [])
+          .catch(() => null)
+          .finally(() => log.mockRestore());
+        expect(posts).toBe(0);
+        expect(lines.map((line) => JSON.parse(line))).toEqual([
+          {
+            msg: "Lever post-click form",
+            posted: false,
+            checkAsked: c.asks,
+            checkAnswered: c.answered,
+            sendRefused: c.refused,
+          },
+        ]);
+        // The answer itself is never on the line.
+        expect(lines.join("")).not.toContain("secret-answer");
+      } finally {
+        await context.close();
+      }
+    },
+    30_000,
+  );
 
   // NS-565: Lever's script sends the form through its hidden submit, so the browser's own check
   // decides first. A field it refuses would stop the send with nothing to see.

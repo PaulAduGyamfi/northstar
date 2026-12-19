@@ -69,6 +69,7 @@ import {
 import { invalidKinds, readInvalid } from "./form-validity.js";
 import { checkGenericCollected, collectGenericPage } from "./generic-collect.js";
 import { collectApplyEntries, nextApplyEntry, sameApplyEntry } from "./generic-entry.js";
+import { checkAnswered, leverCheckAnswered } from "./lever-check.js";
 import {
   leverPickPlace,
   leverPlaceBox,
@@ -428,6 +429,9 @@ const PLACE_POLL_MS = 250;
 // the place is typed a key at a time, about as fast as a person types.
 const LEVER_TYPE_DELAY_MS = 60;
 
+// How long the read of Lever's check field may take after the press (NS-569).
+const CHECK_READ_MS = 2000;
+
 // hCaptcha's own service (NS-480): https on the default port, hcaptcha.com or a subdomain, by the
 // parsed host, so a lookalike such as hcaptcha.com.example.net is not it.
 export function isHcaptchaService(url: string): boolean {
@@ -455,6 +459,10 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   // the destination on the outgoing request while the receipt page loads.
   let hostedPress: string | null = null;
   let posted = false;
+  // NS-569: how many requests the page made to Lever's check after the press (a count, no more).
+  let checkAsked = 0;
+  // NS-569: how many form sends this guard refused after the press (a count, no more).
+  let sendRefused = 0;
   // The press's span, kept so a POST that goes out late is still recorded on it.
   let pressSpan: ReturnType<typeof trace.getActiveSpan>;
   const onEntry = (url: string, request = false): boolean => {
@@ -559,6 +567,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         !request.isNavigationRequest() &&
         isHcaptchaService(url)
       ) {
+        // The check's scripts load with GET; asking it for an answer is a POST.
+        if (hostedPress && request.method() === "POST") checkAsked += 1;
         await route.fallback();
         return;
       }
@@ -573,6 +583,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           request.frame() !== page.mainFrame() ||
           !hostedFormMatches(hostedPress, url)
         ) {
+          // A form send (a navigation POST) this guard refused after the press, for the line below.
+          if (hostedPress && request.method() === "POST" && request.isNavigationRequest())
+            sendRefused += 1;
           await route.abort("blockedbyclient");
           return;
         }
@@ -1398,6 +1411,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         const latestWorkday = form?.index === WORKDAY_STEP ? form.page : null;
         if (hosted) {
           hostedPress = entry;
+          checkAsked = 0;
+          sendRefused = 0;
           pressSpan = trace.getActiveSpan();
           pressSpan?.setAttribute("northstar.apply.form_posted", false);
         }
@@ -1580,8 +1595,31 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       } finally {
         await posts?.finish();
         // For a person at the terminal (NS-553): whether the form's one POST left, nothing else.
-        if (hosted && host === LEVER_HOST)
-          console.log(JSON.stringify({ msg: "Lever post-click form", posted }));
+        // NS-569: and, when it didn't, whether Lever's check was asked and answered, as fixed
+        // values. A diagnostic only: it never decides "sent" and never allows another press.
+        if (hosted && host === LEVER_HOST) {
+          let answered: boolean | "unread" = "unread";
+          // Only the page that was pressed is asked: any other page reads as "unread".
+          if (!posted && !closed && !stopped && page.url() === clickedAt) {
+            const read = page.evaluate(leverCheckAnswered, null).catch(() => null);
+            // A page that no longer answers must not hold the ending up.
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const late = new Promise<null>((done) => {
+              timer = setTimeout(done, CHECK_READ_MS, null);
+            });
+            answered = checkAnswered(await Promise.race([read, late]));
+            clearTimeout(timer);
+          }
+          console.log(
+            JSON.stringify({
+              msg: "Lever post-click form",
+              posted,
+              checkAsked,
+              checkAnswered: answered,
+              sendRefused,
+            }),
+          );
+        }
       }
       // After submit the page is reported as it is: a challenge, a later form of the application
       // (ADR-0034 item 6, NS-162), read as `open` reads one and opened for the next press, or
