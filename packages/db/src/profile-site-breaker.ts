@@ -41,8 +41,11 @@ export async function checkProfileSiteBreaker(
   const site = decided.rows[0]?.site ?? null;
   if (site === null || !isProfileSite(site)) return "not_rule";
 
-  // The site's newest rule-approved attempts, newest first: status, reason, whether submit was
-  // pressed (or may have been), and the handoff's outcome. Codes and booleans only.
+  const subsystem = profileSiteSwitch(site);
+  // The site's newest rule-approved attempts since Paul last turned the site on, newest first:
+  // status, reason, whether submit was pressed (or may have been), and the handoff's outcome. Codes
+  // and booleans only. Sends from before his newest "on" never count again: turning a site back on
+  // starts its run over (both times are the database's now() outside tests).
   const attempts = (await db.execute(sql`
     select s.status, s.reason,
       exists (select 1 from apply_submission_press p where p.submission_id = s.id) as pressed,
@@ -56,12 +59,15 @@ export async function checkProfileSiteBreaker(
       and d.decided_by = 'policy'
       and d.rule_name = ${PROFILE_RULE_NAME}
       and r.facts ->> 'site' = ${site}
+      and s.started_at > coalesce(
+        (select max(ks.set_at) from kill_switch ks
+          where ks.candidate_id = ${candidateId} and ks.subsystem = ${subsystem} and ks.enabled),
+        '-infinity'::timestamptz)
     order by s.started_at desc, s.id desc
     limit ${ATTEMPTS_READ}
   `)) as unknown as { rows: SiteAttempt[] };
   if (!shouldTripSite(attempts.rows)) return "ok";
 
-  const subsystem = profileSiteSwitch(site);
   if (!(await currentState(db, candidateId, subsystem))) return "already_off";
   const set = await setKillSwitch(db, {
     candidateId,

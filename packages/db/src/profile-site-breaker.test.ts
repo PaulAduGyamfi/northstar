@@ -6,20 +6,18 @@ import { recordNeedsHuman } from "./apply-write.js";
 import type { Db } from "./db.js";
 import { currentState, setKillSwitch } from "./kill-switch-write.js";
 import { checkProfileSiteBreaker } from "./profile-site-breaker.js";
+import { killSwitch } from "./resilience-schema.js";
 import { domainEvent } from "./schema.js";
-import {
-  admitProfileSites,
-  createTestDb,
-  seedApplication,
-  setGateClock,
-  withTriggersOff,
-} from "./test/pglite.js";
+import { createTestDb, seedApplication, setGateClock, withTriggersOff } from "./test/pglite.js";
 
 // The per-site breaker for the built-in rule (NS-572, ADR-0093 item 5) on PGlite. Attempts are
 // written straight into the tables with triggers off (a reader's test, as db.md allows), each with
 // its own approval decision. Synthetic ids and an example.com apply URL only.
 
-const NOW = new Date("2026-12-19T12:00:00Z");
+// Attempts start an hour before the database's real now(), after the sites were turned on two
+// hours before it: the breaker reads a site's attempts since its newest "on", and a switch row is
+// stamped by the database's now() (both clocks are now() outside tests).
+let BASE = new Date();
 const APPLY_URL = "https://boards.example.com/acme/jobs/1";
 
 let db: Db;
@@ -34,8 +32,18 @@ beforeEach(async () => {
   candidateId = CandidateId.parse(seeded.candidateId);
   applicationId = seeded.applicationId;
   minute = 0;
-  await setGateClock(db, NOW);
-  await admitProfileSites(db, candidateId);
+  BASE = new Date(Date.now() - 60 * 60_000);
+  await setGateClock(db, new Date());
+  for (const site of ["greenhouse", "lever", "ashby"] as const) {
+    await db.insert(killSwitch).values({
+      candidateId,
+      subsystem: `agent:profile-send.${site}`,
+      enabled: true,
+      actor: "user",
+      reason: "Turned on in a test of the breaker",
+      setAt: new Date(BASE.getTime() - 60 * 60_000),
+    });
+  }
 });
 
 afterEach(() => close());
@@ -44,6 +52,8 @@ type Attempt = {
   site?: "greenhouse" | "lever" | "ashby";
   // `submitted`, `in_progress`, or a needs_human reason.
   ending: string;
+  // When it started, when not the next minute after BASE.
+  at?: Date;
   pressed?: boolean;
   handoffOutcome?: "mail_confirmed" | "submitted" | "gave_up";
   // Who approved it: the built-in rule (default), Paul, or Paul's own saved rule.
@@ -52,7 +62,7 @@ type Attempt = {
 
 // One attempt, a minute after the last, with its own request and decision. Returns its id.
 async function attempt(a: Attempt): Promise<string> {
-  const at = new Date(NOW.getTime() + ++minute * 60_000);
+  const at = a.at ?? new Date(BASE.getTime() + ++minute * 60_000);
   const submissionId = randomUUID();
   await withTriggersOff(db, async () => {
     const requestId = randomUUID();
@@ -196,6 +206,30 @@ describe("the per-site breaker's check (NS-572)", () => {
       await greenhouseOn(),
       await currentState(db, candidateId, "agent:profile-send.lever"),
     ]).toEqual(["ok", true, true]);
+  });
+
+  it("starts the run over when Paul turns the site back on", async () => {
+    await attempt({ ending: "no_confirmation" });
+    const tripping = await attempt({ ending: "no_confirmation" });
+    const tripped = await check(tripping);
+    await setKillSwitch(db, {
+      candidateId,
+      subsystem: "agent:profile-send.greenhouse",
+      enabled: true,
+      actor: "user",
+      reason: "Paul turned Greenhouse back on",
+    });
+    // After his "on": a stop before any press, then one unverified send. Neither trips it again.
+    const later = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+    const beforePress = await attempt({ ending: "form_changed", pressed: false, at: later(1) });
+    const afterStop = await check(beforePress);
+    const oneBad = await attempt({ ending: "no_confirmation", at: later(2) });
+    expect([tripped, afterStop, await check(oneBad), await greenhouseOn()]).toEqual([
+      "tripped",
+      "ok",
+      "ok",
+      true,
+    ]);
   });
 
   it("answers already_off and stores nothing when Paul had switched the site off", async () => {

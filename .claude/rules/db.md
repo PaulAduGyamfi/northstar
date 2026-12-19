@@ -269,7 +269,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   after `PROFILE_SITE_TRIP_AFTER` (2) unverified sends in a row (`shouldTripSite`, `packages/domain`:
   a press or `outcome_unknown` ending `needs_human`; `submitted`, or a handoff closed
   `mail_confirmed` or `submitted`, resets; a stop before any press is skipped), turns
-  `agent:profile-send.<site>` off as `system`. Nothing turns a site back on but Paul.
+  `agent:profile-send.<site>` off as `system`. Nothing turns a site back on but Paul, and only
+  attempts started after his newest "on" for the site count, so turning it back on starts the run
+  over.
   Since NS-408 (ADR-0053, migration 0158) the CHECK also allows a null set for the built-in
   fixed-text kind rules (`BUILT_IN_KIND_RULES`: prep plans, follow-ups, recruiter replies), and
   the deferred `approval_policy_builtin_check` refuses at commit any policy decision of those kinds,
