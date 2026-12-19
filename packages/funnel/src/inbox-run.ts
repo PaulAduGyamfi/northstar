@@ -22,6 +22,7 @@ import {
   recordMailLink,
   recordRecruiterGrade,
   saveMailCursor,
+  stopOutreachFollowUps,
   suggestCompanyDomain,
 } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
@@ -39,6 +40,7 @@ import {
 } from "@northstar/inbox";
 import type { CallGuard, LlmGateway } from "@northstar/llm";
 import { gradeRecruiterMessage } from "@northstar/sources";
+import { SpanStatusCode, trace } from "@opentelemetry/api";
 import type { InboxSteps } from "./config.js";
 import { runGrading, withWeights } from "./grade.js";
 import { type InboxRunReport, runInbox, stopName } from "./inbox.js";
@@ -310,6 +312,11 @@ export async function runInboxWith(deps: InboxRunDeps) {
       });
     },
   });
+  // NS-538 slice 4c-3 (OUT-006): after linking, close every open outreach follow-up whose company
+  // wrote back from its own domain. Every pass, whatever this one linked, so a reply linked by an
+  // earlier pass whose stop failed is still caught.
+  const stopped = await stopFollowUpsStep(() => stopOutreachFollowUps(db, candidateId));
+  if (stopped !== null) report.followUpsStoppedBy = stopped;
   // Keep alert failures independent of the ordinary inbox cursor and classification.
   if (deps.linkedinAlerts) {
     try {
@@ -320,4 +327,22 @@ export async function runInboxWith(deps: InboxRunDeps) {
     }
   }
   return report;
+}
+
+// Runs the outreach follow-up stop in its own span: a count only, never a person, company or
+// address. Its failure is its own line (the error's name), never the inbox pass's.
+export async function stopFollowUpsStep(stop: () => Promise<number>): Promise<string | null> {
+  return trace
+    .getTracer("@northstar/funnel")
+    .startActiveSpan("outreach.follow_up_stop", async (span) => {
+      try {
+        span.setAttribute("northstar.outreach.follow_ups_stopped", await stop());
+        return null;
+      } catch (error) {
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        return stopName(error);
+      } finally {
+        span.end();
+      }
+    });
 }
