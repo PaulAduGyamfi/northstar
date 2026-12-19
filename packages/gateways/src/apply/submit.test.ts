@@ -598,7 +598,7 @@ describe("needs_human", () => {
 });
 
 describe("observability", () => {
-  it("records the ATS, its tier, the outcome and which proof it kept on the apply.submit span, and nothing else", async () => {
+  it("records the ATS, its tier, the outcome, what proved it and which proof it kept on the apply.submit span, and nothing else", async () => {
     const world = fakeWorld({ open: form, submit: confirmed });
     await run(world);
     const span = exporter.getFinishedSpans().find((s) => s.name === "apply.submit");
@@ -606,6 +606,7 @@ describe("observability", () => {
       "northstar.apply.ats": "greenhouse",
       "northstar.apply.tier": "compiled",
       "northstar.apply.outcome": "submitted",
+      "northstar.apply.proof": "dom",
       "northstar.apply.proof_kept": "full",
     });
   });

@@ -26,6 +26,7 @@ import {
   oraclePostingUrl,
   oracleTenantOf,
   PROFILE_RULE_NAME,
+  type ProofKind,
   parseGenericPackage,
   type Result,
   resumeFileName,
@@ -35,7 +36,7 @@ import {
   valueKeyId,
   verdictFor,
 } from "@northstar/domain";
-import { trace as otelTrace, type Span } from "@opentelemetry/api";
+import type { Span } from "@opentelemetry/api";
 import { ACCOUNT_CREATE_SUBSYSTEM } from "./accounts/ports.js";
 import { nextUtcDay } from "./accounts/precheck.js";
 import { greenhouse } from "./adapters/greenhouse.js";
@@ -441,6 +442,7 @@ export async function submitGeneric(
   }
   // Only a fill-only run's press throws FillOnlyStop (NS-459); this press records and clicks.
   if (driven.kind === "filled") throw new ApplyInvariantError("a submission stopped as fill-only");
+  span.setAttribute("northstar.apply.proof", driven.proof);
   return recordConfirmation(driven);
 }
 
@@ -520,6 +522,8 @@ type DrivenGeneric =
       html: string;
       screenshotPng: Uint8Array;
       fieldValues: Record<string, string>;
+      // The signal that proved it (NS-549, ADR-0088), for the submission's span.
+      proof: ProofKind;
     };
 
 type HandedOff = {
@@ -752,7 +756,6 @@ export async function driveGeneric(
           : "none";
       const proof = verdictFor({ dom, mail: false, network: "unknown" });
       if (proof.verdict === "submitted" && after.kind === "page" && after.shown) {
-        otelTrace.getActiveSpan()?.setAttribute("northstar.apply.proof", proof.by);
         trace.end("done");
         const fieldValues: Record<string, string> = {};
         for (const f of firstFields) {
@@ -765,6 +768,7 @@ export async function driveGeneric(
           html: after.shown.html,
           screenshotPng: (await lastScreenshot(driver)) ?? new Uint8Array(),
           fieldValues,
+          proof: proof.by,
         };
       }
       // Not a form, a page already pressed shown again (a refused submit), page 1 again with a

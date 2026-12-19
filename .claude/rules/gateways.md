@@ -509,7 +509,8 @@ NS-549 (ADR-0088): every send path decides "sent" only through `verdictFor` (`pa
 verdict sends only on a visible confirmation (`by: "dom"`) or a qualifying receipt email
 (`by: "mail"`, set by `clearHandoffByMail`). Its `network` input never changes the answer: the Ashby
 post-click observer's result is the span attribute `northstar.apply.network_signal` (`ok`, `failed`,
-`unknown`, from `networkSignalOf`) beside `northstar.apply.proof`, codes only, and never reaches the
+`unknown`, from `networkSignalOf`) beside `northstar.apply.proof` (`dom`, set by each send path's
+caller on the submission's own span from the verdict it returned), codes only, and never reaches the
 page state. A new send path calls `verdictFor` too; never decide "sent" inline or on a network signal.
 
 NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a visible invalid

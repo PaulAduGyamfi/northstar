@@ -11,6 +11,7 @@ import {
   keptScreenshot,
   type NeedsHumanReason,
   ok,
+  type ProofKind,
   packageSha256,
   packageSubject,
   parsePackage,
@@ -20,7 +21,7 @@ import {
   traceRecorder,
   verdictFor,
 } from "@northstar/domain";
-import { trace as otelTrace, type Span, SpanStatusCode, trace } from "@opentelemetry/api";
+import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { type AtsAdapter, adapterFor, hostAllowed } from "./adapters/index.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import type { FormDriver, PageState, Upload } from "./driver.js";
@@ -322,6 +323,7 @@ async function submit(
 
   // 8. Proof, then the status. Only this run holds a live claim (a replay leaves it alone until
   // it is stale), so the ledger refusing here means the invariant broke.
+  span.setAttribute("northstar.apply.proof", driven.proof);
   const recorded = await keepProof(
     ports,
     input.candidateId,
@@ -421,6 +423,8 @@ type Driven =
       page: Confirmed;
       fieldValues: Record<string, string | string[]>;
       ats: AtsReport;
+      // The signal that proved it (NS-549, ADR-0088), for the submission's span.
+      proof: ProofKind;
     };
 
 // What a fill-only run saw when every value was in (NS-459): the steps reached and the filled
@@ -509,13 +513,12 @@ export async function drive(
     if (proof.verdict !== "submitted" || after.kind !== "page") {
       return await handoff("no_confirmation", "done");
     }
-    otelTrace.getActiveSpan()?.setAttribute("northstar.apply.proof", proof.by);
     const fieldValues: Record<string, string | string[]> = {};
     for (const fill of plan.value.fills) {
       fieldValues[fill.field] = typeof fill.value === "string" ? fill.value : [...fill.value];
     }
     for (const upload of uploads) fieldValues[upload.field] = upload.fileName;
-    return { kind: "confirmed", page: after, fieldValues, ats: OK };
+    return { kind: "confirmed", page: after, fieldValues, ats: OK, proof: proof.by };
   } catch (error) {
     // A fill-only run's press (NS-459): every value is in and nothing was pressed. The page the
     // ATS served is it answering.

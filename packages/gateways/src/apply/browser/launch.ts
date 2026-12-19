@@ -359,7 +359,9 @@ export type GenericLaunchOptions = Omit<GenericBrowserOptions, "isPublicAddress"
 
 // What the network said about the submit POSTs, as one code for the span (NS-549, ADR-0088):
 // `unknown` when no submit request went out or none answered, `ok` when every answer was a 2xx and
-// none failed, else `failed`. A signal for traces only: the gateway's receipt check never reads it.
+// none failed, else `failed`. Statuses are kept as distinct codes, so a second request still
+// unanswered when the observer finishes doesn't change `ok`. A signal for traces only: the
+// gateway's receipt check never reads it.
 export function networkSignalOf(submit: {
   requests: number;
   statuses: readonly number[];
