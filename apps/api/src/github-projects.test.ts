@@ -267,3 +267,29 @@ it.each([
     expect(p.refresh).not.toHaveBeenCalled();
   },
 );
+
+it("returns a project count to the extension and reserves the skill list for the owner's session", async () => {
+  const p = ports();
+  const scanned = {
+    ...snapshot,
+    repositorySkills: [{ name: "React", sources: ["topics" as const] }],
+  };
+  p.read = async () => ({ ok: true, snapshot: scanned, cached: false });
+  p.list = async () => [
+    { ...scanned, projectId: ID, snapshotId: ID, savedAt: "2026-12-15T10:00:00Z" },
+  ];
+  await start(p);
+  const result = await send(server, {
+    method: "POST",
+    path: "/growth/github-sync",
+    headers: ext,
+    body: body(),
+  });
+  expect(JSON.parse(result.body)).toMatchObject({
+    repositorySkillCount: 1,
+    languages: ["TypeScript"],
+  });
+  expect(result.body).not.toContain("React");
+  const view = await send(server, { method: "GET", path: "/growth/github", headers: { cookie } });
+  expect(JSON.parse(view.body).projects[0].repositorySkills).toEqual(scanned.repositorySkills);
+});

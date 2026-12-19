@@ -117,6 +117,7 @@ function syncResult(status: number, body: unknown): string {
     commits?: unknown;
     languages?: unknown;
     tools?: unknown;
+    repositorySkillCount?: unknown;
     projectId?: unknown;
     cached?: unknown;
     careerDnaLater?: unknown;
@@ -130,6 +131,11 @@ function syncResult(status: number, body: unknown): string {
     !Number.isInteger(result.commits) ||
     result.commits < 0 ||
     result.commits > 2 ||
+    (result.repositorySkillCount !== undefined &&
+      (typeof result.repositorySkillCount !== "number" ||
+        !Number.isInteger(result.repositorySkillCount) ||
+        result.repositorySkillCount < 0 ||
+        result.repositorySkillCount > 80)) ||
     (result.tools !== undefined &&
       (!Array.isArray(result.tools) ||
         result.tools.length > 20 ||
@@ -141,6 +147,20 @@ function syncResult(status: number, body: unknown): string {
     return "Could not confirm the sync. Try again.";
   if (result.attribution === "fork")
     return "Saved public project stats. Forks do not add skill evidence.";
+  if (
+    result.repositorySkillCount &&
+    (result.attribution === "matched" ||
+      result.attribution === "none" ||
+      result.attribution === "unavailable")
+  ) {
+    const found = `Found ${result.repositorySkillCount} project ${result.repositorySkillCount === 1 ? "skill" : "skills"}. See the sources in Career DNA.`;
+    if (result.statsOnly === true)
+      return `${found} To link your work, choose your GitHub profile in the extension.`;
+    if (result.attribution === "unavailable")
+      return `${found} Your code changes couldn't be checked. Try again later.`;
+    if (result.attribution === "none") return `${found} No recent changes were linked to you.`;
+    return found;
+  }
   if (result.statsOnly === true && result.attribution === "none")
     return "Saved public stats. To link your work, open your own GitHub profile and choose it in the extension.";
   if (result.attribution === "unavailable")

@@ -52,6 +52,7 @@ const data = (): Parameters<typeof careerSkills>[0] => ({
         forks: 2,
         pushedAt: null,
         languages: [{ name: "Python", bytes: 1234 }],
+        repositorySkills: [{ name: "Python", sources: ["languages", "files", "topics"] }],
         commits: [{ sha: "a".repeat(40), languages: ["TypeScript"], tools: ["Docker"] }],
         attribution: "matched",
         projectId: "g",
