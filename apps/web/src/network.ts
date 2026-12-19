@@ -114,6 +114,13 @@ const people = (n: number) => (n === 1 ? "1 person" : `${n.toLocaleString("en-US
 
 export const personName = (p: Person) => `${p.firstName} ${p.lastName}`.trim();
 
+// Contact names stay local. Only employers should go through the company logo lookup.
+export function personInitials(person: Person) {
+  return [person.firstName, person.lastName]
+    .map((name) => Array.from(name.trim())[0]?.toUpperCase())
+    .join("");
+}
+
 // "Staff Engineer at Initech", or what there is of it.
 export function personRole(p: Person): string | null {
   if (p.title && p.company) return `${p.title} at ${p.company}`;

@@ -1,5 +1,6 @@
 import { ArrowUpRight, Bookmark, ChevronDown } from "lucide-react";
 import Link from "next/link";
+import { useRef } from "react";
 import { JobGrade } from "../../src/job-grade";
 import {
   addedRow,
@@ -13,6 +14,7 @@ import {
 import { Monogram, StatusPill } from "../../src/ui";
 import { DuplicateNotice } from "./duplicate-notice";
 import { FillDraftForm } from "./fill-draft-form";
+import { JobConnections } from "./job-connections";
 import { QueueButton } from "./queue-button";
 import { RemoveSavedJob } from "./remove-saved-job";
 
@@ -25,6 +27,7 @@ export function JobListItem({
   block: ScoreBlock;
   checkingDetails?: boolean;
 }) {
+  const item = useRef<HTMLLIElement>(null);
   const added =
     job.state && job.id && job.application !== undefined
       ? addedRow({ ...job, id: job.id, state: job.state, application: job.application }, block)
@@ -34,7 +37,11 @@ export function JobListItem({
   const note = fit && fitNote(fit, job.why);
   const location = jobLocation(job);
   return (
-    <li id={added?.anchor} className={added ? "job-list-item added-job" : "job-list-item"}>
+    <li
+      ref={item}
+      id={added?.anchor}
+      className={added ? "job-list-item added-job" : "job-list-item"}
+    >
       <Monogram name={job.company ?? job.title ?? ""} />
       <div className="job-list-heading">
         <div className="job-list-origin">
@@ -67,6 +74,7 @@ export function JobListItem({
       {added && job.state !== "ready" && (
         <StatusPill tone={job.state === "closed" ? "closed" : "queue"}>{added.state}</StatusPill>
       )}
+      {job.id && <JobConnections key={job.id} jobId={job.id} row={item} />}
       {note && (
         <p className="job-fit-note" aria-hidden="true">
           {note}
