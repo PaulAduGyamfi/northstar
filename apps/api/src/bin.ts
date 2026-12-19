@@ -101,6 +101,7 @@ import {
   readDomainSuggestions,
   readDuplicateContext,
   readEmploymentFacts,
+  readFailureEvidenceRows,
   readFeatureSettings,
   readFeed,
   readFeedAfter,
@@ -190,6 +191,7 @@ import {
   recordCheckIn,
   recordDeadLetter,
   recordDraftOutcome,
+  recordEvidenceExport,
   recordExtensionFillEvent,
   recordFunnelEvent,
   recordHandoffPrefill,
@@ -274,6 +276,8 @@ import {
 import {
   backfillStop,
   buildDiagnostics,
+  evidenceWindow,
+  failureEvidence,
   gmailRecords,
   mergeRecords,
   readBaselines,
@@ -391,6 +395,7 @@ import { diagnosticsEndpoints } from "./diagnostics.js";
 import { duplicateEndpoints } from "./duplicates.js";
 import { eligibilityEndpoint } from "./eligibility.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
+import { EvidenceBody, evidenceEndpoints } from "./evidence.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
 import { createFillArms, createMatchLimiter, fillMatchEndpoints } from "./fill-match.js";
 import { createGitHubProfileReader } from "./github-profile-read.js";
@@ -892,6 +897,31 @@ try {
       const window = telemetryWindow(new Date(), days);
       const rows = await readRunTelemetryRows(db, await candidateId(), window.since);
       return runTelemetry(rows, window.days);
+    },
+  });
+  // The failure-evidence export (NS-550, ADR-0089): the bundle is checked against the answer's own
+  // schema before its event is recorded, so a bundle the endpoint would refuse is never logged as
+  // exported; a failed read or record answers 503 and returns nothing.
+  const evidence = evidenceEndpoints({
+    exportBundle: async (days) => {
+      const now = new Date();
+      const window = evidenceWindow(now, days);
+      const owner = await candidateId();
+      const read = await readFailureEvidenceRows(db, owner, window.since);
+      const body = EvidenceBody.parse(failureEvidence(read, now, window.days));
+      const recorded = await recordEvidenceExport(
+        db,
+        owner,
+        {
+          days: body.window.days,
+          items: body.items.length,
+          capped: body.capped,
+          bundleSha256: body.bundleSha256,
+        },
+        now,
+      );
+      if (!recorded.ok) throw new Error("evidence export not recorded");
+      return body;
     },
   });
   const scan = createManualScan(pollBoards, scanAlerts);
@@ -2026,6 +2056,7 @@ try {
       ...loops,
       ...diagnostics,
       ...telemetry,
+      ...evidence,
       ...manualScan,
       ...sendForMe,
       ...typedAnswers,

@@ -16,7 +16,7 @@ The evidence already exists:
 
 Four facts shape the decision:
 - **The screenshot is not scrubbed.** It is the last page's pixels, which can show Paul's name,
-  answers and employer. Nothing outside the gateway that writes it reads it today.
+  answers and employer. Only Paul sees it, in his own session-only diagnostic view (NS-358).
 - **Some ledger columns are not codes.** `requisition_key` and `idempotency_key` are derived from
   the posting, and `application_id`, `decision_id` and `submission_id` link to Paul's rows.
 - **No personal text in evidence.** Labels, values, page text, employers, URLs, codes, email bodies
@@ -51,7 +51,7 @@ Four facts shape the decision:
 3. **Built on read; Northstar stores no bundle** (under retention option A, item 6). The window
    defaults to 30 days, held to 7–365, with at most 500 items and `capped` when more exist.
 4. **Who exports.** Only Paul's signed-in session (`auth: "session"`), for his own candidate,
-   through `POST /api/evidence/export` and a Status button. Paul hands the file over himself.
+   through `POST /evidence/export` and a Status button. Paul hands the file over himself.
    Northstar never sends it anywhere.
 5. **In the feed.** Each export writes one `evidence.exported` event (actor `user`, payload
    `{ days, items, capped, bundleSha256 }`) and the span `db.funnel.failure_evidence_rows`.

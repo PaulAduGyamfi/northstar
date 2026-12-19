@@ -47,6 +47,19 @@ export {
   type DraftsRunReport,
   runDrafts,
 } from "./drafts.js";
+// The failure-evidence bundle for a handoff engineer, built on read (NS-550, ADR-0089).
+export {
+  EVIDENCE_DEFAULT_DAYS,
+  EVIDENCE_FORMAT,
+  EVIDENCE_MAX_DAYS,
+  EVIDENCE_MIN_DAYS,
+  type EvidenceItem,
+  type EvidenceStep,
+  type EvidenceTotals,
+  evidenceWindow,
+  type FailureEvidence,
+  failureEvidence,
+} from "./failure-evidence.js";
 export {
   type Basis,
   COLD_SHARE,

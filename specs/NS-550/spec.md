@@ -46,7 +46,8 @@ without seeing anything of Paul's.
   - pure shaping code in `packages/funnel`;
   - a session-only API endpoint;
   - codes that fall back to `other`.
-- Nothing reads `screenshot_png` today outside the gateway that writes it.
+- `screenshot_png` is shown only to Paul himself, through `readDiagnostic` and the API's session-only
+  diagnostic view (`apps/api/src/diagnostic.ts`, NS-358). Nothing else reads it.
 
 ## Behavior
 
@@ -57,7 +58,7 @@ One JSON object, `format: "northstar.failure-evidence/1"`, for the session's can
 - **`generatedAt`**, **`window`** `{ days, since }` and **`capped`** (true when more rows existed
   than the limit).
 - **`totals`** (counts only):
-  - stopped attempts;
+  - the items;
   - by reason code;
   - by ATS code;
   - by `{step, outcome}`;
@@ -92,11 +93,12 @@ The reader never **selects** those columns. Leaving them out at the end is not e
 
 - **Window:** 30 days by default. A caller may ask for 7 to 365 days; other values are held to
   those bounds, as ADR-0087's window is.
-- **Size:** at most 500 items. Beyond that, `capped: true` and the totals still count every row.
+- **Size:** at most 500 items, the newest. Beyond that, `capped: true`. The totals count the items,
+  and `stoppedInWindow` counts every stop in the window (a count query).
 
 ### Who exports, and how
 
-- `POST /api/evidence/export` uses `auth: "session"`: only Paul's signed-in session, for his own
+- `POST /evidence/export` uses `auth: "session"`: only Paul's signed-in session, for his own
   candidate. The extension's token never opens it.
   - It returns the bundle as JSON.
   - It's a POST, not a GET, because exporting writes one event.
@@ -212,9 +214,10 @@ ADR-0089 accepted.
   unaffected.
 - **A row with a code outside the lists** (an old or corrupt row): it reads `other`, and is never
   passed through as text.
-- **A huge history:** the 500-item cap and `capped: true`. The totals come from a count query, not
-  the capped list.
-- **Two exports at once:** two events and two identical bundles, if nothing changed in between.
+- **A huge history:** the 500-item cap and `capped: true`. The totals describe the items kept;
+  `stoppedInWindow` (a count query) says how many stops there were in all.
+- **Two exports at once:** two events, and two bundles that differ only in `generatedAt` (and so
+  `bundleSha256`) if nothing changed in between.
   Exporting is safe to repeat.
 
 ## Observability
