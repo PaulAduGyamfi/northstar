@@ -9,6 +9,7 @@ import {
   draftedRequest,
   draftWords,
   FORGET_WARNING,
+  followUpWords,
   forgetWords,
   GUESS_WARNING,
   noteLines,
@@ -287,5 +288,36 @@ describe("saving an outcome (NS-538 slice 4c-1)", () => {
     expect(OUTCOME_WARNING).toBe(
       "This stays under What happened and can't be taken back. Save it?",
     );
+  });
+});
+
+describe("drafting a follow-up (NS-538 slice 4c-3b)", () => {
+  it("words every answer of the follow-up route, never its code", () => {
+    const codes = [
+      "drafted",
+      "no_first_note",
+      "too_soon",
+      "already_followed_up",
+      "company_replied",
+      "opted_out",
+      "ended",
+      "daily_limit",
+      "not_found",
+      "not_filed",
+      null,
+    ];
+    expect(codes.map(followUpWords)).toEqual([
+      "Drafted. The follow-up waits in To approve. Nothing is sent.",
+      "Your first note to them isn't in your Gmail drafts yet.",
+      "Your first note went into your drafts less than a week ago. Try again later.",
+      "This person already has a follow-up. They get only one.",
+      "The company wrote back, so there's no follow-up to write.",
+      "This person asked not to be written to, so no follow-up was drafted.",
+      "This application has ended, so no follow-up was drafted.",
+      "You've reached today's limit of notes. Try again tomorrow.",
+      "This person is no longer on the list. Reload the page.",
+      "That didn't work. Try again.",
+      "That didn't work. Try again.",
+    ]);
   });
 });

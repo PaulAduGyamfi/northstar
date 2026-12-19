@@ -119,6 +119,9 @@ export type InboxRunDeps = {
 
 export type InboxRunReport = {
   alertsStoppedBy?: string;
+  // NS-538 slice 4c-3: the error's name when closing outreach follow-ups whose company wrote back
+  // failed this run; absent when it ran. The worker letters it as the `outreach` step.
+  outreachStoppedBy?: string;
   polls: number;
   listed: number;
   linked: number;
@@ -570,6 +573,11 @@ export async function inboxCommand(deps: InboxDeps): Promise<number> {
       );
     }
     if (r.moreToNudge) deps.print("More applications are due a follow-up; run it again later.");
+  }
+  if (r.outreachStoppedBy) {
+    deps.print(
+      `Stopping follow-ups to companies that wrote back didn't finish. ${stopWords(r.outreachStoppedBy)}.`,
+    );
   }
   if (r.alertsStoppedBy) {
     deps.print(`Reading LinkedIn alerts stopped early. ${stopWords(r.alertsStoppedBy)}.`);

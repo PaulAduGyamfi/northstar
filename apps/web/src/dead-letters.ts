@@ -424,6 +424,8 @@ const REASONS: Record<string, string> = {
   inbox_reply_stopped: "drafting replies to recruiters stopped partway",
   inbox_alerts_stopped: "reading job alert emails stopped partway",
   inbox_nudge_stopped: "drafting follow-up emails stopped partway",
+  // NS-538 slice 4c-3b: closing follow-ups to companies that wrote back stopped partway.
+  inbox_outreach_stopped: "closing follow-ups to companies that wrote back stopped partway",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
   // Robustness pass 2026-12-10 (#794): interview detection stopped partway. One a day.
   interviews_detect_stopped: "finding interviews on your calendar stopped partway",
