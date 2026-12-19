@@ -71,7 +71,9 @@ export {
 // The public preview (NS-540, ADR-0086): an extraction held in memory, never stored.
 export {
   capPreviewText,
+  PREVIEW_MAX_ATOMS,
   PREVIEW_MAX_BYTES,
+  PreviewExtract,
   type PreviewResult,
   previewFromExtract,
 } from "./career-dna/preview.js";

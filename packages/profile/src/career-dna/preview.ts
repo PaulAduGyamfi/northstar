@@ -1,4 +1,5 @@
 import { buildPreviewView, type PreviewView } from "@northstar/domain";
+import { z } from "zod";
 import type { ProfileExtract } from "../schema.js";
 import { normalize, validateProvenance } from "../validate.js";
 import { buildCareerDna } from "./report.js";
@@ -20,6 +21,47 @@ export function capPreviewText(text: string): string {
   return cut.endsWith("\uFFFD") ? cut.slice(0, -1) : cut;
 }
 
+// The most atoms the preview asks for and scores (prompt v2): enough for the rubric, few enough
+// that the answer fits the route's 2,000 output tokens (Paul's live run of v1, 2026-12-19).
+export const PREVIEW_MAX_ATOMS = 10;
+
+// What the preview's route returns (prompt v2): only what the rubric reads, each a verbatim
+// bullet and the tools it names. Roles, dates, education and links are left out on purpose.
+export const PreviewExtract = z.object({
+  atoms: z
+    .array(
+      z.object({
+        sourceQuote: z.string().min(1),
+        how: z.array(z.string().min(1)),
+      }),
+    )
+    .max(PREVIEW_MAX_ATOMS),
+});
+export type PreviewExtract = z.infer<typeof PreviewExtract>;
+
+// The provenance check takes a full extraction: the preview's atoms, under no role, with nothing
+// the model could word itself (its `what` is the quote, so only the quote's numbers count).
+function asExtract(extract: PreviewExtract): ProfileExtract {
+  return {
+    roles: [],
+    education: [],
+    atoms: extract.atoms.slice(0, PREVIEW_MAX_ATOMS).map((a) => ({
+      roleKey: null,
+      what: a.sourceQuote,
+      how: a.how,
+      impact: null,
+      scope: null,
+      startMonth: null,
+      endMonth: null,
+      sourceQuote: a.sourceQuote,
+      evidenceLink: null,
+    })),
+    skills: [],
+    certifications: [],
+    links: [],
+  };
+}
+
 export type PreviewResult =
   | { ok: true; view: PreviewView; atomsUsed: number; atomsDropped: number }
   // No atom survived the provenance check, or the rubric's answer isn't one the view can show.
@@ -34,7 +76,8 @@ export const PREVIEW_MIN_QUOTE_WORDS = 4;
 //   counts only if the quote has it too. `how` already must be in the quote.
 // - Each quote counts once, however often the model repeats it, and must have 4+ words.
 // Stories are Paul's approved ones only: none here.
-export function previewFromExtract(extract: ProfileExtract, resumeText: string): PreviewResult {
+export function previewFromExtract(preview: PreviewExtract, resumeText: string): PreviewResult {
+  const extract = asExtract(preview);
   // The same cap the caller sent to the model, so provenance is checked against that text.
   const text = capPreviewText(resumeText);
   const checked = validateProvenance(extract, text);
@@ -43,7 +86,8 @@ export function previewFromExtract(extract: ProfileExtract, resumeText: string):
   );
   const seen = new Set<string>();
   const atoms: { id: string; what: string; how: string[]; sourceQuote: string }[] = [];
-  let dropped = 0;
+  // Atoms past the cap are never scored: they count as dropped, like any other refused one.
+  let dropped = Math.max(0, preview.atoms.length - PREVIEW_MAX_ATOMS);
   extract.atoms.forEach((a, i) => {
     const key = normalize(a.sourceQuote).toLowerCase();
     const words = key.split(/\s+/).filter(Boolean).length;
