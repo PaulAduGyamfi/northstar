@@ -1,6 +1,6 @@
 # ADR-0087 — Run-telemetry metrics, defined and derived on read
 
-**Status:** Proposed · **Date:** 2026-12-19 · **Needs:** Paul (ADR-0016 item 6)
+**Status:** Accepted as written (Paul, 2026-12-19: "Yes" to the NS-546 plan and this record; all four open questions settled as proposed) · **Date:** 2026-12-19
 
 ## Context
 VECTRA's Phase 1 (`specs/vectra-architecture.md` §4 item 1, approved by Paul 2026-12-19, tracked in
@@ -92,9 +92,9 @@ them is the package against itself.
   could prove, not what happened. Its state code shows the difference.
 - The four definitions become the contract any later dashboard, Meter or alert (OBV-005) must use.
 
-## Open questions for Paul
-1. Derive (item 1) or store?
-2. Items 3–5 as written, in particular `paul_said_sent` counting as silent, and autonomous meaning
-   `auto` only?
-3. Item 6: ship the proxy now and a stored-counts ticket later, or hold the fourth metric?
-4. The default window of 90 days?
+## Settled on acceptance
+1. Derived on read; nothing stored.
+2. Items 3–5 as written: `paul_said_sent` counts as silent, and autonomous means `auto` only.
+3. Form-mapping coverage ships now as the named proxy; true field-fill accuracy is a later ticket
+   with stored counts.
+4. The default window is 90 days (7 to 365).

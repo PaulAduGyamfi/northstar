@@ -1,10 +1,10 @@
 # NS-546: Read-only run-telemetry metrics in funnel (VECTRA Phase 1)
 
-Status: draft, waiting on Paul's plan approval and ADR-0087 (Proposed, [docs/adr/0087-run-telemetry-metrics-derived-on-read.md](../../docs/adr/0087-run-telemetry-metrics-derived-on-read.md))
+Status: approved (Paul, 2026-12-19); ADR-0087 Accepted as written, [docs/adr/0087-run-telemetry-metrics-derived-on-read.md](../../docs/adr/0087-run-telemetry-metrics-derived-on-read.md)
 Requirements: OBV-004 ("submission success rate per adapter"), vision S1 ("% of applications fully
 autonomous"), APPLY-008 (network success is never proof), OBS-004 (no silent failures), DX-003
 (fewer than 20 data points says "insufficient data")
-Rules that apply: ADR-0087 (Proposed, this ticket), ADR-0002, ADR-0012, ADR-0059, ADR-0016 item 6;
+Rules that apply: ADR-0087 (Accepted, this ticket), ADR-0002, ADR-0012, ADR-0059, ADR-0016 item 6;
 `.claude/rules/db.md` (read-only, candidate-scoped, codes and counts only); parent #1388
 (`specs/vectra-architecture.md` §4 Phase 1 item 1 on branch `vectra-step1-audit`)
 
@@ -92,12 +92,6 @@ read.
 - Latency.
 - Any change to how submissions run.
 
-## Open questions (Paul, through ADR-0087)
-1. Derive on read (proposed) or store a snapshot table?
-2. Are the four definitions right? In particular:
-   - Does Paul's "I submitted it" after an unproven press count as a silent failure? (Proposed:
-     yes, it stays unproven, with its own code.)
-   - Is autonomous `auto` only? (Proposed: yes, with "sent by Northstar" beside it.)
-3. Accept form-mapping coverage as the proxy now, and make true field-fill accuracy a later ticket
-   with stored counts? Or hold the whole fourth metric until that data exists?
-4. The window: 90 days by default, with a `days` parameter (7 to 365)?
+## Open questions
+None: Paul accepted ADR-0087 as written (derived on read, the definitions as proposed, the coverage
+proxy now, a 90-day default window).
