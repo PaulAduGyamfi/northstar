@@ -1,15 +1,17 @@
 import {
   type CandidateId,
+  gradeProfile,
   PROFILE_SCAN_OUTCOMES,
   PROFILE_SCAN_SOURCES,
   ProfileFinding,
   type ProfileScanSource,
 } from "@northstar/domain";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db.js";
-import { profileFinding, profileScan } from "./profile-scan-schema.js";
+import { profileFinding, profileGradeSnapshot, profileScan } from "./profile-scan-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
+import { candidate } from "./schema.js";
 
 // Profile scans (NS-530 slice 5, PRF-001…005). A run of one scanner is stored as one scan row and
 // its findings, all or nothing, with a `profile.scanned` event. Fixed codes and cleaned subjects
@@ -76,6 +78,13 @@ export async function saveProfileScan(
   };
   return inSpan("profile.scan", attributes, (span) =>
     db.transaction(async (tx) => {
+      // One scan at a time per candidate, so each grade snapshot sees every scan stored before it.
+      // `no key update` still lets other writers' foreign-key checks on the candidate through.
+      await tx
+        .select({ id: candidate.id })
+        .from(candidate)
+        .where(eq(candidate.id, input.candidateId))
+        .for("no key update");
       const [scan] = await tx
         .insert(profileScan)
         .values({
@@ -83,6 +92,9 @@ export async function saveProfileScan(
           source: input.source,
           outcome: input.outcome,
           findingCount: findings.length,
+          // The clock now, after the lock: `now()` is the transaction's start, before it, so two
+          // scans at once could be stamped in the opposite order to the one they were stored in.
+          createdAt: sql`clock_timestamp()`,
         })
         .returning({ id: profileScan.id, createdAt: profileScan.createdAt });
       if (!scan) throw new Error("profile_scan insert returned no row");
@@ -98,6 +110,23 @@ export async function saveProfileScan(
           })),
         );
       }
+      // The grade after this scan (NS-556, GRD-004), stored with it: numbers and a letter only.
+      const grade = gradeProfile(await readLatestProfileScans(tx, input.candidateId));
+      // A part missing here would read 0, but the score CHECK (the parts' sum) then refuses the row
+      // and the whole scan rolls back: never a silent 0.
+      const points = Object.fromEntries(grade.dimensions.map((d) => [d.dimension, d.points]));
+      await tx.insert(profileGradeSnapshot).values({
+        candidateId: input.candidateId,
+        scanId: scan.id,
+        score: grade.score,
+        letter: grade.letter,
+        discoverability: points.discoverability ?? 0,
+        credibility: points.credibility ?? 0,
+        consistency: points.consistency ?? 0,
+        freshness: points.freshness ?? 0,
+        alignment: points.alignment ?? 0,
+        createdAt: scan.createdAt,
+      });
       await appendEvent(tx, span, {
         candidateId: input.candidateId,
         aggregate: `profile_scan:${scan.id}`,
@@ -175,4 +204,24 @@ export async function readLatestProfileScans(
       };
     })
     .sort((a, b) => (order.get(a.source) ?? 0) - (order.get(b.source) ?? 0));
+}
+
+// The grade history shows at most this many snapshots: the newest ones.
+export const MAX_GRADE_HISTORY = 100;
+
+export type GradeSnapshot = { at: Date; score: number; letter: string };
+
+// The candidate's newest grade snapshots, oldest first, for the chart (NS-556, GRD-004).
+export async function readGradeHistory(db: Db, candidateId: CandidateId): Promise<GradeSnapshot[]> {
+  const rows = await db
+    .select({
+      at: profileGradeSnapshot.createdAt,
+      score: profileGradeSnapshot.score,
+      letter: profileGradeSnapshot.letter,
+    })
+    .from(profileGradeSnapshot)
+    .where(eq(profileGradeSnapshot.candidateId, candidateId))
+    .orderBy(desc(profileGradeSnapshot.createdAt), desc(profileGradeSnapshot.id))
+    .limit(MAX_GRADE_HISTORY);
+  return rows.reverse();
 }

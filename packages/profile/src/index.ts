@@ -250,6 +250,15 @@ export {
   plainPart,
   validateOutreachDraft,
 } from "./outreach/validate.js";
+// The profile kit to copy into each site (NS-559, VIS-003).
+export {
+  KIT_LIMITS,
+  type KitSite,
+  longBio,
+  MAX_ROLE_PART,
+  type ProfileKit,
+  profileKit,
+} from "./profile-kit.js";
 // Consistency and keywords (NS-530 slice 4, PRF-004, PRF-005): mismatches and target keywords.
 export {
   consistencyFindings,

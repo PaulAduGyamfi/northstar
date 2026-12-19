@@ -538,3 +538,8 @@ Where the two disagree, AGENTS.md and the code win.
 - NS-554 added the Profile grade (GRD-001/002): plain code over the scanners' newest scans, five
   weighted parts and a fix for every lost point, shown and run from `/settings/profile/grade`;
   see `docs/history/tickets.md` and `specs/NS-554/spec.md`.
+- NS-556 added the grade's history (GRD-004): a snapshot stored with each scan (append-only,
+  migration 0198) and a line chart with a table on `/settings/profile/grade`; see
+  `docs/history/tickets.md` and `specs/NS-556/spec.md`.
+- NS-566 made keyword checks count another spelling of a technology as the same skill
+  (`STACK_ALIASES`, a fixed list: "Postgres" covers "PostgreSQL"); scoring only, no claim added.

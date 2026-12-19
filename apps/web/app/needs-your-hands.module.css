@@ -7,8 +7,16 @@
   margin: 0;
 }
 .count {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--space-6);
+  min-height: var(--space-6);
   margin-inline-start: var(--space-1);
-  font: 500 var(--text-md) var(--font-body);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  vertical-align: middle;
+  font: 600 var(--text-sm) var(--font-body);
   color: var(--muted);
 }
 
@@ -35,7 +43,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: var(--space-2) var(--space-5);
+  gap: var(--space-1) var(--space-5);
   padding-block: var(--space-5);
   border-top: 1px solid var(--hairline);
 }
@@ -75,7 +83,7 @@
 
 .identity > :global(.job-grade) {
   flex: none;
-  max-width: 94px;
+  --grade-size: 34px;
 }
 .placeholder {
   display: grid;
@@ -103,6 +111,7 @@
   color: var(--muted);
 }
 .job strong {
+  font-size: 16px;
   font-weight: 650;
   letter-spacing: -0.015em;
 }
@@ -111,59 +120,80 @@
   text-decoration: underline;
 }
 
-.context,
-.note {
-  padding-inline-start: var(--inset);
-  color: var(--muted);
-}
-
 .context {
+  padding-inline-start: var(--inset);
   display: grid;
   gap: var(--space-1);
+  color: var(--muted);
 }
 .reason {
-  font-weight: 600;
-  color: var(--needs-ink);
+  color: var(--muted);
+}
+.questions,
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.questions svg,
+.warning svg {
+  color: var(--iris);
+  margin-top: 2px;
 }
 .questions ul {
-  margin: var(--space-1) 0;
-  padding-left: var(--space-5);
-  color: var(--ink);
+  padding-left: var(--space-4);
+  margin: 0;
+}
+.questions li + li {
+  margin-top: var(--space-1);
 }
 
-.actions,
+.choices,
+.moreActions,
 .checks,
-.options,
 .confirm {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
-
 .row .actions {
+  display: grid;
+  grid-template-columns: minmax(0, auto) var(--tap);
+  gap: var(--space-2);
+  align-items: center;
   grid-column: 2;
   grid-row: 1 / 3;
-  max-width: 14rem;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
+  align-self: center;
+  justify-self: end;
+  max-width: 18rem;
 }
-
-.row .actions[data-many="true"] {
+.row[data-check="true"] .context,
+.row[data-check="true"] .actions {
   grid-column: 1 / -1;
+}
+.row[data-check="true"] .actions {
   grid-row: auto;
   max-width: none;
+  justify-self: stretch;
+  grid-template-columns: minmax(0, 1fr) var(--tap);
   padding-inline-start: var(--inset);
-  flex-direction: row;
-  gap: var(--space-2);
 }
-
+@container (min-width: 740px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+  .identity > :global(.job-grade) {
+    margin-inline-start: auto;
+  }
+}
 .checks {
-  column-gap: var(--space-4);
+  gap: 0 var(--space-4);
+}
+.checks:empty {
+  display: none;
 }
 .checks a,
-.options > a,
 .toggle,
 .primary,
 .secondary {
@@ -178,14 +208,20 @@
   font-weight: 600;
   cursor: pointer;
 }
+.checks a {
+  text-decoration: none;
+}
+.checks a:hover {
+  text-decoration: underline;
+}
 .row svg {
   flex: none;
 }
 .toggle,
 .primary,
 .secondary {
-  border-radius: var(--radius-tile);
-  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-pill);
+  padding: var(--space-2) var(--space-4);
   text-align: center;
   text-decoration: none;
 }
@@ -203,74 +239,113 @@
   border: 1px solid var(--line);
 }
 .toggle {
+  width: var(--tap);
+  padding: 0;
+  color: var(--muted);
   background: transparent;
   border: none;
-  color: var(--muted);
-  font-weight: 500;
+  flex: none;
 }
-.warning svg {
-  margin-top: 2px;
-}
-.toggle[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
+.toggle[aria-expanded="true"],
 .toggle:hover,
 .secondary:hover:not(:disabled) {
   background: var(--hover);
   color: var(--ink);
 }
-
+.row[data-check="false"] .actions .secondary {
+  color: var(--iris);
+  border-color: transparent;
+  padding-inline: var(--space-2);
+}
 .options,
-.confirm,
-.warning {
-  padding: var(--space-3);
+.confirm {
+  margin-block-start: var(--space-2);
+  margin-inline-start: var(--inset);
+  padding: var(--space-4);
   border-radius: var(--radius-tile);
 }
 .options {
   color: var(--muted);
   background: var(--surface-2);
 }
-.options > p,
+.options .reason {
+  font-weight: 600;
+  color: var(--ink);
+}
+.options p + p {
+  margin-top: var(--space-1);
+}
+.moreActions {
+  border-top: 1px solid var(--hairline);
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+}
+.moreActions > :last-child {
+  margin-inline-start: auto;
+}
+.confirm {
+  color: var(--ink);
+  border-inline-start: 3px solid var(--signal-needs);
+  background: var(--surface-2);
+}
 .confirm > p {
   flex-basis: 100%;
 }
-.confirm,
-.warning {
-  color: var(--ink);
-  border-inline-start: 3px solid var(--signal-needs);
-  background: var(--application-panel);
-}
-.warning {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+.warning,
+.warning svg {
+  color: var(--needs-ink);
 }
 
-@container (max-width: 580px) {
+@container (max-width: 610px) {
   .row {
-    --inset: 0;
+    --inset: 0px;
     grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-2);
+    padding-block: var(--space-4);
   }
   .row .actions {
     grid-column: 1;
     grid-row: auto;
-    flex-direction: row;
+    justify-self: stretch;
+    grid-template-columns: minmax(0, 1fr) var(--tap);
     max-width: none;
-    gap: var(--space-2);
+  }
+  .identity > :global(.job-grade) {
+    margin-inline-start: auto;
   }
   .identity {
     gap: var(--space-2);
   }
-  .checks,
-  .options {
-    row-gap: var(--space-1);
+  .checks {
+    column-gap: var(--space-3);
+  }
+}
+
+@container (max-width: 465px) {
+  .row[data-check="true"] .choices > * {
+    flex: 1 0 100%;
+    text-wrap: balance;
+  }
+  .row[data-check="true"] .toggle {
+    align-self: start;
+  }
+}
+@container (max-width: 310px) {
+  .checks a > svg:first-child {
+    display: none;
+  }
+  .checks {
+    column-gap: var(--space-2);
+  }
+  .choices {
+    gap: var(--space-1);
+  }
+  .choices > * {
+    padding-inline: var(--space-3);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .toggle svg {
-    transition: transform var(--duration-fast) var(--ease-out);
-  }
   .options:not([hidden]),
   .confirm {
     animation: openOptions var(--duration-fast) var(--ease-out);

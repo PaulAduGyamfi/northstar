@@ -262,6 +262,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   today's "Your profile only" decisions whose request's facts name that site, not undone, under the
   same candidate lock (`site_daily_limit`). No migration: the trigger doesn't count, as for the 25.
   Raising a limit needs the site's verified-submit rate and, above 5, the approaching-limit alert.
+  Since NS-572 (ADR-0093 item 5) a site trips itself off: `recordNeedsHuman` runs
+  `checkProfileSiteBreaker` (`profile-site-breaker.ts`) after its own transaction commits, never
+  inside it, so a failing check can't block an ending (its answer and a throw's class go on the
+  span). For a "Your profile only" decision it reads the site's newest rule-approved attempts and,
+  after `PROFILE_SITE_TRIP_AFTER` (2) unverified sends in a row (`shouldTripSite`, `packages/domain`:
+  a press or `outcome_unknown` ending `needs_human`; `submitted`, or a handoff closed
+  `mail_confirmed` or `submitted`, resets; a stop before any press is skipped), turns
+  `agent:profile-send.<site>` off as `system`. Nothing turns a site back on but Paul, and only
+  attempts started after his newest "on" for the site count, so turning it back on starts the run
+  over.
   Since NS-408 (ADR-0053, migration 0158) the CHECK also allows a null set for the built-in
   fixed-text kind rules (`BUILT_IN_KIND_RULES`: prep plans, follow-ups, recruiter replies), and
   the deferred `approval_policy_builtin_check` refuses at commit any policy decision of those kinds,
@@ -1183,6 +1193,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   and the `profile.scan` span carry the source, the outcome code and the count, never a subject
   (a subject may be an employer name from Paul's profiles). `readLatestProfileScans` gives each
   source's newest scan.
+  Since NS-556 (GRD-004, migration 0198) the same transaction also stores the grade after the
+  scan: `profile_grade_snapshot` (one per scan, its composite foreign key the scan's own
+  candidate's), the score, the letter and each part's points from `gradeProfile` over
+  `readLatestProfileScans`, under the candidate's row lock so each sees every scan before it.
+  Append-only (`approval_reject_change` triggers); CHECKs hold each part to its weight and the
+  score to their sum. Numbers and a letter only. `readGradeHistory` gives the newest
+  `MAX_GRADE_HISTORY`, oldest first.
 
 - The profile footprint checklist (NS-555, VIS-001/002, migration 0196) is `profile_footprint`:
   one row per change of one site's status (`missing`, `exists`, `optimized`) and link, the newest

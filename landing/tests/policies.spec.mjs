@@ -15,6 +15,8 @@ test("the footer links to readable policies with a contact and a way back", asyn
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
     await expect(page).toHaveTitle(new RegExp(name));
+    await expect(page.locator("main time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}$/);
+    await expect(page.locator("main")).toContainText(/individual.*New York/);
     await expect(page.locator("main a[href^='mailto:']")).toHaveAttribute("href", /^mailto:hello@/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -43,5 +45,31 @@ test("reading either policy on mobile keeps the signup open and the email in pla
     await policy.close();
     await expect(email).toBeVisible();
     await expect(email).toHaveValue("sample@example.com");
+  }
+});
+
+test("waitlist removal and contact are available without JavaScript", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false });
+  try {
+    for (const [, path] of policies) {
+      const response = await page.goto(path);
+      // Cloudflare normally rewrites public email links to require client-side decoding.
+      expect(await response.text()).toMatch(
+        /<!--email_off-->\s*<a href="mailto:hello@[^"]+"[^>]*>[^<]+<\/a>\s*<!--\/email_off-->/,
+      );
+      const contact = page.locator("main a[href^='mailto:']");
+      await expect(contact).toBeVisible();
+      expect(await contact.getAttribute("href")).toBe(`mailto:${await contact.textContent()}`);
+      await expect(page.locator("main")).toContainText(/leave the waitlist/i);
+    }
+    await page.getByRole("link", { name: "privacy policy" }).click();
+    await expect(page.locator("main")).toContainText(/no automatic expiry/i);
+    await expect(page.locator("main")).toContainText(/manual/i);
+    await expect(page.locator("main")).toContainText(/backups/i);
+  } finally {
+    await page.close();
   }
 });

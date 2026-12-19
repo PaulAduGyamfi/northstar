@@ -26,6 +26,7 @@ import { approvalDecision } from "./approval-schema.js";
 import type { Db } from "./db.js";
 import { applyHandoff, type HandoffStage } from "./handoff-schema.js";
 import { openHandoff } from "./handoff-write.js";
+import { checkProfileSiteBreaker } from "./profile-site-breaker.js";
 import { application, candidate, domainEvent } from "./schema.js";
 
 // The Apply Gateway's ledger (NS-120): claims, outcomes and proof of submission. The only writer
@@ -521,8 +522,8 @@ export async function recordNeedsHuman(
   // Finish it yourself handoff card.
   openHandoffCard = true,
 ): Promise<Result<SubmissionView, NotInProgress>> {
-  return inSpan("db.apply.needs_human", { "northstar.apply.reason": reason }, (span) =>
-    db.transaction(async (tx) => {
+  return inSpan("db.apply.needs_human", { "northstar.apply.reason": reason }, async (span) => {
+    const ended = await db.transaction(async (tx) => {
       const now = await gateNow(tx);
       const [row] = await tx
         .update(applySubmission)
@@ -567,8 +568,32 @@ export async function recordNeedsHuman(
         });
       }
       return ok(toView(row));
-    }),
-  );
+    });
+    // NS-572: after the ending is recorded, never inside it, so a failing check can't block an
+    // ending (ADR-0007). A send the built-in rule approved may switch its site off for the rule.
+    if (ended.ok) await checkSiteBreaker(db, span, candidateId, submissionId);
+    return ended;
+  });
+}
+
+// Runs the per-site breaker (`profile-site-breaker.ts`) and puts its answer on the span: a code
+// only. A throw is noted by the error's class and never rethrown; the next ending checks again.
+async function checkSiteBreaker(
+  db: Db,
+  span: Span,
+  candidateId: CandidateId,
+  submissionId: string,
+): Promise<void> {
+  try {
+    const answer = await checkProfileSiteBreaker(db, candidateId, submissionId);
+    span.setAttribute("northstar.apply.site_breaker", answer);
+  } catch (error) {
+    span.setAttribute("northstar.apply.site_breaker", "failed");
+    span.setAttribute(
+      "northstar.apply.site_breaker_error",
+      error instanceof Error ? error.name : "Error",
+    );
+  }
 }
 
 export type DiagnosticInput = { trace: SubmissionTrace; screenshotPng: Uint8Array | null };

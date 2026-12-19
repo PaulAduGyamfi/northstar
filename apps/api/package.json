@@ -20,6 +20,7 @@
   "dependencies": {
     "@northstar/db": "workspace:*",
     "@northstar/domain": "workspace:*",
+    "@northstar/evidence": "workspace:*",
     "@northstar/funnel": "workspace:*",
     "@northstar/gateways": "workspace:*",
     "@northstar/llm": "workspace:*",

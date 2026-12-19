@@ -9,12 +9,13 @@ import {
   howKnown,
   KEEP_LABEL,
   type Person,
+  personInitials,
   personName,
   personRole,
   YES_FORGET,
 } from "../src/network";
 import { REACH_FAILED } from "../src/plain-words";
-import { ListRow, Monogram, RowList } from "../src/ui";
+import { ListRow, RowList } from "../src/ui";
 
 // People Paul knows (NS-531), each with Forget: it asks once more, then deletes that one person
 // through POST /network/forget. Names, titles and companies are shown as text only.
@@ -28,7 +29,11 @@ export function PeopleRows({ people, label }: { people: Person[]; label: string 
         {shown.map((p) => (
           <li key={p.id}>
             <ListRow
-              lead={<Monogram name={personName(p)} />}
+              lead={
+                <span className="monogram monogram-letter size-10 text-row" aria-hidden="true">
+                  {personInitials(p)}
+                </span>
+              }
               title={personName(p)}
               subtitle={[personRole(p), howKnown(p)].filter(Boolean).join(" · ")}
               trailing={

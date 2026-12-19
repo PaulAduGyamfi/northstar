@@ -62,9 +62,19 @@ Update this file after every release or account change. Mark a live item complet
 - [x] Draft [LinkedIn and X posts, follow-up, pilot invitation and rollout](launch.md). Render a captioned 26-second 1080p tour. The video and private dashboard stay outside the public repository.
 - [x] Run the landing test suite with system Chromium. All 14 Node tests and 17 Playwright tests passed. The production build and personal-data scan passed.
 
+## Website policy release verified on 2026-12-19
+
+- [x] Confirmed the operator is an individual in New York and removal stays manual for now. No automatic expiry or data changes were introduced.
+- [x] Compared the policies, signup, confirmation and demo with their data flows. Found that Cloudflare hid the original policy contact when scripts were disabled.
+- [x] Documented [questions for counsel and the manual removal procedure](policy-review.md). The owner authorized publication. Independent legal review remains open.
+- [x] Passed 14 Node tests and 28 browser tests. Checked a local production build at four widths with and without JavaScript. A synthetic removal exercise preserved unrelated entries and confirmed that a removed address can be entered again.
+- [x] Deployed source `3fb84aa` to the production branch of `northstar-landing`. Cloudflare confirmed deployment `a5c11801` and no pending D1 migrations.
+- [x] Verified the [privacy policy](https://meetnorthstar.app/privacy/) and [terms of service](https://meetnorthstar.app/terms/) on the public domain at 320, 390, 768 and 1366 pixels. Both contact links work with JavaScript on and off. Checked both signup notices, policy links and FAQs on the homepage and product page.
+- [x] Passed all six live site checks. Verified the demo assets and mobile controls. Both confirmation email settings are present. Tested the reply address and removal instructions with a simulated email provider. No live signup, email or removal was performed for this release.
+
 ## Remaining work in priority order
 
-- [ ] **Legal review** — Confirm the site operator, data retention, contact, terms and privacy wording with an appropriate reviewer. The technical checks do not establish legal compliance.
+- [ ] **Legal review** — Have a qualified reviewer confirm operator disclosures, markets, retention and removal, contact details, email classification, terms and privacy wording. Resolve the [open questions](policy-review.md#questions-for-the-reviewer) and record the outcome privately.
 - [ ] **Search Console** — Verify ownership of the domain in Google Search Console, submit the sitemap and check indexing after a crawl. Keep all existing website and mail records.
 - [ ] **Measurement** — Decide whether to run the optional study. Set the goal, sample size and end date before enabling it. Review the separate counter table, test the invitation and check `npm run dashboard -- --study`. No experiment is collecting data today.
 - [ ] **Early access** — Confirm the onboarding destination, support capacity and removal process. Implement approved batches with suppression and duplicate protection before automating invitations. No invitations have been sent.

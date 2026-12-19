@@ -22,6 +22,12 @@ UX-014 (every score has a why), UX-020 (one vocabulary), the plain-words rules (
    Pre-fill shows only once the extension can work: `GET /handoffs` says `extensionReady` (the
    API has an extension key set, `NORTHSTAR_EXTENSION_TOKEN_SHA256`; a yes or no only), and
    `handoffCards` takes it as a required argument on every page. Without it there is no Pre-fill.
+   On Activity and Review, keep the employer, role, available fit grade and immediate question or
+   next step together (UX-010, APPLY-006). Show the required questions and the retry beside the
+   answer action. Keep a single duplicate warning, checks and both outcomes visible if sending
+   may have happened. The job-specific “Other options” button opens retry details, extension tools
+   and less frequent actions. Opening that panel never starts a retry. Canceling a retry returns
+   keyboard focus to the decision.
 4. **The same stop worded three ways.** A stop gets one line about why, in the card's own words
    with no site or vendor name. That line is `apply_submission.needs_human` ("Finish it yourself:
    a check that you're a person"; `HANDOFF_STOP_WORDS` in `packages/domain` `feed.ts`, the same

@@ -529,6 +529,11 @@ on) last, so pausing either holds the send back with nothing claimed. Paul's app
 saved rules ask nothing more. Never take the site from a caller, and never let a site switch read
 as on with no row.
 
+NS-572: every `needs_human` ending, the gateways' and the stale sweep's alike, goes through
+`recordNeedsHuman`, which runs the per-site breaker after the ending is recorded. A site it trips
+off holds the next approved send back at `admit()` (`profileRuleSwitches`, NS-552). Never record a
+needs_human ending another way, or the breaker never sees it.
+
 NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a visible invalid
 control. The gateway records `validation_failed` or `unconfirmed`, retaining `no_confirmation`
 and the press ledger. These diagnostics never authorize a second click or prove rejection.
@@ -594,6 +599,13 @@ answer field holds anything (`checkAnswered`: true, false or `"unread"`, from `l
 asked only while the page is still the one pressed), and how many form sends the guard refused
 (`sendRefused`). Never put the answer itself on a line or span, never read it anywhere else, and
 never let any of these decide "sent" or allow another press.
+
+NS-575: when the form's POST did leave, the same line says how the site answered: `endedOn`
+(`form`, `receipt`, `other`), `answer` (`new_page`, `same_page`, `waiting`, `unread`, from
+`leverDocument`, read with the words before the click and again after) and the new document's
+`status`. A page script can forge them, within those fixed values: never trust them, never put an
+address or page text beside them, never count a send or press again on them, and never put a read
+between the last checks and the press.
 
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one

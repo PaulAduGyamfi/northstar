@@ -82,11 +82,31 @@ export type HandoffCard = {
   missing?: { labels: string[]; more: string | null };
 };
 
+// The list shows one next step. The full form and stop reason stay under Other options.
+export function handoffPrompt(card: HandoffCard): string {
+  if (card.account) {
+    if (card.kind === "code") return "Nothing was sent. Verify your account by email.";
+    if (card.kind === "person_check")
+      return "Nothing was sent. Complete the account check on the site.";
+    return ACCOUNT_WORDS.lead;
+  }
+  if (card.lead === CHECK_AFTER_SEND) {
+    return card.kind === "code"
+      ? "The site asked for an email check after Northstar pressed send."
+      : "The site asked for a human check after Northstar pressed send.";
+  }
+  if (card.kind === "answers") return "The form needs an answer.";
+  if (card.kind === "account") return "Sign in on the job site to finish.";
+  if (card.kind === "code") return "Use the code or link in your email.";
+  if (card.kind === "person_check") return "Show the job site you’re a person.";
+  if (card.checkSubmission && card.kind === "maybe_sent") return "No receipt yet.";
+  return card.reason ? stopReasonSummary(card.reason, card.diagnosticSteps) : card.title;
+}
+
 // Where Paul saves answers so the same question goes faster next time.
 export const ANSWERS_HREF = "/settings/answers";
 export const MISSING_WORDS = {
-  lead: "The form still needs answers to these:",
-  none: "Northstar has no saved answer for these. Answer them on the job site.",
+  lead: "Questions to answer",
   save: "Save answers for next time",
 } as const;
 
@@ -185,9 +205,9 @@ export const FORWARD_WORDS = {
   cancel: "Not yet",
   // Said beside the button and again before it acts: Paul may be wrong about a send.
   notSentWarning:
-    "If it did go through, this sends a second application. Check the site or your email first.",
+    "Check the site or your email before you send it again. If it did go through, this sends a second application.",
   retryAfter:
-    "Northstar will start getting it ready now. It will ask for your OK before sending. If it cannot start, it stays in line for the next pass.",
+    "Northstar will try now or at the next pass if busy. You’ll review it before it goes out.",
 } as const;
 
 // The page where Paul answers this application's questions himself (NS-341).
@@ -518,10 +538,10 @@ export function grantMessage(status: number, error: string | null): string {
 // "My account is ready" (NS-322 slice 3d-2d): what the card says, and the API's answers in words.
 export const ACCOUNT_WORDS = {
   // An account stop is also a sign-in that failed on an account that exists: words for both.
-  lead: "Nothing was sent yet. Make the account or sign in on the site, then press My account is ready.",
+  lead: "Nothing was sent. Sign in or create an account first.",
   // Northstar sealed a password before the sign-up: Paul sees it under Job site accounts, behind
   // his passkey (NS-246), so he makes the account with the one Northstar signs in with next.
-  password: "Use the password Northstar saved for it",
+  password: "View saved password",
   passwordHref: "/settings/accounts",
   button: "My account is ready",
   after: "Northstar will get it ready again and ask for your OK.",

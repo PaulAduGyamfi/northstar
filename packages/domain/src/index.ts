@@ -59,6 +59,7 @@ export * from "./follow-up.js";
 // The profile footprint checklist (NS-555, VIS-001/002).
 export * from "./footprint.js";
 export * from "./generic-package.js";
+export * from "./github-dependencies.js";
 export * from "./github-project.js";
 export * from "./google-reads-client.js";
 export * from "./greenhouse-careers.js";
@@ -138,6 +139,7 @@ export * from "./reply-need.js";
 export * from "./result.js";
 export { reusableFact } from "./reusable-fact.js";
 export * from "./school-question.js";
+export * from "./site-breaker.js";
 export * from "./skill-mentions.js";
 export * from "./stats.js";
 export * from "./step-timing.js";

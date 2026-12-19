@@ -27,3 +27,18 @@
   margin: var(--space-2) 0 0;
   overflow-wrap: anywhere;
 }
+
+/* One piece of the profile kit (NS-559): its words keep their line breaks and wrap on a phone. */
+.piece {
+  margin-top: var(--space-4);
+  min-width: 0;
+}
+
+.piece h3 {
+  margin: 0;
+}
+
+.kitText {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

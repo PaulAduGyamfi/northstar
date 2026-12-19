@@ -1,10 +1,12 @@
 import { lookup } from "node:dns/promises";
 import {
+  attributedSource,
   changedLanguage,
   changedTools,
   GitHubSnapshot,
   GitHubUsername,
   githubRepository,
+  importedSkills,
 } from "@northstar/domain";
 import { type FetchDeps, FetchRefused } from "@northstar/sources";
 import { z } from "zod";
@@ -14,6 +16,7 @@ import {
   type GitHubReadError as ReadError,
   GitHubReadFailure as ReadFailure,
 } from "./github-public.js";
+import { repositorySkills } from "./github-repository-skills.js";
 
 export type GitHubRead =
   | { ok: true; snapshot: GitHubSnapshot; cached: boolean }
@@ -25,6 +28,9 @@ const Metadata = z.object({
   stargazers_count: z.number().int().nonnegative(),
   forks_count: z.number().int().nonnegative(),
   pushed_at: z.string().datetime().nullable(),
+  default_branch: z.string().min(1).max(1024).optional().catch(undefined),
+  description: z.string().max(10000).nullable().optional().catch(undefined),
+  topics: z.array(z.string().max(100)).max(50).optional().catch(undefined),
 });
 const Author = z.object({ login: z.string() }).nullable();
 const Commit = z.object({ sha: z.string().regex(/^[a-f\d]{40}$/), author: Author });
@@ -36,6 +42,11 @@ const Details = Commit.extend({
         filename: z.string().max(1024),
         additions: z.number().int().nonnegative(),
         status: z.string().optional(),
+        patch: z
+          .string()
+          .max(128 * 1024)
+          .optional()
+          .catch(undefined),
       }),
     )
     .max(300),
@@ -116,6 +127,7 @@ export function createGitHubReader(
         .slice(0, 20)
         .map(([name, bytes]) => ({ name, bytes }));
       const commits: GitHubSnapshot["commits"] = [];
+      const imports = new Set<string>();
       let attribution: GitHubSnapshot["attribution"] = metadata.fork ? "fork" : "none";
       if (!metadata.fork && username) {
         try {
@@ -161,6 +173,13 @@ export function createGitHubReader(
               return name ? [name] : [];
             });
             const tools = files.flatMap((f) => changedTools(f.filename, f.additions));
+            for (const file of files) {
+              if (!file.patch || !attributedSource(file.filename, file.additions)) continue;
+              for (const name of importedSkills(file.filename, file.patch)) {
+                tools.push(name);
+                imports.add(name);
+              }
+            }
             if (kind === "pull" && !used.length && !tools.length) continue;
             commits.push({
               sha: commit.sha,
@@ -172,11 +191,21 @@ export function createGitHubReader(
         } catch {
           attribution = "unavailable";
           commits.length = 0;
+          imports.clear();
         }
       }
       // An unrelated selection must not replace earlier project evidence.
       if (milestone && attribution !== "matched")
         return { ok: false, reason: attribution === "unavailable" ? "github_response" : "invalid" };
+      const discovery = metadata.fork
+        ? {}
+        : await repositorySkills(
+            metadata,
+            languages,
+            imports,
+            (path) => request(canonicalPath + path),
+            () => now() - started < 19000,
+          );
       const snapshot = GitHubSnapshot.parse({
         repositoryUrl: canonical.url,
         username: username?.toLowerCase() ?? null,
@@ -187,6 +216,7 @@ export function createGitHubReader(
         languages,
         commits,
         attribution,
+        ...discovery,
       });
       return { ok: true, snapshot, cached: false };
     } catch (error) {

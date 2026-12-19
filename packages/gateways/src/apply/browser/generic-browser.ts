@@ -69,7 +69,13 @@ import {
 import { invalidKinds, readInvalid } from "./form-validity.js";
 import { checkGenericCollected, collectGenericPage } from "./generic-collect.js";
 import { collectApplyEntries, nextApplyEntry, sameApplyEntry } from "./generic-entry.js";
-import { checkAnswered, leverCheckAnswered } from "./lever-check.js";
+import {
+  checkAnswered,
+  documentOf,
+  leverCheckAnswered,
+  leverDocument,
+  sendAnswer,
+} from "./lever-check.js";
 import {
   leverPickPlace,
   leverPlaceBox,
@@ -429,6 +435,8 @@ const PLACE_POLL_MS = 250;
 // the place is typed a key at a time, about as fast as a person types.
 const LEVER_TYPE_DELAY_MS = 60;
 
+// A read after the press that didn't come back in time (NS-575).
+const LATE = Symbol("late");
 // How long the read of Lever's check field may take after the press (NS-569).
 const CHECK_READ_MS = 2000;
 
@@ -1184,6 +1192,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       };
       let submit: ReturnType<DriverPage["locator"]>;
       let wordsBefore: string;
+      // NS-575: which document is about to be pressed (read with the words before the click).
+      let pressedDocument: ReturnType<typeof documentOf> = null;
       try {
         guard();
         if (form === null) {
@@ -1374,6 +1384,11 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         stage = "words_before";
         guard();
         wordsBefore = shownWords(await page.evaluate(readShownWords, null));
+        // NS-575: which document this is, to tell afterwards whether the site answered with a new
+        // one. Read here, so every check before the press still runs after it. A page that can't
+        // say leaves the answer unread.
+        if (hosted && host === LEVER_HOST)
+          pressedDocument = documentOf(await page.evaluate(leverDocument, null).catch(() => null));
         stage = "before_click";
         guard();
         await beforeClick?.();
@@ -1599,17 +1614,29 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         // values. A diagnostic only: it never decides "sent" and never allows another press.
         if (hosted && host === LEVER_HOST) {
           let answered: boolean | "unread" = "unread";
-          // Only the page that was pressed is asked: any other page reads as "unread".
-          if (!posted && !closed && !stopped && page.url() === clickedAt) {
-            const read = page.evaluate(leverCheckAnswered, null).catch(() => null);
-            // A page that no longer answers must not hold the ending up.
+          // A page that no longer answers must not hold the ending up.
+          const soon = async (read: Promise<unknown>): Promise<unknown> => {
             let timer: ReturnType<typeof setTimeout> | undefined;
-            const late = new Promise<null>((done) => {
-              timer = setTimeout(done, CHECK_READ_MS, null);
+            const late = new Promise<typeof LATE>((done) => {
+              timer = setTimeout(done, CHECK_READ_MS, LATE);
             });
-            answered = checkAnswered(await Promise.race([read, late]));
+            const first = await Promise.race([read.catch(() => null), late]);
             clearTimeout(timer);
-          }
+            return first;
+          };
+          const at = page.url();
+          // Only the page that was pressed is asked: any other page reads as "unread".
+          if (!posted && !closed && !stopped && at === clickedAt)
+            answered = checkAnswered(await soon(page.evaluate(leverCheckAnswered, null)));
+          // NS-575: when the form did go out, how the site answered: where the page ended, and
+          // whether it shows a new document since the press, with that document's status. Fixed
+          // values only, never an address or page text; they never decide "sent" (ADR-0088).
+          const endedOn =
+            at === clickedAt ? "form" : entry && hostedReceiptPath(entry, at) ? "receipt" : "other";
+          // A read the page holds back (it may still be loading the answer) is "waiting".
+          const read =
+            posted && !closed && !stopped ? await soon(page.evaluate(leverDocument, null)) : null;
+          const now = read === LATE ? "waiting" : documentOf(read);
           console.log(
             JSON.stringify({
               msg: "Lever post-click form",
@@ -1617,6 +1644,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
               checkAsked,
               checkAnswered: answered,
               sendRefused,
+              ...(posted ? sendAnswer(endedOn, pressedDocument, now) : {}),
             }),
           );
         }
