@@ -253,30 +253,51 @@ describe("mergeRecords", () => {
 });
 
 describe("withOutreachChannel (NS-538 slice 4c-2)", () => {
-  const record = (company: string, channel: FunnelRecord["channel"]): FunnelRecord => ({
+  const applied = new Date("2026-12-01T00:00:00.000Z");
+  const record = (
+    company: string,
+    channel: FunnelRecord["channel"],
+    role: string | null = "Backend Engineer",
+    appliedAt = applied,
+  ): FunnelRecord => ({
     company,
-    role: "Backend Engineer",
-    appliedAt: new Date("2026-12-01T00:00:00.000Z"),
+    role,
+    appliedAt,
     stage: "applied",
     outcome: "open",
     outcomeAt: null,
     channel,
     source: "gmail",
   });
+  const reached = [{ company: "Initech", role: "Backend Engineer", startedAt: applied }];
 
-  it("counts a record with no channel at a company Paul reached out at as outreach", () => {
+  it("counts the record of an application Paul reached out about as outreach", () => {
     expect(
-      withOutreachChannel([record("Initech, Inc.", null), record("Globex", null)], ["Initech"]).map(
-        (r) => r.channel,
-      ),
-    ).toEqual(["outreach", null]);
+      withOutreachChannel(
+        [record("Initech, Inc.", null), record("Initech", null, null), record("Globex", null)],
+        reached,
+      ).map((r) => r.channel),
+    ).toEqual(["outreach", "outreach", null]);
+  });
+
+  it("leaves another role, or an application far apart in time, at the same company", () => {
+    const later = new Date("2027-06-01T00:00:00.000Z");
+    expect(
+      withOutreachChannel(
+        [
+          record("Initech", null, "Data Analyst"),
+          record("Initech", null, "Backend Engineer", later),
+        ],
+        reached,
+      ).map((r) => r.channel),
+    ).toEqual([null, null]);
   });
 
   it("keeps a channel the tracker or Gmail already gives", () => {
     expect(
       withOutreachChannel(
         [record("Initech", "referral"), record("Initech", "recruiter_inbound")],
-        ["Initech"],
+        reached,
       ).map((r) => r.channel),
     ).toEqual(["referral", "recruiter_inbound"]);
   });

@@ -81,10 +81,12 @@ diagnostics.
    Built in 4b-4: the application page's "Draft a note" per person (`outreach-people.tsx`), shown
    only while drafting is on, the person hasn't opted out and the application is open; its answer
    in words (`draftWords`) with a link to the note in To approve.
-   Built in 4c-2: the `outreach` channel in search diagnostics. `readOutreachCompanies` names the
-   companies where a note went into Gmail drafts or an outcome was recorded, and
-   `withOutreachChannel` (packages/funnel) counts a record there with no channel as `outreach`
-   (the tracker's or Gmail's channel wins).
+   Built in 4c-2: the `outreach` channel in search diagnostics. `readOutreachCompanies` gives the
+   applications where a note went into Gmail drafts or an outcome was recorded, and
+   `withOutreachChannel` (packages/funnel) counts a record matching one (same company, same role
+   or none, within 14 days, as `mergeRecords` matches) with no channel as `outreach`; the
+   tracker's or Gmail's channel wins. Only the channel table counts it: the cold-apply check
+   reads the records untagged, since tagging only outreach would bias its share.
    Originally: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
 

@@ -2,13 +2,21 @@ import type { CandidateId } from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 
-// The companies Paul reached out at (NS-538 slice 4c-2, DX-013), for search diagnostics' `outreach`
-// channel: an application of his with a person he picked whose note went into his Gmail drafts (a
-// draft record for Paul's approval of it), or about whom he recorded what came of it. Read-only.
-// Company names stay in the API, which counts records by them; never in an event, span or log.
-export async function readOutreachCompanies(db: Db, candidateId: CandidateId): Promise<string[]> {
+// The applications Paul reached out about (NS-538 slice 4c-2, DX-013), for search diagnostics'
+// `outreach` channel: one of his applications with a person he picked whose note went into his
+// Gmail drafts (a draft record for Paul's approval of it), or about whom he recorded what came of
+// it. A draft is not a sent email (Gmail drafts never send), but counting only recorded outcomes
+// would miss every note with no answer. Forget deletes the person, and with them this record.
+// Read-only. Company names and job titles stay in the API, which counts records by them; never in
+// an event, span or log.
+export type ReachedOut = { company: string; role: string | null; startedAt: Date };
+
+export async function readOutreachCompanies(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<ReachedOut[]> {
   const result = (await db.execute(sql`
-    select distinct c.name
+    select distinct a.id, c.name, j.title, a.created_at
     from outreach_target t
     join application a on a.id = t.application_id and a.candidate_id = t.candidate_id
     join job j on j.id = a.job_id and j.candidate_id = t.candidate_id
@@ -31,7 +39,13 @@ export async function readOutreachCompanies(db: Db, candidateId: CandidateId): P
             and e.payload->>'targetId' = t.id::text
         )
       )
-    order by c.name
-  `)) as unknown as { rows: { name: string }[] };
-  return result.rows.map((r) => r.name);
+    order by a.created_at, a.id
+  `)) as unknown as {
+    rows: { id: string; name: string; title: string | null; created_at: string | Date }[];
+  };
+  return result.rows.map((r) => ({
+    company: r.name,
+    role: r.title,
+    startedAt: new Date(r.created_at),
+  }));
 }

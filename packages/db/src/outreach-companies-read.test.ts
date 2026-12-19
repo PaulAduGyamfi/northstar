@@ -14,6 +14,10 @@ import { createTestDb, seedApplication, setGateClock } from "./test/pglite.js";
 // addresses only.
 
 const T0 = new Date("2026-12-19T06:00:00.000Z");
+// The application's company, job title and start, as the reader gives them.
+const reached = () => [
+  { company: "Example Corp", role: "Backend Engineer", startedAt: expect.any(Date) },
+];
 
 let db: Db;
 let close: () => Promise<void>;
@@ -45,8 +49,8 @@ async function target(): Promise<string> {
   return added.id;
 }
 
-// A note Paul approved and the writer put in his Gmail drafts.
-async function written(targetId: string): Promise<void> {
+// A note Paul approved; `write` also has the writer put it in his Gmail drafts.
+async function written(targetId: string, write = true): Promise<void> {
   const filed = await fileOutreachDraft(db, {
     candidateId,
     note: {
@@ -67,7 +71,7 @@ async function written(targetId: string): Promise<void> {
   if (!result?.ok) throw new Error("not decided");
   const decisionId = result.value.decisionId;
   await claimOutreachDraft(db, candidateId, decisionId);
-  await recordDraft(db, candidateId, decisionId, "18c3f0a2b4d6bb01", "outreach");
+  if (write) await recordDraft(db, candidateId, decisionId, "18c3f0a2b4d6bb01", "outreach");
 }
 
 describe("readOutreachCompanies (NS-538 slice 4c-2)", () => {
@@ -75,7 +79,7 @@ describe("readOutreachCompanies (NS-538 slice 4c-2)", () => {
     const id = await target();
     const before = await readOutreachCompanies(db, candidateId);
     await written(id);
-    expect([before, await readOutreachCompanies(db, candidateId)]).toEqual([[], ["Example Corp"]]);
+    expect([before, await readOutreachCompanies(db, candidateId)]).toEqual([[], reached()]);
   });
 
   it("names a company where Paul recorded what came of writing to someone", async () => {
@@ -94,7 +98,12 @@ describe("readOutreachCompanies (NS-538 slice 4c-2)", () => {
       idempotencyKey: `outreach.outcome:${id}:replied`,
       occurredAt: new Date(),
     });
-    expect(await readOutreachCompanies(db, candidateId)).toEqual(["Example Corp"]);
+    expect(await readOutreachCompanies(db, candidateId)).toEqual(reached());
+  });
+
+  it("leaves out a note Paul approved that isn't in his Gmail drafts yet", async () => {
+    await written(await target(), false);
+    expect(await readOutreachCompanies(db, candidateId)).toEqual([]);
   });
 
   it("leaves out a person only picked, and a forgotten one, and another candidate's", async () => {

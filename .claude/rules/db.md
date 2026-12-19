@@ -1087,9 +1087,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`outreach-draft-read.ts`, slice 4b-3, read-only) gives what a note is drafted from: the
   candidate's own target, whether it opted out, whether its application ended, and its job's title,
   company and posting text (untrusted). `readOutreachCompanies` (`outreach-companies-read.ts`,
-  slice 4c-2, read-only) names the companies Paul reached out at, for search diagnostics'
-  `outreach` channel: an application with a person whose note has a Gmail draft record, or with a
-  recorded `outreach.outcome`. The names stay in the API; never in an event, span or log. Notes use the reply
+  slice 4c-2, read-only) gives each application Paul reached out about (its company, job title and
+  start), for search diagnostics' `outreach` channel: one with a person whose note has a Gmail draft
+  record, or with a recorded `outreach.outcome`. Forget removes it. The names stay in the API;
+  never in an event, span or log. Notes use the reply
   writer's ledger tables, keyed by the decision, through
   `outreach-ledger.ts`: `claimOutreachDraft` answers `unknown` (taking no claim) while any lapsed
   attempt is in doubt, that is neither marked `outreach.draft_not_written` (`markNothingWritten`,

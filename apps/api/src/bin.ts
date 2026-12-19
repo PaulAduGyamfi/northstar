@@ -890,15 +890,17 @@ try {
         readManualRows(db, owner),
         latestFactsCheck(db, owner),
         readBaselines(),
-        // NS-538 slice 4c-2: records at a company Paul reached out at count as `outreach`.
+        // NS-538 slice 4c-2: records of an application Paul reached out about count as
+        // `outreach` in the channel table.
         readOutreachCompanies(db, owner),
       ]);
       const { records } = mergeRecords(gmailRecords(messages, now), manual);
       return buildDiagnostics(
-        withOutreachChannel(records, outreachCompanies),
+        records,
         baselines,
         facts,
         now,
+        withOutreachChannel(records, outreachCompanies),
       );
     },
   });
