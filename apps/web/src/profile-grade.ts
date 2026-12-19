@@ -69,11 +69,24 @@ export function listWords(items: readonly string[]): string {
 const onProfiles = (profiles: readonly Profile[]) =>
   profiles.length ? ` on ${listWords(profiles.map((p) => PROFILE_WORDS[p]))}` : "";
 
-// The projects a repo-level fix names: "ledger-tools", or "3 projects: a, b and c".
-const projects = (count: number, subjects: readonly string[]) =>
-  count === 1 && subjects.length === 1
-    ? (subjects[0] as string)
-    : `${count} projects${subjects.length ? `: ${listWords(subjects)}` : ""}`;
+// The projects a repo-level fix names: "ledger-tools", "1 project", "3 projects: a, b and c",
+// or, when the grade kept only some of the names, "12 projects, including a, b and c".
+export function projects(count: number, subjects: readonly string[]): string {
+  if (subjects.length === 0) return count === 1 ? "1 project" : `${count} projects`;
+  if (count === 1) return subjects[0] as string;
+  const names = listWords(subjects);
+  return count > subjects.length
+    ? `${count} projects, including ${names}`
+    : `${count} projects: ${names}`;
+}
+
+// The grade names at most this many subjects (the domain's MAX_FIX_SUBJECTS): a full list may
+// be cut short.
+const MAX_NAMED = 10;
+
+// "at Acme and Initech", or nothing when no employer is named.
+const atEmployers = (subjects: readonly string[]) =>
+  subjects.length ? ` at ${listWords(subjects)}` : "";
 
 type Finding = z.infer<typeof FindingFix>;
 
@@ -81,10 +94,12 @@ type Finding = z.infer<typeof FindingFix>;
 const FINDING_WORDS: Record<string, (f: Finding) => string> = {
   site_not_https: () => "Make your website use a secure https address.",
   site_no_title: () => "Give your website's home page a title.",
-  site_no_description: () => "Add a short summary to your website's home page.",
-  site_no_open_graph: () => "Add a link preview, so shared links show your name and a picture.",
+  site_no_description: () => "Add the short summary that search sites show for your website.",
+  site_no_open_graph: () =>
+    "Add a link preview title and summary, so shared links show who you are.",
   site_no_person_schema: () => "Add a short hidden note that tells search sites who you are.",
-  site_no_profile_links: () => "Link your GitHub and LinkedIn from your website.",
+  site_no_profile_links: () =>
+    "Add your GitHub and LinkedIn links to the hidden note that tells search sites who you are.",
   site_no_contact: () => "Add a way to contact you on your website.",
   site_no_resume_link: () => "Link your resume from your website.",
   github_no_bio: () => "Add a short bio to your GitHub profile.",
@@ -101,10 +116,15 @@ const FINDING_WORDS: Record<string, (f: Finding) => string> = {
   linkedin_few_skills: () => "List more skills on your LinkedIn profile.",
   employer_mismatch: (f) =>
     `Make the company names${onProfiles(f.profiles)} match your past jobs${f.subjects.length ? `: ${listWords(f.subjects)}` : ""}.`,
-  title_mismatch: (f) => `Make your job titles${onProfiles(f.profiles)} match your past jobs.`,
-  date_mismatch: (f) => `Make your job dates${onProfiles(f.profiles)} match your past jobs.`,
+  title_mismatch: (f) =>
+    `Make your job titles${atEmployers(f.subjects)}${onProfiles(f.profiles)} match your past jobs.`,
+  date_mismatch: (f) =>
+    `Make your job dates${atEmployers(f.subjects)}${onProfiles(f.profiles)} match your past jobs.`,
+  // `count` counts a keyword once per profile, so the words go by the keywords named.
   missing_keyword: (f) =>
-    `Mention ${listWords(f.subjects) || "the skills jobs ask for"}${onProfiles(f.profiles)}. Jobs you match ask for ${f.count === 1 ? "it" : "them"}.`,
+    f.subjects.length === 0
+      ? `Mention the skills jobs ask for${onProfiles(f.profiles)}.`
+      : `Mention ${f.subjects.length >= MAX_NAMED ? "skills such as " : ""}${listWords(f.subjects)}${onProfiles(f.profiles)}. Jobs you match ask for ${f.subjects.length === 1 ? "it" : "them"}.`,
 };
 
 type Check = z.infer<typeof CheckFix>;
@@ -113,14 +133,18 @@ type Check = z.infer<typeof CheckFix>;
 function checkWords(fix: Check): string {
   switch (fix.source) {
     case "github":
+      // GitHub found no such account, or keeps it hidden.
       if (fix.outcome === "not_public")
-        return "Make your GitHub projects public, then check again.";
+        return "Northstar couldn't find that GitHub name. Check the spelling, then check again.";
+      // GitHub's own limit or Northstar's hourly one: an hour is enough for either.
       if (fix.outcome === "rate_limit")
-        return "GitHub asked Northstar to wait. Check again in an hour.";
+        return "Wait an hour, then check your GitHub profile again.";
       return fix.outcome ? "Check your GitHub profile again." : "Check your GitHub profile.";
     case "site":
       if (fix.outcome === "terms" || fix.outcome === "robots_disallow")
         return "Your website asks not to be read. Allow it, then check again.";
+      if (fix.outcome === "invalid")
+        return "Northstar couldn't use that website address. Check it, then try again.";
       return fix.outcome ? "Check your website again." : "Check your website.";
     case "linkedin":
       if (fix.outcome === "invalid") return "Upload your LinkedIn data file again.";
@@ -144,7 +168,8 @@ export function fixWords(fix: GradeFixView): string | null {
 
 // What a fix is worth: a finding's points are sure; a check may turn up gaps of its own.
 export function impactWords(fix: GradeFixView): string {
-  return fix.kind === "check" ? `Up to +${fix.impact}` : `+${fix.impact}`;
+  const points = `+${fix.impact} ${fix.impact === 1 ? "point" : "points"}`;
+  return fix.kind === "check" ? `Up to ${points}` : points;
 }
 
 // The headline: "72 out of 100, a C".

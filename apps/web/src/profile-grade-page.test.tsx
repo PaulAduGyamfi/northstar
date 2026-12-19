@@ -72,9 +72,9 @@ it("shows the score, each part with its weight, and the fixes with their gains",
     "21 of 25",
     "Fits the jobs you want",
     "Check your profiles against the jobs you match.",
-    "Up to +20",
+    "Up to +20 points",
     "Add a short bio to your GitHub profile.",
-    "+2",
+    ">+2 points<",
   ]) {
     expect(page).toContain(words);
   }

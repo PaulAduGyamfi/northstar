@@ -60,15 +60,53 @@ describe("profile grade words", () => {
     expect(fixWords(finding("made_up_code"))).toBeNull();
   });
 
-  it("names one project, or how many and which", () => {
+  it("names one project, or how many and which, and says when the list is cut short", () => {
     expect([
       fixWords(finding("github_repo_no_license", { subjects: ["ledger-tools"] })),
       fixWords(finding("github_repo_stale", { count: 3, subjects: ["a", "b", "c"] })),
       fixWords(finding("github_repo_no_topics", { count: 12, subjects: [] })),
+      fixWords(finding("github_repo_no_description", { count: 1, subjects: [] })),
+      fixWords(finding("github_repo_stale", { count: 12, subjects: ["a", "b"] })),
     ]).toEqual([
       "Add a license to ledger-tools.",
       "Update or archive 3 projects: a, b and c.",
       "Add topics to 12 projects.",
+      "Add a description to 1 project.",
+      "Update or archive 12 projects, including a and b.",
+    ]);
+  });
+
+  it("names the employer a title or date differs at", () => {
+    expect(
+      fixWords(
+        finding("title_mismatch", {
+          source: "consistency",
+          subjects: ["Acme"],
+          profiles: ["linkedin"],
+        }),
+      ),
+    ).toBe("Make your job titles at Acme on LinkedIn match your past jobs.");
+  });
+
+  it("says it for one keyword missing from two profiles, and such as for a cut list", () => {
+    const keyword = (subjects: string[], count: number) =>
+      fixWords(
+        finding("missing_keyword", {
+          source: "keywords",
+          count,
+          subjects,
+          profiles: ["resume", "site"],
+        }),
+      );
+    expect([
+      keyword(["Kubernetes"], 2),
+      keyword(
+        Array.from({ length: 10 }, (_, i) => `k${i}`),
+        30,
+      )?.startsWith("Mention skills such as k0"),
+    ]).toEqual([
+      "Mention Kubernetes on your resume and your website. Jobs you match ask for it.",
+      true,
     ]);
   });
 
@@ -96,12 +134,14 @@ describe("profile grade words", () => {
       fixWords(check("consistency", "no_record")),
       impactWords(check("github", null)),
       impactWords(finding("github_no_bio")),
+      impactWords(finding("github_repo_no_topics", { impact: 1 })),
     ]).toEqual([
       "Check your GitHub profile.",
-      "Make your GitHub projects public, then check again.",
+      "Northstar couldn't find that GitHub name. Check the spelling, then check again.",
       "Add your past jobs, then check your profiles agree.",
-      "Up to +31",
-      "+2",
+      "Up to +31 points",
+      "+2 points",
+      "+1 point",
     ]);
   });
 

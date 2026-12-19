@@ -75,12 +75,13 @@ export default async function ProfileGradePage() {
         {view !== null ? (
           <section aria-labelledby="grade-fixes">
             <SectionHeader id="grade-fixes">What to fix first</SectionHeader>
-            {fixes.length === 0 ? (
+            {view.fixes.length === 0 ? (
               <p>Nothing to fix. Northstar found no gaps in its last checks.</p>
             ) : (
               <RowList label="Fixes, largest gain first">
+                {/* The grade sends one fix per source and code, so the pair is a unique key. */}
                 {fixes.map(({ fix, words }) => (
-                  <li key={fix.kind === "check" ? `check-${fix.source}` : fix.code}>
+                  <li key={`${fix.source}-${fix.kind === "check" ? "check" : fix.code}`}>
                     <ListRow
                       title={words}
                       trailing={<span className="badge">{impactWords(fix)}</span>}
