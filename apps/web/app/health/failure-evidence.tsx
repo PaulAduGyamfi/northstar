@@ -1,17 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
+import { apiFetch } from "../../src/client-fetch";
 import {
   EVIDENCE_BUSY,
   EVIDENCE_BUTTON,
   EVIDENCE_INTRO,
   EVIDENCE_TITLE,
+  evidenceErrorWords,
   evidenceFileName,
   evidenceSavedWords,
   fetchEvidence,
 } from "../../src/failure-evidence";
-import { REACH_FAILED } from "../../src/plain-words";
 
 // Status's "Help with applications that stopped" (NS-550 slice 2, ADR-0089). The file is made only
 // on Paul's click, into a blob: URL in this component that is revoked right after the click; never
@@ -39,8 +39,7 @@ export function FailureEvidence() {
       setTimeout(() => URL.revokeObjectURL(url), 0);
       setMessage(evidenceSavedWords(result.items, result.days));
     } catch (caught) {
-      // A timed-out export may still have been recorded, so it says it may have gone through.
-      setMessage(isTimeout(caught) ? TIMED_OUT_MESSAGE : REACH_FAILED);
+      setMessage(evidenceErrorWords(caught));
     } finally {
       setBusy(false);
     }

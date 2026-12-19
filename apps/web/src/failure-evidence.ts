@@ -3,6 +3,9 @@
 // Paul find out why applications stop. The file holds codes, counts, hashes and times only; the
 // page never shows its contents, keeps no copy and never puts it in storage.
 
+import { isTimeout, TIMED_OUT_MESSAGE } from "./client-fetch";
+import { REACH_FAILED } from "./plain-words";
+
 export const EVIDENCE_TITLE = "Help with applications that stopped";
 
 export const EVIDENCE_INTRO = [
@@ -62,6 +65,12 @@ export async function fetchEvidence(
     return { ok: false, message: NOT_NOW };
   }
   return { ok: true, text, items: b.items.length, days: b.window.days };
+}
+
+// What the page says when the request threw: a timed-out POST may still have written its activity
+// line, so it says it may have gone through (TIMED_OUT_MESSAGE); anything else couldn't reach it.
+export function evidenceErrorWords(caught: unknown): string {
+  return isTimeout(caught) ? TIMED_OUT_MESSAGE : REACH_FAILED;
 }
 
 // What the page says once the file is saved.

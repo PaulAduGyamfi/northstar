@@ -502,10 +502,10 @@ link to check the application or fix a setting first. The icons act on that item
 If someone is helping you work out why applications stop, open **Status**, then **Help with
 applications that stopped**, and choose **Download failure evidence**. The file covers the last
 30 days. For each stopped application it lists the job site's kind, the reason code, the steps
-reached, whether submit was pressed, how you finished it and when, with totals for each reason and
-kind of site. Each application is named by a scrambled code that only your own Northstar can
-match. Where Northstar took a picture of the page, the file holds only a fingerprint of it (a
-hash), never the picture.
+reached, whether submit was pressed, how you finished it, and when it started and stopped, with
+totals for each reason and kind of site. Each application is named by a scrambled code that only
+your own Northstar can match. Where Northstar took a picture of the page, the file holds only a
+fingerprint of it (a hash), never the picture.
 
 It never holds your answers, files, contact details, links, job or employer names, or the
 pictures Northstar took of the page. Northstar keeps no copy, only a line in your activity

@@ -103,7 +103,8 @@ The reader never **selects** those columns. Leaving them out at the end is not e
   candidate. The extension's token never opens it.
   - It returns the bundle as JSON.
   - It's a POST, not a GET, because exporting writes one event.
-- Slice 2 adds a **Download failure evidence** button on Status → "Needs your attention". It
+- Slice 2 adds a **Download failure evidence** button on Status, in its own folded card "Help
+  with applications that stopped" (see the slice 2 plan for why not "Needs your attention"). It
   saves the JSON as `northstar-failure-evidence-<date>.json`.
 - Paul hands the file to the engineer himself. Northstar never sends it anywhere.
 

@@ -2,12 +2,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { FailureEvidence } from "../app/health/failure-evidence";
+import { TIMED_OUT_MESSAGE } from "./client-fetch";
 import {
   EVIDENCE_BUTTON,
+  evidenceErrorWords,
   evidenceFileName,
   evidenceSavedWords,
   fetchEvidence,
 } from "./failure-evidence";
+import { REACH_FAILED } from "./plain-words";
 
 // Status's failure-evidence download (NS-550 slice 2): the request, the check before saving, the
 // file's name and the words. Synthetic bundles only.
@@ -50,8 +53,16 @@ describe("fetchEvidence (NS-550)", () => {
       fetchEvidence(fake(503, '{"error":"unavailable"}').post),
       fetchEvidence(fake(200, "not json").post),
       fetchEvidence(fake(200, JSON.stringify({ ...BUNDLE, format: "something-else" })).post),
+      fetchEvidence(fake(200, JSON.stringify({ ...BUNDLE, items: "x" })).post),
+      fetchEvidence(fake(200, JSON.stringify({ ...BUNDLE, window: undefined })).post),
+      fetchEvidence(fake(200, JSON.stringify({ ...BUNDLE, window: { days: "30" } })).post),
+      fetchEvidence(fake(200, "null").post),
     ]);
-    expect(results.map((r) => r.ok)).toEqual([false, false, false]);
+    const notNow = {
+      ok: false,
+      message: "The file can't be made right now. Nothing is lost. Try again in a minute.",
+    };
+    expect(results).toEqual([notNow, notNow, notNow, notNow, notNow, notNow, notNow]);
   });
 });
 
@@ -74,7 +85,14 @@ describe("the file and its words (NS-550)", () => {
     ]);
   });
 
-  it("shows the card folded with its button and fetches nothing until clicked", () => {
+  it("says a timed-out export may have gone through, and anything else couldn't reach it", () => {
+    expect([
+      evidenceErrorWords(new DOMException("slow", "TimeoutError")),
+      evidenceErrorWords(new TypeError("Failed to fetch")),
+    ]).toEqual([TIMED_OUT_MESSAGE, REACH_FAILED]);
+  });
+
+  it("shows the card folded with its button, and the button isn't the page's main one", () => {
     const html = renderToStaticMarkup(createElement(FailureEvidence));
     expect([
       html.includes("<details"),
