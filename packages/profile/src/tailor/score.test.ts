@@ -49,6 +49,21 @@ describe("preSendScore", () => {
   });
 });
 
+describe("preSendScore keyword aliases (NS-566, TLR-004)", () => {
+  it("covers a requirement that spells a known skill another way, and nothing else", () => {
+    const spelled = {
+      ...job,
+      requirements: ["PostgreSQL in production", "Kubernetes"],
+      niceToHaves: ["Golang services"],
+    };
+    expect(preSendScore({ master, job: spelled, rendered, reparsed: rendered }).keywords).toEqual({
+      covered: 2,
+      total: 3,
+      missing: ["Kubernetes"],
+    });
+  });
+});
+
 describe("atsParseCheck", () => {
   it("fails when the re-parse loses a section header", () => {
     const reparsed = rendered.replace("SKILLS\n", "");

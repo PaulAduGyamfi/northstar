@@ -1,3 +1,4 @@
+import { namesSpellingOf, sameStackTerm } from "../stack-aliases.js";
 import { normalize } from "../validate.js";
 import { headersIn } from "./render.js";
 import { mentions } from "./terms.js";
@@ -31,14 +32,22 @@ function titleMatch(title: string | null, rendered: string): TitleMatch {
   return significant(title).some((w) => words.has(w)) ? "partial" : "none";
 }
 
+// True when `text` names the term, or (NS-566) another spelling of it from `STACK_ALIASES`.
+function namesTerm(text: string, term: string): boolean {
+  if (mentions(text, term)) return true;
+  const group = sameStackTerm(term);
+  return group !== null && namesSpellingOf(normalize(text), group);
+}
+
 // A requirement is covered when a term the profile knows (a master skill or an atom's `how`)
-// appears both in the requirement and in the rendered resume. Requirements, not single words,
-// are counted (spec, open questions).
+// appears both in the requirement and in the rendered resume, in any of its spellings (a resume's
+// "Postgres" covers a requirement's "PostgreSQL"). Requirements, not single words, are counted
+// (spec, open questions).
 function keywordCoverage(master: MasterResume, job: TailorJob, rendered: string): KeywordCoverage {
   const vocabulary = [...master.skills, ...master.atoms.flatMap((a) => a.how)];
   const all = [...job.requirements, ...job.niceToHaves];
   const missing = all.filter(
-    (r) => !vocabulary.some((t) => mentions(r, t) && mentions(rendered, t)),
+    (r) => !vocabulary.some((t) => namesTerm(r, t) && namesTerm(rendered, t)),
   );
   return { covered: all.length - missing.length, total: all.length, missing };
 }
