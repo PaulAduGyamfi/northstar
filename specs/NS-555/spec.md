@@ -34,7 +34,8 @@ its own route.
     page take any public host name.
   - `footprintLinkProblem` and `footprintRows` are pure code. `footprintRows` gives the rows in
     priority order, with every site you haven't touched counted as `missing`.
-- **Storage (migration 0195).** A new table, `profile_footprint`:
+- **Storage (a new migration, number given by the orchestrator once the lane is free).** A new
+  table, `profile_footprint`:
   - append-only (`approval_reject_change` triggers);
   - one row per change, holding `candidate_id`, site, status and link;
   - the newest row per candidate and site is current;
@@ -108,11 +109,12 @@ its own route.
      - the "Google Knowledge Panel" entry, which belongs to VIS-004.
 2. **One priority order, not one per target role.** Northstar's target roles are software
    engineering, and the requirement lists those sites. Ranking per role is a follow-up.
-3. **A new table (migration 0195), not events.** A link is the candidate's personal data, and
-   events never carry personal text. The migration lane was free: NS-554 adds no migration.
-4. **Two pull requests to stay near 300 lines.**
-   - Part 1: domain, migration, db and API.
-   - Part 2: the web page.
+3. **A new table, not events.** A link is the candidate's personal data, and events never carry
+   personal text. The migration waits for the lane (agent 1 holds 0195 for NS-552); the
+   orchestrator gives the next number.
+4. **One pull request, over ~300 lines.** The domain, API and page were built first, while the
+   migration waited; the table, its writer and the API's wiring land with the migration in the
+   same PR, so no half of the checklist ships without storage.
 
 ## Open questions
 
