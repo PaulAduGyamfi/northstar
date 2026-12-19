@@ -62,9 +62,16 @@ Update this file after every release or account change. Mark a live item complet
 - [x] Draft [LinkedIn and X posts, follow-up, pilot invitation and rollout](launch.md). Render a captioned 26-second 1080p tour. The video and private dashboard stay outside the public repository.
 - [x] Run the landing test suite with system Chromium. All 14 Node tests and 17 Playwright tests passed. The production build and personal-data scan passed.
 
+### Website policy review preparation · December 19, 2026
+
+- [x] Confirmed the operator is an individual in New York and removal stays manual for now. No automatic expiry or data changes were introduced.
+- [x] Compared the live policies, signup, confirmation and demo with their data flows. The production contact works with JavaScript. Cloudflare hides it when scripts are disabled.
+- [x] Prepared [review questions and a manual removal procedure](policy-review.md) along with revised policy, form, FAQ and email drafts. Publication and external review remain pending.
+- [x] Passed 14 Node tests and 28 browser tests. Checked a local production build at four widths with and without JavaScript. A synthetic removal exercise preserved unrelated entries and confirmed that a removed address can be entered again.
+
 ## Remaining work in priority order
 
-- [ ] **Legal review** — Confirm the site operator, data retention, contact, terms and privacy wording with an appropriate reviewer. The technical checks do not establish legal compliance.
+- [ ] **Legal review** — Have a qualified reviewer confirm operator disclosures, markets, retention and removal, contact details, email classification, terms and privacy wording. Resolve the [open questions](policy-review.md#questions-for-the-reviewer) and record the outcome privately.
 - [ ] **Search Console** — Verify ownership of the domain in Google Search Console, submit the sitemap and check indexing after a crawl. Keep all existing website and mail records.
 - [ ] **Measurement** — Decide whether to run the optional study. Set the goal, sample size and end date before enabling it. Review the separate counter table, test the invitation and check `npm run dashboard -- --study`. No experiment is collecting data today.
 - [ ] **Early access** — Confirm the onboarding destination, support capacity and removal process. Implement approved batches with suppression and duplicate protection before automating invitations. No invitations have been sent.

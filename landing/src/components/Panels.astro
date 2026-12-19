@@ -29,7 +29,7 @@ import PolicyLinks from './PolicyLinks.astro';
     <form data-preview={!Astro.site ? 'true' : 'false'} method="post" action="/api/waitlist">
       <p>
         {Astro.site
-          ? 'Join the waitlist and we’ll email you when Northstar is ready for you.'
+          ? 'Use your own email for confirmation and early access updates. You can leave the waitlist at any time.'
           : 'Local preview. Use a sample email to try the waitlist.'}
       </p>
       <label class="visually-hidden" for="email">

@@ -138,11 +138,15 @@ test("only the new insert schedules one private confirmation without waiting for
   const message = JSON.parse(options.body);
   assert.deepEqual(message.to, [{ email: address }]);
   assert.deepEqual(message.sender, { email: mail.env.WAITLIST_FROM_EMAIL, name: "Northstar" });
+  assert.deepEqual(message.replyTo, message.sender);
   assert.match(message.headers.idempotencyKey, /^[0-9a-f-]{36}$/);
   assert.match(message.subject, /Northstar waitlist/);
   for (const part of [message.htmlContent, message.textContent]) {
     assert.doesNotMatch(part, /#demo|try (the )?demo/i);
     assert.ok(part.includes("early access"));
+    assert.match(part, /reply to this email/i);
+    assert.match(part, /remove your address/i);
+    assert.doesNotMatch(part, /ignore this|when your early access is ready/i);
     assert.ok(!part.includes(address));
     assert.ok(!part.includes(mail.env.BREVO_API_KEY));
   }
