@@ -1,0 +1,36 @@
+{
+  "requestSha256": "027e6658c7ab99a413f7a9aeddcd37cbf390175c5469795c9471ae80a53ffb77",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011CiBTgvohdCu12mi1WwDsw",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"roles\":[{\"key\":\"r1\",\"employer\":\"Brindle Health Analytics\",\"title\":\"Data Engineering Lead\",\"startMonth\":\"2022-01\",\"endMonth\":null,\"current\":true},{\"key\":\"r2\",\"employer\":\"Cobaltreef Retail\",\"title\":\"Data Engineer\",\"startMonth\":\"2018-04\",\"endMonth\":\"2021-12\",\"current\":false},{\"key\":\"r3\",\"employer\":\"Cobaltreef Retail\",\"title\":\"Business Intelligence Analyst\",\"startMonth\":\"2016-07\",\"endMonth\":\"2018-03\",\"current\":false}],\"education\":[{\"school\":\"Lakeshore Institute of Technology\",\"degree\":\"MSc\",\"field\":\"Data Science\",\"startMonth\":null,\"endMonth\":\"2016\"}],\"atoms\":[{\"roleKey\":\"r1\",\"what\":\"Built the warehouse ingestion layer\",\"how\":[\"Airflow\",\"dbt\"],\"impact\":\"loads 120 source tables every hour\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Built the warehouse ingestion layer on Airflow and dbt that loads 120 source tables every hour.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Cut the monthly warehouse bill\",\"how\":[\"partitioning the largest fact tables\",\"removing unused models\"],\"impact\":\"Cut the monthly warehouse bill by 35%\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Cut the monthly warehouse bill by 35% by partitioning the largest fact tables and removing unused models.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Hired and managed a team of data engineers and set up a weekly design review\",\"how\":[],\"impact\":null,\"scope\":\"team of 5 data engineers\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Hired and managed a team of 5 data engineers and set up a weekly design review.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Defined data quality checks for critical columns\",\"how\":[],\"impact\":\"alerts routed to the owning team\",\"scope\":\"300 critical columns\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Defined data quality checks for 300 critical columns, with alerts routed to the owning team.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Worked with the privacy office to mask patient identifiers\",\"how\":[],\"impact\":\"patient identifiers masked before data reached analysts\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Worked with the privacy office to mask patient identifiers before data reached analysts.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Migrated nightly SQL Server jobs to Spark\",\"how\":[\"SQL Server\",\"Spark\",\"Databricks\"],\"impact\":\"shortening the overnight window from 6 hours to 90 minutes\",\"scope\":\"40 nightly jobs\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Migrated 40 nightly SQL Server jobs to Spark on Databricks, shortening the overnight window from 6 hours to 90 minutes.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Wrote the product-catalog change-data-capture pipeline\",\"how\":[],\"impact\":\"keeps search results current within 2 minutes\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Wrote the product-catalog change-data-capture pipeline that keeps search results current within 2 minutes.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Built a self-serve sandbox for analysts\",\"how\":[],\"impact\":\"analysts could test queries without touching production\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Built a self-serve sandbox so analysts could test queries without touching production.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Documented every pipeline in a shared catalog and ran onboarding sessions\",\"how\":[],\"impact\":null,\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Documented every pipeline in a shared catalog and ran onboarding sessions for new analysts.\",\"evidenceLink\":null},{\"roleKey\":\"r3\",\"what\":\"Designed the weekly sales dashboard\",\"how\":[],\"impact\":null,\"scope\":\"used by 25 regional managers\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Designed the weekly sales dashboard used by 25 regional managers.\",\"evidenceLink\":null},{\"roleKey\":\"r3\",\"what\":\"Automated the inventory variance report\",\"how\":[],\"impact\":\"saving the finance team a day of manual work each month\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Automated the inventory variance report, saving the finance team a day of manual work each month.\",\"evidenceLink\":null}],\"skills\":[\"SQL\",\"Python\",\"Spark\",\"Airflow\",\"dbt\",\"Databricks\",\"Snowflake\"],\"certifications\":[{\"name\":\"Databricks Certified Data Engineer Associate\",\"issuer\":null,\"issuedMonth\":\"2020\"}],\"links\":[{\"label\":\"Portfolio\",\"url\":\"https://portfolio.example.com/priya\"}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 652,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2992,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 1797,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

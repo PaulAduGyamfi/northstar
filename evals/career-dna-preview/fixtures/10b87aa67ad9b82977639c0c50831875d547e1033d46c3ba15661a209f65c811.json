@@ -1,0 +1,36 @@
+{
+  "requestSha256": "10b87aa67ad9b82977639c0c50831875d547e1033d46c3ba15661a209f65c811",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011CiBTg2rojGaWGn3KShE2d",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"roles\":[{\"key\":\"r1\",\"employer\":\"Harborlight Logistics\",\"title\":\"Staff Software Engineer\",\"startMonth\":\"2021-03\",\"endMonth\":null,\"current\":true},{\"key\":\"r2\",\"employer\":\"Quillmark Software\",\"title\":\"Senior Backend Engineer\",\"startMonth\":\"2017-06\",\"endMonth\":\"2021-02\",\"current\":false},{\"key\":\"r3\",\"employer\":\"Ottergrove Studios\",\"title\":\"Software Engineer\",\"startMonth\":\"2014-08\",\"endMonth\":\"2017-05\",\"current\":false}],\"education\":[{\"school\":\"Northfield University\",\"degree\":\"BSc\",\"field\":\"Computer Science\",\"startMonth\":null,\"endMonth\":\"2014\"}],\"atoms\":[{\"roleKey\":\"r1\",\"what\":\"Led the move of the shipment tracking service from a single Postgres instance to a sharded cluster\",\"how\":[\"Postgres\"],\"impact\":\"cutting p99 query time from 900 ms to 120 ms\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Led the move of the shipment tracking service from a single Postgres instance to a sharded cluster, cutting p99 query time from 900 ms to 120 ms.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Designed the event pipeline on Kafka\",\"how\":[\"Kafka\"],\"impact\":\"now carries 40 million tracking updates a day across 6 regional services\",\"scope\":\"40 million tracking updates a day across 6 regional services\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Designed the event pipeline on Kafka that now carries 40 million tracking updates a day across 6 regional services.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Mentored 4 engineers through their first on-call rotations and wrote the incident review template\",\"how\":[],\"impact\":\"the team still uses the incident review template\",\"scope\":\"4 engineers\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Mentored 4 engineers through their first on-call rotations and wrote the incident review template the team still uses.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Replaced a nightly batch reconciliation job with a streaming consumer\",\"how\":[\"streaming consumer\"],\"impact\":\"carriers see corrected invoices within 5 minutes\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Replaced a nightly batch reconciliation job with a streaming consumer, so carriers see corrected invoices within 5 minutes.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Ran the architecture review for the customs-documents service and documented the trade-offs for leadership\",\"how\":[],\"impact\":null,\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Ran the architecture review for the customs-documents service and documented the trade-offs for leadership.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Built the billing API\",\"how\":[\"Go\"],\"impact\":\"handled 3,000 requests a second at peak during the annual renewal season\",\"scope\":\"3,000 requests a second at peak\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Built the billing API in Go that handled 3,000 requests a second at peak during the annual renewal season.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Introduced contract tests between 9 services\",\"how\":[\"contract tests\"],\"impact\":\"cut integration-test failures in CI by half\",\"scope\":\"9 services\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Introduced contract tests between 9 services, which cut integration-test failures in CI by half.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Partnered with support to rewrite the refund flow\",\"how\":[],\"impact\":\"reducing refund-related tickets by 30%\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Partnered with support to rewrite the refund flow, reducing refund-related tickets by 30%.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Owned the Terraform modules for the payments VPC and moved secrets into a managed vault\",\"how\":[\"Terraform\"],\"impact\":null,\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Owned the Terraform modules for the payments VPC and moved secrets into a managed vault.\",\"evidenceLink\":null},{\"roleKey\":\"r3\",\"what\":\"Wrote the asset upload service\",\"how\":[\"Python\"],\"impact\":\"resized and stored 200,000 images a month\",\"scope\":\"200,000 images a month\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Wrote the asset upload service in Python that resized and stored 200,000 images a month.\",\"evidenceLink\":null},{\"roleKey\":\"r3\",\"what\":\"Added structured logging and dashboards\",\"how\":[\"structured logging\",\"dashboards\"],\"impact\":\"let the team find slow endpoints without guessing\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Added structured logging and dashboards that let the team find slow endpoints without guessing.\",\"evidenceLink\":null},{\"roleKey\":\"r3\",\"what\":\"Presented a monthly demo of new tooling to the wider engineering group\",\"how\":[],\"impact\":null,\"scope\":\"wider engineering group of 60 people\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Presented a monthly demo of new tooling to the wider engineering group of 60 people.\",\"evidenceLink\":null}],\"skills\":[\"Go\",\"Python\",\"Postgres\",\"Kafka\",\"Terraform\",\"Kubernetes\",\"gRPC\"],\"certifications\":[],\"links\":[{\"label\":\"Portfolio\",\"url\":\"https://portfolio.example.com/avery\"}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 710,
+      "cache_creation_input_tokens": 2992,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2992,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 1977,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

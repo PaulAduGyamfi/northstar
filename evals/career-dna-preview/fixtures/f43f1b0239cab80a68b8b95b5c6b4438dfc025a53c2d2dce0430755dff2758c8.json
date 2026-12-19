@@ -1,0 +1,36 @@
+{
+  "requestSha256": "f43f1b0239cab80a68b8b95b5c6b4438dfc025a53c2d2dce0430755dff2758c8",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011CiBTi1nsD7PDNtsxgpUrE",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"roles\":[{\"key\":\"r1\",\"employer\":\"Tallowbrook Energy\",\"title\":\"Platform Engineer\",\"startMonth\":\"2022\",\"endMonth\":null,\"current\":true},{\"key\":\"r2\",\"employer\":\"Granitevale Bank\",\"title\":\"Site Reliability Engineer\",\"startMonth\":\"2019\",\"endMonth\":\"2022\",\"current\":false},{\"key\":\"r3\",\"employer\":\"Marrowind Telecom\",\"title\":\"Systems Engineer\",\"startMonth\":\"2016\",\"endMonth\":\"2019\",\"current\":false},{\"key\":\"r4\",\"employer\":\"Peregrine Freight\",\"title\":\"Infrastructure Engineer\",\"startMonth\":\"2013\",\"endMonth\":\"2016\",\"current\":false},{\"key\":\"r5\",\"employer\":\"Ashcombe Hospital Trust\",\"title\":\"Junior Systems Administrator\",\"startMonth\":\"2010\",\"endMonth\":\"2013\",\"current\":false},{\"key\":\"r6\",\"employer\":\"Ashcombe Hospital Trust\",\"title\":\"IT Support Technician\",\"startMonth\":\"2008\",\"endMonth\":\"2010\",\"current\":false},{\"key\":\"r7\",\"employer\":\"Hollowmere Council\",\"title\":\"Network Technician\",\"startMonth\":\"2006\",\"endMonth\":\"2008\",\"current\":false},{\"key\":\"r8\",\"employer\":\"Brackenford Libraries\",\"title\":\"Helpdesk Analyst\",\"startMonth\":\"2004\",\"endMonth\":\"2006\",\"current\":false}],\"education\":[],\"atoms\":[{\"roleKey\":\"r1\",\"what\":\"Ran the Kubernetes clusters for the internal platform\",\"how\":[\"Kubernetes\"],\"impact\":\"99.95% availability target\",\"scope\":\"across 2 regions\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Ran the Kubernetes clusters for Tallowbrook Energy's internal platform across 2 regions with a 99.95% availability target.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Wrote Terraform and Ansible for network and compute\",\"how\":[\"Terraform\",\"Ansible\"],\"impact\":null,\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Wrote Terraform and Ansible for Tallowbrook Energy's network and compute, reviewed by a change board every week.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Cut the time to restore a failed node\",\"how\":[\"scripted runbooks\"],\"impact\":\"from 40 minutes to 12 minutes\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Cut the time to restore a failed node at Tallowbrook Energy from 40 minutes to 12 minutes with scripted runbooks.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Moved metrics from scattered scripts to Prometheus and Grafana\",\"how\":[\"Prometheus\",\"Grafana\"],\"impact\":null,\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Moved Tallowbrook Energy's metrics from scattered scripts to Prometheus and Grafana with shared alert rules.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Led the post-incident reviews\",\"how\":[],\"impact\":\"published the findings to every engineering team\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Led the post-incident reviews at Tallowbrook Energy and published the findings to every engineering team.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Trained 3 colleagues on the on-call tooling\",\"how\":[],\"impact\":null,\"scope\":\"3 colleagues\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Trained 3 colleagues at Tallowbrook Energy on the on-call tooling and kept the runbooks current.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Planned and ran the quarterly disaster recovery test\",\"how\":[],\"impact\":\"restoring a full service from backups each time\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Planned and ran Tallowbrook Energy's quarterly disaster recovery test, restoring a full service from backups each time.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Kept patching on schedule\",\"how\":[],\"impact\":\"every server on a supported release within 30 days\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Kept Tallowbrook Energy's patching on schedule, with every server on a supported release within 30 days.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Ran the Kubernetes clusters for the internal platform\",\"how\":[\"Kubernetes\"],\"impact\":\"99.95% availability target\",\"scope\":\"across 3 regions\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Ran the Kubernetes clusters for Granitevale Bank's internal platform across 3 regions with a 99.95% availability target.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Wrote Terraform and Ansible for network and compute\",\"how\":[\"Terraform\",\"Ansible\"],\"impact\":null,\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Wrote Terraform and Ansible for Granitevale Bank's network and compute, reviewed by a change board every week.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Cut the time to restore a failed node\",\"how\":[\"scripted runbooks\"],\"impact\":\"from 40 minutes to 11 minutes\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Cut the time to restore a failed node at Granitevale Bank from 40 minutes to 11 minutes with scripted runbooks.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Moved metrics from scattered scripts to"
+      }
+    ],
+    "container": null,
+    "stop_reason": "max_tokens",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 3044,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2992,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 2000,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

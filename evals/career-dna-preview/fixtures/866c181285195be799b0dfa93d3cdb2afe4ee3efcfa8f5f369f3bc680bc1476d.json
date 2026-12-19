@@ -1,0 +1,36 @@
+{
+  "requestSha256": "866c181285195be799b0dfa93d3cdb2afe4ee3efcfa8f5f369f3bc680bc1476d",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011CiBThatQb64rgBzVccUx9",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"roles\":[{\"key\":\"r1\",\"employer\":\"Fernpoint Education\",\"title\":\"Engineering Manager\",\"startMonth\":\"2020-09\",\"endMonth\":null,\"current\":true},{\"key\":\"r2\",\"employer\":\"Wrenfield Media\",\"title\":\"Senior Frontend Engineer\",\"startMonth\":\"2016-03\",\"endMonth\":\"2020-08\",\"current\":false}],\"education\":[{\"school\":\"Coastline College\",\"degree\":\"BA\",\"field\":\"Psychology\",\"startMonth\":null,\"endMonth\":\"2012\"}],\"atoms\":[{\"roleKey\":\"r1\",\"what\":\"Managed two teams of 11 engineers in total\",\"how\":[],\"impact\":null,\"scope\":\"two teams of 11 engineers in total building the course authoring tools\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Managed two teams of 11 engineers in total building the course authoring tools.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Introduced quarterly planning with product and design\",\"how\":[],\"impact\":\"cut missed release dates from 5 a year to 1\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Introduced quarterly planning with product and design, which cut missed release dates from 5 a year to 1.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Coached 3 engineers into senior roles and one into a team lead role\",\"how\":[],\"impact\":null,\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Coached 3 engineers into senior roles and one into a team lead role.\",\"evidenceLink\":null},{\"roleKey\":\"r1\",\"what\":\"Set up a hiring loop with structured interviews and calibrated rubrics\",\"how\":[\"structured interviews\",\"calibrated rubrics\"],\"impact\":null,\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Set up a hiring loop with structured interviews and calibrated rubrics.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Rebuilt the article editor\",\"how\":[\"React\",\"TypeScript\"],\"impact\":\"cutting editor crashes reported by writers to near zero\",\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Rebuilt the article editor in React and TypeScript, cutting editor crashes reported by writers to near zero.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Led the accessibility audit and fixed 140 issues\",\"how\":[],\"impact\":null,\"scope\":\"140 issues across the reader site\",\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Led the accessibility audit and fixed 140 issues across the reader site.\",\"evidenceLink\":null},{\"roleKey\":\"r2\",\"what\":\"Explained the frontend roadmap to the newsroom in monthly talks\",\"how\":[\"monthly talks\"],\"impact\":null,\"scope\":null,\"startMonth\":null,\"endMonth\":null,\"sourceQuote\":\"Explained the frontend roadmap to the newsroom in monthly talks.\",\"evidenceLink\":null}],\"skills\":[\"Team leadership\",\"hiring\",\"React\",\"TypeScript\",\"Node.js\"],\"certifications\":[],\"links\":[{\"label\":\"Portfolio\",\"url\":\"https://portfolio.example.com/mateo\"}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 453,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2992,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 1118,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}
