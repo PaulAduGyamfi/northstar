@@ -158,6 +158,54 @@ async function browserBundle(contents: string) {
   return bundle.outputFiles[0]?.text;
 }
 
+it("opens options for one job and requires a separate decision before retrying a possible send", async () => {
+  const content = await browserBundle(`
+    import { createRoot } from "react-dom/client";
+    import { NeedsYourHands } from "./app/needs-your-hands";
+    import { handoffCards } from "./src/handoffs";
+    const item = { ats: "generic", company: "Example", applyUrl: "https://example.com/jobs" };
+    const cards = handoffCards([
+      {...item, handoffId: "a", applicationId: "one", jobTitle: "Editor", reason: "login", pressed: false},
+      {...item, handoffId: "b", applicationId: "two", jobTitle: "Writer", reason: "no_confirmation", pressed: true}
+    ], false);
+    createRoot(document.body).render(<NeedsYourHands cards={cards} />);
+  `);
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
+  try {
+    const page = await browser.newPage({ offline: true, viewport: { width: 320, height: 720 } });
+    page.setDefaultTimeout(3000);
+    await page.evaluate(() => {
+      const calls: unknown[] = [];
+      Object.assign(window, { calls });
+      window.fetch = async (url, init) => {
+        calls.push([url, init?.method, JSON.parse(String(init?.body))]);
+        return Response.json({});
+      };
+    });
+    await page.addScriptTag({ content });
+    const editor = page.getByRole("button", { name: /Other options: Editor/ });
+    await editor.press("Enter");
+    expect(await page.locator("#finish-options-a").isVisible()).toBe(true);
+    await page.getByRole("button", { name: /Other options: Writer/ }).press("Space");
+    expect(await editor.getAttribute("aria-expanded")).toBe("false");
+    expect(await page.locator("#finish-options-b").isVisible()).toBe(true);
+    const retry = page.getByRole("button", { name: /didn't go through/ });
+    await retry.press("Enter");
+    await page.locator('[role="alert"]:focus').waitFor();
+    expect(await page.locator("#finish-options-b").isVisible()).toBe(false);
+    await page.getByRole("button", { name: "Not yet" }).press("Enter");
+    expect(await retry.evaluate((el) => el === document.activeElement)).toBe(true);
+    await retry.press("Enter");
+    expect(await page.evaluate("window.calls")).toEqual([]);
+    await page.getByRole("button", { name: "Yes, prepare it again" }).click();
+    expect(await page.evaluate("window.calls")).toEqual([
+      ["/api/handoffs/retry", "POST", { handoffId: "b", notSent: true }],
+    ]);
+  } finally {
+    await browser.close();
+  }
+}, 30000);
+
 it("keeps Activity usable with the sky moving, paused, offscreen or reduced", async () => {
   const styles = await webStyles();
   const content = await browserBundle(`

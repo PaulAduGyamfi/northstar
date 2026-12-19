@@ -1,9 +1,16 @@
 "use client";
 
-import { ArrowUpRight, BriefcaseBusiness, ChevronDown, CircleAlert, ScanEye } from "lucide-react";
+import {
+  ArrowUpRight,
+  BriefcaseBusiness,
+  CircleAlert,
+  Ellipsis,
+  MessageCircleQuestion,
+  ScanEye,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useReducer, useState } from "react";
+import { type ReactNode, useReducer, useRef, useState } from "react";
 import { stepLines } from "../src/browser-saw";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
 import {
@@ -15,6 +22,7 @@ import {
   FORWARD_WORDS,
   type HandoffCard,
   handoffPending,
+  handoffPrompt,
   MISSING_WORDS,
   OTHER_OPTIONS,
   type PendingAction,
@@ -26,6 +34,11 @@ import { REACH_FAILED } from "../src/plain-words";
 import { Monogram } from "../src/ui";
 import styles from "./needs-your-hands.module.css";
 import { PrefillCode } from "./prefill-code";
+
+// Move keyboard focus to the warning, never straight to the action that retries.
+function focusConfirmation(node: HTMLDivElement | null) {
+  node?.focus();
+}
 
 type Outcome = "submitted" | "gave_up";
 const RETRY_PATH = "/api/handoffs/retry";
@@ -84,6 +97,7 @@ export function NeedsYourHands({
 
   // The card whose "It didn't go through" is waiting for Paul's second press (NS-420).
   const [confirming, setConfirming] = useState<string | null>(null);
+  const retryButton = useRef<HTMLButtonElement | null>(null);
 
   // "My account is ready" (NS-322 slice 3d-2d) and "Prepare it again" (NS-420): each a POST whose
   // refusal is a fixed code the card words.
@@ -128,23 +142,22 @@ export function NeedsYourHands({
   const retry = (handoffId: string, notSent: boolean) =>
     post(handoffId, RETRY_PATH, { notSent }, retryMessage);
 
-  // Keep both ways to check a possible submission beside the decision.
-  function checkLinks(card: HandoffCard) {
-    return (
-      <>
-        {card.actions.some((a) => a.kind === "link" && a.href === card.href) ? null : card.href ? (
-          <a href={card.href} target="_blank" rel="noopener noreferrer">
-            Open the page <ArrowUpRight size={15} aria-hidden="true" />
-          </a>
-        ) : (
-          <span className="muted">No safe link to open</span>
-        )}
-        {browserEvidence ? null : (
-          <a href={card.sawHref}>
-            <ScanEye size={16} aria-hidden="true" /> See what the browser saw
-          </a>
-        )}
-      </>
+  function siteLink(card: HandoffCard) {
+    if (card.actions.some((a) => a.kind === "link" && a.href === card.href)) return null;
+    return card.href ? (
+      <a href={card.href} target="_blank" rel="noopener noreferrer">
+        Open site <ArrowUpRight size={15} aria-hidden="true" />
+      </a>
+    ) : (
+      <span className="muted">No safe link to open</span>
+    );
+  }
+
+  function browserLink(card: HandoffCard) {
+    return browserEvidence ? null : (
+      <a href={card.sawHref}>
+        <ScanEye size={16} aria-hidden="true" /> See what the browser saw
+      </a>
     );
   }
 
@@ -179,12 +192,15 @@ export function NeedsYourHands({
         aria-label={retrying ? `Starting… ${label}` : label}
         aria-busy={retrying}
         disabled={busy.has(id)}
-        onClick={() => {
+        onClick={(event) => {
           if (action.kind === "submitted") void resolve(id, "submitted");
           else if (action.kind === "account_done") void accountDone(id);
           // A retry after a press needs a second, explicit decision (NS-420).
-          else if (action.notSent) setConfirming(id);
-          else void retry(id, false);
+          else if (action.notSent) {
+            retryButton.current = event.currentTarget;
+            setExpanded(null);
+            setConfirming(id);
+          } else void retry(id, false);
         }}
       >
         <RetryLabel phase={retrying ? "starting" : null}>{action.label}</RetryLabel>
@@ -202,11 +218,17 @@ export function NeedsYourHands({
         const open = expanded === id;
         const optionsId = `finish-options-${encodeURIComponent(id)}`;
         const needsWarning = main.some((a) => a.kind === "retry" && a.notSent);
+        const prompt = handoffPrompt(card);
+        const showsTitle = !job && !onApplicationPage;
+        const questions = card.missing;
+        const hasQuestions = questions && (questions.labels.length > 0 || questions.more);
+        const toggleLabel = card.jobLabel ? `${OTHER_OPTIONS}: ${card.jobLabel}` : OTHER_OPTIONS;
         return (
           <li
             key={id}
             className={styles.row}
             data-detail={onApplicationPage}
+            data-check={needsWarning}
             aria-label={card.jobLabel}
           >
             {onApplicationPage ? (
@@ -226,11 +248,9 @@ export function NeedsYourHands({
                       <span>{job.company}</span>
                       <strong>{job.jobTitle}</strong>
                     </Link>
-                    <JobGrade
-                      score={job.fit?.score}
-                      band={job.fit?.band}
-                      words={job.fit ? undefined : "Fit unavailable"}
-                    />
+                    {job.fit?.score != null ? (
+                      <JobGrade score={job.fit.score} band={job.fit.band} />
+                    ) : null}
                   </>
                 ) : (
                   <strong>{card.title}</strong>
@@ -238,66 +258,67 @@ export function NeedsYourHands({
               </div>
             )}
             <div className={styles.context}>
-              {job || onApplicationPage ? (
-                <strong className={styles.reason}>{card.title}</strong>
-              ) : null}
-              {card.checkSubmission ? (
-                <p>Check the site or your email before you send it again.</p>
-              ) : null}
-              {card.lead ? <p>{card.lead}</p> : null}
-              {card.account ? (
-                <p>
-                  {ACCOUNT_WORDS.lead} {ACCOUNT_WORDS.after}{" "}
-                  <Link href={ACCOUNT_WORDS.passwordHref}>{ACCOUNT_WORDS.password}</Link>
-                </p>
-              ) : null}
-              {card.missing ? (
+              {hasQuestions ? (
                 <div className={styles.questions}>
-                  {card.missing.labels.length > 0 ? (
-                    <>
-                      <p>{MISSING_WORDS.lead}</p>
-                      <ul>
-                        {card.missing.labels.map((label) => (
+                  <MessageCircleQuestion size={16} aria-hidden="true" />
+                  <div>
+                    {questions.labels.length === 1 ? (
+                      <p>{questions.labels[0]}</p>
+                    ) : questions.labels.length > 1 ? (
+                      <ul aria-label={MISSING_WORDS.lead}>
+                        {questions.labels.map((label) => (
                           <li key={label}>{label}</li>
                         ))}
                       </ul>
-                    </>
-                  ) : null}
-                  {card.missing.more ? <p>{card.missing.more}</p> : null}
-                  <p>
-                    {MISSING_WORDS.none} <Link href={ANSWERS_HREF}>{MISSING_WORDS.save}</Link>
-                  </p>
+                    ) : null}
+                    {questions.more ? <p>{questions.more}</p> : null}
+                  </div>
                 </div>
+              ) : !showsTitle || prompt !== card.title ? (
+                <p className={styles.reason}>{prompt}</p>
               ) : null}
-              {checkFirst ? <div className={styles.checks}>{checkLinks(card)}</div> : null}
-              {card === cards[0] ? browserEvidence : null}
               {needsWarning ? (
                 <p className={styles.warning}>
                   <CircleAlert aria-hidden="true" size={16} /> {FORWARD_WORDS.notSentWarning}
                 </p>
               ) : null}
+              {checkFirst || card.account ? (
+                <div className={styles.checks}>
+                  {siteLink(card)}
+                  {card.account ? (
+                    <Link href={ACCOUNT_WORDS.passwordHref}>{ACCOUNT_WORDS.password}</Link>
+                  ) : null}
+                  {checkFirst ? browserLink(card) : null}
+                </div>
+              ) : null}
+              {card === cards[0] ? browserEvidence : null}
             </div>
-            <div className={styles.actions} data-many={main.length > 1}>
-              {main.map((action, index) =>
-                actionControl(card, action, index === 0 && !needsWarning),
-              )}
+            <div className={styles.actions}>
+              <div className={styles.choices}>
+                {main.map((action, index) =>
+                  actionControl(card, action, index === 0 && !needsWarning),
+                )}
+              </div>
               <button
                 type="button"
                 className={styles.toggle}
+                aria-label={toggleLabel}
+                title={OTHER_OPTIONS}
                 aria-expanded={open}
                 aria-controls={optionsId}
-                onClick={() => setExpanded(open ? null : id)}
+                onClick={() => {
+                  setConfirming(null);
+                  setExpanded(open ? null : id);
+                }}
               >
-                {OTHER_OPTIONS}
-                <ChevronDown size={15} aria-hidden="true" />
+                <Ellipsis size={20} aria-hidden="true" />
               </button>
             </div>
-            {main.some((a) => a.kind === "retry") ? (
-              <p className={styles.note}>{FORWARD_WORDS.retryAfter}</p>
-            ) : null}
             {confirming === id ? (
-              <div className={styles.confirm} role="alert">
-                <p>{FORWARD_WORDS.notSentWarning}</p>
+              <div className={styles.confirm} role="alert" tabIndex={-1} ref={focusConfirmation}>
+                <p>
+                  Only try again if you know it wasn’t sent. You’ll review it before it goes out.
+                </p>
                 <button
                   type="button"
                   className={styles.primary}
@@ -309,26 +330,43 @@ export function NeedsYourHands({
                 <button
                   type="button"
                   className={styles.secondary}
-                  onClick={() => setConfirming(null)}
+                  onClick={() => {
+                    setConfirming(null);
+                    retryButton.current?.focus();
+                  }}
                 >
                   {FORWARD_WORDS.cancel}
                 </button>
               </div>
             ) : null}
             <div id={optionsId} className={styles.options} hidden={!open}>
+              {!showsTitle && (hasQuestions || prompt !== card.title) ? (
+                <p className={styles.reason}>{card.title}</p>
+              ) : null}
+              {job && !onApplicationPage && job.fit?.score == null ? <p>Fit unavailable</p> : null}
               {trace.length ? <p>How far it got: {trace.at(-1)}</p> : null}
-              {checkFirst ? null : checkLinks(card)}
-              {others.map((action) => actionControl(card, action))}
+              {card.account ? <p>{ACCOUNT_WORDS.after}</p> : null}
+              {card.kind === "page" && card.lead ? <p>{card.lead}</p> : null}
+              {card.actions.some((a) => a.kind === "retry") ? (
+                <p>{FORWARD_WORDS.retryAfter}</p>
+              ) : null}
+              <div className={styles.checks}>
+                {questions ? <Link href={ANSWERS_HREF}>{MISSING_WORDS.save}</Link> : null}
+                {!checkFirst && !card.account ? siteLink(card) : null}
+                {!checkFirst ? browserLink(card) : null}
+              </div>
               {card.prefill ? <PrefillCode handoffId={id} /> : null}
-              <button
-                type="button"
-                className={styles.secondary}
-                disabled={busy.has(id)}
-                onClick={() => void resolve(id, "gave_up")}
-              >
-                I gave up
-              </button>
-              {others.some((a) => a.kind === "retry") ? <p>{FORWARD_WORDS.retryAfter}</p> : null}
+              <div className={styles.moreActions}>
+                {others.map((action) => actionControl(card, action))}
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  disabled={busy.has(id)}
+                  onClick={() => void resolve(id, "gave_up")}
+                >
+                  I gave up
+                </button>
+              </div>
             </div>
             {error?.handoffId === id ? (
               <p className="error" role="alert">
