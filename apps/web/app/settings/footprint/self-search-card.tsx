@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Unreadable } from "../../../src/cant-reach";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import { safeHref } from "../../../src/handoffs";
 import { REACH_FAILED } from "../../../src/plain-words";
@@ -13,6 +14,7 @@ import {
   recordWords,
   SELF_SEARCH_INTRO,
   SELF_SEARCH_TITLE,
+  type SearchView,
   type SelfSearch,
 } from "../../../src/self-search";
 import styles from "./footprint.module.css";
@@ -21,10 +23,10 @@ import styles from "./footprint.module.css";
 // tab (their own click, their own browser; Northstar reads nothing back), when they last looked,
 // and "I looked", which only records the day. No `.primary`.
 export function SelfSearchCard({
-  links,
+  view,
   status,
 }: {
-  links: { label: string; href: string }[];
+  view: SearchView;
   // null when the reminder couldn't be read: the links still show, without the last-looked line.
   status: SelfSearch | null;
 }) {
@@ -55,14 +57,16 @@ export function SelfSearchCard({
       <h2 id="self-search-title">{SELF_SEARCH_TITLE}</h2>
       <p className="muted">{SELF_SEARCH_INTRO}</p>
       {status === null ? null : <p>{lastLine(status.lastCheckedAt, status.due)}</p>}
-      {links.length === 0 ? (
+      {view.kind === "unreadable" ? (
+        <Unreadable what="Your name" />
+      ) : view.kind === "no_name" ? (
         <p>
           {NEED_NAME} <a href={CONTACT_HREF}>Contact details</a>
         </p>
       ) : (
         <>
           <ul className={styles.searchLinks}>
-            {links.flatMap((l) => {
+            {view.links.flatMap((l) => {
               const href = safeHref(l.href);
               return href === null
                 ? []

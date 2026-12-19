@@ -17,7 +17,7 @@ import { Icon } from "../../../src/icons";
 import { JobPreferencesBody } from "../../../src/job-settings";
 import { KitBody, linksBlock } from "../../../src/profile-kit";
 import { sameAsSnippet } from "../../../src/same-as";
-import { SelfSearchBody, searchLinks } from "../../../src/self-search";
+import { SelfSearchBody, searchView } from "../../../src/self-search";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import styles from "../profile-settings.module.css";
@@ -103,8 +103,10 @@ export default async function FootprintPage() {
         {footprint.kind === "unreachable" ? null : (
           <div className={`card ${styles.panel}`}>
             <SelfSearchCard
-              links={searchLinks(
-                contact.kind === "ok" ? (contact.body.contact ?? null) : null,
+              view={searchView(
+                contact.kind === "ok"
+                  ? { readable: true, name: contact.body.contact ?? null }
+                  : { readable: false },
                 prefs.kind === "ok" ? prefs.body.values.titles : [],
               )}
               status={selfSearch.kind === "ok" ? selfSearch.body : null}

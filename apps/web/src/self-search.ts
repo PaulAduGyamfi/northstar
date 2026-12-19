@@ -46,5 +46,23 @@ export function lastLine(lastCheckedAt: string | null, due: boolean): string {
 }
 
 export function recordWords(status: number): string {
-  return status === 200 ? "Saved. We'll remind you again in a month." : REACH_FAILED;
+  return status === 200 ? "Saved. This page will suggest looking again in a month." : REACH_FAILED;
+}
+
+// What the card shows for searching: the links, a line asking for the name, or that the name
+// couldn't be read (never "add your name" when it may already be saved).
+export type SearchView =
+  | { kind: "links"; links: Link[] }
+  | { kind: "no_name" }
+  | { kind: "unreadable" };
+
+export function searchView(
+  contact:
+    | { readable: false }
+    | { readable: true; name: { firstName: string; lastName: string } | null },
+  titles: readonly string[],
+): SearchView {
+  if (!contact.readable) return { kind: "unreadable" };
+  const links = searchLinks(contact.name, titles);
+  return links.length === 0 ? { kind: "no_name" } : { kind: "links", links };
 }

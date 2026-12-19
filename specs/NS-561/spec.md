@@ -60,8 +60,8 @@ fetched, read or stored from the results.
 - The reminder read fails: the card still offers the search links and leaves out the
   last-checked line.
 - A press fails: the card says so (`REACH_FAILED` or `TIMED_OUT_MESSAGE`).
-- Contact or preferences can't be read: no name means no links, with a line saying why. No
-  title means the name alone.
+- Contact details can't be read: the card says the name can't be read right now (`Unreadable`),
+  never "add your name". Preferences can't be read: the search uses the name alone.
 
 ## Observability
 
@@ -79,3 +79,5 @@ The `profile.self_search_checked` event and its span carry no personal text.
    no-evasion rules mean Northstar can only open the search for the candidate.
 2. **No table.** The last check is an event, as with other single facts (NS-479's plain-email
    choice).
+3. **Over ~300 lines.** About 650 lines with tests and this spec, about 320 without them. One PR,
+   so the reminder ships with its storage and its API.

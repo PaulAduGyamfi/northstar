@@ -85,6 +85,14 @@ describe("GET /profile/self-search", () => {
     });
   });
 
+  it("says it is time again once the last check is over 30 days old", async () => {
+    last = new Date("2026-11-18T12:00:00Z");
+    expect(JSON.parse((await get()).body)).toEqual({
+      lastCheckedAt: "2026-11-18T12:00:00.000Z",
+      due: true,
+    });
+  });
+
   it("answers 503 when it can't be read", async () => {
     fail = true;
     const res = await get();

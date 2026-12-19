@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { REACH_FAILED } from "./plain-words";
-import { lastLine, recordWords, searchLinks } from "./self-search";
+import { lastLine, recordWords, searchLinks, searchView } from "./self-search";
 
 // "Search yourself" (NS-561). An invented name and title.
 const NAME = { firstName: "Alex", lastName: "Example" };
@@ -56,10 +56,24 @@ describe("lastLine", () => {
 
 describe("recordWords", () => {
   it("thanks you after a check is saved", () => {
-    expect(recordWords(200)).toBe("Saved. We'll remind you again in a month.");
+    expect(recordWords(200)).toBe("Saved. This page will suggest looking again in a month.");
   });
 
   it("says Northstar couldn't be reached otherwise", () => {
     expect(recordWords(503)).toBe(REACH_FAILED);
+  });
+});
+
+describe("searchView", () => {
+  it("shows the links when the name is saved", () => {
+    expect(searchView({ readable: true, name: NAME }, []).kind).toBe("links");
+  });
+
+  it("asks for the name only when contact details were read and hold none", () => {
+    expect(searchView({ readable: true, name: null }, [])).toEqual({ kind: "no_name" });
+  });
+
+  it("says the name can't be read, never asking for it, when contact details couldn't be read", () => {
+    expect(searchView({ readable: false }, ["Engineer"])).toEqual({ kind: "unreadable" });
   });
 });
