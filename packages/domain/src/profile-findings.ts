@@ -40,6 +40,10 @@ export const PROFILE_SCAN_OUTCOMES = [
   "off_domain",
   "fetch_refused",
   "unreachable",
+  // The consistency check (slice 6c): no official record stored, or no profile with roles to
+  // compare. Never "ok" with no findings, which would read as all clear.
+  "no_record",
+  "no_profiles",
 ] as const;
 export type ProfileScanOutcome = (typeof PROFILE_SCAN_OUTCOMES)[number];
 

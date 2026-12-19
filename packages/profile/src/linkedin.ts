@@ -105,6 +105,12 @@ export function linkedinMonth(raw: string): string | null {
 }
 
 // A table read by header name, so column order doesn't matter.
+// A LinkedIn export's files have about ten columns and at most a few hundred rows. A file past
+// these is no export, and refused before any row object is built: the cost of building them is
+// columns times rows, which a crafted file could make billions within its size cap (NS-530).
+export const MAX_CSV_COLUMNS = 100;
+export const MAX_CSV_ROWS = 5_000;
+
 function table(
   file: string,
   text: string,
@@ -113,6 +119,9 @@ function table(
   const parsed = parseCsv(text);
   if (!parsed.ok) return err({ kind: "bad_csv", file });
   const [header = [], ...rows] = parsed.value;
+  if (header.length > MAX_CSV_COLUMNS || rows.length > MAX_CSV_ROWS) {
+    return err({ kind: "bad_csv", file });
+  }
   const names = header.map((h) => h.trim());
   for (const r of required) {
     if (!names.includes(r)) return err({ kind: "missing_header", file, header: r });

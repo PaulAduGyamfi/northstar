@@ -123,6 +123,7 @@ import {
   readJobsAtAppliedCompanies,
   readKept,
   readLastBoardScan,
+  readLatestProfileScans,
   readLinkTargets,
   readLlmSpend,
   readLlmSpendByRoute,
@@ -1369,6 +1370,27 @@ try {
   const profileScans = profileScanEndpoints({
     readGitHub: createGitHubProfileReader(publicGitHub),
     readSite: (url) => readProfileSite({ resolve: ingest.resolve, fetch: ingest.fetch }, url),
+    consistencyInput: async () => {
+      const id = await candidateId();
+      const official = await readEmploymentFacts(db, id);
+      // Each stored profile's roles as claims; a profile never imported has none.
+      const claims = (
+        await Promise.all(
+          (["resume", "linkedin", "site"] as const).map(async (source) =>
+            ((await readSourceRoles(db, id, source)) ?? []).map((r) => ({
+              source,
+              employer: r.employer,
+              title: r.title,
+              start: r.startMonth,
+              end: r.endMonth,
+              current: r.current,
+            })),
+          ),
+        )
+      ).flat();
+      return { official, claims };
+    },
+    latest: async () => readLatestProfileScans(db, await candidateId()),
     save: async (scan) => {
       const saved = await saveProfileScan(db, { candidateId: await candidateId(), ...scan });
       // The audit's own findings always fit; a refusal here is a bug, answered as unavailable.
