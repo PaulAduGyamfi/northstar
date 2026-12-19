@@ -251,17 +251,59 @@
     opacity: 0;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  /* Reveal the plot without stretching the marks during the transition. */
-  .plot[data-motion] svg {
-    animation: reveal 0.24s ease-out;
+@media screen and (prefers-reduced-motion: no-preference) {
+  .plot {
+    /* Start at rest and ease into the final height without overshooting the count. */
+    --ease-chart: cubic-bezier(0.35, 0, 0.25, 1);
   }
-  .plot[data-motion="paused"] svg {
+  /* At most ten employers per page. Count only groups, skipping title and defs. */
+  .bar:nth-of-type(2) {
+    --slot: 1;
+  }
+  .bar:nth-of-type(3) {
+    --slot: 2;
+  }
+  .bar:nth-of-type(4) {
+    --slot: 3;
+  }
+  .bar:nth-of-type(5) {
+    --slot: 4;
+  }
+  .bar:nth-of-type(6) {
+    --slot: 5;
+  }
+  .bar:nth-of-type(7) {
+    --slot: 6;
+  }
+  .bar:nth-of-type(8) {
+    --slot: 7;
+  }
+  .bar:nth-of-type(9) {
+    --slot: 8;
+  }
+  .bar:nth-of-type(10) {
+    --slot: 9;
+  }
+  /* Both marks start at the centre line. Clip each rectangle in its own
+     coordinates to keep even the shortest bars at their final width. */
+  .plot[data-motion] .bar rect {
+    --start: inset(100% -1px -1px round 4px) fill-box;
+    animation: reveal 860ms var(--ease-chart) calc(var(--slot, 0) * 40ms) backwards;
+  }
+  .plot[data-motion="paused"] .bar rect {
     animation-play-state: paused;
+  }
+  .plot[data-motion] .bar rect + rect {
+    --start: inset(-1px -1px 100% round 4px) fill-box;
   }
   @keyframes reveal {
     from {
       opacity: 0;
+      clip-path: var(--start);
+    }
+    to {
+      opacity: 1;
+      clip-path: inset(-1px round 4px) fill-box;
     }
   }
 }
