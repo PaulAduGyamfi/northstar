@@ -101,8 +101,9 @@ const NEEDED_APP_SETTINGS = ["DATABASE_URL"];
 // page lists it.
 const SWITCH_WORDS: Record<string, string> = {
   auto_apply: "Sending applications",
-  // Shown only while still paused from before (NS-313): Northstar has none of these features.
+  // NS-538: holds approved outreach notes back from Gmail drafts; nothing is ever sent.
   outreach_send: "Putting outreach notes in Gmail drafts",
+  // Shown only while still paused from before (NS-313): Northstar has none of these features.
   inbox_auto_label: "Labelling your inbox",
   gmail_labels: "Gmail labels",
   // NS-322: nothing creates an account on a job site yet.
