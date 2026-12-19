@@ -49,13 +49,15 @@ const GRADE = {
   ],
 };
 
-function serve(grade: Response) {
+function serve(grade: Response, scans: Response = new Response(null, { status: 503 })) {
   vi.stubGlobal("fetch", async (url: string) => {
     switch (new URL(url).pathname) {
       case "/system/health":
         return Response.json({ overall: "healthy", subsystems: [] });
       case "/profile/grade":
         return grade;
+      case "/profile/scans":
+        return scans;
       default:
         return new Response(null, { status: 503 });
     }
@@ -93,4 +95,42 @@ it("says the grade can't be read when the grade read fails, and shows no number"
   const page = renderToStaticMarkup(await ProfileGradePage());
   expect(page).toContain("Your profile grade can&#x27;t be read right now.");
   expect(page).not.toContain("out of 100");
+});
+
+it("offers each of the five checks with when it last ran", async () => {
+  serve(
+    Response.json(GRADE),
+    Response.json({
+      scans: [
+        {
+          source: "github",
+          outcome: "ok",
+          scannedAt: "2026-12-18T10:00:00.000Z",
+          findings: [{ code: "github_no_bio", subject: null, profile: null }],
+        },
+      ],
+    }),
+  );
+  const page = renderToStaticMarkup(await ProfileGradePage());
+  for (const words of [
+    "Check GitHub",
+    "Check my website",
+    "Check my LinkedIn data",
+    "Check my profiles agree",
+    "Check against my jobs",
+    "Last checked Dec 18, 2026. Found 1 thing to fix.",
+    "Not checked yet.",
+  ]) {
+    expect(page).toContain(words);
+  }
+  // A form drawn once per check is never the page's main button.
+  expect(page).not.toContain("primary");
+});
+
+it("keeps the checks usable when the last checks can't be read, saying so once", async () => {
+  serve(Response.json(GRADE));
+  const page = renderToStaticMarkup(await ProfileGradePage());
+  expect(page).toContain("Your last checks can&#x27;t be read right now.");
+  expect(page).toContain("Check GitHub");
+  expect(page).not.toContain("Not checked yet.");
 });

@@ -9,12 +9,14 @@ import {
   fixWords,
   GradeBody,
   impactWords,
+  ScansBody,
   scoreLine,
 } from "../../../../src/profile-grade";
 import { SESSION_COOKIE } from "../../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../../src/system";
 import { ListRow, RowList, SectionHeader } from "../../../../src/ui";
 import styles from "../../profile-settings.module.css";
+import { CheckForms } from "./check-forms";
 
 // Asked for on every request: it needs Paul's session, and a new check must show at once.
 export const dynamic = "force-dynamic";
@@ -25,8 +27,10 @@ export const dynamic = "force-dynamic";
 export default async function ProfileGradePage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [grade, health] = await Promise.all([
+  const [grade, scans, health] = await Promise.all([
     readApi(deps, "/profile/grade", GradeBody),
+    // Read apart: the forms still work when the last checks can't be read.
+    readApi(deps, "/profile/scans", ScansBody),
     readApi(deps, "/system/health", HealthBody),
   ]);
   if (grade.kind === "signed_out") redirect("/sign-in");
@@ -92,6 +96,13 @@ export default async function ProfileGradePage() {
             )}
           </section>
         ) : null}
+        <section aria-labelledby="grade-checks">
+          <SectionHeader id="grade-checks">Check your profiles</SectionHeader>
+          {scans.kind !== "ok" && scans.kind !== "signed_out" ? (
+            <Unreadable what="Your last checks" unreachable={scans.kind === "unreachable"} />
+          ) : null}
+          <CheckForms scans={scans.kind === "ok" ? scans.body.scans : null} />
+        </section>
       </div>
     </AppShell>
   );
