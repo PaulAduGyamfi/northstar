@@ -314,6 +314,7 @@ import {
   type LlmGateway,
   loadLlmBudget,
   loadLlmConfig,
+  routeCap,
 } from "@northstar/llm";
 import {
   draftableForApplication,
@@ -396,7 +397,9 @@ import {
   loadGoogleReadsClient,
   loadGoogleWritesClient,
   loadOutreachDraft,
+  loadPublicCareerDna,
   loadPushPublicKey,
+  requirePreviewCap,
 } from "./config.js";
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
@@ -518,6 +521,10 @@ try {
   const { db } = connectDb(loadDbConfig(process.env));
   // The LLM spend caps, read at startup so a bad value shows at once (NS-176, ADR-0021).
   const llmBudget = loadLlmBudget(runtime.llmCaps);
+  // The public Career DNA preview (NS-540, ADR-0086): off unless PUBLIC_CAREER_DNA=on, and never
+  // on without its route's own daily cap.
+  const publicCareerDnaOn = loadPublicCareerDna(process.env);
+  requirePreviewCap(publicCareerDnaOn, routeCap(llmBudget, "career-dna-preview"));
   // Paul's candidate row, looked up on the first capture (the pool connects lazily, so sign-in
   // works while Postgres is down). A failed lookup is forgotten, so the next capture tries again.
   let candidate: Promise<Awaited<ReturnType<typeof soleCandidate>>> | undefined;

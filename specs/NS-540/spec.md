@@ -76,6 +76,14 @@ without amending ADR-0081. So this ticket starts with that record.
   and no `isEvalSupported` option (a test pins that); `useWasm` is its successor.
 - [x] Paul's own PDF reading is unchanged (the same pdf.js call and limits).
 
+## Acceptance criteria (part 2b-ii-a)
+- [x] `createLlmGateway` takes an optional `dependency` (the breaker key, `anthropic` when unset),
+  so the preview's gateway never opens the breaker Paul's routes share.
+- [x] `readLlmSpend` leaves `STRANGER_ROUTES` (`career-dna-preview`) out of Paul's daily and
+  monthly sums; the route's own spend is still recorded and read per route.
+- [x] `PUBLIC_CAREER_DNA` is `on` or `off` (off when unset, anything else stops the API), and the
+  API refuses to start with it on and no `career-dna-preview` cap in `LLM_ROUTE_DAILY_CAPS_USD`.
+
 ## Out of scope
 Accounts for other people (Q-02), a public origin (Q-10), a market-gap job store, GitHub by
 username.

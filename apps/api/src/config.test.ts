@@ -7,6 +7,8 @@ import {
   loadGoogleReadsClient,
   loadGoogleWritesClient,
   loadOutreachDraft,
+  loadPublicCareerDna,
+  requirePreviewCap,
 } from "./config.js";
 
 // A made-up hash (sha256 of "test-key"); never a real key.
@@ -193,6 +195,39 @@ describe("loadOutreachDraft (NS-538 slice 4b-3)", () => {
   it("refuses any other value by name, never echoing it", () => {
     expect(() => loadOutreachDraft({ OUTREACH_DRAFT: "yes-secret" })).toThrow(
       /^OUTREACH_DRAFT must be on or off$/,
+    );
+  });
+});
+
+describe("loadPublicCareerDna (NS-540)", () => {
+  it("is off unless the setting says on", () => {
+    expect([
+      loadPublicCareerDna({}),
+      loadPublicCareerDna({ PUBLIC_CAREER_DNA: "" }),
+      loadPublicCareerDna({ PUBLIC_CAREER_DNA: "off" }),
+      loadPublicCareerDna({ PUBLIC_CAREER_DNA: "on" }),
+    ]).toEqual([false, false, false, true]);
+  });
+
+  it("refuses any other value by name, never echoing it", () => {
+    expect(() => loadPublicCareerDna({ PUBLIC_CAREER_DNA: "yes-secret" })).toThrow(
+      /^PUBLIC_CAREER_DNA must be on or off$/,
+    );
+  });
+});
+
+describe("requirePreviewCap (NS-540)", () => {
+  it("lets the API start with the preview off, or on with its own cap", () => {
+    expect([
+      requirePreviewCap(false, null),
+      requirePreviewCap(false, 5),
+      requirePreviewCap(true, 5),
+    ]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("stops the API with the preview on and no cap for its route", () => {
+    expect(() => requirePreviewCap(true, null)).toThrow(
+      /^PUBLIC_CAREER_DNA=on needs a career-dna-preview cap in LLM_ROUTE_DAILY_CAPS_USD$/,
     );
   });
 });

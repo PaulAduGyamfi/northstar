@@ -28,8 +28,13 @@ export function createLlmGateway(deps: {
   guard?: CallGuard;
   // The spend cap (NS-176, ADR-0021). Without one, spend is neither checked nor recorded.
   budget?: { caps: LlmBudget; meter: SpendMeter };
+  // The breaker this gateway's calls go through, `anthropic` when unset. The public preview's
+  // gateway has its own (NS-540, ADR-0086 item 4), so strangers' failures never open the breaker
+  // Paul's own routes share.
+  dependency?: string;
 }): LlmGateway {
   const tracer = trace.getTracer("@northstar/llm");
+  const dependency = deps.dependency ?? ANTHROPIC_DEPENDENCY;
   const guard = deps.guard;
   const budget = deps.budget;
   // Costs whose record failed, kept until a record succeeds: spend the meter didn't take must
@@ -59,7 +64,7 @@ export function createLlmGateway(deps: {
         const report = async (outcome: GuardOutcome) => {
           if (!guard) return;
           try {
-            await guard.report(ANTHROPIC_DEPENDENCY, outcome, probeToken);
+            await guard.report(dependency, outcome, probeToken);
           } catch {
             span.setAttribute("northstar.llm.breaker_report_failed", true);
           }
@@ -100,7 +105,7 @@ export function createLlmGateway(deps: {
           if (guard) {
             const admission = await admit(guard, {
               subsystem: agentSwitch(route.name),
-              dependency: ANTHROPIC_DEPENDENCY,
+              dependency,
             });
             if (!admission.ok) {
               span.setAttribute("northstar.llm.held_by", admission.held.by);
