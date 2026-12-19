@@ -1,6 +1,6 @@
 # NS-530: Scan GitHub, LinkedIn exports and personal sites for profile gaps
 
-Status: done (autonomous lane, seven slices in eleven PRs: #1330, #1336, #1341, #1345, #1364, #1370, #1372, #1374, #1376, #1386, #1387)
+Status: done (autonomous lane, seven slices in eleven PRs: #1330, #1336, #1341, #1345, #1364, #1370, #1372, #1374, #1376, #1386, #1387; plus #1369, a test-timing fix)
 Parent: #1257 (workstream 5C, part 1) · Issue: #1327
 Requirements: PRF-001, PRF-002, PRF-003, PRF-004, PRF-005 (07-profile-optimization), DX-011
 Rules that apply:

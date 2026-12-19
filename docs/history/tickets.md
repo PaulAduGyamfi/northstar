@@ -384,7 +384,7 @@ on any page until a hosting ADR (ADR-0081 item 12), and Next never proxies `/p/`
 
 ## NS-530 profile scanners: GitHub, LinkedIn, personal site, consistency and keywords
 
-Eleven PRs (#1330 to #1387). Plain-code checks in `packages/sources/src/profile-scan/` (GitHub,
+Eleven slice PRs (#1330 to #1387) plus #1369, which made the site checks' timing test steadier. Plain-code checks in `packages/sources/src/profile-scan/` (GitHub,
 site) and `packages/profile` (LinkedIn export, consistency against the official record, keywords
 against queue-band jobs) answer fixed finding codes (`PROFILE_FINDING_CODES`) with cleaned
 subjects, never page text. Migrations 0191–0192 store them in append-only `profile_scan` and
