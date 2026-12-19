@@ -14,14 +14,18 @@ this ticket lets him turn that into a short note he approves, which lands in Gma
 is ever sent by Northstar.
 
 ## Behavior
-**Targets (OUT-001, OUT-002, OUT-008).** Per application Paul adds up to a few people to reach:
-a warm connection from NS-531's list, or a person he names (role: hiring manager, recruiter, team
-engineer, connection). Each has a name, a role, an email address with a status (`verified` when
-Paul typed it or it came from an email the company sent, `pattern-guess` when Northstar built it
-from a name and the company's saved domain, `unknown`), a source, the date it was added and an
-opt-out flag. A pattern guess is always labelled as a guess. No paid lookup service.
+**Targets (OUT-001, OUT-002, OUT-008, ADR-0085).** Per application Paul adds up to a few people
+to reach: a warm connection from NS-531's list, or a person he names (role: hiring manager,
+recruiter, team engineer, connection). Each has a name, a role, one plain lower-case email address
+with a status (`verified` when Paul typed it or it came from an email the company sent,
+`pattern_guess` when code built it as first.last at a domain Paul saved for the company; code
+checks a guess, never the caller), a source, the date it was added and an opt-out. A pattern guess
+is always labelled as a guess. No paid lookup service. An opt-out is the person's: it holds for
+their address on every application and closes any note of theirs still open. Replacing Paul's
+imported list only unlinks a target; Forget deletes it, its notes and, with them, its opt-out
+(Forget wins: keeping a record of a forgotten person is the one thing Forget must not do).
 
-**Draft (OUT-004).** Prompt `outreach-draft/v1`, tier `mid`, writes one short email per target:
+**Draft (OUT-004).** Prompt `outreach-draft/v1` (on `top` until Paul records it; then `mid`), writes one short email per target:
 why this person, one proof point that cites a story or experience line (ADR-0004, the same
 citation check as replies: every claim sentence cites an evidence id with a verbatim quote), and a
 small ask. Posting text, the person's title and company go inside `untrustedBlock`. A draft that
@@ -31,6 +35,10 @@ fails the check is never filed.
 domain's `AUTO_KINDS` and migration 0138's guard already refuse it). Only Paul's own approval moves
 it, and then only into Gmail Drafts, through the existing draft writer and stored write grant, in a
 new thread. Nothing sends.
+
+**One note at a time per target.** The Gate subject is `outreach:<target id>`, so a second note
+waits until the first is turned down or withdrawn, and a target with an approved note gets no
+other. A follow-up (slice 4) needs a subject of its own, such as `outreach:<target id>:follow_up`.
 
 **Caps (OUT-006).** At most 2 active targets per company, and at most 10 outreach drafts a day.
 Follow-ups to a company stop when the inbox read (every 15 minutes) links a reply from that

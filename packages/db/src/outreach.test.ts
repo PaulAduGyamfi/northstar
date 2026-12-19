@@ -1,7 +1,9 @@
 import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { approvalRequest, approvalWithdrawal } from "./approval-schema.js";
+import { approvalWithdrawal } from "./approval-schema.js";
+import { decideApprovals } from "./approval-write.js";
+import { setCompanyDomain } from "./company-domain-write.js";
 import type { Db } from "./db.js";
 import { networkContact } from "./network-schema.js";
 import { forgetNetwork, setNetworkImport } from "./network-write.js";
@@ -85,6 +87,28 @@ async function sameCompanyApplication(): Promise<string> {
   return a?.id ?? "";
 }
 
+// An application at a company of its own, so the per-company limit never stops a test's setup.
+async function ownCompanyApplication(i: number): Promise<string> {
+  const [co] = await db
+    .insert(company)
+    .values({ candidateId, name: `Co ${i}` })
+    .returning();
+  const [j] = await db
+    .insert(job)
+    .values({
+      candidateId,
+      companyId: co?.id ?? "",
+      title: "Engineer",
+      url: `https://jobs.example.com/${i}`,
+    })
+    .returning();
+  const [a] = await db
+    .insert(application)
+    .values({ candidateId, jobId: j?.id ?? "", status: "queued" })
+    .returning();
+  return a?.id ?? "";
+}
+
 const events = () =>
   db
     .select({ type: domainEvent.type, payload: domainEvent.payload })
@@ -93,6 +117,12 @@ const events = () =>
 
 describe("addOutreachTarget (NS-538)", () => {
   it("stores a person Paul picked with the address's status, and records ids only", async () => {
+    await setCompanyDomain(db, {
+      candidateId,
+      companyId,
+      domain: "initech.example",
+      action: "add",
+    });
     const id = await added({ emailSource: "pattern" });
     const [row] = await readOutreachTargets(db, candidateId, applicationId);
     expect([row?.emailStatus, row?.optedOut, await events()]).toEqual([
@@ -341,15 +371,18 @@ describe("closing what was filed (NS-538)", () => {
     expect(withdrawn.length).toBe(1);
   });
 
-  it("keeps a forgotten target's notes in the day's count", async () => {
-    const id = await added();
-    await fileOutreachDraft(db, { candidateId, note: note(id) });
-    await forgetOutreachTarget(db, candidateId, id);
-    const requests = await db
-      .select()
-      .from(approvalRequest)
-      .where(eq(approvalRequest.kind, "outreach"));
-    expect(requests.length).toBe(1);
+  it("keeps a forgotten target's note in the day's count", async () => {
+    const first = await added();
+    await fileOutreachDraft(db, { candidateId, note: note(first) });
+    await forgetOutreachTarget(db, candidateId, first);
+    const results: string[] = [];
+    for (let i = 1; i <= MAX_OUTREACH_PER_DAY; i += 1) {
+      const to = `p${i}@co${i}.example`;
+      const id = await added({ applicationId: await ownCompanyApplication(i), email: to });
+      const filed = await fileOutreachDraft(db, { candidateId, note: note(id, { to }) });
+      results.push(filed.ok ? "filed" : filed.error.kind);
+    }
+    expect(results).toEqual([...Array(MAX_OUTREACH_PER_DAY - 1).fill("filed"), "DailyLimit"]);
   });
 
   it("names the fields it can't store, never their values", async () => {
@@ -359,6 +392,104 @@ describe("closing what was filed (NS-538)", () => {
         target({ email: "x@a.example>,y@b.example", firstName: "", lastName: "" }),
       ),
     ).toEqual({ ok: false, error: { kind: "InvalidTarget", fields: ["email", "name"] } });
+  });
+});
+
+describe("one person, many applications (NS-538, ADR-0085 item 5)", () => {
+  it("stops notes to an address on every application once it opts out on one", async () => {
+    const first = await added();
+    const second = await added({ applicationId: await sameCompanyApplication() });
+    const waiting = await fileOutreachDraft(db, { candidateId, note: note(second) });
+    await optOutTarget(db, candidateId, first);
+    expect([
+      await fileOutreachDraft(db, {
+        candidateId,
+        note: note(second, { body: "Hi Dana, a new note." }),
+      }),
+      waiting.ok ? await readOutreachDraft(db, candidateId, waiting.value.requestId) : "unfiled",
+      (await readOutreachTargets(db, candidateId, applicationId)).map((t) => t.optedOut),
+    ]).toEqual([{ ok: false, error: { kind: "OptedOut" } }, null, [true]]);
+  });
+});
+
+describe("filing safely (NS-538)", () => {
+  it("files the same note twice as one request, one draft and one feed line", async () => {
+    const id = await added();
+    const a = await fileOutreachDraft(db, { candidateId, note: note(id) });
+    const b = await fileOutreachDraft(db, { candidateId, note: note(id) });
+    expect([
+      a.ok && b.ok && a.value.requestId === b.value.requestId,
+      b.ok ? b.value.stored : null,
+      (await db.select().from(outreachDraft)).length,
+      (await events()).filter((e) => e.type === "outreach.drafted").length,
+    ]).toEqual([true, false, 1, 1]);
+  });
+
+  it("answers a replay of the day's last note, never with the day's limit", async () => {
+    const results: string[] = [];
+    let last = { id: "", to: "" };
+    for (let i = 0; i < MAX_OUTREACH_PER_DAY; i += 1) {
+      const to = `p${i}@co${i}.example`;
+      const id = await added({ applicationId: await ownCompanyApplication(i), email: to });
+      last = { id, to };
+      await fileOutreachDraft(db, { candidateId, note: note(id, { to }) });
+    }
+    const replay = await fileOutreachDraft(db, {
+      candidateId,
+      note: note(last.id, { to: last.to }),
+    });
+    results.push(replay.ok ? "replayed" : replay.error.kind);
+    expect(results).toEqual(["replayed"]);
+  });
+
+  it("keeps a different note waiting while one is, and takes one after Paul turns it down", async () => {
+    const id = await added();
+    const first = await fileOutreachDraft(db, { candidateId, note: note(id) });
+    const blocked = await fileOutreachDraft(db, {
+      candidateId,
+      note: note(id, { body: "Hi Dana, another." }),
+    });
+    if (!first.ok) throw new Error(first.error.kind);
+    await decideApprovals(db, {
+      candidateId,
+      requestIds: [first.value.requestId],
+      decision: "reject",
+      reason: "not now",
+    });
+    const after = await fileOutreachDraft(db, {
+      candidateId,
+      note: note(id, { body: "Hi Dana, another." }),
+    });
+    expect([
+      blocked.ok ? "filed" : blocked.error.kind,
+      after.ok ? "filed" : after.error.kind,
+    ]).toEqual(["SubjectAlreadyRequested", "filed"]);
+  });
+});
+
+describe("guessed addresses (NS-538, ADR-0085 item 2)", () => {
+  it("takes a guess only as code builds it from a domain Paul saved for the company", async () => {
+    await setCompanyDomain(db, {
+      candidateId,
+      companyId,
+      domain: "initech.example",
+      action: "add",
+    });
+    expect([
+      await addOutreachTarget(
+        db,
+        target({ emailSource: "pattern", email: "dquill@initech.example" }),
+      ),
+      await addOutreachTarget(
+        db,
+        target({ emailSource: "pattern", email: "dana.quill@globex.example" }),
+      ),
+      (await addOutreachTarget(db, target({ emailSource: "pattern" }))).ok,
+    ]).toEqual([
+      { ok: false, error: { kind: "NotAGuess" } },
+      { ok: false, error: { kind: "NotAGuess" } },
+      true,
+    ]);
   });
 });
 

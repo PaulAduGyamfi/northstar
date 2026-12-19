@@ -1058,13 +1058,15 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   are their writes, and a target's only updates are the one-way opt-out and that unlink
   (`outreach_target_guard`; `outreach_draft_refuse_update`; neither `*_reject_change`, so the app
   role keeps DELETE). `addOutreachTarget` checks every field by name first, refuses an address any
-  of the candidate's targets opted out (an opt-out holds everywhere) and a third active target at
+  of the candidate's targets opted out (an opt-out holds everywhere), a `pattern` address that isn't
+  `guessAddress` at one of the company's saved domains (`NotAGuess`), and a third active target at
   one company (`MAX_TARGETS_PER_COMPANY`), under the candidate's lock; `fileOutreachDraft` refuses
   an opted-out target, an address that isn't the target's own and a note past
   `MAX_OUTREACH_PER_DAY` (the day's `outreach` Gate requests, which Forget never deletes), then files
   through `requestApproval` (no rule ever approves `outreach`) and stores the draft in the same
-  transaction. Opting out and forgetting withdraw the target's open notes first, and
-  `readOutreachDraft` never returns an opted-out target's note. Forget (`forgetOutreachTarget`, and
+  transaction (the same note again replays, never counted twice; the insert's own error never carries
+  the note). Opting out marks every target with that address and withdraws their open notes;
+  forgetting withdraws the target's; `readOutreachDraft` never returns a note to an opted-out address. Forget (`forgetOutreachTarget`, and
   `forgetNetwork` for targets made from a forgotten person) deletes the target and its notes.
   Addresses, names and bodies never go in an event, span or log: `outreach.*` events carry ids,
   roles, statuses and counts only.

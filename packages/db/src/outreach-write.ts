@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   type CandidateId,
   type EmailSource,
+  guessAddress,
   normalizeAddress,
   type OutreachPackage,
   outreachContentSha256,
@@ -17,6 +18,7 @@ import {
   requestApproval,
   withdrawApproval,
 } from "./approval-write.js";
+import { companyDomain } from "./company-domain-schema.js";
 import type { Db } from "./db.js";
 import { networkContact } from "./network-schema.js";
 import { outreachDraft, outreachTarget } from "./outreach-schema.js";
@@ -66,6 +68,9 @@ export type TargetRefusal =
   | { kind: "InvalidTarget"; fields: string[] }
   // Someone with this address asked not to be written to (ADR-0085 item 5), on any application.
   | { kind: "OptedOut" }
+  // A "pattern" address must be the guess code builds from the name and a domain Paul saved for
+  // the company (ADR-0085 item 2): code decides, never the caller.
+  | { kind: "NotAGuess" }
   | { kind: "ApplicationNotFound" }
   | { kind: "ContactNotFound" }
   | { kind: "TooManyAtCompany" }
@@ -210,8 +215,50 @@ export async function forgetTargetsOfContacts(
     await tx
       .delete(outreachTarget)
       .where(and(eq(outreachTarget.candidateId, candidateId), inArray(outreachTarget.id, ids)));
+    await recordOutreachEvent(
+      tx,
+      candidateId,
+      "outreach.target_forgotten",
+      "Forgot someone you were going to ask",
+      {
+        count: ids.length,
+      },
+    );
   }
   return ids.length;
+}
+
+// The company's current saved domains: per domain, the newest row is an `add` (company_domain).
+async function savedDomains(
+  tx: Tx,
+  candidateId: CandidateId,
+  companyId: string,
+): Promise<string[]> {
+  const rows = await tx.execute(sql`select d.domain from (select distinct on (domain) domain, action
+    from ${companyDomain} where candidate_id = ${candidateId} and company_id = ${companyId}
+    order by domain, position desc) d where d.action = 'add'`);
+  return (rows as unknown as { rows: { domain: string }[] }).rows.map((r) => r.domain);
+}
+
+// Whether any of the candidate's targets with this address opted out: an opt-out is the person's,
+// on every application (ADR-0085 item 5).
+async function addressOptedOut(
+  tx: Pick<Db, "select">,
+  candidateId: CandidateId,
+  email: string,
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: outreachTarget.id })
+    .from(outreachTarget)
+    .where(
+      and(
+        eq(outreachTarget.candidateId, candidateId),
+        eq(outreachTarget.email, email),
+        isNotNull(outreachTarget.optedOutAt),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 // Makes a person Paul picked a target on one of his applications, with the address he gave or
@@ -227,23 +274,19 @@ export async function addOutreachTarget(
     db.transaction(async (tx) => {
       await lockCandidate(tx, input.candidateId);
       // An opt-out holds for the person's address everywhere, not only on the row it was given on.
-      const [optedOut] = await tx
-        .select({ id: outreachTarget.id })
-        .from(outreachTarget)
-        .where(
-          and(
-            eq(outreachTarget.candidateId, input.candidateId),
-            eq(outreachTarget.email, email ?? ""),
-            isNotNull(outreachTarget.optedOutAt),
-          ),
-        )
-        .limit(1);
+      const optedOut = await addressOptedOut(tx, input.candidateId, email ?? "");
       if (optedOut) {
         span.setAttribute("northstar.outreach.outcome", "opted_out");
         return { ok: false, error: { kind: "OptedOut" } } as const;
       }
       const app = await companyOfApplication(tx, input.candidateId, input.applicationId);
       if (app === null) return { ok: false, error: { kind: "ApplicationNotFound" } } as const;
+      if (input.emailSource === "pattern") {
+        const domains =
+          app.companyId === null ? [] : await savedDomains(tx, input.candidateId, app.companyId);
+        const guesses = domains.map((d) => guessAddress(input.firstName, input.lastName, d));
+        if (!guesses.includes(email)) return { ok: false, error: { kind: "NotAGuess" } } as const;
+      }
       if (input.contactId !== null) {
         const [contact] = await tx
           .select({ id: networkContact.id })
@@ -351,17 +394,29 @@ export async function optOutTarget(
   return db.transaction(async (tx) => {
     await lockCandidate(tx, candidateId);
     const [row] = await tx
-      .select({ optedOutAt: outreachTarget.optedOutAt })
+      .select({ optedOutAt: outreachTarget.optedOutAt, email: outreachTarget.email })
       .from(outreachTarget)
       .where(and(eq(outreachTarget.id, targetId), eq(outreachTarget.candidateId, candidateId)));
     if (!row) return "not_found";
     if (row.optedOutAt !== null) return "already";
+    // The person's every target, on every application: an opt-out is theirs, not one row's.
+    const same = await tx
+      .select({ id: outreachTarget.id })
+      .from(outreachTarget)
+      .where(
+        and(
+          eq(outreachTarget.candidateId, candidateId),
+          eq(outreachTarget.email, row.email),
+          isNull(outreachTarget.optedOutAt),
+        ),
+      );
+    const ids = same.map((t) => t.id);
     await tx
       .update(outreachTarget)
       .set({ optedOutAt: sql`now()` })
-      .where(and(eq(outreachTarget.id, targetId), eq(outreachTarget.candidateId, candidateId)));
+      .where(and(eq(outreachTarget.candidateId, candidateId), inArray(outreachTarget.id, ids)));
     // A note already waiting for Paul, or approved and not yet in Gmail, is closed too.
-    await withdrawOpenNotes(tx, candidateId, [targetId]);
+    await withdrawOpenNotes(tx, candidateId, ids);
     await recordOutreachEvent(
       tx,
       candidateId,
@@ -447,8 +502,25 @@ export async function fileOutreachDraft(
         return { ok: false, error } as const;
       };
       if (!target) return refuse({ kind: "TargetNotFound" }, "target_not_found");
-      if (target.optedOutAt !== null) return refuse({ kind: "OptedOut" }, "opted_out");
+      if (
+        target.optedOutAt !== null ||
+        (await addressOptedOut(tx, input.candidateId, target.email))
+      ) {
+        return refuse({ kind: "OptedOut" }, "opted_out");
+      }
       if (target.email !== note.to) return refuse({ kind: "WrongAddress" }, "wrong_address");
+      // The same note filed again is a replay the Gate answers from its first request: never
+      // refused by the day's limit it already counted in.
+      const idempotencyKey = `outreach:${note.targetId}:${sha}`;
+      const [already] = await tx
+        .select({ id: approvalRequest.id })
+        .from(approvalRequest)
+        .where(
+          and(
+            eq(approvalRequest.candidateId, input.candidateId),
+            eq(approvalRequest.idempotencyKey, idempotencyKey),
+          ),
+        );
       // Counted from the Gate's own requests, which Forget never deletes, so forgetting someone
       // never gives a day's notes back.
       const [today] = await tx
@@ -461,7 +533,7 @@ export async function fileOutreachDraft(
             sql`${approvalRequest.requestedAt} >= date_trunc('day', northstar_gate_now() at time zone 'utc') at time zone 'utc'`,
           ),
         );
-      if ((today?.n ?? 0) >= MAX_OUTREACH_PER_DAY)
+      if (!already && (today?.n ?? 0) >= MAX_OUTREACH_PER_DAY)
         return refuse({ kind: "DailyLimit" }, "daily_limit");
       const filed = await requestApproval(scoped, {
         candidateId: input.candidateId,
@@ -470,23 +542,30 @@ export async function fileOutreachDraft(
         contentSha256: sha,
         facts: null,
         actor: "system",
-        idempotencyKey: `outreach:${note.targetId}:${sha}`,
+        idempotencyKey,
       });
       if (!filed.ok) return refuse(filed.error, "refused_by_gate");
-      const inserted = await tx
-        .insert(outreachDraft)
-        .values({
-          candidateId: input.candidateId,
-          requestId: filed.value.requestId,
-          targetId: note.targetId,
-          toAddress: note.to,
-          subject: note.subject,
-          body: note.body,
-          cites: note.cites,
-          contentSha256: sha,
-        })
-        .onConflictDoNothing({ target: outreachDraft.requestId })
-        .returning({ id: outreachDraft.id });
+      let inserted: { id: string }[];
+      try {
+        inserted = await tx
+          .insert(outreachDraft)
+          .values({
+            candidateId: input.candidateId,
+            requestId: filed.value.requestId,
+            targetId: note.targetId,
+            toAddress: note.to,
+            subject: note.subject,
+            body: note.body,
+            cites: note.cites,
+            contentSha256: sha,
+          })
+          .onConflictDoNothing({ target: outreachDraft.requestId })
+          .returning({ id: outreachDraft.id });
+      } catch {
+        // A fresh error with no cause: the driver's message lists the insert's parameters, which
+        // are the note's body and the person's address (ADR-0085 item 4).
+        throw new Error("OutreachDraftNotStored");
+      }
       const stored = inserted.length > 0;
       if (stored) {
         await recordOutreachEvent(
@@ -538,8 +617,10 @@ export async function readOutreachDraft(
     .from(outreachDraft)
     .innerJoin(outreachTarget, eq(outreachTarget.id, outreachDraft.targetId))
     .where(and(eq(outreachDraft.requestId, requestId), eq(outreachDraft.candidateId, candidateId)));
-  // An opted-out person's note is never shown or written (ADR-0085 item 5).
-  if (!row || row.optedOutAt !== null) return null;
+  // An opted-out person's note is never shown or written (ADR-0085 item 5), whichever of their
+  // targets the opt-out was given on.
+  if (!row || row.optedOutAt !== null || (await addressOptedOut(db, candidateId, row.to)))
+    return null;
   const { optedOutAt: _, ...note } = row;
   return { ...note, emailStatus: note.emailStatus as "verified" | "pattern_guess" };
 }
