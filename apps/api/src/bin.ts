@@ -113,6 +113,7 @@ import {
   readGitHubProjects,
   readGoogleGrantStatus,
   readGoogleWriteGrantStatus,
+  readGradeHistory,
   readGrowthEvidence,
   readGrowthKeysEverUsed,
   readGrowthSettings,
@@ -1563,6 +1564,7 @@ try {
       };
     },
     latest: async () => readLatestProfileScans(db, await candidateId()),
+    history: async () => readGradeHistory(db, await candidateId()),
     save: async (scan) => {
       const saved = await saveProfileScan(db, { candidateId: await candidateId(), ...scan });
       // The audit's own findings always fit; a refusal here is a bug, answered as unavailable.

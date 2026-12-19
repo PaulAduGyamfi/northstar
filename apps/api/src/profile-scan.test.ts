@@ -44,6 +44,7 @@ let consistency: { official: OfficialRecord; claims: Claim[] };
 let failConsistency: boolean;
 let failLatest: boolean;
 let latest: LatestScan[];
+let history: { at: Date; score: number; letter: string }[];
 let keywordInput: { jobs: string[][]; profiles: ProfileText[] } | null;
 let asked: string[];
 let saved: Saved[];
@@ -73,6 +74,7 @@ beforeEach(async () => {
   failLatest = false;
   keywordInput = { jobs: [], profiles: [] };
   latest = [];
+  history = [];
   siteAnswer = {
     ok: true,
     url: "https://alex.example.com/",
@@ -111,6 +113,10 @@ beforeEach(async () => {
           asked.push("keywords");
           if (keywordInput === null) throw new Error("connection refused (secret detail)");
           return keywordInput;
+        },
+        history: async () => {
+          if (failLatest) throw new Error("connection refused (secret detail)");
+          return history;
         },
         latest: async () => {
           if (failLatest) throw new Error("connection refused (secret detail)");
@@ -409,6 +415,39 @@ describe("GET /profile/grade", () => {
   it("answers 503 without the store's error when the scans can't be read", async () => {
     failLatest = true;
     const res = await grade();
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+});
+
+describe("GET /profile/grade/history", () => {
+  const read = (headers: Record<string, string> = { cookie }) =>
+    send(server, { method: "GET", path: "/profile/grade/history", headers });
+
+  it("refuses no session with 401", async () => {
+    expect((await read({})).status).toBe(401);
+  });
+
+  it("answers each snapshot's time, score and letter, oldest first, leaving out a bad letter", async () => {
+    history = [
+      { at: new Date("2026-12-17T10:00:00Z"), score: 41, letter: "F" },
+      { at: new Date("2026-12-18T10:00:00Z"), score: 72, letter: "C" },
+      { at: new Date("2026-12-18T11:00:00Z"), score: 72, letter: "E" },
+    ];
+    const res = await read();
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      {
+        history: [
+          { at: "2026-12-17T10:00:00.000Z", score: 41, letter: "F" },
+          { at: "2026-12-18T10:00:00.000Z", score: 72, letter: "C" },
+        ],
+      },
+    ]);
+  });
+
+  it("answers 503 without the store's error when the history can't be read", async () => {
+    failLatest = true;
+    const res = await read();
     expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
   });
 });

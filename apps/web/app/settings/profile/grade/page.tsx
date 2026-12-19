@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../../src/app-shell";
 import { Unreadable } from "../../../../src/cant-reach";
 import { webConfig } from "../../../../src/config";
+import { HistoryBody } from "../../../../src/grade-history";
 import {
   DIMENSION_WORDS,
   fixWords,
@@ -17,6 +18,7 @@ import { dotStatus, HealthBody, readApi } from "../../../../src/system";
 import { ListRow, RowList, SectionHeader } from "../../../../src/ui";
 import styles from "../../profile-settings.module.css";
 import { CheckForms } from "./check-forms";
+import { GradeHistory } from "./grade-history";
 
 // Asked for on every request: it needs Paul's session, and a new check must show at once.
 export const dynamic = "force-dynamic";
@@ -27,8 +29,10 @@ export const dynamic = "force-dynamic";
 export default async function ProfileGradePage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [grade, scans, health] = await Promise.all([
+  const [grade, history, scans, health] = await Promise.all([
     readApi(deps, "/profile/grade", GradeBody),
+    // Read apart, like the scans: the chart can fail alone.
+    readApi(deps, "/profile/grade/history", HistoryBody),
     // Read apart: the forms still work when the last checks can't be read.
     readApi(deps, "/profile/scans", ScansBody),
     readApi(deps, "/system/health", HealthBody),
@@ -94,6 +98,20 @@ export default async function ProfileGradePage() {
                 ))}
               </RowList>
             )}
+          </section>
+        ) : null}
+        {/* The history shows beside a readable grade only: a line with no current number reads oddly. */}
+        {view !== null ? (
+          <section aria-labelledby="grade-history">
+            <SectionHeader id="grade-history">How your grade changed</SectionHeader>
+            {history.kind === "ok" ? (
+              <GradeHistory history={history.body.history} />
+            ) : history.kind !== "signed_out" ? (
+              <Unreadable
+                what="Your grade's history"
+                unreachable={history.kind === "unreachable"}
+              />
+            ) : null}
           </section>
         ) : null}
         <section aria-labelledby="grade-checks">

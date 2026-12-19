@@ -40,6 +40,8 @@ export type ProfileScanPorts = {
   keywordInput: () => Promise<{ jobs: string[][]; profiles: ProfileText[] }>;
   // Each source's newest stored scan.
   latest: () => Promise<LatestScan[]>;
+  // The grade after each scan, oldest first (NS-556, `readGradeHistory`).
+  history: () => Promise<{ at: Date; score: number; letter: string }[]>;
   // Stores one scan; throws when the database can't be written.
   save: (scan: {
     source: ProfileScanSource;
@@ -378,5 +380,38 @@ export function profileScanEndpoints(ports: ProfileScanPorts): AnyEndpoint[] {
       return { ok: true, body: gradeProfile(latest) };
     },
   });
-  return [github, site, linkedin, consistency, keywords, tab, list, grade];
+  // The grade's history (NS-556, GRD-004): a time, a score and a letter per stored scan, read-only.
+  const history = endpoint({
+    method: "GET",
+    path: "/profile/grade/history",
+    auth: "session",
+    input: z.object({}),
+    output: z.object({
+      history: z.array(
+        z.object({
+          at: z.string(),
+          score: z.number().int().min(0).max(100),
+          letter: z.enum(["A", "B", "C", "D", "F"]),
+        }),
+      ),
+    }),
+    handler: async () => {
+      let rows: Awaited<ReturnType<ProfileScanPorts["history"]>>;
+      try {
+        rows = await ports.history();
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      // Field by field: a stored letter the table's CHECK already held to the fixed list. A score the
+      // CHECK holds to its parts' sum, so 0–100; the output schema checks it again.
+      const history = rows.flatMap((r) => {
+        const letter = z.enum(["A", "B", "C", "D", "F"]).safeParse(r.letter);
+        return letter.success
+          ? [{ at: r.at.toISOString(), score: r.score, letter: letter.data }]
+          : [];
+      });
+      return { ok: true, body: { history } };
+    },
+  });
+  return [github, site, linkedin, consistency, keywords, tab, list, grade, history];
 }
