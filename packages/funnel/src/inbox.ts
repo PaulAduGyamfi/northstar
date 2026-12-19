@@ -40,6 +40,8 @@ export type LetterKind =
   | "calendar.prep_write"
   // NS-281 slice 1 (`funnel drafts`), keyed by the approval's decision id like prep writes.
   | "mail.draft_write"
+  // NS-538: an approved outreach note's, keyed the same way.
+  | "mail.outreach_draft"
   // NS-281 slice 2 (follow-up nudges), keyed by the Gmail id the nudge replies on.
   | "mail.nudge";
 

@@ -12,6 +12,10 @@ describe("the draft writer's request allowlist (ADR-0025 item 4)", () => {
     expect(requestAllowed("GET", `${THREAD}${QUERY}`, undefined)).toBe(true);
   });
 
+  it("allows creating a draft in a new thread with raw alone (an outreach note, NS-538)", () => {
+    expect(requestAllowed("POST", DRAFTS, JSON.stringify({ message: { raw: "abc" } }))).toBe(true);
+  });
+
   it.each([
     ["sending a draft", "POST", `${DRAFTS}/send`, draftBody],
     [
@@ -36,6 +40,13 @@ describe("the draft writer's request allowlist (ADR-0025 item 4)", () => {
       JSON.stringify({ message: { raw: "a", threadId: "b", labelIds: ["SENT"] } }),
     ],
     ["a body that isn't JSON", "POST", DRAFTS, "raw=abc"],
+    ["a message with no raw", "POST", DRAFTS, JSON.stringify({ message: { threadId: "b" } })],
+    [
+      "a thread id that isn't text",
+      "POST",
+      DRAFTS,
+      JSON.stringify({ message: { raw: "a", threadId: 5 } }),
+    ],
     ["a thread read with another query", "GET", `${THREAD}?format=full`, undefined],
     [
       "a thread read of a non-hex id",

@@ -24,7 +24,8 @@ export const DRAFTS_SUBSYSTEM = "gmail_drafts";
 const TIMEOUT_MS = 30_000;
 
 // Whether a request is one the writer may send: create a draft with a body whose only key is
-// `message`, holding only `raw` and `threadId`; or read one thread's marker headers.
+// `message`, holding only `raw` and `threadId` (or `raw` alone for a new thread, NS-538); or read
+// one thread's marker headers.
 export function requestAllowed(method: string, url: string, body: unknown): boolean {
   if (url === DRAFTS_URL) {
     if (method !== "POST" || typeof body !== "string") return false;
@@ -32,11 +33,11 @@ export function requestAllowed(method: string, url: string, body: unknown): bool
       const parsed: unknown = JSON.parse(body);
       if (!isPlainObject(parsed) || !sameKeys(parsed, ["message"])) return false;
       const message = parsed.message;
+      if (!isPlainObject(message) || typeof message.raw !== "string") return false;
+      // In a reply's thread, or (NS-538) a new thread for an outreach note: `raw` alone.
       return (
-        isPlainObject(message) &&
-        sameKeys(message, ["raw", "threadId"]) &&
-        typeof message.raw === "string" &&
-        typeof message.threadId === "string"
+        sameKeys(message, ["raw"]) ||
+        (sameKeys(message, ["raw", "threadId"]) && typeof message.threadId === "string")
       );
     } catch {
       return false;
@@ -62,8 +63,9 @@ export type DraftsClientDeps = {
 };
 
 export type DraftsClient = {
-  // Creates the draft in the thread; returns the draft's Gmail message id.
-  createDraft: (raw: string, threadId: string, span: Span) => Promise<string>;
+  // Creates the draft in the thread, or in a new thread when threadId is null (an outreach note,
+  // NS-538); returns the draft's Gmail message id.
+  createDraft: (raw: string, threadId: string | null, span: Span) => Promise<string>;
   // The message id of a draft in the thread carrying this marker, or null.
   findMarkedDraft: (threadId: string, marker: string, span: Span) => Promise<string | null>;
 };
@@ -126,10 +128,12 @@ export function createDraftsClient(deps: DraftsClientDeps): DraftsClient {
 
   return {
     async createDraft(raw, threadId, span) {
-      if (!/^[0-9a-f]{8,32}$/.test(threadId)) throw new DraftRequestError("threadId");
+      if (threadId !== null && !/^[0-9a-f]{8,32}$/.test(threadId))
+        throw new DraftRequestError("threadId");
+      const message = threadId === null ? { raw } : { raw, threadId };
       const res = await call(
         DRAFTS_URL,
-        { method: "POST", body: JSON.stringify({ message: { raw, threadId } }) },
+        { method: "POST", body: JSON.stringify({ message }) },
         span,
       );
       const body = (await readJson(res)) as { message?: { id?: unknown } };

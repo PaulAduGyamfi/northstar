@@ -179,6 +179,7 @@ describe("googleWritesPorts (NS-415 slice 3)", () => {
   // An approved reply that waits (a stand-in: its stored request is never reached in these tests).
   const waiting = async () => [
     {
+      kind: "reply" as const,
       requestId: "00000000-0000-4000-8000-0000000000a1",
       decisionId: "00000000-0000-4000-8000-0000000000a2",
     },

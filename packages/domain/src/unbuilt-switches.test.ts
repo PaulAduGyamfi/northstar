@@ -11,7 +11,7 @@ describe("showsSwitch", () => {
   });
 
   it("shows a switch for a feature Northstar doesn't have only while it is paused", () => {
-    expect([showsSwitch("outreach_send", true), showsSwitch("outreach_send", false)]).toEqual([
+    expect([showsSwitch("gmail_labels", true), showsSwitch("gmail_labels", false)]).toEqual([
       false,
       true,
     ]);

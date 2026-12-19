@@ -2,11 +2,14 @@ import {
   type Db,
   dbCalendarLedger,
   dbMailLedger,
+  dbOutreachLedger,
   isSubsystemOn,
+  readApprovedOutreach,
   readApprovedPrepPlans,
   readApprovedReplies,
   readBreakers,
   readDeadLetterKeys,
+  readOutreachDraft,
   readPrepPlan,
   readReplyDraft,
   recordDeadLetter,
@@ -14,9 +17,16 @@ import {
   withdrawApproval,
 } from "@northstar/db";
 import { type CandidateId, refusedUntil } from "@northstar/domain";
-import type { CalendarPorts, MailPorts } from "@northstar/gateways";
+import type {
+  CalendarPorts,
+  GmailComposeAccess,
+  MailPorts,
+  OutreachMailPorts,
+  writeOutreachDraft,
+  writeReplyDraft,
+} from "@northstar/gateways";
 import type { CallGuard } from "@northstar/llm";
-import type { DraftsRunDeps } from "./drafts.js";
+import { type DraftsRunDeps, type DraftWriter, LETTER_KINDS } from "./drafts.js";
 import type { PrepWriteDeps } from "./prep.js";
 
 // The stored records the two writers use (NS-415 slice 3): the same for `funnel drafts`,
@@ -28,12 +38,25 @@ import type { PrepWriteDeps } from "./prep.js";
 // Everything `runDrafts` needs but the writer itself.
 export function storedDraftsDeps(db: Db, candidateId: CandidateId): Omit<DraftsRunDeps, "consent"> {
   return {
-    approved: () => readApprovedReplies(db, candidateId),
-    letters: () => readDeadLetterKeys(db, candidateId, "mail.draft_write"),
+    // Replies first, then outreach notes (NS-538): each list is newest first and capped.
+    approved: async () => [
+      ...(await readApprovedReplies(db, candidateId)).map((r) => ({
+        kind: "reply" as const,
+        ...r,
+      })),
+      ...(await readApprovedOutreach(db, candidateId)).map((o) => ({
+        kind: "outreach" as const,
+        ...o,
+      })),
+    ],
+    letters: async () => [
+      ...(await readDeadLetterKeys(db, candidateId, "mail.draft_write")),
+      ...(await readDeadLetterKeys(db, candidateId, "mail.outreach_draft")),
+    ],
     recordLetter: async (reply, reason, key) => {
       const saved = await recordDeadLetter(db, {
         candidateId,
-        kind: "mail.draft_write",
+        kind: LETTER_KINDS[reply.kind],
         subject: `approval_decision:${reply.decisionId}`,
         reasonCode: reason,
         attempts: 1,
@@ -55,6 +78,41 @@ export function draftWriterPorts(db: Db, guard: CallGuard): MailPorts {
     ...dbMailLedger(db),
     guard: () => guard,
     refusedUntil: (owner, dependency) => storedRefusedUntil(db, owner, dependency),
+  };
+}
+
+// `writeOutreachDraft`'s ports (NS-538): the stored note, the Gate, the shared ledger (with the
+// note's own event) and the same guard, which also answers for `outreach_send`.
+export function outreachWriterPorts(db: Db, guard: CallGuard): OutreachMailPorts {
+  return {
+    readOutreachDraft: (owner, requestId) => readOutreachDraft(db, owner, requestId),
+    verifyApproval: (input) => verifyApproval(db, input),
+    ...dbOutreachLedger(db),
+    guard: () => guard,
+    refusedUntil: (owner, dependency) => storedRefusedUntil(db, owner, dependency),
+  };
+}
+
+// The drafts pass's writer for one compose token (NS-538): a reply goes to writeReplyDraft, a note
+// to writeOutreachDraft, each with its own ports. The writers come from the caller's own import of
+// the gateways, so loading this file never loads them.
+export function storedDraftWriter(
+  db: Db,
+  guard: CallGuard,
+  candidateId: CandidateId,
+  access: GmailComposeAccess,
+  writers: {
+    writeReplyDraft: typeof writeReplyDraft;
+    writeOutreachDraft: typeof writeOutreachDraft;
+  },
+): DraftWriter {
+  const replyPorts = draftWriterPorts(db, guard);
+  const notePorts = outreachWriterPorts(db, guard);
+  return (item, round) => {
+    const input = { candidateId, decisionId: item.decisionId, requestId: item.requestId, round };
+    return item.kind === "outreach"
+      ? writers.writeOutreachDraft(notePorts, access, input)
+      : writers.writeReplyDraft(replyPorts, access, input);
   };
 }
 
