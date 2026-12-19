@@ -1,4 +1,6 @@
 import {
+  GRADE_DIMENSIONS,
+  gradeProfile,
   PROFILE_FINDING_CODES,
   PROFILE_KINDS,
   PROFILE_SCAN_OUTCOMES,
@@ -120,6 +122,36 @@ const ScanAnswer = z.object({
       subject: z.string().nullable(),
       profile: z.enum(PROFILE_KINDS).nullable(),
     }),
+  ),
+});
+
+// The grade's answer: the score, its letter, each dimension's weight and points, and every fix
+// (a finding code with its count, subjects and profiles, or a source to check). Codes only.
+const GradeAnswer = z.object({
+  score: z.number().int().min(0).max(100),
+  letter: z.enum(["A", "B", "C", "D", "F"]),
+  dimensions: z.array(
+    z.object({ dimension: z.enum(GRADE_DIMENSIONS), weight: z.number(), points: z.number() }),
+  ),
+  fixes: z.array(
+    z.discriminatedUnion("kind", [
+      z.object({
+        kind: z.literal("finding"),
+        source: z.enum(PROFILE_SCAN_SOURCES),
+        code: z.enum(ALL_CODES),
+        dimension: z.enum(GRADE_DIMENSIONS),
+        impact: z.number(),
+        count: z.number(),
+        subjects: z.array(z.string()),
+        profiles: z.array(z.enum(PROFILE_KINDS)),
+      }),
+      z.object({
+        kind: z.literal("check"),
+        source: z.enum(PROFILE_SCAN_SOURCES),
+        outcome: z.enum(PROFILE_SCAN_OUTCOMES).nullable(),
+        impact: z.number(),
+      }),
+    ]),
   ),
 });
 
@@ -324,5 +356,22 @@ export function profileScanEndpoints(ports: ProfileScanPorts): AnyEndpoint[] {
       return { ok: true, body: { scans } };
     },
   });
-  return [github, site, linkedin, consistency, keywords, tab, list];
+  // The Profile Grade (NS-554, GRD-001/002): plain code over the same newest scans, read-only.
+  const grade = endpoint({
+    method: "GET",
+    path: "/profile/grade",
+    auth: "session",
+    input: z.object({}),
+    output: GradeAnswer,
+    handler: async () => {
+      let latest: LatestScan[];
+      try {
+        latest = await ports.latest();
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      return { ok: true, body: gradeProfile(latest) };
+    },
+  });
+  return [github, site, linkedin, consistency, keywords, tab, list, grade];
 }
