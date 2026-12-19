@@ -95,8 +95,6 @@ export function limitArgs(limits: ParseLimits, nodeArgs: string[]): string[] {
     // No JIT: V8 then reserves no code range, which Node 24 maps as writable memory that the data
     // cap counts (it wouldn't start), and the process reading untrusted bytes generates no code.
     "--jitless",
-    // Wasm goes with the JIT; said here so V8 doesn't warn on stderr.
-    "--no-expose-wasm",
     `--max-old-space-size=${limits.heapMb}`,
     ...nodeArgs,
   ];

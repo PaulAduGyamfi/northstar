@@ -26,6 +26,9 @@ const fake = (code: string): ParseCommand => ({ prlimit: "prlimit", node: () => 
 
 const one = new Uint8Array(1);
 
+// The one line V8 may print when `--jitless` turns wasm off.
+const V8_WASM_WARNING = "Warning: disabling flag --expose_wasm due to conflicting flags\n";
+
 describe("the preview's parse process", () => {
   it("leaves room for Node to start under its limits", () => {
     // Plain Node, no file: what it prints, its exit and its errors, so a machine where the limits
@@ -35,12 +38,10 @@ describe("the preview's parse process", () => {
       limitArgs(PARSE_LIMITS, ["-e", 'process.stdout.write("started")']),
       { ...CHILD_OPTIONS, encoding: "utf8", timeout: 10_000 },
     );
-    expect({
-      status: run.status,
-      signal: run.signal,
-      stdout: run.stdout,
-      stderr: run.stderr,
-    }).toEqual({
+    // Without a JIT, V8 turns wasm off and may say so in one line (Paul allowed exactly that line
+    // in NS-579, #1475; Node 24 refuses a flag that would silence it). Nothing else may appear.
+    const stderr = run.stderr === V8_WASM_WARNING ? "" : run.stderr;
+    expect({ status: run.status, signal: run.signal, stdout: run.stdout, stderr }).toEqual({
       status: 0,
       signal: null,
       stdout: "started",
