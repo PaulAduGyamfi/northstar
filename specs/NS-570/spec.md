@@ -36,12 +36,12 @@ A queued job with someone he could ask for a referral can sit unnoticed in the q
   Nothing drafts, files or sends from the queue.
 
 ## Acceptance criteria
-- [ ] A queued application whose company has people Paul knows gets its count; one with none gets
+- [x] A queued application whose company has people Paul knows gets its count; one with none gets
   nothing.
-- [ ] The endpoint is session-only and answers ids and counts only.
-- [ ] The queue row shows the flag; the link shows only while drafting is on and points to the
+- [x] The endpoint is session-only and answers ids and counts only.
+- [x] The queue row shows the flag; the link shows only while drafting is on and points to the
   application's `#outreach-people`.
-- [ ] No job-source word appears (`no-sources.test.ts`); plain words pass.
+- [x] No job-source word appears (`no-sources.test.ts`); plain words pass.
 - [ ] Reviewer and security-reviewer on the PR.
 
 ## Out of scope

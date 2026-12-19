@@ -40,7 +40,12 @@ let saves: { kind: string; sha256: string; skipped: number; people: NetworkPerso
 let forgets: ForgetScope[];
 let failing: boolean;
 let asked: { jobId: string; companyKey: string | null }[];
-let applications: { jobId: string; company: string | null; status: ApplicationStatus }[];
+let applications: {
+  applicationId?: string;
+  jobId: string;
+  company: string | null;
+  status: ApplicationStatus;
+}[];
 
 beforeEach(async () => {
   saves = [];
@@ -195,6 +200,54 @@ describe("GET /network (NS-531)", () => {
     failing = true;
     applications = [{ jobId: JOB, company: "Initech", status: "queued" }];
     const res = await get("/network");
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+});
+
+describe("GET /network/queue (NS-570)", () => {
+  const A1 = "44444444-4444-4444-8444-444444444441";
+  const A2 = "44444444-4444-4444-8444-444444444442";
+  const A3 = "44444444-4444-4444-8444-444444444443";
+  const A4 = "44444444-4444-4444-8444-444444444444";
+
+  it("counts the people Paul knows at each open application's company, asking once per company", async () => {
+    applications = [
+      { applicationId: A1, jobId: JOB, company: "Initech", status: "queued" },
+      { applicationId: A2, jobId: OTHER_JOB, company: "INITECH INC", status: "awaiting_approval" },
+      { applicationId: A3, jobId: OTHER_JOB, company: "Globex", status: "queued" },
+      { applicationId: A4, jobId: OTHER_JOB, company: "Initech", status: "rejected" },
+    ];
+    const res = await get("/network/queue");
+    expect([res.status, JSON.parse(res.body), asked]).toEqual([
+      200,
+      {
+        warm: [
+          { applicationId: A1, people: 1 },
+          { applicationId: A2, people: 1 },
+        ],
+      },
+      [
+        { jobId: JOB, companyKey: "initech" },
+        { jobId: OTHER_JOB, companyKey: "globex" },
+      ],
+    ]);
+  });
+
+  it("answers ids and counts only, never a name", async () => {
+    applications = [{ applicationId: A1, jobId: JOB, company: "Initech", status: "queued" }];
+    const res = await get("/network/queue");
+    expect(res.body).not.toContain("Ada");
+  });
+
+  it("refuses without a session, and asks nothing", async () => {
+    applications = [{ applicationId: A1, jobId: JOB, company: "Initech", status: "queued" }];
+    expect([(await get("/network/queue", false)).status, asked]).toEqual([401, []]);
+  });
+
+  it("answers unavailable when it can't be read, never an empty list", async () => {
+    failing = true;
+    applications = [{ applicationId: A1, jobId: JOB, company: "Initech", status: "queued" }];
+    const res = await get("/network/queue");
     expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
   });
 });

@@ -834,6 +834,12 @@ are CSS variables in `apps/web/app/globals.css`.
   guessed). Its JSON escapes `<`, `>`, `&`, U+2028 and U+2029 so a saved link can't close the
   script tag. With no website or no other profile it says what to save first. A Copy button only
   (never `.primary`); nothing is written to the website.
+- Warm paths in the queue (NS-570, OUT-003, words in `src/warm-queue.ts`): Applications' Queue
+  view reads `GET /network/queue` apart (counts by application, never names; a failed read flags
+  nothing) and shows "You know N people there" on a row with anyone. While `GET /outreach/drafting`
+  says on, the row adds "Ask them first", a link to that application's "People to write to"
+  (`askFirstHref`, `#outreach-people`), where Paul picks a person and an address. Nothing drafts,
+  files or sends from the queue: imported people have no address (ADR-0082).
 - The Profile grade's text fixes (NS-558, GRD-003, words in `src/profile-copy.ts`): the About and
   README fixes offer "Draft it" (`DraftFix`, never `.primary`) only while
   `GET /profile/grade/drafting` says on (a failed read offers nothing). It posts only `{ kind }` to

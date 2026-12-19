@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { rowPill } from "../../src/activity-feed";
 import { AppShell } from "../../src/app-shell";
 import { ApplicationRow } from "../../src/application-row";
@@ -32,6 +33,7 @@ import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { StatusPill } from "../../src/ui";
 import { retryStatusRead } from "../../src/visible-refresh";
+import { WarmQueueBody, warmByApplication } from "../../src/warm-queue";
 import { ProgressBar } from "../progress-bar";
 import { RefreshWhileWorking } from "../refresh-while-working";
 import { ApplicationsView } from "./applications-view";
@@ -63,12 +65,18 @@ export default async function PipelinePage({
   const register = params.view !== "board" && params.view !== "table";
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [apps, health, queue] = await Promise.all([
+  const [apps, health, queue, warmRead, drafting] = await Promise.all([
     readApi(deps, `/applications${filterQuery(filters)}`, ApplicationsBody),
     readApi(deps, "/system/health", HealthBody),
     // The main action's count is the Queue's own list, as on Today (NS-301).
     readApi(deps, "/approvals", QueueBody),
+    // Warm paths for the queue (NS-570), read apart: a failed read flags nothing.
+    readApi(deps, "/network/queue", WarmQueueBody),
+    // "Ask them first" shows only while drafting a note can follow; a failed read offers nothing.
+    readApi(deps, "/outreach/drafting", z.object({ on: z.boolean() })),
   ]);
+  const warm = warmByApplication(warmRead.kind === "ok" ? warmRead.body : null);
+  const askFirst = drafting.kind === "ok" && drafting.body.on;
   if (apps.kind === "signed_out") redirect("/sign-in");
   const now = Date.now();
   const filtered = filterQuery(filters) !== "";
@@ -196,6 +204,8 @@ export default async function PipelinePage({
           initialChip={initialChip}
           pollPath={`/api/applications${filterQuery(filters)}`}
           filtered={filtered}
+          warm={warm}
+          askFirst={askFirst}
         >
           {heading}
         </ApplicationsView>
