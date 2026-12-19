@@ -6,8 +6,9 @@ import { appendEvent, inSpan } from "./resilience-event.js";
 import { killSwitch, SUBSYSTEM_PATTERN } from "./resilience-schema.js";
 
 // Kill switches per subsystem (RES-008, ADR-0007 item 6). Append-only rows; the newest per
-// subsystem is its state, and a subsystem with no row is on. Reads go straight to Postgres, so
-// a flip takes effect on the next check.
+// subsystem is its state, and a subsystem with no row is on, but for `OFF_UNTIL_TURNED_ON` (the
+// one-click switch, NS-522, and the built-in rule's job-site switches, NS-552), which start off.
+// Reads go straight to Postgres, so a flip takes effect on the next check.
 
 // The subsystems a switch can name; the database CHECK uses the same pattern.
 const SUBSYSTEM = new RegExp(SUBSYSTEM_PATTERN);

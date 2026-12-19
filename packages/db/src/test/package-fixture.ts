@@ -20,6 +20,7 @@ import { profileSource } from "../profile-schema.js";
 import { writeProfileImport } from "../profile-write.js";
 import { application, company, job, jobSource } from "../schema.js";
 import { saveTailoredResume } from "../tailor-write.js";
+import { admitProfileSites } from "./pglite.js";
 
 // A real application package filed through requestPackageApproval (NS-249): since requestApproval
 // refuses caller facts, tests of the Gate's policies file packages whose facts the Gate derives
@@ -74,10 +75,13 @@ export async function packageFixture(
   candidateId: CandidateId,
   // `reworded`: the tailored version is one Claude reworded (NS-187), as tailor/run.ts stamps it.
   // `profileRule`: the job is in the queue band, so ADR-0050's built-in "Your profile only" rule can
-  // send the fixture's package. Off by default, so the tests of Paul's own rules see only his.
+  // send the fixture's package, and its site is switched on for that rule (NS-552). Off by
+  // default, so the tests of Paul's own rules see only his.
   options: { fit?: number; now?: Date; reworded?: boolean; profileRule?: boolean } = {},
 ): Promise<PackageFixture> {
   const now = options.now ?? new Date();
+  // The rule sends only on a site Paul switched on (NS-552): the fixture's is Greenhouse.
+  if (options.profileRule === true) await admitProfileSites(db, candidateId, ["greenhouse"]);
   const [co] = await db.insert(company).values({ candidateId, name: "Example Corp" }).returning();
   if (!co) throw new Error("fixture: no company");
   const newJob = async (title: string) => {

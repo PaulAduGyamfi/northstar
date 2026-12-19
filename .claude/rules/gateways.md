@@ -329,7 +329,12 @@ For every gateway (the Apply Gateway now, the others when they land):
   formless email controls. Never persist codes or puzzle images. Suppress the screenshot
   and keep only the receipt excerpt after live verification. The same holds on a hosted Lever
   posting for the one visible hCaptcha frame named `frame=challenge` (NS-533, `LIVE_CHECKS`): no
-  email code there, and the site's script sends the form from that one press. Unresolved challenges
+  email code there, and the site's script sends the form from that one press. Since NS-563 that
+  frame may be a child of hCaptcha's own `frame=enclave` frame, itself a direct child of the page
+  (`livePuzzle`): only the one puzzle shown counts, checked in both documents with nothing over it,
+  two shown side by side offer nothing, and one covered by another is not shown. Never take a
+  puzzle frame nested any other way, or on another site, without a reading of its live page.
+  Unresolved challenges
   return `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
   `unmapped_required` (NS-361), passing the missing fields' names only, never a value, and since
@@ -514,6 +519,15 @@ post-click observer's result is the span attribute `northstar.apply.network_sign
 `unknown`, from `networkSignalOf`) beside `northstar.apply.proof` (`dom`, set by each send path's
 caller on the submission's own span from the verdict it returned), codes only, and never reaches the
 page state. A new send path calls `verdictFor` too; never decide "sent" inline or on a network signal.
+
+NS-552 (ADR-0093): a decision by the built-in "Your profile only" rule is checked again at send by
+`profileRuleSwitches` (`steps.ts`), in `submit.ts` and `generic.ts` right after `verifyApproval`:
+the site comes from the loaded package only (`profileSiteOf`), a site the rule may never send on
+(`PROFILE_RULE_SITES`: Greenhouse, hosted Lever, Ashby) is `PolicyNotAllowed`, and `admit()` asks
+`agent:profile-send` and the site's own switch (`agent:profile-send.<site>`, off until Paul turns it
+on) last, so pausing either holds the send back with nothing claimed. Paul's approval and his own
+saved rules ask nothing more. Never take the site from a caller, and never let a site switch read
+as on with no row.
 
 NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a visible invalid
 control. The gateway records `validation_failed` or `unconfirmed`, retaining `no_confirmation`

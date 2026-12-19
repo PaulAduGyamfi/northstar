@@ -15,7 +15,12 @@ import {
   writeProfileImport,
 } from "@northstar/db";
 import { setGateClock } from "@northstar/db/testing";
-import { CandidateId, PROFILE_SEND_SWITCH } from "@northstar/domain";
+import {
+  CandidateId,
+  PROFILE_RULE_SITES,
+  PROFILE_SEND_SWITCH,
+  profileSiteSwitch,
+} from "@northstar/domain";
 import type { launchFormDriver, launchGenericDriver } from "@northstar/gateways";
 import type { FetchDeps } from "@northstar/sources";
 import type { AnswerDraftStepPorts } from "../activities/answers.js";
@@ -251,7 +256,9 @@ export async function seedCandidate(
     contact: { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null },
   });
   await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "no" });
-  if (opts.profileRule !== true) await pauseProfileRule(db, candidateId);
+  // The rule on: Paul also turns it on for each job site (NS-552, ADR-0093), off until he does.
+  if (opts.profileRule === true) await admitProfileSites(db, candidateId);
+  else await pauseProfileRule(db, candidateId);
   await savePreferences(db, {
     candidateId,
     values: { ...PREFERENCE_DEFAULTS, titles: ["Backend Engineer"] },
@@ -474,6 +481,21 @@ export function loop(
     submit,
     launches,
   };
+}
+
+// Turns ADR-0050's built-in rule on for every job site it may send on (NS-552, ADR-0093), as Paul
+// does on Status: each site's switch is off until he turns it on.
+export async function admitProfileSites(db: Db, candidateId: CandidateId): Promise<void> {
+  for (const site of PROFILE_RULE_SITES) {
+    const on = await setKillSwitch(db, {
+      candidateId,
+      subsystem: profileSiteSwitch(site),
+      enabled: true,
+      actor: "user",
+      reason: "Paul turned the rule on for this site in this test",
+    });
+    if (!on.ok) throw new Error(on.error.kind);
+  }
 }
 
 // Pauses ADR-0050's built-in "Your profile only" rule, so a test's application waits for Paul's own

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PROFILE_RULE_SITES, profileSiteSwitch } from "./approval.js";
 import { type ByHandSite, byHandSite } from "./by-hand-site.js";
 
 // One-click extension fill (ADR-0080, accepted option 1: the armed window; NS-522). Paul's click
@@ -13,7 +14,12 @@ export const ONE_CLICK_SWITCH = "agent:one-click-fill";
 
 // Switches that read as off until Paul turns them on, unlike every other switch (no row means on).
 // The web app keeps a copy (`apps/web/src/system.ts`), held equal by its parity test.
-export const OFF_UNTIL_TURNED_ON: readonly string[] = [ONE_CLICK_SWITCH];
+// Since NS-552 (ADR-0093) also each job site's switch for the built-in "Your profile only" rule:
+// a site is admitted only once Paul turns it on.
+export const OFF_UNTIL_TURNED_ON: readonly string[] = [
+  ONE_CLICK_SWITCH,
+  ...PROFILE_RULE_SITES.map(profileSiteSwitch),
+];
 
 // How long an arm lasts (ADR-0080: 10 minutes).
 export const ARM_TTL_MS = 10 * 60_000;

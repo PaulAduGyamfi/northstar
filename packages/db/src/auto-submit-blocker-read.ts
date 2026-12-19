@@ -9,8 +9,11 @@ import {
   isPackageRule,
   type PackageFacts,
   type PolicyCondition,
+  PROFILE_RULE_SITES,
   PROFILE_SEND_SWITCH,
+  type ProfileSite,
   parsePolicySet,
+  profileSiteSwitch,
   REWORDED_RESUME_KEY,
 } from "@northstar/domain";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
@@ -55,6 +58,8 @@ export const AUTO_SUBMIT_BLOCKER_CODES = [
   "cover_letter",
   "extra_files",
   "profile_send_paused",
+  // NS-552 (ADR-0093): the built-in rule isn't switched on for this job site.
+  "site_not_admitted",
   "auto_send_off",
   "new_site",
   "new_form",
@@ -429,6 +434,7 @@ async function fillPendingBlockers(
     sentBackResult,
     byHandResult,
     rewordedResult,
+    sitesOn,
   ] = await Promise.all([
     db
       .select({ rules: approvalPolicySet.rules })
@@ -492,6 +498,12 @@ async function fillPendingBlockers(
           and a.id in (${appIdList})
           and jsonb_exists(t.resume, ${REWORDED_RESUME_KEY})
       `) as unknown as Promise<{ rows: { applicationId: string; sha256: string | null }[] }>,
+    // ADR-0093: the job sites Paul switched on for the built-in rule (no row is off).
+    Promise.all(
+      PROFILE_RULE_SITES.map(async (site) =>
+        (await isSubsystemOn(db, candidateId, profileSiteSwitch(site))) ? site : null,
+      ),
+    ).then((sites) => sites.filter((site): site is ProfileSite => site !== null)),
   ]);
 
   const parsedPolicy = policyRow[0] ? parsePolicySet(policyRow[0].rules) : null;
@@ -526,13 +538,17 @@ async function fillPendingBlockers(
       addUnique(reasons, "facts_missing");
     } else {
       // Built-in "Your profile only" auto-send check (ADR-0050):
-      const profileCheck = evaluateProfileRule(s.facts, approvedToday);
+      const profileCheck = evaluateProfileRule(s.facts, approvedToday, sitesOn);
       if (profileCheck.auto && !profileSendOn) {
         addUnique(reasons, "profile_send_paused");
       } else if (!profileCheck.auto && Array.isArray(profileCheck.why)) {
         const failed = profileCheck.why[0]?.failed ?? [];
         if (failed.includes("daily_limit") && !failed.includes("profile_only")) {
           addUnique(reasons, "auto_daily_limit");
+        }
+        // Built only from Paul's details, but its site isn't one he switched on (ADR-0093).
+        if (failed.includes("site_not_admitted") && !failed.includes("profile_only")) {
+          addUnique(reasons, "site_not_admitted");
         }
       }
 
@@ -589,5 +605,7 @@ function conditionToCode(cond: PolicyCondition): AutoSubmitBlockerCode | null {
       return "auto_daily_limit";
     case "profile_only":
       return "new_answers";
+    case "site_not_admitted":
+      return "site_not_admitted";
   }
 }

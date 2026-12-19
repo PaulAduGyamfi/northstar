@@ -1,9 +1,26 @@
 "use client";
+import {
+  Award,
+  BriefcaseBusiness,
+  FileText,
+  GitCommitHorizontal,
+  GitPullRequest,
+  PenLine,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { SAMPLE_KINDS, type SampleList, sampleError } from "../../src/work-samples";
 import styles from "./career-dna.module.css";
+
+const choices = [
+  ["case_study", FileText],
+  ["portfolio", BriefcaseBusiness],
+  ["certification", Award],
+  ["writing", PenLine],
+  ["commit", GitCommitHorizontal],
+  ["pull", GitPullRequest],
+] as const;
 
 export function WorkSamples({ items }: { items: SampleList }) {
   const router = useRouter();
@@ -97,29 +114,29 @@ export function WorkSamples({ items }: { items: SampleList }) {
         )}
       </div>
       {!adding && (
-        <div className="sample-types">
-          {(["case_study", "portfolio", "certification", "writing", "commit", "pull"] as const).map(
-            (type) => (
-              <button
-                key={type}
-                className="quiet"
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setKind(type);
-                  setNotice("");
-                  setAdding(true);
-                }}
-              >
-                + {SAMPLE_KINDS[type]}
-              </button>
-            ),
-          )}
-        </div>
+        <fieldset className={styles.samples}>
+          <legend className="visually-hidden">Add a sample by type</legend>
+          {choices.map(([type, Icon]) => (
+            <button
+              key={type}
+              className={styles.choice}
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setKind(type);
+                setNotice("");
+                setAdding(true);
+              }}
+            >
+              <Icon size={16} aria-hidden="true" />
+              {SAMPLE_KINDS[type]}
+            </button>
+          ))}
+        </fieldset>
       )}
       <p>
-        Your notes stay on this device. Northstar won't open links or change your resume. Removing a
-        sample keeps its history here.
+        Notes stay on this device. Northstar keeps removed samples in your history, leaves links
+        unopened and never edits your resume here.
       </p>
       {adding && (
         <form

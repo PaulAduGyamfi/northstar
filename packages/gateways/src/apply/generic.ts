@@ -58,6 +58,7 @@ import {
   OPEN_TIMEOUT_MS,
   openTimeoutFor,
   pressRecorder,
+  profileRuleSwitches,
   StepTimeout,
   SUBMIT_TIMEOUT_MS,
   stepReporter,
@@ -124,6 +125,9 @@ export async function submitGeneric(
   ) {
     throw new NotApprovedError("PolicyNotAllowed");
   }
+  // The built-in rule sends only on a site Paul switched on (NS-552, ADR-0093): its site from this
+  // package, and the switches the guard below must find on.
+  const ruleSwitches = profileRuleSwitches(verified.value, pkg.ats, pkg.applyUrl);
   // A package with an account step (ADR-0039) is driven only where the account steps are bound
   // (NS-322 slice 3d-2a); unbound, it is refused here, as before (NS-316 slice 8c). Since NS-322's
   // wording slice the Queue approves one on its own card, so this check is a real guard.
@@ -192,6 +196,7 @@ export async function submitGeneric(
     span,
     dependency,
     genericExtraSwitches(host),
+    ruleSwitches,
   );
   if (!admitted.ok) return admitted;
   const probeToken = admitted.value;

@@ -55,13 +55,21 @@ export async function admit(
   dependency: string = atsDependency(ats),
   // More adapters' switches to ask after this one's (genericExtraSwitches).
   extra: readonly ExtraAdapter[] = [],
+  // Whole switch names to ask last: the built-in rule's own and its site's (NS-552,
+  // `profileRuleSwitches`), so pausing either holds an approved send back.
+  switches: readonly string[] = [],
 ): Promise<Result<string | null, HeldBack>> {
   const held = (by: HeldBack["by"], what: string, retryAt: Date | null = null) => {
     span.setAttribute("northstar.apply.held_by", by);
     return err({ kind: "HeldBack" as const, by, what, retryAt });
   };
   try {
-    for (const subsystem of [AUTO_APPLY_SWITCH, adapterSwitch(ats), ...extra.map(adapterSwitch)]) {
+    for (const subsystem of [
+      AUTO_APPLY_SWITCH,
+      adapterSwitch(ats),
+      ...extra.map(adapterSwitch),
+      ...switches,
+    ]) {
       if (!(await ports.isSubsystemOn(candidateId, subsystem))) {
         return held("kill_switch", subsystem);
       }

@@ -17,6 +17,7 @@ import {
   PROFILE_SEND_SWITCH,
   parseDomainEvent,
   parsePolicySet,
+  profileSiteSwitch,
   REQUEST_KIND_OF_AUTO,
   type Result,
   revealContentSha256,
@@ -748,9 +749,16 @@ async function requestOnce(
       req.facts?.profileOnly === true &&
       (await isSubsystemOn(tx as unknown as Db, candidateId, PROFILE_SEND_SWITCH))
     ) {
+      // ADR-0093: only on a site Paul switched on (no row is off), read in the same transaction
+      // as the database's own check reads it.
+      const site = req.facts.site ?? null;
+      const siteOn =
+        site !== null &&
+        (await isSubsystemOn(tx as unknown as Db, candidateId, profileSiteSwitch(site)));
       const profile = evaluateProfileRule(
         req.facts,
         await policyApprovalsToday(tx, candidateId, req.kind),
+        siteOn ? [site] : [],
       );
       if (profile.auto) {
         outcome = profile;

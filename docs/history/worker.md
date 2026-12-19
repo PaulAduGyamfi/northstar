@@ -356,3 +356,7 @@ Where the two disagree, AGENTS.md and the code win.
   activity worded the error with one; another error's message is never kept. `serviceLines`
   (`launch/output.ts`) prints the same structured problem (same words, cause and workflow) once an
   hour, with how many were left out, and Next.js's "couldn't reach the server" dump as one line.
+- What the site answered to a send (NS-553): `siteAnswer` (`launch/output.ts`) turns the gateway's
+  "Ashby post-click network" codes and the driver's "Lever post-click form" line into one plain
+  line a press. It says only what Northstar saw, with the same caution each time, since a form can
+  leave after the watching ends. Never counted as a repeat, and never page text.

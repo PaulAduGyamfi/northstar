@@ -8,6 +8,7 @@ import {
   DECISION_LABELS,
   decidedMessage,
   decideProblem,
+  INTERVIEWS_INTRO,
   type InterviewDecision,
   type InterviewItem,
   interviewRow,
@@ -21,7 +22,7 @@ import { BriefPreview } from "./brief-preview";
 
 const CHOICES: readonly InterviewDecision[] = ["confirmed", "dismissed"];
 
-// Both lists of detections (NS-240 slice 5), with one message area that stays mounted: deciding
+// Lists of detections (NS-240 slice 5), with one message area that stays mounted: deciding
 // the last waiting one empties that list, and the words after the choice must still show. Waiting
 // ones get Confirm and Dismiss; the API records the choice as Paul's, then the page says what it
 // means and reloads the list.
@@ -34,6 +35,8 @@ export function Interviews({ items }: { items: InterviewItem[] }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { waiting, decided } = waitingFirst(items);
+  const confirmed = decided.filter((item) => item.decision === "confirmed");
+  const dismissed = decided.filter((item) => item.decision === "dismissed");
 
   async function decide(item: InterviewItem, decision: InterviewDecision) {
     setBusy(true);
@@ -70,7 +73,7 @@ export function Interviews({ items }: { items: InterviewItem[] }) {
           <li className={styles.invite} key={item.detectionId}>
             <div className={styles.status}>
               <span className="status-label">{row.status}</span>
-              <JobGrade score={item.fit?.score} band={item.fit?.band} />
+              {item.fit ? <JobGrade score={item.fit.score} band={item.fit.band} /> : null}
             </div>
             <div className={styles.heading}>
               {item.company ? <Monogram name={item.company} /> : null}
@@ -86,7 +89,7 @@ export function Interviews({ items }: { items: InterviewItem[] }) {
                   <button
                     key={decision}
                     type="button"
-                    className="secondary"
+                    className={decision === "confirmed" ? "primary" : "secondary"}
                     disabled={busy}
                     aria-label={`${DECISION_LABELS[decision]}: ${row.what}`}
                     onClick={() => void decide(item, decision)}
@@ -121,14 +124,23 @@ export function Interviews({ items }: { items: InterviewItem[] }) {
           ) : null}
         </div>
       ) : null}
-      <section className="card" aria-labelledby="waiting">
-        <h2 id="waiting">Waiting for you</h2>
-        {waiting.length === 0 ? <p className="muted">Nothing waits for you.</p> : list(waiting)}
-      </section>
-      {decided.length === 0 ? null : (
-        <section className="card" aria-labelledby="decided">
-          <h2 id="decided">Decided</h2>
-          {list(decided)}
+      {waiting.length > 0 && (
+        <section className={`card ${styles.section}`} aria-labelledby="waiting">
+          <h2 id="waiting">Waiting for you</h2>
+          <p className={`muted ${styles.metadata}`}>{INTERVIEWS_INTRO}</p>
+          {list(waiting)}
+        </section>
+      )}
+      {confirmed.length > 0 && (
+        <section className="card" aria-labelledby="confirmed">
+          <h2 id="confirmed">Confirmed</h2>
+          {list(confirmed)}
+        </section>
+      )}
+      {dismissed.length > 0 && (
+        <section className="card" aria-labelledby="dismissed">
+          <h2 id="dismissed">Dismissed</h2>
+          {list(dismissed)}
         </section>
       )}
     </>

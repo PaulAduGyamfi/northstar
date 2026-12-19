@@ -289,6 +289,15 @@ offers it to the signed-in person, as Ashby's is (ADR-0061): `liveVerification` 
 host and finds its puzzle frame through `LIVE_CHECKS`. After it goes, the driver keeps watching for
 the site's own send. The pending check carries the site's name for the app to show.
 
+## NS-563 Lever's puzzle inside hCaptcha's enclave frame
+
+NS-533 was built before a live puzzle was seen. On Lever's live page hCaptcha keeps its frames in
+two "enclave" frames of its own, so the puzzle frame is an enclave's child, never the page's, and
+`liveVerification` found none: no puzzle was offered and the form never went out. `livePuzzle` now
+finds the puzzle frames on the page or in an enclave, and names the one a person is shown: checked
+in its own document and in the page's, with nothing over it in either. Two shown side by side, or none,
+offer nothing. Ashby's rule (exactly one puzzle frame, on the page) is unchanged.
+
 ## NS-543 A puzzle click its answer removes
 
 The last click on a live puzzle often makes the page remove the puzzle's frame. On a loaded machine
@@ -435,3 +444,23 @@ What is recorded:
   (`networkSignalOf`), beside `northstar.apply.proof`.
 
 No outcome changed, and no table or migration was added. Paul accepted ADR-0088 as written.
+
+## NS-552 the built-in rule sends only on sites Paul admits (ADR-0093, NS-551 slice 1)
+
+NS-551's plan assumed nothing sent unattended yet. In fact ADR-0050's built-in "Your profile only"
+rule already approved profile-only packages, and the freeze let Greenhouse, Ashby and hosted Lever
+send them with no click. Paul chose to harden that rule rather than add a second policy, so the
+ADR-0092 draft was dropped.
+
+- `PROFILE_RULE_SITES` (Greenhouse, Lever, Ashby) are the only sites the rule may ever send on.
+  `profileSiteOf` names a package's site from the stored package; the Gate stores it as the
+  `site` fact.
+- Each site has its own switch, `agent:profile-send.<site>`, off until Paul turns it on in Status
+  (`OFF_UNTIL_TURNED_ON`). The canary is Paul turning on Ashby.
+- The Gate (`site_not_admitted`), the database's check (migration 0195) and the Apply Gateway at
+  send (`profileRuleSwitches`) each check it. Pausing the rule or a site now holds back an approved,
+  unsent application too, with nothing claimed.
+- Status says `site_not_admitted` for a profile-only package waiting for that.
+
+When this ships the rule approves nothing until Paul turns a site on. Paul accepted ADR-0093 as
+written.

@@ -1,7 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
-import { type ApplicationStatus, BUILT_IN_KIND_RULES, type CandidateId } from "@northstar/domain";
+import {
+  type ApplicationStatus,
+  BUILT_IN_KIND_RULES,
+  type CandidateId,
+  PROFILE_RULE_SITES,
+  type ProfileSite,
+  profileSiteSwitch,
+} from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { inject } from "vitest";
@@ -266,6 +273,25 @@ export async function pauseBuiltInKindRules(
       reason: "Paused in a test of Paul's own flow",
     });
     if (!set.ok) throw new Error("pauseBuiltInKindRules: switch refused");
+  }
+}
+
+// Turns on the built-in "Your profile only" rule for job sites (NS-552, ADR-0093), as Paul does on
+// Status: each site's switch is off until turned on. Every site unless the test names some.
+export async function admitProfileSites(
+  db: Db,
+  candidateId: CandidateId | string,
+  sites: readonly ProfileSite[] = PROFILE_RULE_SITES,
+): Promise<void> {
+  for (const site of sites) {
+    const set = await setKillSwitch(db, {
+      candidateId: candidateId as CandidateId,
+      subsystem: profileSiteSwitch(site),
+      enabled: true,
+      actor: "user",
+      reason: "Turned on in a test of the built-in rule",
+    });
+    if (!set.ok) throw new Error("admitProfileSites: switch refused");
   }
 }
 

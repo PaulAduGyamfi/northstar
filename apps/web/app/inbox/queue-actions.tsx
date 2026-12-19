@@ -77,7 +77,8 @@ export function QueueActions({
             >
               {targets.map((t) => (
                 <option key={t.applicationId} value={t.applicationId}>
-                  {applicationTitle(t)} · {t.fit ? `Fit ${t.fit.score}` : "Not scored yet"}
+                  {applicationTitle(t)}
+                  {t.fit ? ` · Fit ${t.fit.score}` : null}
                 </option>
               ))}
             </select>
@@ -91,7 +92,7 @@ export function QueueActions({
           </span>
           <button
             type="button"
-            className="secondary"
+            className="primary"
             disabled={busy || applicationId === ""}
             aria-label={`Link: ${label}`}
             onClick={() => void decide("link")}

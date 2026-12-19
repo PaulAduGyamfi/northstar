@@ -87,9 +87,6 @@ const REASON_WORDS = {
 // Mail comes in only when Paul checks his inbox from Northstar (`funnel inbox`, #400: Gmail consent
 // each run, no schedule), so the empty state says that, without the command.
 export const INBOX_EMPTY = `Emails about your applications show up here, grouped by job. That includes replies from companies and notes from recruiters. Northstar checks for new email while it is running. Nothing has come in yet.`;
-// The page's intro once there is mail: where to read an email, since its text never comes here.
-export const INBOX_INTRO =
-  "Emails about your job search, grouped by the job they're about. Open one in Gmail to read it.";
 
 // Each grade reason (gradeRecruiterMessage's codes) in words. An unknown code is left out, never
 // shown raw.
@@ -151,7 +148,8 @@ export type ThreadRow = {
   key: string;
   // Null when the link isn't https to Gmail: the row then shows no link.
   href: string | null;
-  messages: string;
+  // The count is already part of an uncategorized thread's heading.
+  messages: string | null;
   received: string;
   linked: string;
   // Why Northstar can't vouch for the sender (INB-011, NS-345): "" only when the company's own
@@ -187,15 +185,26 @@ export function threadRows(a: InboxApplicationView, nowMs: number): ThreadRow[] 
   return a.threads.map((t) => ({
     key: t.gmailThreadId,
     href: gmailHref(t.gmailUrl),
-    messages: messages(t.messages),
+    ...threadSummary(a, t),
     received: received(t.lastReceivedAt, nowMs),
     linked: `Linked ${STEP_WORDS[t.step]}`,
     unverified: UNVERIFIED_WORDS[t.vouchedBy ?? "none"],
-    // Classification arrives with the mail-link loop (#224).
-    kind: kindWords(t.kind),
     ...(t.recruiterGrade ? { grade: gradeWords(t.recruiterGrade) } : {}),
     ...paulWords(t.recruiterGrade),
   }));
+}
+
+// Use known application context when mail has no useful category. The stage belongs
+// to the application, so this never claims an invite, a decision or a verified sender.
+function threadSummary(a: InboxApplicationView, thread: InboxApplicationView["threads"][number]) {
+  const { kind } = thread;
+  const count = messages(thread.messages);
+  if (kind === null || kind === "verification" || Object.hasOwn(KIND_WORDS, kind)) {
+    return { kind: kindWords(kind), messages: count };
+  }
+  const topic =
+    a.status === "in_process" ? "Interview stage" : (a.company ?? a.jobTitle ?? "Application");
+  return { kind: `${topic} · ${count}`, messages: null };
 }
 
 // INB-003's mail kinds (MailKind in packages/domain) in a newcomer's words (NS-301), never the
@@ -209,7 +218,6 @@ const KIND_WORDS: Record<string, string> = {
   recruiter_inbound: "A recruiter reaching out",
   follow_up_needed: "Waiting for your reply",
   offer: "An offer",
-  info_other: "Other news about it",
 };
 
 // A thread's newest kind in words. `verification` (NS-271) is verification mail left alone for
