@@ -69,6 +69,8 @@ export const ROUTES: Record<string, string> = {
   "reply-draft": "Drafting email replies",
   "resume-tailor": "Tailoring your resume",
   "story-draft": "Drafting your stories",
+  "course-section-skills": "Finding skills in course topics",
+  "coursework-skills": "Finding skills in class topics",
   "udemy-section-skills": "Reading your course sections for skills",
   "verification-extract": "Reading email codes",
   "job-embed": "Spotting duplicate jobs",
