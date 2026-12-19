@@ -154,4 +154,5 @@ export function review(item: Snapshot, confirmedSkills: string[]): Snapshot {
     confirmedSkills,
   });
 }
+export * from "./competencies.js";
 export * from "./weight.js";
