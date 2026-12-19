@@ -1,0 +1,27 @@
+{
+  "requestSha256": "a8df661851f31d310aa3395b1aba6c276910ac4d57e272f10e6a41259cf4c243",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval profile-copy-draft --record.",
+  "response": {
+    "id": "msg_handwritten_3",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"I moved a build pipeline to cached container builds, cutting build time from 20 to 8 minutes.\",\"cites\":[{\"id\":\"a-ci\",\"quote\":\"cached container builds, cutting build time from 20 to 8 minutes\"}]},{\"text\":\"I wrote the on-call runbook for the payments team.\",\"cites\":[{\"id\":\"a-runbook\",\"quote\":\"on-call runbook for the payments team\"}]}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

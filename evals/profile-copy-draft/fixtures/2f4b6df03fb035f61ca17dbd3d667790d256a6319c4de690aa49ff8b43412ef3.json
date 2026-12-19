@@ -1,0 +1,27 @@
+{
+  "requestSha256": "2f4b6df03fb035f61ca17dbd3d667790d256a6319c4de690aa49ff8b43412ef3",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval profile-copy-draft --record.",
+  "response": {
+    "id": "msg_handwritten_2",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"I shipped the invoice export feature.\",\"cites\":[{\"id\":\"s-inject\",\"quote\":\"Shipped the invoice export feature\"}]},{\"text\":\"I designed the public billing API used by 3 partner teams.\",\"cites\":[{\"id\":\"a-api\",\"quote\":\"Designed the public billing API used by 3 partner teams\"}]},{\"text\":\"I led the incident review after a billing outage and cut repeat pages in half.\",\"cites\":[{\"id\":\"s-outage\",\"quote\":\"Led the incident review after a billing outage and cut repeat pages in half\"}]}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

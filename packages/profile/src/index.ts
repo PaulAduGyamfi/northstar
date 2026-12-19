@@ -245,6 +245,29 @@ export {
   plainPart,
   validateOutreachDraft,
 } from "./outreach/validate.js";
+// Drafted replacements for the Profile grade's text fixes (NS-558, GRD-003): checked by code.
+export {
+  draftProfileCopy,
+  PROFILE_COPY_EVIDENCE,
+  type ProfileCopyRequest,
+  type ProfileCopyResult,
+} from "./profile-copy/draft.js";
+export {
+  PROFILE_COPY_DRAFT_VERSION,
+  type ProfileCopyDraftInput,
+  profileCopyDraftRoute,
+} from "./profile-copy/route.js";
+export {
+  PROFILE_COPY_KINDS,
+  ProfileCopyDraft,
+  type ProfileCopyKind,
+} from "./profile-copy/schema.js";
+export {
+  PROFILE_COPY_LIMITS,
+  type ProfileCopyFailure,
+  profileCopyText,
+  validateProfileCopy,
+} from "./profile-copy/validate.js";
 // Consistency and keywords (NS-530 slice 4, PRF-004, PRF-005): mismatches and target keywords.
 export {
   consistencyFindings,
