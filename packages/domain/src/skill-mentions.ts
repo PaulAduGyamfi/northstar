@@ -186,6 +186,8 @@ for (const [name, variants] of Object.entries({
   for (const variant of [name, ...variants]) aliases.set(variant.toLowerCase(), name);
 }
 
+export const knownSkillNames = Object.freeze([...new Set(aliases.values())]);
+
 export function skillName(name: string): string {
   const clean = name.trim().replace(/\s+/g, " ");
   return aliases.get(clean.toLowerCase()) ?? clean;

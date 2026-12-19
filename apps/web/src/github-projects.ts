@@ -1,6 +1,23 @@
 import { z } from "zod";
 
 const RepositoryUrl = z.string().regex(/^https:\/\/github\.com\/[a-z\d-]+\/[a-z\d_.-]+$/);
+export const projectSkillSources = {
+  files: "Files",
+  languages: "GitHub languages",
+  readme: "README",
+  description: "Description",
+  topics: "Topics",
+  tags: "Tags",
+  dependencies: "Dependencies",
+  imports: "Code imports",
+};
+const sources = Object.keys(projectSkillSources) as (keyof typeof projectSkillSources)[];
+const RepositorySkill = z.object({
+  name: z.string().trim().min(1).max(80),
+  sources: z.array(z.enum(sources)).min(1).max(sources.length),
+});
+export type RepositorySkill = z.infer<typeof RepositorySkill>;
+
 export const GitHubProjectsBody = z.object({
   projects: z
     .array(
@@ -14,6 +31,8 @@ export const GitHubProjectsBody = z.object({
         stars: z.number().int().nonnegative(),
         forks: z.number().int().nonnegative(),
         pushedAt: z.string().datetime().nullable(),
+        repositorySkills: z.array(RepositorySkill).max(80).optional(),
+        scanIncomplete: z.boolean().optional(),
         languages: z
           .array(z.object({ name: z.string().max(80), bytes: z.number().int().positive() }))
           .max(20),
@@ -34,11 +53,11 @@ export const GitHubProjectsBody = z.object({
 export type GitHubProject = z.infer<typeof GitHubProjectsBody>["projects"][number];
 export function githubEvidenceLine(project: GitHubProject): string {
   if (project.fork || project.attribution === "fork")
-    return "Fork: stats only. No skill evidence added.";
+    return "This project is a fork. No skill evidence added.";
   if (!project.username)
-    return "Public stats only. Choose your own GitHub profile in the extension to link your work.";
+    return "Choose your own GitHub profile in the extension to link your work.";
   if (project.attribution === "unavailable")
-    return "Stats saved. We could not check your code changes. Sync again later.";
+    return "We could not check your code changes. Sync again later.";
   if (project.attribution === "none")
     return `No recent changes linked to ${project.username} were found in this check.`;
   const languages = [
@@ -46,5 +65,5 @@ export function githubEvidenceLine(project: GitHubProject): string {
   ].sort();
   return languages.length
     ? `GitHub links ${languages.join(", ")} changes to ${project.username}.`
-    : "The checked changes gave no language evidence.";
+    : "We found no languages or tools in your code changes.";
 }

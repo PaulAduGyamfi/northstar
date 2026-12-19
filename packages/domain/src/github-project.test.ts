@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  attributedSource,
   changedLanguage,
   changedTools,
   GitHubSnapshot,
   GitHubUsername,
   githubRepository,
+  repositoryFileSkills,
 } from "./github-project.js";
 
 describe("public GitHub project identity", () => {
@@ -78,6 +80,26 @@ describe("public GitHub project identity", () => {
       dart: "Dart",
       exs: "Elixir",
       R: "R",
+      Rmd: "R Markdown",
+      pyx: "Cython",
+      f90: "Fortran",
+      cu: "CUDA",
+      sv: "SystemVerilog",
+      zig: "Zig",
+      sol: "Solidity",
+      cljs: "ClojureScript",
+      cshtml: "Razor",
+      xaml: "XAML",
+      aidl: "AIDL",
+      pug: "Pug",
+      hbs: "Handlebars",
+      liquid: "Liquid",
+      proto: "Protocol Buffers",
+      plpgsql: "PL/pgSQL",
+      sparql: "SPARQL",
+      bicep: "Bicep",
+      rego: "Rego",
+      nix: "Nix",
     }))
       expect(changedLanguage(`src/main.${extension}`, 2)).toBe(name);
   });
@@ -96,6 +118,33 @@ describe("public GitHub project identity", () => {
       "web/next.config.mjs": "Next.js",
       "playwright.config.ts": "Playwright",
       "vite.config.ts": "Vite",
+      ".circleci/config.yml": "CircleCI",
+      "service/Dockerfile.dev": "Docker",
+      "docker-compose.override.yml": "Docker",
+      "infra/Pulumi.yaml": "Pulumi",
+      "infra/Chart.yaml": "Helm charts",
+      "infra/k8s/deployment.yml": "Kubernetes",
+      "ops/terragrunt.hcl": "Terragrunt",
+      "ops/nginx.conf": "Nginx",
+      "cli/Makefile": "Make",
+      "native/CMakeLists.txt": "CMake",
+      "web/BUILD.bazel": "Bazel",
+      "cli/Cargo.toml": "Cargo",
+      "server/go.mod": "Go Modules",
+      "app/App.csproj": ".NET",
+      "android/app/src/main/AndroidManifest.xml": "Android",
+      "mobile/App.xcodeproj/project.pbxproj": "Xcode",
+      "ios/Podfile": "CocoaPods",
+      "mobile/react-native.config.js": "React Native",
+      "web/nuxt.config.ts": "Nuxt",
+      "web/layout.astro": "Astro",
+      "project/eslint.config.mjs": "ESLint",
+      "web/tsconfig.app.json": "TypeScript",
+      "api/openapi.yaml": "OpenAPI",
+      "server/model.prisma": "Prisma",
+      "analysis/dbt_project.yml": "dbt",
+      "analysis/model.ipynb": "Jupyter Notebook",
+      "analysis/model.Rproj": "RStudio",
     }))
       expect(changedTools(path, 2)).toEqual([name]);
     expect(changedLanguage("Dockerfile", 1)).toBeNull();
@@ -110,8 +159,50 @@ describe("public GitHub project identity", () => {
       "docs/.github/workflows/ci.yml",
       ".github/workflows/test.yml.bak",
       "workflows/ci.yaml",
+      "notes/Dockerfile.md",
+      "android/Manifest.xml",
+      "assets/Makefile.txt",
+      "pubspec.yaml",
+      "service.yaml",
+      "templates/deployment.yaml",
+      "docs/.circleci/config.yml",
+      "model.ipynb.bak",
     ])
       expect(changedTools(path, 1)).toEqual([]);
+  });
+  it("separates repository formats from attributed skills and never guesses a notebook kernel", () => {
+    for (const ext of ["yaml", "json", "xml", "toml", "csv"]) {
+      const path = `project/example.${ext}`;
+      expect(repositoryFileSkills(path)).toEqual([ext.toUpperCase()]);
+      expect(changedLanguage(path, 1)).toBeNull();
+      expect(changedTools(path, 1)).toEqual([]);
+    }
+    expect(repositoryFileSkills("model.ipynb")).toEqual(["Jupyter Notebook"]);
+    expect(repositoryFileSkills("ui/next.config.ts")).toEqual(["TypeScript", "Next.js"]);
+    expect(repositoryFileSkills("spec/schema.proto")).toEqual(["Protocol Buffers"]);
+    for (const path of ["hello.txt", "photo.png", "logo.jpg", "demo.mov", "bundle.zip"]) {
+      expect(repositoryFileSkills(path)).toEqual([]);
+    }
+  });
+  it("excludes generated, cached and vendored files from both scans", () => {
+    for (const path of [
+      ".ipynb_checkpoints/draft-checkpoint.ipynb",
+      "venv/lib/site-packages/pkg/main.py",
+      "web/bower_components/pkg/index.js",
+      "ios/Pods/Library/Helpers.swift",
+      "ios/DerivedData/App/Generated.swift",
+      "android/GeneratedPluginRegistrant.java",
+      ".dart_tool/model.dart",
+      "cdk.out/stack.json",
+      "cmake-build-debug/CMakeLists.txt",
+      "app/package-lock.json",
+      "app/pnpm-lock.yaml",
+    ]) {
+      expect(attributedSource(path, 1)).toBe(false);
+      expect(repositoryFileSkills(path)).toEqual([]);
+      expect(changedLanguage(path, 1)).toBeNull();
+      expect(changedTools(path, 1)).toEqual([]);
+    }
   });
   it("preserves old snapshots and bounds the new tool vocabulary", () => {
     const commit = { sha: "a".repeat(40), languages: ["Go"] };
