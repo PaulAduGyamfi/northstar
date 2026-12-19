@@ -123,6 +123,21 @@ describe("the server's public routes (NS-525)", () => {
     ).toThrow("a public endpoint is a GET page");
   });
 
+  it("refuses the preview's POST as a page", () => {
+    expect(
+      build(
+        endpoint({
+          ...page,
+          method: "POST",
+          path: "/try/career-dna",
+          auth: "public",
+          admit,
+          page: () => ({ contentType: "image/svg+xml", text: "" }),
+        }),
+      ),
+    ).toThrow("a public endpoint is a GET page");
+  });
+
   it("refuses admission on any endpoint but the public POST", () => {
     expect(
       build(endpoint({ ...page, method: "POST", path: "/try/career-dna", auth: "session", admit })),

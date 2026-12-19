@@ -164,19 +164,21 @@ describe("the public preview endpoint (NS-540)", () => {
   });
 
   it("refuses a file over 2 MiB as a bad file", async () => {
-    const big = Buffer.alloc(PREVIEW_MAX_FILE_BYTES + 3, 0x20);
+    // One byte over: its base64 still fits the schema, so only the handler's size check refuses it.
+    const big = Buffer.alloc(PREVIEW_MAX_FILE_BYTES + 1, 0x20);
     big.write("%PDF-1.4", 0, "latin1");
     const r = await upload({ contentBase64: big.toString("base64") });
     expect([answered(r), seen]).toEqual([{ status: 400, body: { error: "bad_file" } }, []]);
   });
 
-  it("answers 503 while the kill switch pauses it, without a preview", async () => {
+  it("answers 404 while the kill switch pauses it, before any other check", async () => {
     paused = true;
-    const r = await upload();
-    expect([answered(r), seen, publicHeaders(r)]).toEqual([
-      { status: 503, body: { error: "paused" } },
+    const good = await upload();
+    const noConsent = await upload({ consent: false });
+    const badFile = await upload({ fileName: "resume.txt" });
+    expect([[good, noConsent, badFile].map(answered), seen]).toEqual([
+      Array(3).fill({ status: 404, body: { error: "not_found" } }),
       [],
-      PUBLIC_CARD_HEADERS,
     ]);
   });
 
@@ -232,6 +234,11 @@ describe("the public preview endpoint (NS-540)", () => {
     ]);
   });
 
+  it("closes the connection after refusing a body that isn't JSON", async () => {
+    const r = await post("x", { "content-type": "text/plain" });
+    expect(r.headers.connection).toBe("close");
+  });
+
   it("answers another method on its path with the public headers", async () => {
     const r = await send(server, { method: "GET", path: PATH });
     expect([answered(r), publicHeaders(r), r.headers["set-cookie"]]).toEqual([
@@ -253,8 +260,9 @@ describe("the public preview endpoint (NS-540)", () => {
   it("answers a failure as the public 500 and frees its place", async () => {
     throwing = true;
     const failed = await upload();
+    await upload();
     throwing = false;
-    // Two more fit the hour; had the failed one kept its in-flight place, the limits still hold.
+    // Only 2 fit at once: had either failure kept its place, this third would be refused.
     const next = await upload();
     expect([answered(failed), publicHeaders(failed), next.status]).toEqual([
       { status: 500, body: { error: "internal" } },
@@ -301,15 +309,17 @@ describe("the preview's admission limits (ADR-0086 item 5)", () => {
   it("refuses the 201st report of a UTC day and takes one the next day", () => {
     let t = Date.UTC(2026, 11, 19, 0, 0, 0);
     const admit = previewAdmission(() => t);
+    let admitted = 0;
+    // 200 different addresses, so no single client's limit answers first.
     for (let i = 0; i < PREVIEWS_PER_UTC_DAY; i++) {
-      // A new hour every three, so no single client's limit answers first.
-      t = Date.UTC(2026, 11, 19, 0, 0, 0) + Math.floor(i / 3) * 1000;
-      admit(`198.51.100.${i % 250}`)?.();
+      const release = admit(`198.51.100.${i}`);
+      if (release !== null) admitted += 1;
+      release?.();
     }
     const refused = admit("203.0.113.9");
     t = Date.UTC(2026, 11, 20, 0, 0, 1);
     const tomorrow = admit("203.0.113.9");
-    expect([refused, tomorrow !== null]).toEqual([null, true]);
+    expect([admitted, refused, tomorrow !== null]).toEqual([PREVIEWS_PER_UTC_DAY, null, true]);
   });
 
   it("counts every IPv6 address in one /64 as one client", () => {

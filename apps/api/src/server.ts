@@ -306,6 +306,8 @@ export function createApi(deps: {
     }
     try {
       if (!/^application\/json(;|$)/.test(req.headers["content-type"] ?? "")) {
+        // Closed, so the unread body isn't drained after this request has freed its place.
+        res.setHeader("connection", "close");
         return replyPublicJson(res, 415, { error: "bad_file" });
       }
       const body = await readBody(req, ep.maxBodyBytes ?? MAX_BODY_BYTES);

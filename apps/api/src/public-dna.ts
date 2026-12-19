@@ -26,7 +26,7 @@ export type PreviewRefusal = "unreadable" | "too_long" | "no_evidence" | "busy" 
 // What the endpoint needs, bound in bin.ts to the parse worker and the preview's own gateway.
 // Nothing here reads the install's atoms, stories, jobs, profile or card choices (item 7).
 export type PublicDnaPorts = {
-  // True while the `agent:career-dna-preview` kill switch is on.
+  // True while the `agent:career-dna-preview` kill switch pauses the preview.
   paused: () => Promise<boolean>;
   // Parses the file in the fenced-off worker, extracts and scores it: a view or a fixed refusal.
   preview: (file: {
@@ -39,6 +39,7 @@ const Input = z
   .object({
     fileName: z.string().min(1).max(255),
     contentBase64: z.string().max(MAX_BASE64_CHARS),
+    // A missing `consent` fails the schema (400 `bad_file`); `false` answers `no_consent`.
     consent: z.boolean(),
   })
   .strict();
@@ -71,8 +72,9 @@ export function clientBucket(address: string): string {
   return expandIPv6(bare).slice(0, 4).join(":");
 }
 
-// An IPv6 address's eight groups, each four hex digits, with `::` filled in. An embedded IPv4
-// tail (other than the mapped form above) is in the low 64 bits, so it never changes the bucket.
+// An IPv6 address's groups, each four hex digits, with `::` filled in. A dotted IPv4 tail (other
+// than the mapped form above) counts as one group, so such an address may bucket wrongly; Node
+// never writes a peer address that way, and a wrong bucket is still one bucket.
 function expandIPv6(address: string): string[] {
   const [head = "", tail] = address.toLowerCase().split("::");
   const left = head === "" ? [] : head.split(":");
@@ -96,7 +98,8 @@ export function previewAdmission(now: () => number = Date.now) {
   return (peerAddress: string): (() => void) | null => {
     const thisHour = Math.floor(now() / 3_600_000);
     const thisDay = Math.floor(now() / 86_400_000);
-    // A new window starts a new count; within a window nothing is cleared.
+    // A new window starts a new count; within a window nothing is cleared. The hour is a clock
+    // hour, on purpose: at most 6 from one client across an hour's boundary, still bounded.
     if (thisHour !== hour) {
       hour = thisHour;
       perClient.clear();
@@ -138,10 +141,13 @@ export function publicDnaEndpoints(
     output: Output,
     handler: async ({ fileName, contentBase64, consent }, { span }) => {
       // Only a fixed outcome code goes on the span (item 7).
-      const refuse = (status: 400 | 422 | 429 | 503, error: string) => {
+      const refuse = (status: 400 | 404 | 422 | 429 | 503, error: string) => {
         span.setAttribute("northstar.preview.outcome", error);
         return { ok: false as const, status, error };
       };
+      // Paused by the kill switch is the same 404 as off (item 1), before any check that would tell
+      // a visitor the endpoint is live. The 503 `paused` below is the preview gateway's own hold.
+      if (await ports.paused()) return refuse(404, "not_found");
       if (consent !== true) return refuse(400, "no_consent");
       // The resume upload's checks, PDF or DOCX only, at 2 MiB (item 3).
       const name = uploadName(fileName);
@@ -152,7 +158,6 @@ export function publicDnaEndpoints(
       if (size === 0 || size > PREVIEW_MAX_FILE_BYTES) return refuse(400, "bad_file");
       const bytes = new Uint8Array(Buffer.from(contentBase64, "base64"));
       if (!looksLike(kind, bytes)) return refuse(400, "bad_file");
-      if (await ports.paused()) return refuse(503, "paused");
       const result = await ports.preview({ kind, bytes });
       if (!result.ok) {
         const { status, error } = REFUSAL[result.code];
