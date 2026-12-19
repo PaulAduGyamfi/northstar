@@ -479,5 +479,5 @@ gain ("+N points", or "Up to +N points" for a check not yet run). Every finding 
 there, asking for exactly what its check reads, and an unknown one is left out. Slice 3 (#1434):
 the page's forms run the five checks through the `/profile/scan/*` session endpoints and say when
 each last ran. The LinkedIn data files are read in the browser and sent once, held to the API's
-limit by a parity test. The extension's profile check points to the page. Follow-ups: #1417
+limit by a parity test (`profile-grade-parity.test.ts`, which also holds the page's words to the domain's finding codes). The extension's profile check points to the page. Follow-ups: #1417
 NS-555 (GRD-003, drafted replacements), #1418 NS-556 (GRD-004, history), #1419 NS-557 (VIS-*).
