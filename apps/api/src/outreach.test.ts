@@ -1,5 +1,11 @@
 import { createServer, type Server } from "node:http";
 import type { OutreachTargetView, TargetInput, TargetRefusal } from "@northstar/db";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { type OutreachNoteView, outreachEndpoints } from "./outreach.js";
@@ -42,8 +48,10 @@ let cookie: string;
 let added: Omit<TargetInput, "candidateId">[];
 let refusal: TargetRefusal | null;
 let failing: boolean;
+let optedOut: number;
 
 beforeEach(async () => {
+  optedOut = 0;
   added = [];
   refusal = null;
   failing = false;
@@ -63,13 +71,25 @@ beforeEach(async () => {
           return applicationId === APP ? [DANA] : [];
         },
         add: async (input) => {
+          if (failing) throw new Error("db down");
           if (refusal) return { ok: false, error: refusal };
           added.push(input);
           return { ok: true, id: TARGET };
         },
-        optOut: async (targetId) => (targetId === TARGET ? "opted_out" : "not_found"),
-        forget: async (targetId) => targetId === TARGET,
-        note: async (requestId) => (requestId === REQUEST ? NOTE : null),
+        optOut: async (targetId) => {
+          if (failing) throw new Error("db down");
+          if (targetId !== TARGET) return "not_found";
+          optedOut++;
+          return optedOut === 1 ? "opted_out" : "already";
+        },
+        forget: async (targetId) => {
+          if (failing) throw new Error("db down");
+          return targetId === TARGET;
+        },
+        note: async (requestId) => {
+          if (failing) throw new Error("db down");
+          return requestId === REQUEST ? NOTE : null;
+        },
       }),
     }),
   );
@@ -150,6 +170,9 @@ describe("outreach targets (NS-538)", () => {
     [{ kind: "NotAGuess" }, 400, "not_a_guess"],
     [{ kind: "TooManyAtCompany" }, 409, "too_many_at_company"],
     [{ kind: "InvalidTarget", fields: ["email"] }, 400, "invalid_target"],
+    [{ kind: "ApplicationNotFound" }, 404, "not_found"],
+    [{ kind: "ContactNotFound" }, 404, "contact_not_found"],
+    [{ kind: "AlreadyTarget" }, 409, "already_target"],
   ] as const)("words the refusal %o by its code alone", async (r, status, error) => {
     refusal = r as TargetRefusal;
     const res = await post("/outreach/targets", person);
@@ -176,10 +199,46 @@ describe("outreach targets (NS-538)", () => {
     ]);
   });
 
-  it("says unavailable when the list can't be read", async () => {
+  it("answers already when the person had opted out before", async () => {
+    await post("/outreach/opt-out", { targetId: TARGET });
+    const again = await post("/outreach/opt-out", { targetId: TARGET });
+    expect([again.status, JSON.parse(again.body)]).toEqual([200, { result: "already" }]);
+  });
+
+  it("says unavailable on every route when storage can't be reached", async () => {
     failing = true;
-    const res = await get(`/outreach/targets?applicationId=${APP}`);
-    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+    const answers = [
+      await get(`/outreach/targets?applicationId=${APP}`),
+      await post("/outreach/targets", person),
+      await post("/outreach/opt-out", { targetId: TARGET }),
+      await post("/outreach/forget", { targetId: TARGET }),
+      await get(`/approvals/outreach?requestId=${REQUEST}`),
+    ].map((r) => [r.status, JSON.parse(r.body)]);
+    expect(answers).toEqual(Array(5).fill([503, { error: "unavailable" }]));
+  });
+
+  it("puts no address, name or note text on any span (ADR-0085 item 4)", async () => {
+    const exporter = new InMemorySpanExporter();
+    trace.setGlobalTracerProvider(
+      new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+    );
+    try {
+      await get(`/outreach/targets?applicationId=${APP}`);
+      await post("/outreach/targets", person);
+      refusal = { kind: "OptedOut" };
+      await post("/outreach/targets", person);
+      await get(`/approvals/outreach?requestId=${REQUEST}`);
+      const spans = JSON.stringify(
+        exporter.getFinishedSpans().map((s) => [s.name, s.attributes, s.status, s.events]),
+      );
+      expect(
+        ["dana.quill@initech.example", "Dana", "Quill", "Initech", "Backend Engineer"].filter(
+          (secret) => spans.includes(secret),
+        ),
+      ).toEqual([]);
+    } finally {
+      trace.disable();
+    }
   });
 });
 

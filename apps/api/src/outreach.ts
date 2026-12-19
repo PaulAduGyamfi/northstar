@@ -1,10 +1,4 @@
-import type {
-  KnownFromDb,
-  OutreachRoleDb,
-  OutreachTargetView,
-  TargetInput,
-  TargetRefusal,
-} from "@northstar/db";
+import type { OutreachTargetView, TargetInput, TargetRefusal } from "@northstar/db";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
@@ -114,10 +108,16 @@ export function outreachEndpoints(ports: OutreachPorts): AnyEndpoint[] {
     handler: async (input, { span }) => {
       span.setAttribute("northstar.outreach.role", input.role);
       try {
+        // Field by field, so nothing else the body may carry reaches the write path.
         const added = await ports.add({
-          ...input,
-          role: input.role as OutreachRoleDb,
-          knownFrom: input.knownFrom as KnownFromDb,
+          applicationId: input.applicationId,
+          contactId: input.contactId,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          role: input.role,
+          knownFrom: input.knownFrom,
+          email: input.email,
+          emailSource: input.emailSource,
         });
         if (!added.ok) {
           span.setAttribute("northstar.outreach.refused", added.error.kind);

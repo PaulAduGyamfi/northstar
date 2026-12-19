@@ -68,7 +68,7 @@ diagnostics.
    the address and whether it is a guess; the browser may only call an address Paul's own or ask
    for the guess, never `company_mail`); 4b the drafting route (off until Paul records the route)
    and the pages; 4c the follow-up stop, outcomes and diagnostics.
-   Originally:: API and pages (targets on an application, draft, opt-out), follow-up stop on
+   Originally: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
 
 ## Acceptance criteria
