@@ -3,8 +3,7 @@
 Status: plan approved and ADR-0095 accepted, with Ashby at 2 (Paul, 2026-12-19). Issue: #1432. Parent: #1405 (NS-551, Slice 2).
 Requirements: APPLY-004, APPLY-007, RES-008, OBS-001.
 Rules that apply: ADR-0050, ADR-0093, ADR-0095 (Accepted). It replaces the plan branch's
-ADR-0091 draft. Also `.claude/rules/db.md` (the Gate's daily limit, NS-326) and
-`.claude/rules/gateways.md`.
+ADR-0091 draft. Also `.claude/rules/db.md` (the Gate's daily limit, NS-326).
 
 ## Why
 Since NS-552 the built-in "Your profile only" rule sends only on a job site Paul switched on. The
@@ -34,7 +33,8 @@ by every site.
    - `auto-submit-blocker-read.ts` reports `site_daily_limit` for a profile-only package held by
      it. That part runs the same evaluator with the same count, read per site.
    - The web words it: "Today's limit for sending by itself on this job site was reached."
-5. **Docs.** ADR-0095; `.claude/rules/db.md` and `gateways.md` notes; `docs/history/tickets.md`.
+5. **Docs.** ADR-0095; a `.claude/rules/db.md` note; `docs/history/tickets.md`. The gateway's
+   send-time checks don't change: the limit is the Gate's alone.
 
 ## What doesn't change
 - No migration and no table. Facts already store the site.
