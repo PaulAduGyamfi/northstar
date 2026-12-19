@@ -84,6 +84,8 @@ import { RequestGrade } from "./request-grade";
 // After "Add them and approve" on a package whose answers or letter must be read first (NS-416).
 const READ_THEN_APPROVE = "Show it again and read it, then approve it.";
 
+import { SHOW_NOTE_FIRST } from "../../src/outreach";
+import { OutreachPreview } from "./outreach-preview";
 import { PrepPlanPreview } from "./prep-plan-preview";
 import { ResumePreview } from "./resume-preview";
 
@@ -566,6 +568,9 @@ export function ApprovalQueue({
           {current.kind === "career_dna_publish" && !answersShown.has(current.requestId) ? (
             <p className="who-for">{SHOW_CARD_FIRST}</p>
           ) : null}
+          {current.kind === "outreach" && !answersShown.has(current.requestId) ? (
+            <p className="who-for">{SHOW_NOTE_FIRST}</p>
+          ) : null}
           {current.coverLetter === "current" ? (
             <p className="who-for">{current.coverLetterDrafted ? DRAFTED_LETTER : SENDS_LETTER}</p>
           ) : null}
@@ -882,6 +887,14 @@ function RequestDetails({
   if (item.kind === "career_dna_publish")
     return (
       <CardPreview
+        key={item.requestId}
+        requestId={item.requestId}
+        onShown={() => onAnswersShown(item.requestId)}
+      />
+    );
+  if (item.kind === "outreach")
+    return (
+      <OutreachPreview
         key={item.requestId}
         requestId={item.requestId}
         onShown={() => onAnswersShown(item.requestId)}

@@ -858,8 +858,13 @@ export {
 export {
   APPROVED_OUTREACH_LIMIT,
   type ApprovedOutreach,
+  outreachRequestIds,
   readApprovedOutreach,
 } from "./outreach-approved-read.js";
+// The companies Paul reached out at, for diagnostics' outreach channel (NS-538 slice 4c-2).
+export { type ReachedOut, readOutreachCompanies } from "./outreach-companies-read.js";
+// What a note to one person is drafted from (NS-538 slice 4b-3), read-only.
+export { type OutreachDraftInput, readOutreachDraftInput } from "./outreach-draft-read.js";
 // The outreach note writer's claims (NS-538): an attempt in doubt is never followed by a blind
 // second create.
 export {
@@ -868,6 +873,13 @@ export {
   markNothingWritten,
   NOTHING_WRITTEN_TYPE,
 } from "./outreach-ledger.js";
+// What came of writing to someone (NS-538 slice 4c-1): Paul's word, on the timeline.
+export {
+  OUTREACH_OUTCOMES,
+  type OutreachOutcome,
+  readOutreachOutcomes,
+  recordOutreachOutcome,
+} from "./outreach-outcome-write.js";
 // The people Paul picks to write to, and the notes filed for them (NS-538, ADR-0085).
 export {
   addOutreachTarget,
@@ -1298,6 +1310,7 @@ export {
   saveApprovedStory,
   startInterview,
 } from "./story-write.js";
+export { readSubmissionDurations } from "./submission-latency-read.js";
 export {
   REDRIVE_LIMIT,
   type RedriveRound,

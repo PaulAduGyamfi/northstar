@@ -909,3 +909,34 @@ describe("a package Paul may have applied to himself (#794)", () => {
     );
   });
 });
+
+describe("an outreach note is approved alone, after Show the note (NS-538, ADR-0085)", () => {
+  const note = {
+    requestId: "o1",
+    kind: "outreach" as const,
+    subject: "outreach:o1",
+    requestedAt: "2026-12-19T12:00:00.000Z",
+    edited: false,
+  };
+
+  it("holds a note's Approve until Show the note ran on its card", () => {
+    expect([
+      mayApprove(note, new Set()),
+      mayApprove(note, new Set(["other"])),
+      mayApprove(note, new Set(["o1"])),
+    ]).toEqual([false, false, true]);
+  });
+
+  it("never lists a note under Decide several at once", () => {
+    const reply = { ...note, requestId: "r1", kind: "email_reply" as const, subject: "x" };
+    expect(batchItems([note, reply]).map((i) => i.requestId)).toEqual(["r1"]);
+  });
+});
+
+describe("an outreach note sent before it was shown (NS-538)", () => {
+  it("says it wasn't approved and to show it first", () => {
+    expect(summarizeOutcomes([{ requestId: "o1", outcome: "read_note_first" }])).toBe(
+      "1 note wasn't shown yet, so it wasn't approved. Show it first.",
+    );
+  });
+});

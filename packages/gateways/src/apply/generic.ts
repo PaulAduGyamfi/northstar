@@ -30,6 +30,7 @@ import {
   type Result,
   resumeFileName,
   sameWorkdayJob,
+  tierOf,
   traceRecorder,
   valueKeyId,
 } from "@northstar/domain";
@@ -80,6 +81,7 @@ export async function submitGeneric(
   if (!parsed.ok) return err({ kind: "InvalidPackage", fields: parsed.error.fields });
   const pkg = parsed.value;
   span.setAttribute("northstar.apply.ats", "generic");
+  span.setAttribute("northstar.apply.tier", tierOf("generic") ?? "unknown");
   const targeted = genericTarget(pkg);
   if (!targeted.ok) return targeted;
   const { host, target, tenant } = targeted.value;

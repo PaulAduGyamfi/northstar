@@ -157,6 +157,8 @@ export function batchItems<T extends QueueItem>(items: readonly T[]): T[] {
     (i) =>
       i.kind !== "answer" &&
       i.kind !== "career_dna_publish" &&
+      // Nor an outreach note (NS-538): its address shows only on its own card.
+      i.kind !== "outreach" &&
       (i.readAnswersFirst !== true ||
         (i.kind === "application_package" && i.verifiedForBatch && !i.site)) &&
       !i.coverLetter &&
@@ -178,6 +180,9 @@ export function mayApprove(
   if (item.kind === "answer" && !shownIds.has(item.requestId)) return false;
   // A Career DNA card waits for "Show the card" (NS-525, ADR-0081 item 2).
   if (item.kind === "career_dna_publish" && !shownIds.has(item.requestId)) return false;
+  // An outreach note waits for "Show the note" (NS-538, ADR-0085 item 2): Paul sees who it goes
+  // to, and whether that address is a guess, before he approves.
+  if (item.kind === "outreach" && !shownIds.has(item.requestId)) return false;
   if (item.coverLetterDrafted === true && !lettersShown.has(item.requestId)) return false;
   return item.readAnswersFirst !== true || shownIds.has(item.requestId);
 }
@@ -223,6 +228,8 @@ export const Outcome = z.union([
       "approve_alone_by_hand",
       // read_answer_first: an answer whose text wasn't shown yet (#794 audit M1).
       "read_answer_first",
+      // read_note_first: an outreach note that wasn't shown yet (NS-538, ADR-0085 item 2).
+      "read_note_first",
     ]),
   }),
 ]);
@@ -300,6 +307,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const oldLetter = outcomes.filter((o) => o.outcome === "letter_changed").length;
   const unreadLetter = outcomes.filter((o) => o.outcome === "read_letter_first").length;
   const unreadAnswer = outcomes.filter((o) => o.outcome === "read_answer_first").length;
+  const unreadNote = outcomes.filter((o) => o.outcome === "read_note_first").length;
   const aloneFiles = outcomes.filter((o) => o.outcome === "approve_alone_files").length;
   const byHand = outcomes.filter((o) => o.outcome === "approve_alone_by_hand").length;
   const parts: string[] = [];
@@ -360,6 +368,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (unreadAnswer > 0) {
     parts.push(
       `${unreadAnswer} ${unreadAnswer === 1 ? "answer wasn't" : "answers weren't"} shown yet, so ${unreadAnswer === 1 ? "it wasn't" : "they weren't"} approved. Show ${unreadAnswer === 1 ? "it" : "each"} first.`,
+    );
+  }
+  if (unreadNote > 0) {
+    parts.push(
+      `${unreadNote} ${unreadNote === 1 ? "note wasn't" : "notes weren't"} shown yet, so ${unreadNote === 1 ? "it wasn't" : "they weren't"} approved. Show ${unreadNote === 1 ? "it" : "each"} first.`,
     );
   }
   if (noAnswer > 0) {

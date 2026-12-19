@@ -31,6 +31,7 @@ import {
   deleteGoogleWriteGrant,
   dismissCoverLetterOffer,
   dismissDuplicateSuggestion,
+  fileOutreachDraft,
   fileTypedAnswer,
   fillDraftJob,
   finishAccountHandoff,
@@ -140,7 +141,10 @@ import {
   readOpenJobs,
   readOpenStatusProposals,
   readOriginalOnly,
+  readOutreachCompanies,
   readOutreachDraft,
+  readOutreachDraftInput,
+  readOutreachOutcomes,
   readOutreachTargets,
   readPackageAnswers,
   readPackageCoverLetter,
@@ -174,6 +178,7 @@ import {
   readStepStartedAt,
   readStoredFile,
   readStories,
+  readSubmissionDurations,
   readSystemHealth,
   readTailoredResumes,
   readTailorInput,
@@ -194,6 +199,7 @@ import {
   recordFunnelEvent,
   recordHandoffPrefill,
   recordJobAddedByUser,
+  recordOutreachOutcome,
   recordPasskeyUse,
   recordRescore,
   recordTailorRefused,
@@ -264,6 +270,9 @@ import {
 import {
   effectiveFeature,
   featureEnvText,
+  LATENCY_WINDOW_DAYS,
+  latencySummary,
+  MIN_SAMPLE,
   ONE_CLICK_SWITCH,
   pipelineMetrics,
   results,
@@ -280,6 +289,7 @@ import {
   runBackfillWith,
   runTelemetry,
   telemetryWindow,
+  withOutreachChannel,
 } from "@northstar/funnel";
 import {
   finishGoogleConnect,
@@ -311,6 +321,7 @@ import {
 import {
   atomEvidence,
   draftAnswer,
+  draftOutreach,
   draftStoryOnce,
   draftTheses,
   importResume,
@@ -379,6 +390,7 @@ import {
   loadExtensionTokenHash,
   loadGoogleReadsClient,
   loadGoogleWritesClient,
+  loadOutreachDraft,
   loadPushPublicKey,
 } from "./config.js";
 import { consentEndpoints } from "./consent.js";
@@ -422,6 +434,8 @@ import { loopsEndpoints } from "./loops.js";
 import { createManualScan, manualScanEndpoints } from "./manual-scan.js";
 import { networkEndpoints, networkReads } from "./network.js";
 import { outreachEndpoints } from "./outreach.js";
+import { draftNote } from "./outreach-draft.js";
+import { outreachOutcomeEndpoints } from "./outreach-outcome.js";
 import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
@@ -455,6 +469,7 @@ import { isRealKey, setupEndpoints } from "./setup.js";
 import { spendEndpoints } from "./spend.js";
 import { storyHelperEndpoints } from "./story-helper.js";
 import { storyInterviewEndpoints } from "./story-interview.js";
+import { latencyEndpoints } from "./submission-latency.js";
 import { systemEndpoints } from "./system.js";
 import { telemetryEndpoints } from "./telemetry.js";
 import { thesisEndpoints } from "./thesis.js";
@@ -487,6 +502,8 @@ try {
   const pushPublicKey = loadPushPublicKey(process.env);
   // The interview brief's model summary (NS-283 slice 6): off unless INTERVIEW_BRIEF_SUMMARY=on.
   const briefSummaryOn = loadBriefSummary(process.env);
+  // "Draft a note" to a person Paul picked (NS-538 slice 4b-3): off unless OUTREACH_DRAFT=on.
+  const outreachDraftOn = loadOutreachDraft(process.env);
   const { db } = connectDb(loadDbConfig(process.env));
   // The LLM spend caps, read at startup so a bad value shows at once (NS-176, ADR-0021).
   const llmBudget = loadLlmBudget(runtime.llmCaps);
@@ -870,20 +887,38 @@ try {
     readLastBoardScan: async () => readLastBoardScan(db, await candidateId()),
     readPasses: async () => readLoopPasses(db, await candidateId()),
   });
+  // How long sending takes, on the metrics page (NS-547): the session's candidate's apply ledger
+  // over the window, summed by tier and site in packages/domain.
+  const latency = latencyEndpoints({
+    read: async () => {
+      const since = new Date(Date.now() - LATENCY_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+      const summary = latencySummary(await readSubmissionDurations(db, await candidateId(), since));
+      return { windowDays: LATENCY_WINDOW_DAYS, minSample: MIN_SAMPLE, ...summary };
+    },
+  });
   // Search diagnostics on the metrics page (NS-509): the funnel report and hypothesis board over
   // the session's candidate's stored backfill and tracker rows, as `funnel report` builds them.
   const diagnostics = diagnosticsEndpoints({
     read: async () => {
       const owner = await candidateId();
       const now = new Date();
-      const [messages, manual, facts, baselines] = await Promise.all([
+      const [messages, manual, facts, baselines, outreachCompanies] = await Promise.all([
         readFunnelMessages(db, owner),
         readManualRows(db, owner),
         latestFactsCheck(db, owner),
         readBaselines(),
+        // NS-538 slice 4c-2: records of an application Paul reached out about count as
+        // `outreach` in the channel table.
+        readOutreachCompanies(db, owner),
       ]);
       const { records } = mergeRecords(gmailRecords(messages, now), manual);
-      return buildDiagnostics(records, baselines, facts, now);
+      return buildDiagnostics(
+        records,
+        baselines,
+        facts,
+        now,
+        withOutreachChannel(records, outreachCompanies),
+      );
     },
   });
   // Run telemetry (NS-546, ADR-0087): the session's candidate's own submission ledger, read now.
@@ -1109,7 +1144,14 @@ try {
   // Drafted cover letters the preview served to Paul (NS-390 slice 3): one set, shared, so the
   // Queue approves such a package only once he was shown its letter.
   const lettersRead = createReadMarks(Date.now, ANSWERS_READ_MS);
-  const approvals = approvalEndpoints(dbApprovalPorts(db, candidateId), Date.now, lettersRead);
+  // Outreach notes To approve served to Paul (NS-538): shared the same way with the note's route.
+  const notesRead = createReadMarks(Date.now, ANSWERS_READ_MS);
+  const approvals = approvalEndpoints(
+    dbApprovalPorts(db, candidateId),
+    Date.now,
+    lettersRead,
+    notesRead,
+  );
   // The cover letter a waiting package sends, for the Queue's preview (NS-390 slice 2b).
   const packageCoverLetter = packageCoverLetterEndpoints(
     {
@@ -1235,12 +1277,57 @@ try {
   });
   // People Paul writes to about an application, and To approve's view of a note (NS-538,
   // ADR-0085). Only outreach-write.ts writes them.
-  const outreach = outreachEndpoints({
-    targets: async (applicationId) => readOutreachTargets(db, await candidateId(), applicationId),
-    add: async (input) => addOutreachTarget(db, { candidateId: await candidateId(), ...input }),
-    optOut: async (targetId) => optOutTarget(db, await candidateId(), targetId),
-    forget: async (targetId) => forgetOutreachTarget(db, await candidateId(), targetId),
-    note: async (requestId) => readOutreachDraft(db, await candidateId(), requestId),
+  const outreach = outreachEndpoints(
+    {
+      targets: async (applicationId) => readOutreachTargets(db, await candidateId(), applicationId),
+      add: async (input) => addOutreachTarget(db, { candidateId: await candidateId(), ...input }),
+      optOut: async (targetId) => optOutTarget(db, await candidateId(), targetId),
+      forget: async (targetId) => forgetOutreachTarget(db, await candidateId(), targetId),
+      note: async (requestId) => readOutreachDraft(db, await candidateId(), requestId),
+      // "Draft a note" (slice 4b-3): only while the setting is on with a real Claude key, through
+      // the same gateway as capture, so agent:outreach-draft, the anthropic breaker and the spend
+      // cap hold it. Drafted from the evidence answer drafts use; filed for Paul's approval.
+      ...(outreachDraftOn && isRealKey(runtime.anthropicKey)
+        ? {
+            draftNote: (targetId: string) =>
+              draftNote(
+                {
+                  input: async (id) => readOutreachDraftInput(db, await candidateId(), id),
+                  evidence: async () => {
+                    const owner = await candidateId();
+                    const [stories, profile, voice] = await Promise.all([
+                      readStories(db, owner),
+                      readThesisProfile(db, owner),
+                      loadVoice(db, owner),
+                    ]);
+                    return {
+                      items: [
+                        ...stories.map(storyEvidence),
+                        ...(profile?.atoms ?? []).map((a) =>
+                          atomEvidence({ id: a.id, sourceQuote: a.quote }),
+                        ),
+                      ],
+                      voiceGuide: voice.guide ?? "",
+                      avoid: voice.avoid,
+                    };
+                  },
+                  draft: (request) =>
+                    draftOutreach({ gateway: lazyGateway, enabled: true }, request),
+                  file: async (note) =>
+                    fileOutreachDraft(db, { candidateId: await candidateId(), note }),
+                },
+                targetId,
+              ),
+          }
+        : {}),
+    },
+    notesRead,
+  );
+  // What came of writing to someone (NS-538 slice 4c-1): Paul's word, on the timeline.
+  const outreachOutcomes = outreachOutcomeEndpoints({
+    record: async (targetId, outcome) =>
+      recordOutreachOutcome(db, { candidateId: await candidateId(), targetId, outcome }),
+    list: async (applicationId) => readOutreachOutcomes(db, await candidateId(), applicationId),
   });
   const pipeline = pipelineEndpoints({
     wake: wakeApplicationNow,
@@ -2025,6 +2112,7 @@ try {
       ...featureSettings,
       ...loops,
       ...diagnostics,
+      ...latency,
       ...telemetry,
       ...manualScan,
       ...sendForMe,
@@ -2054,6 +2142,7 @@ try {
       ...tracker,
       ...network,
       ...outreach,
+      ...outreachOutcomes,
       ...backfillEndpoints(backfill),
       ...inbox,
       ...growth,

@@ -274,3 +274,18 @@ describe("each hypothesis's basis matches its evidence", () => {
     ]);
   });
 });
+
+describe("the outreach channel (NS-538 slice 4c-2)", () => {
+  it("counts outreach in the channel table only, never in the cold-apply check", () => {
+    const records = [...recs(20, { channel: "cold" }), ...recs(25)];
+    const tagged = records.map((r, i) => (i >= 20 ? { ...r, channel: "outreach" as const } : r));
+    const plain = buildDiagnostics(records, BASELINES, null, NOW);
+    const withOutreach = buildDiagnostics(records, BASELINES, null, NOW, tagged);
+    const cold = (d: typeof plain) => d.hypotheses.find((h) => h.basis.kind === "cold");
+    expect([
+      withOutreach.channels.find((c) => c.channel === "outreach")?.applications,
+      plain.channels.find((c) => c.channel === "outreach")?.applications,
+      cold(withOutreach),
+    ]).toEqual([25, 0, cold(plain)]);
+  });
+});

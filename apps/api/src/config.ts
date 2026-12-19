@@ -92,6 +92,17 @@ export function loadBriefSummary(env: Record<string, string | undefined>): boole
   throw new Error("INTERVIEW_BRIEF_SUMMARY must be on or off");
 }
 
+// Whether Paul's "Draft a note" may call the outreach-draft route (NS-538 slice 4b-3, ADR-0016
+// item 8): OUTREACH_DRAFT is `on` or `off`, off when unset, until Paul records the route. Any other
+// value stops the API by name: a typo must never read as on. The route still asks its own switch,
+// the anthropic breaker and the spend cap every call.
+export function loadOutreachDraft(env: Record<string, string | undefined>): boolean {
+  const raw = env.OUTREACH_DRAFT?.trim();
+  if (raw === undefined || raw === "" || raw === "off") return false;
+  if (raw === "on") return true;
+  throw new Error("OUTREACH_DRAFT must be on or off");
+}
+
 // The settings bin.ts used to read from the environment one by one (NS-430): picked here by name,
 // once, so the rest of the app reads them only through this result. Values are passed on as they
 // are; each one's own loader or check (loadLlmBudget, loadLlmConfig, isRealKey, the vault's key

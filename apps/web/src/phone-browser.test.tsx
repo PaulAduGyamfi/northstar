@@ -91,6 +91,71 @@ async function browserBundle(contents: string) {
   return bundle.outputFiles[0]?.text;
 }
 
+it("keeps Activity usable with the sky moving, paused, offscreen or reduced", async () => {
+  const styles = await webStyles();
+  const content = await browserBundle(`
+    import {createRoot} from "react-dom/client";
+    import {ActivityHeader} from "./app/activity-header";
+    createRoot(document.querySelector("main")).render(
+      <ActivityHeader mode="Automatic sending on" working />
+    );
+  `);
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
+  try {
+    const page = await browser.newPage({ offline: true, viewport: { width: 320, height: 720 } });
+    page.setDefaultTimeout(3000);
+    await page.setContent(
+      `<!doctype html><style>${styles}</style><main class="page" style="min-height:200vh"></main>`,
+    );
+    await page.addScriptTag({ content });
+    const header = page.locator(".activity-command");
+    const spin = page.getByRole("button", { name: "Spin Northstar" });
+    const progress = page.getByRole("link", { name: "See progress" });
+    const motion = () =>
+      header.evaluate((el) =>
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) => a instanceof CSSAnimation)
+          .map((a) => a.playState),
+      );
+    const scrollAwayAndBack = async () => {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.locator('.activity-command[data-motion="paused"]').waitFor();
+      expect(new Set(await motion())).toEqual(new Set(["paused"]));
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.locator('.activity-command[data-motion="running"]').waitFor();
+    };
+    await spin.waitFor();
+    expect(await progress.getAttribute("href")).toBe("/pipeline?view=live");
+    expect(await progress.getAttribute("data-working")).toBe("true");
+    expect(await header.getByText("Automatic sending on").isVisible()).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    expect(await motion()).toContain("running");
+    await scrollAwayAndBack();
+    expect(await motion()).toContain("running");
+    await spin.press("Enter");
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .some((a) => a instanceof CSSAnimation && a.animationName === "activity-spin"),
+    );
+    await page.getByRole("button", { name: "Pause sky animation" }).click();
+    expect(new Set(await motion())).toEqual(new Set(["paused"]));
+    await scrollAwayAndBack();
+    expect(new Set(await motion())).toEqual(new Set(["paused"]));
+    await page.getByRole("button", { name: "Resume sky animation" }).click();
+    expect(await motion()).toContain("running");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await motion()).toEqual([]);
+    expect(await header.getByRole("button").count()).toBe(0);
+    expect(await progress.isVisible()).toBe(true);
+  } finally {
+    await browser.close();
+  }
+}, 30000);
+
 it("times each active application step from its saved start and stops when help is needed", async () => {
   const styles = await webStyles();
   const content = await browserBundle(`

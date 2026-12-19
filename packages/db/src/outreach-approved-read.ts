@@ -1,5 +1,6 @@
 import type { CandidateId } from "@northstar/domain";
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { approvalRequest } from "./approval-schema.js";
 import type { Db } from "./db.js";
 
 // The outreach notes Paul approved that the Gmail draft writer hasn't written yet (NS-538,
@@ -56,4 +57,25 @@ export async function readApprovedOutreach(
     limit ${APPROVED_OUTREACH_LIMIT}
   `)) as unknown as { rows: Row[] };
   return result.rows.map((row) => ({ requestId: row.request_id, decisionId: row.decision_id }));
+}
+
+// Which of the given requests are the candidate's outreach notes (NS-538): To approve holds their
+// Approve until this server showed the note (ADR-0085 item 2). Read-only, ids only.
+export async function outreachRequestIds(
+  db: Db,
+  candidateId: CandidateId,
+  requestIds: readonly string[],
+): Promise<string[]> {
+  if (requestIds.length === 0) return [];
+  const rows = await db
+    .select({ id: approvalRequest.id })
+    .from(approvalRequest)
+    .where(
+      and(
+        eq(approvalRequest.candidateId, candidateId),
+        eq(approvalRequest.kind, "outreach"),
+        inArray(approvalRequest.id, [...requestIds]),
+      ),
+    );
+  return rows.map((r) => r.id);
 }

@@ -25,6 +25,7 @@ import { HandoffsBody, handoffCards, safeHref, stopReasonSummary } from "../../.
 import { JobGrade } from "../../../src/job-grade";
 import { jobPage, PRESS_SUBMIT } from "../../../src/jobs";
 import { WarmPaths } from "../../../src/network";
+import { DraftingBody, type Outcome, OutcomesBody, TargetsBody } from "../../../src/outreach";
 import {
   detailAction,
   latestStopLine,
@@ -70,6 +71,7 @@ import { TypedAnswerForm } from "./answers/typed-answer-form";
 import { BrowserSaw } from "./browser-saw";
 import { ByHandActions } from "./by-hand-actions";
 import { ExtraFiles } from "./files-form";
+import { OutreachPeople } from "./outreach-people";
 import { PrepareAgain } from "./prepare-again";
 import { PrepareNow } from "./prepare-now";
 import { WhatWasSent } from "./what-was-sent";
@@ -119,6 +121,32 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   const warm =
     application?.jobId && !ENDED.has(application.status)
       ? await readApi(deps, `/network/job?id=${encodeURIComponent(application.jobId)}`, WarmPaths)
+      : null;
+  // The people Paul picked to write to (NS-538), read apart. Listed on an ended application too,
+  // so they can still be opted out or forgotten (ADR-0085 item 3); only adding stops.
+  const people = application
+    ? await readApi(deps, `/outreach/targets?applicationId=${encodeURIComponent(id)}`, TargetsBody)
+    : null;
+  // What Paul recorded came of writing to them (slice 4c-1), read apart: a failed read shows none.
+  const outcomeRead =
+    people?.kind === "ok" && people.body.targets.length > 0
+      ? await readApi(
+          deps,
+          `/outreach/outcomes?applicationId=${encodeURIComponent(id)}`,
+          OutcomesBody,
+        )
+      : null;
+  const outcomes: Record<string, Outcome[]> = {};
+  if (outcomeRead?.kind === "ok") {
+    for (const o of outcomeRead.body.outcomes) {
+      outcomes[o.targetId] = [...(outcomes[o.targetId] ?? []), o.outcome];
+    }
+  }
+  // Whether "Draft a note" is offered (slice 4b-4): only on an open application, and only when the
+  // API says drafting is on. A failed read offers no button; nothing else depends on it.
+  const drafting =
+    application && people?.kind === "ok" && !ENDED.has(application.status)
+      ? await readApi(deps, "/outreach/drafting", DraftingBody)
       : null;
   const cards =
     handoffs?.kind === "ok"
@@ -258,6 +286,18 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               view={warm?.kind === "ok" ? warm.body : null}
               company={found.body.application.company}
             />
+            {/* NS-538: the people Paul picked to write to, and adding one. */}
+            {people?.kind === "ok" ? (
+              <OutreachPeople
+                applicationId={id}
+                targets={people.body.targets}
+                ended={ENDED.has(found.body.application.status)}
+                canDraft={drafting?.kind === "ok" && drafting.body.on}
+                outcomes={outcomes}
+              />
+            ) : people ? (
+              <Unreadable what="The people you picked to write to" />
+            ) : null}
             {!handoffs &&
             !canRetry &&
             !found.body.application.pickup &&

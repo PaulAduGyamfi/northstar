@@ -3,6 +3,8 @@ import {
   type CandidateId,
   type EmailSource,
   guessAddress,
+  isApplicationStatus,
+  isTerminal,
   normalizeAddress,
   type OutreachPackage,
   outreachContentSha256,
@@ -459,6 +461,27 @@ export async function forgetOutreachTarget(
   });
 }
 
+// The day's notes (UTC, by the Gate's clock), counted from the Gate's own requests, which Forget
+// never deletes, so forgetting someone never gives a day's notes back. The filing counts under the
+// candidate's lock; readOutreachDraftInput asks it first, so a press past the limit spends no
+// model call.
+export async function notesFiledToday(
+  db: Pick<Db, "select">,
+  candidateId: CandidateId,
+): Promise<number> {
+  const [today] = await db
+    .select({ n: count() })
+    .from(approvalRequest)
+    .where(
+      and(
+        eq(approvalRequest.candidateId, candidateId),
+        eq(approvalRequest.kind, "outreach"),
+        sql`${approvalRequest.requestedAt} >= date_trunc('day', northstar_gate_now() at time zone 'utc') at time zone 'utc'`,
+      ),
+    );
+  return today?.n ?? 0;
+}
+
 export type OutreachRefusal =
   | RequestError
   | { kind: "InvalidOutreach"; fields: string[] }
@@ -466,6 +489,7 @@ export type OutreachRefusal =
   | { kind: "OptedOut" }
   // The note's address must be the target's own stored one.
   | { kind: "WrongAddress" }
+  | { kind: "ApplicationEnded" }
   | { kind: "DailyLimit" };
 
 // Files a checked note for Paul's approval: the Gate request and the stored draft behind it in
@@ -489,8 +513,10 @@ export async function fileOutreachDraft(
           applicationId: outreachTarget.applicationId,
           email: outreachTarget.email,
           optedOutAt: outreachTarget.optedOutAt,
+          status: application.status,
         })
         .from(outreachTarget)
+        .innerJoin(application, eq(application.id, outreachTarget.applicationId))
         .where(
           and(
             eq(outreachTarget.id, note.targetId),
@@ -509,6 +535,11 @@ export async function fileOutreachDraft(
         return refuse({ kind: "OptedOut" }, "opted_out");
       }
       if (target.email !== note.to) return refuse({ kind: "WrongAddress" }, "wrong_address");
+      // An application that ended (rejected or withdrawn) gets no new note, even one drafted
+      // before it ended (slice 4b-3). An unknown status counts as ended.
+      if (!isApplicationStatus(target.status) || isTerminal(target.status)) {
+        return refuse({ kind: "ApplicationEnded" }, "application_ended");
+      }
       // The same note filed again is a replay the Gate answers from its first request: never
       // refused by the day's limit it already counted in.
       const idempotencyKey = `outreach:${note.targetId}:${sha}`;
@@ -521,19 +552,7 @@ export async function fileOutreachDraft(
             eq(approvalRequest.idempotencyKey, idempotencyKey),
           ),
         );
-      // Counted from the Gate's own requests, which Forget never deletes, so forgetting someone
-      // never gives a day's notes back.
-      const [today] = await tx
-        .select({ n: count() })
-        .from(approvalRequest)
-        .where(
-          and(
-            eq(approvalRequest.candidateId, input.candidateId),
-            eq(approvalRequest.kind, "outreach"),
-            sql`${approvalRequest.requestedAt} >= date_trunc('day', northstar_gate_now() at time zone 'utc') at time zone 'utc'`,
-          ),
-        );
-      if (!already && (today?.n ?? 0) >= MAX_OUTREACH_PER_DAY)
+      if (!already && (await notesFiledToday(tx, input.candidateId)) >= MAX_OUTREACH_PER_DAY)
         return refuse({ kind: "DailyLimit" }, "daily_limit");
       const filed = await requestApproval(scoped, {
         candidateId: input.candidateId,

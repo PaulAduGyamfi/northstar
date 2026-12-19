@@ -1,6 +1,9 @@
 import type { OutreachTargetView, TargetInput, TargetRefusal } from "@northstar/db";
+import { HeldBack } from "@northstar/llm";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import type { DraftNoteOutcome } from "./outreach-draft.js";
+import type { ReadMarks } from "./read-marks.js";
 
 // People Paul writes to about his applications, and the notes he approves (NS-538, OUT-001,
 // OUT-002, OUT-005, ADR-0085). Session only, the candidate's own. The address shows here, to Paul
@@ -30,6 +33,9 @@ export type OutreachPorts = {
   forget: (targetId: string) => Promise<boolean>;
   // The stored note behind an `outreach` request, for To approve; null for none or opted out.
   note: (requestId: string) => Promise<OutreachNoteView | null>;
+  // "Draft a note" (slice 4b-3): bound only while OUTREACH_DRAFT is on with a real Claude key.
+  // Without it the endpoint isn't served and `GET /outreach/drafting` says `on: false`.
+  draftNote?: (targetId: string) => Promise<DraftNoteOutcome>;
 };
 
 const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
@@ -72,7 +78,12 @@ const REFUSALS: Record<TargetRefusal["kind"], { status: 400 | 404 | 409; error: 
   AlreadyTarget: { status: 409, error: "already_target" },
 };
 
-export function outreachEndpoints(ports: OutreachPorts): AnyEndpoint[] {
+export function outreachEndpoints(
+  ports: OutreachPorts,
+  // Notes this route served, shared with approvalEndpoints, which approves one only once it was
+  // shown (NS-538, ADR-0085 item 2).
+  notesRead?: ReadMarks,
+): AnyEndpoint[] {
   const list = endpoint({
     method: "GET",
     path: "/outreach/targets",
@@ -184,6 +195,7 @@ export function outreachEndpoints(ports: OutreachPorts): AnyEndpoint[] {
       try {
         const n = await ports.note(requestId);
         if (n === null) return { ok: false, status: 404, error: "not_found" } as const;
+        notesRead?.mark(requestId);
         return {
           ok: true,
           body: {
@@ -200,5 +212,69 @@ export function outreachEndpoints(ports: OutreachPorts): AnyEndpoint[] {
     },
   });
 
-  return [list, add, optOut, forget, note];
+  return [list, add, optOut, forget, note, ...draftEndpoint(ports.draftNote)];
+}
+
+// Each outcome that files nothing, as a status and a fixed code (never a value).
+const NOT_FILED: Record<
+  Exclude<DraftNoteOutcome["kind"], "filed">,
+  { status: 404 | 409 | 503; error: string }
+> = {
+  not_found: { status: 404, error: "not_found" },
+  opted_out: { status: 409, error: "opted_out" },
+  ended: { status: 409, error: "ended" },
+  daily_limit: { status: 409, error: "daily_limit" },
+  already_waiting: { status: 409, error: "already_waiting" },
+  no_evidence: { status: 409, error: "no_evidence" },
+  not_drafted: { status: 409, error: "not_drafted" },
+  off: { status: 503, error: "off" },
+};
+
+// "Draft a note" (NS-538 slice 4b-3): on Paul's press only. The note is filed for his approval in
+// To approve; nothing is sent. The span carries the outcome code only.
+function draftEndpoint(draftNote: OutreachPorts["draftNote"]): AnyEndpoint[] {
+  // Whether the page may offer "Draft a note": a yes or no, never why.
+  const drafting = endpoint({
+    method: "GET",
+    path: "/outreach/drafting",
+    auth: "session",
+    input: z.object({}),
+    output: z.object({ on: z.boolean() }),
+    handler: async () => ({ ok: true, body: { on: draftNote !== undefined } }),
+  });
+  if (draftNote === undefined) return [drafting];
+  // One draft at a time: a second press (a double click, another tab) spends no second model call.
+  let running = false;
+  return [
+    drafting,
+    endpoint({
+      method: "POST",
+      path: "/outreach/draft",
+      auth: "session",
+      input: z.object({ targetId: z.string().uuid() }),
+      output: z.object({ requestId: z.string() }),
+      handler: async ({ targetId }, { span }) => {
+        if (running) return { ok: false, status: 409, error: "busy" } as const;
+        running = true;
+        try {
+          const outcome = await draftNote(targetId);
+          span.setAttribute("northstar.outreach.draft", outcome.kind);
+          if (outcome.kind === "filed") return { ok: true, body: { requestId: outcome.requestId } };
+          const r = NOT_FILED[outcome.kind];
+          return { ok: false, status: r.status, error: r.error } as const;
+        } catch (error) {
+          // Paused, over the spend cap or the breaker open: nothing drafted, the page says so.
+          // The span keeps the error's class only, never its message.
+          span.setAttribute(
+            "northstar.outreach.draft_error",
+            error instanceof Error ? error.name : "unknown",
+          );
+          const paused = error instanceof HeldBack;
+          return { ok: false, status: 503, error: paused ? "paused" : "unavailable" } as const;
+        } finally {
+          running = false;
+        }
+      },
+    }),
+  ];
 }
