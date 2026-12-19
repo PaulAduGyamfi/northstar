@@ -78,6 +78,11 @@ export {
   previewFromExtract,
 } from "./career-dna/preview.js";
 export { CAREER_DNA_PREVIEW_VERSION, careerDnaPreviewRoute } from "./career-dna/preview-route.js";
+export {
+  PREVIEW_MAX_PAGES,
+  type PreviewText,
+  previewFileText,
+} from "./career-dna/preview-text.js";
 // The Career DNA refresh the CLI runs after an import, for the app's resume upload too (NS-306).
 export {
   type CareerDnaStorePorts,
