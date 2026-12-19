@@ -582,6 +582,12 @@ pass it in the app first, NS-533) or the step's time is spent. It only watches:
 never press again there, and never go back to "networkidle" alone, which returns at once on a quiet
 page. `northstar.apply.form_posted` false is never a reason to apply again by itself.
 
+NS-565: Lever's script sends the form by clicking its hidden submit, so the browser's own check of
+the form runs first. On that shape (`leverPress`) the driver asks it right before the press
+(`readInvalid`, checked by `invalidKinds`), and a field not valid presses nothing: stage
+`form_validity`, with only `kind.reason` codes from fixed lists. Never pass a field's name, label
+or value through it, and never widen it to another site without seeing how that site sends.
+
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one
 over more than one control, or one the field's own label contradicts), and leaves out, never fills,
