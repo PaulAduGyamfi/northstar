@@ -434,6 +434,15 @@ export {
   type SetFactsResult,
   setEmploymentFacts,
 } from "./facts-write.js";
+// The failure-evidence export's facts, read now and never stored (NS-550, ADR-0089).
+export {
+  type EvidenceExport,
+  type EvidenceRow,
+  type EvidenceRows,
+  MAX_EVIDENCE_ROWS,
+  readFailureEvidenceRows,
+  recordEvidenceExport,
+} from "./failure-evidence.js";
 // Paul's feature settings, stored over the environment's values (NS-319, ADR-0035).
 export {
   type FeatureRefusal,

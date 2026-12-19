@@ -1031,6 +1031,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `submissionTimes` reads it; `submittedVia`, its newest attempt's ATS), capped at `MAX_TELEMETRY_ROWS`. Codes, booleans and times only; the rates
   are `runTelemetry`'s (`packages/funnel`), derived on read. Never store them: a snapshot table
   needs a new ADR.
+- The failure-evidence export (NS-550, ADR-0089, retention option A) has no table:
+  `readFailureEvidenceRows` (`failure-evidence.ts`, read-only, the candidate's own `needs_human`
+  attempts in the window, newest first, at most `MAX_EVIDENCE_ROWS`, with a count of every stop)
+  selects only the ATS, reason, the diagnostic's step codes and `screenshot_sha256`, a press flag,
+  the handoff's outcome (`open` while it has none) and times. It never selects `screenshot_png`,
+  `requisition_key`, `idempotency_key` or the application and decision ids: never add one, even to
+  drop it later. `recordEvidenceExport` writes one `evidence.exported` by `user` on the candidate
+  per export (a fresh key; the days, item count, capped flag and bundle SHA-256 only). The bundle
+  is `failureEvidence`'s (`packages/funnel`), built on read; never store one without amending
+  ADR-0089.
 
 - Migration 0170 stores job_channel observations through recordJobChannel. A single URL
   can have both channels. Feed expiry filters scoring only without recording ATS closure.

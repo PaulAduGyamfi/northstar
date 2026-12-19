@@ -403,6 +403,8 @@ import { diagnosticsEndpoints } from "./diagnostics.js";
 import { duplicateEndpoints } from "./duplicates.js";
 import { eligibilityEndpoint } from "./eligibility.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
+import { evidenceEndpoints } from "./evidence.js";
+import { evidenceExportPorts } from "./evidence-ports.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
 import { createFillArms, createMatchLimiter, fillMatchEndpoints } from "./fill-match.js";
 import { createGitHubProfileReader } from "./github-profile-read.js";
@@ -929,6 +931,8 @@ try {
       return runTelemetry(rows, window.days);
     },
   });
+  // The failure-evidence export (NS-550, ADR-0089): read, shape, check, then record its event.
+  const evidence = evidenceEndpoints(evidenceExportPorts(db, candidateId));
   const scan = createManualScan(pollBoards, scanAlerts);
   const linkScan = createLinkScan({
     now: Date.now,
@@ -2114,6 +2118,7 @@ try {
       ...diagnostics,
       ...latency,
       ...telemetry,
+      ...evidence,
       ...manualScan,
       ...sendForMe,
       ...typedAnswers,
