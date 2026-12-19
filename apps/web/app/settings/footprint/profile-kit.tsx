@@ -48,7 +48,8 @@ function Piece({ title, text, extra }: { title: string; text: string; extra?: st
 // "Your profile kit" (NS-559, VIS-003): the approved summary as a headline (with which sites it
 // fits), a short and a long bio, and the links block from the checklist. Text only; nothing is
 // posted anywhere.
-export function ProfileKit({ kit, links }: { kit: Kit; links: string }) {
+// `links` is null while the checklist can't be read: then the kit says nothing about links.
+export function ProfileKit({ kit, links }: { kit: Kit; links: string | null }) {
   return (
     <section aria-labelledby="kit-title">
       <h2 id="kit-title">{KIT_TITLE}</h2>
@@ -64,7 +65,7 @@ export function ProfileKit({ kit, links }: { kit: Kit; links: string }) {
           {NOT_READY[kit.reason]} <a href={THESIS_HREF}>Your one-line summary</a>
         </p>
       )}
-      {links === "" ? (
+      {links === null ? null : links === "" ? (
         <p className="muted">{NO_LINKS}</p>
       ) : (
         <Piece title="Your links" text={links} />

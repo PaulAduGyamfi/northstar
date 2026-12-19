@@ -50,14 +50,14 @@ called and nothing is stored.
 
 ## Acceptance criteria
 
-- [ ] `profileKit` returns the headline's per-site fits, the short bio and the long bio from the
+- [x] `profileKit` returns the headline's per-site fits, the short bio and the long bio from the
       current and previous roles; no role means the summary alone (packages/profile tests).
-- [ ] A stale or missing summary gives no bios; an unsafe or over-long title or employer is left
+- [x] A stale or missing summary gives no bios; an unsafe or over-long title or employer is left
       out of the long bio (tests).
-- [ ] `GET /profile/kit` refuses without a session (401), returns the kit, answers 503 on a failed
+- [x] `GET /profile/kit` refuses without a session (401), returns the kit, answers 503 on a failed
       read (api tests).
-- [ ] The links block lists only set-up sites with a safe link, in order, by name (web tests).
-- [ ] The page passes the plain-words, readability, no-sources, phone, nav and page-actions tests.
+- [x] The links block lists only set-up sites with a safe link, in order, by name (web tests).
+- [x] The page passes the plain-words, readability, no-sources, phone, nav and page-actions tests.
 
 ## Failure modes
 

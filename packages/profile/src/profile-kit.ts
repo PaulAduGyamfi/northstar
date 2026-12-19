@@ -1,4 +1,5 @@
 import type { OfficialPosition } from "@northstar/db";
+import { HEADLINE_MAX_CHARS } from "./thesis-headline.js";
 
 // The profile kit (NS-559, VIS-003): the words a candidate copies into every profile site, so each
 // one tells the same story. Plain code from text already approved or recorded: the approved
@@ -6,10 +7,12 @@ import type { OfficialPosition } from "@northstar/db";
 // facts the candidate set, DX-011). No model writes any of it, and Northstar never posts it
 // anywhere (ADR-0003): the candidate pastes it.
 
-// Where a site's headline or bio limit is known, in characters. LinkedIn's headline limit is
-// HEADLINE_MAX_CHARS (220). The web app names each key (X and Bluesky are one checklist site).
+// Where a site's headline or bio limit is known, in characters. The web app names each key (X and
+// Bluesky are one checklist site; footprint-parity holds the names to these keys). The check counts
+// JavaScript characters, so it is close, not exact: X, for one, counts some characters and links
+// differently.
 export const KIT_LIMITS = [
-  { site: "linkedin", limit: 220 },
+  { site: "linkedin", limit: HEADLINE_MAX_CHARS },
   { site: "github", limit: 160 },
   { site: "x", limit: 160 },
   { site: "bluesky", limit: 256 },
@@ -48,17 +51,19 @@ function byRecency(positions: readonly OfficialPosition[]): OfficialPosition[] {
 }
 
 // The summary, then the current (or most recent) role and the one before it, from the official
-// record only. A role whose words can't be used is skipped, never guessed.
+// record only. It stops at the first role whose words can't be used, never skipping past it: an
+// older role after a skipped one would read "Most recently" or "Before that" and be false.
 export function longBio(summary: string, positions: readonly OfficialPosition[]): string {
-  const roles = byRecency(positions).flatMap((p) => {
-    const words = roleWords(p);
-    return words === null ? [] : [{ words, current: p.current }];
-  });
-  const [first, second] = roles;
+  const [first, second] = byRecency(positions);
   const lines = [summary];
-  if (first !== undefined)
-    lines.push(`${first.current ? "Currently" : "Most recently"} ${first.words}.`);
-  if (second !== undefined) lines.push(`Before that, ${second.words}.`);
+  const firstWords = first === undefined ? null : roleWords(first);
+  if (first === undefined || firstWords === null) return summary;
+  lines.push(`${first.current ? "Currently" : "Most recently"} ${firstWords}.`);
+  const secondWords = second === undefined ? null : roleWords(second);
+  if (second !== undefined && secondWords !== null) {
+    // Two current roles at once: the second is "also" now, never "before that".
+    lines.push(second.current ? `Also ${secondWords}.` : `Before that, ${secondWords}.`);
+  }
   return lines.join(" ");
 }
 

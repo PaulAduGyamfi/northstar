@@ -81,11 +81,22 @@ describe("longBio", () => {
     expect(longBio(SUMMARY, [])).toBe(SUMMARY);
   });
 
-  it("skips a role with a control character or an over-long name", () => {
+  it("stops at a current role it can't use, never calling an older one the most recent", () => {
     const hidden = { ...NOW, employer: "Example\u0007Pay" };
+    expect(longBio(SUMMARY, [hidden, BEFORE, EARLIER])).toBe(SUMMARY);
+  });
+
+  it("stops before a previous role it can't use, never skipping to an older one", () => {
     const long = { ...BEFORE, title: "t".repeat(121) };
-    expect(longBio(SUMMARY, [hidden, long, EARLIER])).toBe(
-      `${SUMMARY} Most recently Intern at Test Labs.`,
+    expect(longBio(SUMMARY, [NOW, long, EARLIER])).toBe(
+      `${SUMMARY} Currently Senior Software Engineer at Example Pay.`,
+    );
+  });
+
+  it("says also, never before that, for a second current role", () => {
+    const other = { ...BEFORE, endDate: null, current: true };
+    expect(longBio(SUMMARY, [NOW, other])).toBe(
+      `${SUMMARY} Currently Senior Software Engineer at Example Pay. Also Software Engineer at Sample Corp.`,
     );
   });
 });

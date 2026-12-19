@@ -39,11 +39,11 @@ describe("fitLines", () => {
 });
 
 describe("linksBlock", () => {
-  it("lists each profile you have by name, in the checklist's order", () => {
+  it("lists each profile you have by name, in the checklist's order, never a missing one", () => {
     expect(
       linksBlock([
         row("linkedin", "optimized", "https://www.linkedin.com/in/example-dev"),
-        row("github", "missing", null),
+        row("github", "missing", "https://github.com/example-dev"),
         row("personal_site", "exists", "https://dev.example.com"),
       ]),
     ).toBe(

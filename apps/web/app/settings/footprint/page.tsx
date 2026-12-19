@@ -68,7 +68,10 @@ export default async function FootprintPage() {
         {footprint.kind === "unreachable" ? null : (
           <div className={`card ${styles.panel}`}>
             {kit.kind === "ok" ? (
-              <ProfileKit kit={kit.body} links={linksBlock(rows)} />
+              <ProfileKit
+                kit={kit.body}
+                links={footprint.kind === "ok" ? linksBlock(rows) : null}
+              />
             ) : (
               <Unreadable what="Your profile kit" />
             )}
