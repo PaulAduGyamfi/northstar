@@ -289,6 +289,14 @@ offers it to the signed-in person, as Ashby's is (ADR-0061): `liveVerification` 
 host and finds its puzzle frame through `LIVE_CHECKS`. After it goes, the driver keeps watching for
 the site's own send. The pending check carries the site's name for the app to show.
 
+## NS-543 A puzzle click its answer removes
+
+The last click on a live puzzle often makes the page remove the puzzle's frame. On a loaded machine
+Playwright could still be finishing its own check inside that frame, time out, and turn a delivered
+click into a failed one. `liveVerification`'s click now says a click was delivered when it fails
+with the frame already gone; any other failure is still a failed click. Nothing presses again, and
+the driver still waits for the receipt itself.
+
 ## NS-467 Lever's invisible hCaptcha and its Submit button
 
 `collectPage` reads hCaptcha as a challenge only when one of its frames is shown, or the widget has
