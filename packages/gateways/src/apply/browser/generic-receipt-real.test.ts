@@ -505,7 +505,17 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
         ...(verifyChallenge && { verifyChallenge }),
       });
       expect((await driver.open(apply)).kind).toBe("form");
-      const [after] = await Promise.all([driver.fillAndSubmit(submitted, []), during()]);
+      const lines: unknown[] = [];
+      const log = vi.spyOn(console, "log").mockImplementation((line) => {
+        lines.push(line);
+      });
+      const [after] = await Promise.all([driver.fillAndSubmit(submitted, []), during()]).finally(
+        () => log.mockRestore(),
+      );
+      // NS-553: one line says whether the form went out, and nothing else.
+      expect(lines).toEqual([
+        JSON.stringify({ msg: "Lever post-click form", posted: posts === 1 }),
+      ]);
       check(after, {
         posts,
         presses,
