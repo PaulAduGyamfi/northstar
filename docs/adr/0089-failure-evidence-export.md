@@ -36,7 +36,9 @@ Four facts shape the decision:
      - `pressed`: a boolean;
      - `screenshotSha256`, or null;
      - start and finish times.
-   - **`bundleSha256`:** the hash of the canonical JSON.
+   - **`bundleSha256`:** the SHA-256 of the rest as canonical JSON (keys sorted at every level,
+     `canonicalJson`). To check a copy, drop that field, hash the rest the same way, and compare
+     with the `evidence.exported` event. The order of keys in a file never matters.
 
    A code outside the domain lists reads `other`.
 2. **What a bundle never holds:**
@@ -56,7 +58,7 @@ Four facts shape the decision:
 5. **In the feed.** Each export writes one `evidence.exported` event (actor `user`, payload
    `{ days, items, capped, bundleSha256 }`) and the span `db.funnel.failure_evidence_rows`.
    Both hold counts and a hash only. A failed read exports nothing and writes no event.
-6. **Retention: Paul's decision, left open in this proposal.**
+6. **Retention: Paul's decision (settled below).**
    - **A.** Nothing stored beyond the event.
    - **B.** Also an append-only `evidence_export` ledger row (needs a migration).
    - **C.** Stored bundles kept N days, then deleted (a table that isn't append-only, plus pruning).

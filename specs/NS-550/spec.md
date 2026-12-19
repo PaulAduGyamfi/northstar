@@ -75,7 +75,8 @@ One JSON object, `format: "northstar.failure-evidence/1"`, for the session's can
   - `pressed`: boolean.
   - `handoffOutcome`: a `HANDOFF_OUTCOMES` code, `open`, or null when there is no handoff.
   - `startedAt` and `finishedAt`.
-- **`bundleSha256`**: the sha256 of the canonical JSON of everything above, so a copy can be
+- **`bundleSha256`**: the sha256 of the canonical JSON (keys sorted at every level, the domain's
+  `canonicalJson`) of everything above, so a copy can be
   checked against the `evidence.exported` event.
 
 **Never in a bundle:**
@@ -91,8 +92,8 @@ The reader never **selects** those columns. Leaving them out at the end is not e
 
 ### Bounds
 
-- **Window:** 30 days by default. A caller may ask for 7 to 365 days; other values are held to
-  those bounds, as ADR-0087's window is.
+- **Window:** 30 days by default. The endpoint takes 7 to 365 whole days and refuses anything else
+  with a 400; `evidenceWindow` also holds a value to those bounds, as ADR-0087's window does.
 - **Size:** at most 500 items, the newest. Beyond that, `capped: true`. The totals count the items,
   and `stoppedInWindow` counts every stop in the window (a count query).
 
@@ -118,8 +119,8 @@ The reader never **selects** those columns. Leaving them out at the end is not e
 ## Plan (two slices, each its own PR, each green)
 
 **Slice 1: reader, shaper, endpoint (~250 lines with tests).**
-1. **`packages/db/src/failure-evidence-read.ts`:** `readFailureEvidenceRows(db, candidateId,
-   { since, limit })`.
+1. **`packages/db/src/failure-evidence.ts`:** `readFailureEvidenceRows(db, candidateId, since,
+   limit?)`, and `recordEvidenceExport` beside it.
    - Selects only the allowed columns from `apply_submission` ⟕ `submission_diagnostic`
      (`screenshot_sha256`, **not** `screenshot_png`) ⟕ `apply_submission_press` ⟕ the handoff
      tables, inside `inSpan`.

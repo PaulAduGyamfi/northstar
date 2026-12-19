@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { type EvidenceRows, HANDOFF_OUTCOMES } from "@northstar/db";
 import {
+  canonicalJson,
   DIAGNOSTIC_OUTCOMES,
   DIAGNOSTIC_STEPS,
   MAX_TRACE_STEPS,
@@ -65,7 +66,9 @@ export type FailureEvidence = {
   stoppedInWindow: number;
   totals: EvidenceTotals;
   items: EvidenceItem[];
-  // The SHA-256 of everything above as JSON: a copy can be checked against the export's event.
+  // The SHA-256 of everything above as canonical JSON (keys sorted at every level, the domain's
+  // `canonicalJson`): to check a copy, drop this field, hash the rest the same way and compare it
+  // with the export's `evidence.exported` event. Key order in a file never matters.
   bundleSha256: string;
 };
 
@@ -87,7 +90,7 @@ function stepsOf(raw: unknown): EvidenceStep[] {
   });
 }
 
-// Counts with their keys sorted, so the same rows always give the same JSON and hash.
+// Counts by key, sorted for a reader's eye (the hash sorts keys itself).
 function tally(keys: string[]): Record<string, number> {
   const counts = new Map<string, number>();
   for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
@@ -118,7 +121,6 @@ export function failureEvidence(read: EvidenceRows, now: Date, days: number): Fa
     pressed: items.filter((i) => i.pressed).length,
     withScreenshot: items.filter((i) => i.screenshotSha256 !== null).length,
   };
-  // Built in a fixed key order: JSON.stringify keeps insertion order, so the hash is stable.
   const body: Omit<FailureEvidence, "bundleSha256"> = {
     format: EVIDENCE_FORMAT,
     generatedAt: now.toISOString(),
@@ -128,5 +130,5 @@ export function failureEvidence(read: EvidenceRows, now: Date, days: number): Fa
     totals,
     items,
   };
-  return { ...body, bundleSha256: sha256(JSON.stringify(body)) };
+  return { ...body, bundleSha256: sha256(canonicalJson(body)) };
 }

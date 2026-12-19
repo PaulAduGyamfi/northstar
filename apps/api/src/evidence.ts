@@ -1,3 +1,4 @@
+import { HANDOFF_OUTCOMES } from "@northstar/db";
 import {
   DIAGNOSTIC_OUTCOMES,
   DIAGNOSTIC_STEPS,
@@ -9,8 +10,8 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // The failure-evidence export (NS-550, ADR-0089): one bundle of codes, counts, SHA-256s and times
 // about the session's candidate's stopped submissions, for an engineer helping Paul. Session only,
-// built on read and never stored. bin.ts wires packages/db's reader and recorder and
-// packages/funnel's `failureEvidence`; tests fake them. The answer is checked here against the
+// built on read and never stored. `evidence-ports.ts` wires packages/db's reader and recorder and
+// packages/funnel's `failureEvidence`; this file's tests fake it. The answer is checked here against the
 // fixed code lists again, so nothing but codes, hashes and times can leave, whatever a port returns.
 
 const OTHER = "other";
@@ -20,17 +21,9 @@ const count = z.number().int().min(0);
 // Counts keyed by codes only (`<step>:<outcome>` for steps).
 const Counts = z.record(z.string().regex(/^[a-z_]+(:[a-z_]+)?$/), count);
 
-// The handoff outcome codes (packages/db's HANDOFF_OUTCOMES), copied so this file needs no
-// database code at run time; bin.ts returns funnel's type here, so a drift fails typecheck.
-const HANDOFF = [
-  "submitted",
-  "gave_up",
-  "account_ready",
-  "retry",
-  "retry_not_sent",
-  "mail_confirmed",
-  "open",
-] as const;
+// The handoff outcome codes, the database's own list plus `open` (a handoff with no outcome yet),
+// so a new outcome there is a code here too.
+const HANDOFF = [...HANDOFF_OUTCOMES, "open"] as const;
 
 const Item = z
   .object({

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { EvidenceRow, EvidenceRows } from "@northstar/db";
+import { canonicalJson } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { evidenceWindow, failureEvidence } from "./failure-evidence.js";
 
@@ -128,8 +129,20 @@ describe("failureEvidence (NS-550)", () => {
     const { bundleSha256, ...rest } = one;
     expect([one.bundleSha256 === two.bundleSha256, bundleSha256]).toEqual([
       true,
-      sha256(JSON.stringify(rest)),
+      sha256(canonicalJson(rest)),
     ]);
+  });
+
+  it("checks out from a copy whose keys come in any order", () => {
+    const { bundleSha256, ...rest } = failureEvidence(rows([row()]), NOW, 30);
+    // A copy rebuilt with every object's keys reversed, as another tool might write the file.
+    const reversed = (v: unknown): unknown =>
+      Array.isArray(v)
+        ? v.map(reversed)
+        : v !== null && typeof v === "object"
+          ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, reversed(x)]))
+          : v;
+    expect(sha256(canonicalJson(reversed(rest)))).toBe(bundleSha256);
   });
 
   it("carries the window, the cap and the count of every stop in the window", () => {

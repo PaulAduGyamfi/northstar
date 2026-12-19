@@ -147,12 +147,20 @@ describe("readFailureEvidenceRows (NS-550)", () => {
     });
   });
 
-  it("never reads the screenshot's bytes, the requisition key or the idempotency key", async () => {
+  it("never reads the screenshot's bytes, the keys, or the application and decision ids", async () => {
     await stop({ diagnostic: true, screenshot: true, pressed: true, handoff: "open" });
+    const [decision] = await db
+      .select({ id: applySubmission.decisionId })
+      .from(applySubmission)
+      .where(eq(applySubmission.candidateId, candidateId));
     const text = JSON.stringify(await readFailureEvidenceRows(db, candidateId, SINCE));
-    expect([text.includes(PIXELS), text.includes(REQUISITION), text.includes(IDEMPOTENCY)]).toEqual(
-      [false, false, false],
-    );
+    expect([
+      text.includes(PIXELS),
+      text.includes(REQUISITION),
+      text.includes(IDEMPOTENCY),
+      text.includes(applicationId),
+      text.includes(decision?.id ?? "missing"),
+    ]).toEqual([false, false, false, false, false]);
   });
 
   it("reads an open handoff as open, no handoff as null and no diagnostic as no steps", async () => {
