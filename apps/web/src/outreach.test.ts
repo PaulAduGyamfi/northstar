@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  addBody,
   addProblem,
   addWords,
   FORGET_WARNING,
   forgetWords,
   GUESS_WARNING,
   noteLines,
+  OPT_OUT_WARNING,
   optOutWords,
   SHOW_NOTE_FIRST,
   targetLines,
@@ -138,6 +140,34 @@ describe("the people form's words (NS-538 slice 4b-2)", () => {
   it("warns before Forget that a Gmail draft stays and an opt-out is forgotten too", () => {
     expect(FORGET_WARNING).toBe(
       "Forget deletes this person and their notes. A draft already in Gmail stays there. If they asked not to be written to, Northstar forgets that too.",
+    );
+  });
+});
+
+describe("addBody (NS-538 slice 4b-2)", () => {
+  it("always says Paul typed the address, from no list, with trimmed fields and no other key", () => {
+    expect(
+      addBody("app-1", {
+        firstName: " Dana ",
+        lastName: "Quill ",
+        role: "recruiter",
+        email: " dana.quill@initech.example ",
+      }),
+    ).toStrictEqual({
+      applicationId: "app-1",
+      contactId: null,
+      firstName: "Dana",
+      lastName: "Quill",
+      role: "recruiter",
+      knownFrom: "none",
+      email: "dana.quill@initech.example",
+      emailSource: "paul",
+    });
+  });
+
+  it("warns before an opt-out that it can't be undone", () => {
+    expect(OPT_OUT_WARNING).toBe(
+      "Northstar will never draft a note to this address again, for any job. This can't be undone.",
     );
   });
 });

@@ -128,3 +128,25 @@ export function addProblem(input: {
     return "Add an email address like name@company.com.";
   return null;
 }
+
+// The add form's request body (NS-538 slice 4b-2): always an address Paul typed (`paul`), never a
+// guess or a company email, from no list, with trimmed fields and no other key.
+export function addBody(
+  applicationId: string,
+  form: { firstName: string; lastName: string; role: Role; email: string },
+) {
+  return {
+    applicationId,
+    contactId: null,
+    firstName: form.firstName.trim(),
+    lastName: form.lastName.trim(),
+    role: form.role,
+    knownFrom: "none" as const,
+    email: form.email.trim(),
+    emailSource: "paul" as const,
+  };
+}
+
+// Said before an opt-out acts: it can't be undone (ADR-0085 item 5).
+export const OPT_OUT_WARNING =
+  "Northstar will never draft a note to this address again, for any job. This can't be undone.";

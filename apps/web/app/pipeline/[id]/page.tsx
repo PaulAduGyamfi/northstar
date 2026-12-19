@@ -122,15 +122,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
     application?.jobId && !ENDED.has(application.status)
       ? await readApi(deps, `/network/job?id=${encodeURIComponent(application.jobId)}`, WarmPaths)
       : null;
-  // The people Paul picked to write to (NS-538), while the application hasn't ended; read apart.
-  const people =
-    application && !ENDED.has(application.status)
-      ? await readApi(
-          deps,
-          `/outreach/targets?applicationId=${encodeURIComponent(id)}`,
-          TargetsBody,
-        )
-      : null;
+  // The people Paul picked to write to (NS-538), read apart. Listed on an ended application too,
+  // so they can still be opted out or forgotten (ADR-0085 item 3); only adding stops.
+  const people = application
+    ? await readApi(deps, `/outreach/targets?applicationId=${encodeURIComponent(id)}`, TargetsBody)
+    : null;
   const cards =
     handoffs?.kind === "ok"
       ? handoffCards(
@@ -271,7 +267,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             />
             {/* NS-538: the people Paul picked to write to, and adding one. */}
             {people?.kind === "ok" ? (
-              <OutreachPeople applicationId={id} targets={people.body.targets} />
+              <OutreachPeople
+                applicationId={id}
+                targets={people.body.targets}
+                ended={ENDED.has(found.body.application.status)}
+              />
             ) : people ? (
               <Unreadable what="The people you picked to write to" />
             ) : null}

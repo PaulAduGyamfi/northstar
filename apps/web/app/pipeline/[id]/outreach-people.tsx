@@ -4,10 +4,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import {
+  addBody,
   addProblem,
   addWords,
   FORGET_WARNING,
   forgetWords,
+  OPT_OUT_WARNING,
   optOutWords,
   PEOPLE_HEADING,
   PEOPLE_INTRO,
@@ -24,14 +26,18 @@ import {
 export function OutreachPeople({
   applicationId,
   targets,
+  ended,
 }: {
   applicationId: string;
   targets: Target[];
+  // The application ended: people can still be opted out or forgotten, but none added.
+  ended: boolean;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmForget, setConfirmForget] = useState<string | null>(null);
+  const [confirmOptOut, setConfirmOptOut] = useState<string | null>(null);
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -76,20 +82,7 @@ export function OutreachPeople({
       setMessage(problem);
       return;
     }
-    const ok = await post(
-      "/api/outreach/targets",
-      {
-        applicationId,
-        contactId: null,
-        firstName: form.firstName.trim(),
-        lastName: form.lastName.trim(),
-        role: form.role,
-        knownFrom: "none",
-        email: form.email.trim(),
-        emailSource: "paul",
-      },
-      addWords,
-    );
+    const ok = await post("/api/outreach/targets", addBody(applicationId, form), addWords);
     if (ok) setForm({ firstName: "", lastName: "", role: "hiring_manager", email: "" });
   }
 
@@ -110,14 +103,34 @@ export function OutreachPeople({
                 </p>
               ))}
               <div className="preview-actions">
-                {!t.optedOut ? (
+                {!t.optedOut && confirmOptOut === t.id ? (
+                  <>
+                    <span role="status">{OPT_OUT_WARNING}</span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setConfirmOptOut(null);
+                        void post("/api/outreach/opt-out", { targetId: t.id }, optOutWords);
+                      }}
+                    >
+                      Yes, they asked
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => setConfirmOptOut(null)}
+                    >
+                      Go back
+                    </button>
+                  </>
+                ) : !t.optedOut ? (
                   <button
                     type="button"
                     className="secondary"
                     disabled={busy}
-                    onClick={() =>
-                      void post("/api/outreach/opt-out", { targetId: t.id }, optOutWords)
-                    }
+                    onClick={() => setConfirmOptOut(t.id)}
                   >
                     They asked not to be written to
                   </button>
@@ -159,49 +172,51 @@ export function OutreachPeople({
           ))}
         </ul>
       ) : null}
-      <form className="filters" onSubmit={(e) => void add(e)}>
-        <label>
-          First name
-          <input
-            value={form.firstName}
-            maxLength={200}
-            onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-          />
-        </label>
-        <label>
-          Last name
-          <input
-            value={form.lastName}
-            maxLength={200}
-            onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-          />
-        </label>
-        <label>
-          Who they are
-          <select
-            value={form.role}
-            onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
-          >
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_WORDS[r]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Their email address
-          <input
-            type="email"
-            value={form.email}
-            maxLength={254}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-          />
-        </label>
-        <button type="submit" className="secondary" disabled={busy}>
-          Add this person
-        </button>
-      </form>
+      {!ended ? (
+        <form className="filters" onSubmit={(e) => void add(e)}>
+          <label>
+            First name
+            <input
+              value={form.firstName}
+              maxLength={200}
+              onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+            />
+          </label>
+          <label>
+            Last name
+            <input
+              value={form.lastName}
+              maxLength={200}
+              onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+            />
+          </label>
+          <label>
+            Who they are
+            <select
+              value={form.role}
+              onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
+            >
+              {ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_WORDS[r]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Their email address
+            <input
+              type="email"
+              value={form.email}
+              maxLength={254}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+            />
+          </label>
+          <button type="submit" className="secondary" disabled={busy}>
+            Add this person
+          </button>
+        </form>
+      ) : null}
       {message ? <p role="status">{message}</p> : null}
     </section>
   );

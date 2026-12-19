@@ -428,9 +428,11 @@ are CSS variables in `apps/web/app/globals.css`.
   (`targetLines`: "one you gave" or "a guess", ADR-0085 item 2), and adds, opts out and forgets only
   through `POST /outreach/targets`, `/outreach/opt-out` and `/outreach/forget`, worded by `addWords`,
   `optOutWords` and `forgetWords`. The form checks names and a plain address first (`addProblem`)
-  and sends only `emailSource: "paul"`: an address Paul typed. Never send `pattern` for one he
-  typed, or claim a guess here. Forget asks once more with `FORGET_WARNING` (a Gmail draft stays;
-  an opt-out is forgotten too). No button is `.primary`.
+  and sends only `addBody`'s fields, `emailSource: "paul"`: an address Paul typed. Never send
+  `pattern` for one he typed, or claim a guess here. The list shows on an ended application too,
+  so people stay opt-out-able and forgettable (ADR-0085 item 3); only the form hides. Opt-out asks
+  once more with `OPT_OUT_WARNING` (it can't be undone), Forget with `FORGET_WARNING` (a Gmail
+  draft stays; an opt-out is forgotten too). No button is `.primary`.
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
