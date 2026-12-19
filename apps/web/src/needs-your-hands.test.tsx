@@ -95,6 +95,36 @@ describe("Finish it yourself", () => {
     expect(visible).toContain(FORWARD_WORDS.retry);
   });
 
+  it("prioritizes the actual question and keeps next-time help under that job’s options", () => {
+    const { visible, options } = render({
+      reason: "unmapped_required",
+      missing: { labels: ["Which shifts can you work?"], others: 2 },
+    });
+    expect(visible).toContain("Which shifts can you work?");
+    expect(visible).toContain("And 2 more.");
+    expect(visible).not.toContain("Save answers for next time");
+    expect(visible).not.toContain(FORWARD_WORDS.retryAfter);
+    expect(visible).toContain('aria-label="Other options: Backend Engineer at Stripe"');
+    expect(options).toContain('href="/settings/answers"');
+    expect(options).toContain(FORWARD_WORDS.retryAfter);
+  });
+
+  it("gives one warning before a decision and keeps both checks next to it", () => {
+    const { visible } = render({ reason: "no_confirmation", pressed: true });
+    expect(visible?.match(/site or your email/gi)).toHaveLength(1);
+    expect(visible).toContain('href="/pipeline/app-1#browser-saw"');
+    expect(visible).toContain(FORWARD_WORDS.notSentWarning);
+  });
+
+  it("keeps the site, password link and unsent status with the account step", () => {
+    const { visible } = render({ stage: "account", reason: "account" });
+    expect(visible).toContain("Nothing was sent");
+    expect(visible).toContain('href="https://careers.example.com/jobs/1"');
+    expect(visible).toContain('href="/settings/accounts"');
+    expect(visible).toContain("My account is ready");
+    expect(visible).not.toContain(FORWARD_WORDS.retry);
+  });
+
   it("uses the application page identity without a second job link or repeated grade", () => {
     const cards = handoffCards([item], true);
     const html = renderToStaticMarkup(<NeedsYourHands cards={cards} onApplicationPage />);
@@ -102,6 +132,20 @@ describe("Finish it yourself", () => {
     expect(html).toContain("Job site form: a sign-in");
     expect(html).not.toContain('href="/pipeline/app-1"');
     expect(html).not.toContain("job-grade");
+  });
+
+  it("keeps the email step visible on the application itself, including after a send attempt", () => {
+    for (const pressed of [false, true]) {
+      const cards = handoffCards([{ ...item, reason: "mfa", stage: "form", pressed }], true);
+      const [visible] = renderToStaticMarkup(
+        <NeedsYourHands cards={cards} onApplicationPage />,
+      ).split('id="finish-options-stop-1"');
+      expect(visible).toContain(
+        pressed ? "email check after" : "Use the code or link in your email.",
+      );
+      if (pressed) expect(visible).toContain(FORWARD_WORDS.notSentWarning);
+      else expect(visible).toContain("verified it, try again");
+    }
   });
 
   it("preserves help without a score or safe link", () => {
