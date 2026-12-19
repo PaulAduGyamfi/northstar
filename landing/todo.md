@@ -46,7 +46,10 @@ Update this file after every release or account change. Mark a live item complet
 
 - [x] Open the demo and Reset on **Your activity**. Use the app’s sky, star, pause control and reduced motion settings. Keep the product tour links pointed at their individual screens.
 - [x] Connect matching jobs, applications, review, sending controls and **See progress** to the same sample session. A visitor can open a company in the Live view and follow its application.
-- [ ] Verify the updated demo on Cloudflare Pages, including desktop and mobile motion controls, application progress and the seven product tour links.
+- [x] Passed 14 Node tests and 27 browser tests. Deployed commit `14a3b54` to Cloudflare Pages production as `15f80e07`. D1 had no pending migrations.
+- [x] Confirmed that the [live demo](https://meetnorthstar.app/demo/) serves the release script, styles, sky and star. Checked the layout at 10 widths from 320 to 1280 pixels. Verified light and dark themes, reduced motion, touch controls, Live application details and Reset.
+- [x] Passed all six `npm run check:live` checks. Verified that the demo stays out of the sitemap and blocks network connections and form submissions. The separate waitlist form opened without a submission.
+- [x] Verified all seven mobile links from the [product tour](https://meetnorthstar.app/product/) into the demo and back. Followed a desktop search through resume review, undo, approval, the sample reply and the interview brief. No API calls occurred during the simulation.
 
 ## Completed preparation
 
