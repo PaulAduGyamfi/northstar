@@ -38,5 +38,6 @@ export function profileTabResult(status: number, body: unknown): string {
     status === 200 && body && typeof body === "object" && "findings" in body ? body.findings : null;
   if (!Array.isArray(findings)) return "Northstar couldn't check this profile. Try again.";
   if (findings.length === 0) return "Checked. Nothing to fix on this profile.";
-  return `Checked. Northstar found ${findings.length} ${findings.length === 1 ? "thing" : "things"} to improve. Open Profile in Northstar to see ${findings.length === 1 ? "it" : "them"}.`;
+  // No page shows the findings yet (the next ticket's grade), so the words name none.
+  return `Checked. Northstar found ${findings.length} ${findings.length === 1 ? "thing" : "things"} to improve on this profile.`;
 }

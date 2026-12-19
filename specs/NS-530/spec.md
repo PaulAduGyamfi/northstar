@@ -1,6 +1,6 @@
 # NS-530: Scan GitHub, LinkedIn exports and personal sites for profile gaps
 
-Status: in progress (autonomous lane, slice 1 of 7)
+Status: done (autonomous lane, seven slices in eleven PRs: #1330, #1336, #1341, #1345, #1364, #1370, #1372, #1374, #1376, #1386, #1387)
 Parent: #1257 (workstream 5C, part 1) · Issue: #1327
 Requirements: PRF-001, PRF-002, PRF-003, PRF-004, PRF-005 (07-profile-optimization), DX-011
 Rules that apply:
@@ -122,11 +122,11 @@ Decided in slice 1, before storage fixes the shape:
      storing a wrong scan.
 
 ## Acceptance criteria
-- [ ] Each scanner's findings come from fixed codes, and a test fails on any other.
-- [ ] No page text reaches events, spans or logs (tested on the storage and API slices).
-- [ ] All tests are offline with synthetic fixtures (`example.com` and invented names).
-- [ ] `no-background-linkedin.test.ts` passes, and the manifest gains no host permission.
-- [ ] Reviewer and security-reviewer on each PR.
+- [x] Each scanner's findings come from fixed codes, and a test fails on any other.
+- [x] No page text reaches events, spans or logs (tested on the storage and API slices).
+- [x] All tests are offline with synthetic fixtures (`example.com` and invented names).
+- [x] `no-background-linkedin.test.ts` passes, and the manifest gains no host permission.
+- [x] Reviewer and security-reviewer on each PR.
 
 ## Failure modes
 - **GitHub.** No answer, a rate limit or a private profile gives a `github` scan ending in the

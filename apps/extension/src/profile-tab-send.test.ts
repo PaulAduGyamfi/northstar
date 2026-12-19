@@ -42,8 +42,8 @@ describe("profileTabResult", () => {
       profileTabResult(200, { outcome: "ok" }),
     ]).toEqual([
       "Checked. Nothing to fix on this profile.",
-      "Checked. Northstar found 1 thing to improve. Open Profile in Northstar to see it.",
-      "Checked. Northstar found 2 things to improve. Open Profile in Northstar to see them.",
+      "Checked. Northstar found 1 thing to improve on this profile.",
+      "Checked. Northstar found 2 things to improve on this profile.",
       "Your extension key was not accepted. Check the extension's options.",
       "Northstar couldn't save the check. Try again in a minute.",
       "Northstar didn't answer. Check that it's running, then try again.",
