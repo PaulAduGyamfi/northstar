@@ -514,6 +514,12 @@ are CSS variables in `apps/web/app/globals.css`.
   words every code itself and leaves an unknown one out. A thin step reads "Too few yet", and the
   screening-filter note shows only when the API's `knockout` says so; never a threshold of the
   page's own. Its lines are built from numbers, so its test runs `tooHard` over every one.
+  Since NS-547 it also has "How long sending takes" (`latency-section.tsx`, words in
+  `src/submission-latency.ts`), read apart from `GET /pipeline/latency` so it fails alone: each way
+  of sending (`TIER_WORDS`) and each job site Northstar knows well (`SITES`; a company's own site is
+  never named) with the usual time and nine in ten, in words (`durationWords`, never seconds). A
+  group the API marks not `enough` reads "too few yet", the API tier reads `NO_PATH`, and an
+  unknown code is left out.
 - Growth plan under Career DNA (NS-214, `/grow`, `src/grow.ts`) shows each track's figures through `trackCard`
   and a review through `reviewLines`, every status in words and no guilt copy (UX-032: never
   "missed", "behind" or a broken streak). A check-in form keeps one idempotency key until a save

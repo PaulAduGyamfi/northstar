@@ -135,6 +135,7 @@ export * from "./school-question.js";
 export * from "./stats.js";
 export * from "./step-timing.js";
 export * from "./submission-diagnostic.js";
+export * from "./submission-latency.js";
 export * from "./tenant-account.js";
 export { normalize } from "./text-normalize.js";
 export * from "./udemy.js";

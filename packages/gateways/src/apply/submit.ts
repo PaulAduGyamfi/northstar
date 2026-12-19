@@ -16,6 +16,7 @@ import {
   parsePackage,
   type Result,
   type SubmissionTrace,
+  tierOf,
   traceRecorder,
 } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
@@ -139,6 +140,9 @@ async function submit(
   if (!parsed.ok) return parsed;
   const pkg = parsed.value;
   span.setAttribute("northstar.apply.ats", pkg.ats);
+  // The tier (NS-547) beside the site, a code only: an exported span's duration is then the
+  // per-tier latency.
+  span.setAttribute("northstar.apply.tier", tierOf(pkg.ats) ?? "unknown");
   const targeted = deterministicTarget(pkg);
   if (!targeted.ok) return targeted;
   const { adapter, postingId } = targeted.value;

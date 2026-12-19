@@ -7,7 +7,13 @@ import {
   ORACLE_EMAIL_LOCATOR,
   oracleEmailPage,
 } from "@northstar/domain";
-import { describe, expect, it, vi } from "vitest";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCOUNT_STEPS_TIMEOUT_MS, GENERIC_RUN_BUDGET_MS } from "./generic.js";
 import type { GenericPageState } from "./generic-driver.js";
 import { genericDependency } from "./guard.js";
@@ -1570,5 +1576,32 @@ describe("a general filler form's later pages (NS-162, ADR-0034 item 6)", () => 
     });
     const reason = await run(world, laterPkg());
     expect([reason, world.driverCalls.submit]).toEqual(["no_confirmation", 2]);
+  });
+});
+
+describe("the apply.submit span for a general filler package (NS-547)", () => {
+  const exporter = new InMemorySpanExporter();
+  beforeAll(() => {
+    trace.setGlobalTracerProvider(
+      new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+    );
+  });
+  afterAll(() => {
+    trace.disable();
+  });
+
+  it("names the general filler's site code and the fallback tier", async () => {
+    const world = fakeWorld({ genericOpen: form });
+    const p = pkg();
+    await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    const span = exporter.getFinishedSpans().find((s) => s.name === "apply.submit");
+    expect([
+      span?.attributes["northstar.apply.ats"],
+      span?.attributes["northstar.apply.tier"],
+    ]).toEqual(["generic", "fallback"]);
   });
 });
