@@ -354,3 +354,18 @@ describe("background resume recovery", () => {
     ]);
   });
 });
+
+it("keeps missed skills verbatim from an explicit skills list after validation", async () => {
+  const output = sampleExtract();
+  const { gateway } = gatewayAnswering({ kind: "Ok", output, record });
+  const store = storeSpy();
+  const text =
+    SAMPLE_RESUME +
+    "\nTechnical Skills: NodeJS, K8s, PostgreSQL, C++\nLooking for a job using Python and Terraform.";
+  const result = await importResume(
+    { gateway, route, currentHash: store.currentHash, store: store.store },
+    { candidateId, fileName: "resume.pdf", text },
+  );
+  expect(result.kind).toBe("imported");
+  expect(store.stored[0]?.extract.skills).toEqual([...output.skills, "NodeJS", "K8s", "C++"]);
+});

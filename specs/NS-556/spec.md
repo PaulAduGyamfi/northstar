@@ -14,7 +14,7 @@ The Profile grade (NS-554) shows only today's number. Paul wants to see whether 
 working, which means seeing how the grade moved over time.
 
 ## Behavior
-**Storage.** Migration 0197 adds `profile_grade_snapshot`, written only through
+**Storage.** Migration 0198 adds `profile_grade_snapshot`, written only through
 `saveProfileScan` (`profile-scan-write.ts`). Each time a scan is stored, the same transaction:
 - reads each source's newest scan;
 - grades them with `gradeProfile` (packages/domain);
