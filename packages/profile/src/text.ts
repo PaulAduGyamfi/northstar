@@ -72,14 +72,37 @@ function isResumeExtension(ext: string): ext is (typeof RESUME_EXTENSIONS)[numbe
 // line. The pre-send check (TLR-004) reads rendered resumes back through this same function, so
 // it sees what an import would.
 export async function pdfToText(bytes: Uint8Array, requireAllPages = false): Promise<string> {
+  return (await readPdf(bytes, requireAllPages)).text;
+}
+
+// How a stranger's PDF is read (NS-540, ADR-0086 item 3), while Paul's keeps pdf.js's defaults:
+// - fewer pages;
+// - read only in the API's parse process, whose data memory `prlimit` caps (pdf.js inflates
+//   outside the V8 heap, so nothing in-process can bound it);
+// - `useWasm: false`: ADR-0086 asks for `isEvalSupported: false`, but this pdf.js has no eval path
+//   and no such option (preview-text.test.ts pins that); its successor compiles a PDF's own
+//   PostScript functions to WebAssembly, so that is turned off and its plain-JS fallback runs;
+// - logging silent.
+export type UntrustedPdf = { maxPages: number };
+
+// The text and the page count. With `untrusted`, its page limit and pdf.js settings apply.
+export async function readPdf(
+  bytes: Uint8Array,
+  requireAllPages = false,
+  untrusted?: UntrustedPdf,
+): Promise<{ text: string; pages: number }> {
   // The same cap fileToText puts on files, so bytes from anywhere can't exhaust pdf.js.
   if (bytes.byteLength > MAX_BYTES) throw new Error("PDF larger than 10 MB");
+  const maxPages = untrusted?.maxPages ?? MAX_PDF_PAGES;
   // A copy: pdf.js detaches the buffer it is given, which would leave the caller's bytes empty
   // (the rendered resume NS-146 stores after scoring it).
-  const pdf = await getDocumentProxy(bytes.slice());
+  const pdf = await getDocumentProxy(
+    bytes.slice(),
+    untrusted ? { useWasm: false, verbosity: 0 } : undefined,
+  );
   // pdf.js runs on the caller's one event loop with no time limit: a crafted file with thousands
   // of pages would hold the API (NS-299). No resume is anywhere near this long.
-  if (pdf.numPages > MAX_PDF_PAGES) throw new Error(`PDF has more than ${MAX_PDF_PAGES} pages`);
+  if (pdf.numPages > maxPages) throw new Error(`PDF has more than ${maxPages} pages`);
   const { text: pages } = await extractText(pdf, { mergePages: false });
   // A two-column page reads one column at a time (NS-134); any other page keeps extractText's
   // reading byte for byte, so imports of single-column PDFs don't change. That reads each page
@@ -91,7 +114,7 @@ export async function pdfToText(bytes: Uint8Array, requireAllPages = false): Pro
       throw Error("Check scanned pages in Settings");
     read.push((await columnText(pdf, index + 1)) ?? plain);
   }
-  return read.join("\n\n");
+  return { text: read.join("\n\n"), pages: pdf.numPages };
 }
 
 type PdfDocument = Awaited<ReturnType<typeof getDocumentProxy>>;

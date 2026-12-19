@@ -23,7 +23,11 @@ without amending ADR-0081. So this ticket starts with that record.
    `--live --update-baseline`. That run is also the measured cost ADR-0086 requires.
 2. The config switch, `POST /try/career-dna` in `apps/api/src/public-dna.ts` with its limits and
    parse worker, the one public POST in `server.ts`, and the auth tests amended as ADR-0086 item 2
-   says. No migration: pausing uses `agent:career-dna-preview`.
+   says. No migration: pausing uses `agent:career-dna-preview`. Built as:
+   **2a:** the endpoint, its admission and deadlines, unregistered (#1451).
+   **2b-i:** the parse worker and the compression-bomb guard for a stranger's PDF.
+   **2b-ii:** the preview's own gateway (its own breaker key and meter), Paul's sums leaving the
+   route out, the `PUBLIC_CAREER_DNA` switch with its route-cap start check, and bin.ts wiring.
 3. The web page `/try/career-dna`: consent, upload, the card, and the waitlist link.
 
 ## Acceptance criteria (part 0)
@@ -52,6 +56,25 @@ without amending ADR-0081. So this ticket starts with that record.
 - [x] Paul's live run of v2: 6/6 synthetic cases, none cut off, about $0.0065 a report (recorded
   in ADR-0086 with v1's run).
 - [x] An eval's API failure names its HTTP status.
+
+## Acceptance criteria (part 2a, #1451)
+- [x] The one public POST is allowed by its fixed path, admitted by peer address before its body
+  is read (429 and close), with the public headers on every status and fixed refusal codes.
+- [x] 3 an hour per client (salted hash, IPv6 /64), 2 in flight, 200 a UTC day; 15 s to send the
+  body and 60 s in all, or the place is freed. The kill switch answers 404 before any check.
+
+## Acceptance criteria (part 2b-i)
+- [x] A stranger's PDF is read with at most 5 pages (Paul's 20 unchanged), every page needing a
+  text layer (no OCR), and its text cut to 8,000 UTF-8 bytes; a DOCX goes through the zip-bomb
+  check and mammoth. Any failure is one refusal that names nothing.
+- [x] Each parse runs in its own process, never the API's, under `prlimit`: data memory capped at
+  512 MiB (it counts what pdf.js inflates and decodes outside V8's heap; in-process, a 1 MB PDF
+  reached 2.2 GB, and a text pre-scan of the PDF was bypassed many ways), V8's heap at 256 MB, a
+  CPU limit, a 5 s wall clock (SIGKILL), one at a time, an environment holding only `PATH`, stderr
+  dropped, its answer re-checked (text within 8,000 bytes). No `prlimit`, no parse.
+- [x] pdf.js runs with `useWasm: false` and `verbosity: 0`. The bundled pdf.js has no eval path
+  and no `isEvalSupported` option (a test pins that); `useWasm` is its successor.
+- [x] Paul's own PDF reading is unchanged (the same pdf.js call and limits).
 
 ## Out of scope
 Accounts for other people (Q-02), a public origin (Q-10), a market-gap job store, GitHub by

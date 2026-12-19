@@ -8,7 +8,7 @@ import { decodedSize, isBase64, kindOf, looksLike, uploadName } from "./resume-u
 // The public Career DNA preview (NS-540, ADR-0086): `POST /try/career-dna`, the one public POST.
 // A stranger uploads a resume, ticks the consent box, and gets back a `PreviewView` (fixed labels
 // and bands only). Nothing is kept: the bytes and the text live only in this request and the
-// parse worker behind `preview`. The span records the outcome code only; never the file's name,
+// parse process behind `preview`. The span records the outcome code only; never the file's name,
 // its text, the peer's address or a hash of any of them. The endpoint is registered only while
 // the switch is on (bin.ts), so off is the same 404 as an unknown route.
 
@@ -23,12 +23,13 @@ export const PREVIEW_MAX_BODY_BYTES = MAX_BASE64_CHARS + 16 * 1024;
 // Why a preview couldn't be built, each a fixed code that names nothing from the file.
 export type PreviewRefusal = "unreadable" | "too_long" | "no_evidence" | "busy" | "paused";
 
-// What the endpoint needs, bound in bin.ts to the parse worker and the preview's own gateway.
+// What the endpoint needs, bound in bin.ts to the parse process and the preview's own gateway.
 // Nothing here reads the install's atoms, stories, jobs, profile or card choices (item 7).
 export type PublicDnaPorts = {
   // True while the `agent:career-dna-preview` kill switch pauses the preview.
   paused: () => Promise<boolean>;
-  // Parses the file in the fenced-off worker, extracts and scores it: a view or a fixed refusal.
+  // Parses the file in its own capped process (preview-parse.ts), extracts and scores it:
+  // a view or a fixed refusal.
   preview: (file: {
     kind: "pdf" | "docx";
     bytes: Uint8Array;
