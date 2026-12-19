@@ -1,6 +1,6 @@
 # ADR-0095 — A per-site daily limit for the built-in rule's sends
 
-**Status:** Proposed · **Date:** 2026-12-19 · **Amends:** ADR-0050 · **Uses:** ADR-0093,
+**Status:** Accepted, with Ashby at 2 (Paul, 2026-12-19, "Accept, Ashby at 2") · **Date:** 2026-12-19 · **Amends:** ADR-0050 · **Uses:** ADR-0093,
 APPLY-007 · **Replaces the draft:** ADR-0091 (NS-551 plan branch). That draft was written
 before NS-552 and assumed a second policy and a new counter in `claimSubmission`. Paul accepts
 this record; an agent can't (ADR-0016 item 6).
@@ -26,7 +26,8 @@ The real reputation risk is per employer site, not the total.
 
 ## Decision
 1. **One limit per site, under the 25.** `PROFILE_SITE_DAILY_LIMIT` (`packages/domain`) gives
-   each `ProfileSite` (Greenhouse, Lever, Ashby) a whole number, each 5 to start. A test holds
+   each `ProfileSite` a whole number: Greenhouse 5, Lever 5, and Ashby 2 for its canary (Paul,
+   2026-12-19). A test holds
    each between 1 and `PROFILE_RULE_MAX_PER_DAY`: the 25 stays the ceiling, and the rule's
    `daily_limit` keeps applying across sites.
 2. **Counted at the Gate, like the 25.**

@@ -1,8 +1,8 @@
 # NS-564: A per-site daily limit for the built-in rule's sends
 
-Status: plan, waiting for Paul's approval. Issue: #1432. Parent: #1405 (NS-551, Slice 2).
+Status: plan approved and ADR-0095 accepted, with Ashby at 2 (Paul, 2026-12-19). Issue: #1432. Parent: #1405 (NS-551, Slice 2).
 Requirements: APPLY-004, APPLY-007, RES-008, OBS-001.
-Rules that apply: ADR-0050, ADR-0093, the new ADR-0095 (Proposed). It replaces the plan branch's
+Rules that apply: ADR-0050, ADR-0093, ADR-0095 (Accepted). It replaces the plan branch's
 ADR-0091 draft. Also `.claude/rules/db.md` (the Gate's daily limit, NS-326) and
 `.claude/rules/gateways.md`.
 
@@ -17,7 +17,7 @@ by every site.
 ## What changes
 1. **The limits (domain).**
    - `PROFILE_SITE_DAILY_LIMIT` in `packages/domain/src/approval.ts`: one whole number per
-     `ProfileSite`, each 5.
+     `ProfileSite`: Greenhouse 5, Lever 5, Ashby 2 for its canary (Paul, 2026-12-19).
    - A test holds each at or under `PROFILE_RULE_MAX_PER_DAY`, so the 25 stays the ceiling
      (APPLY-007).
 2. **The rule checks it (domain).**
@@ -45,10 +45,8 @@ by every site.
 - An approval held back at send and sent later still counted on the day it was approved. That
   fails toward fewer sends.
 
-## Open question for Paul
-- **The Ashby number.** NS-551 decision 1 set the canary at 2 a day; decision 2 starts an
-  admitted site at 5. This plan uses 5 for every site. The canary slice can lower Ashby to 2 with
-  a one-line change, or this slice can start Ashby at 2 now.
+## Settled
+- **The Ashby number:** 2 a day for its canary (Paul, 2026-12-19); Greenhouse and Lever start at 5.
 
 ## Acceptance criteria
 - [ ] `evaluateProfileRule` declines with `site_daily_limit` at the site's limit and approves one
@@ -56,7 +54,8 @@ by every site.
 - [ ] Every value of `PROFILE_SITE_DAILY_LIMIT` is a whole number from 1 to
       `PROFILE_RULE_MAX_PER_DAY`.
 - [ ] PGlite tests for the Gate:
-  - the sixth package on one site in a UTC day waits for Paul;
+  - the package past a site's limit in a UTC day waits for Paul (the sixth on Greenhouse, the
+    third on Ashby);
   - a package on another admitted site is still approved;
   - an undone approval doesn't count;
   - Paul's own approvals don't count.
