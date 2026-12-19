@@ -125,7 +125,8 @@ export const FootprintRow = z.object({
 });
 export type FootprintRow = z.infer<typeof FootprintRow>;
 
-// Rows with a status the page doesn't know fail the parse; an unknown site is left out later.
+// A status the page doesn't know fails the whole read (the API's own output schema never sends
+// one); an unknown site is left out later.
 export const FootprintBody = z.object({ rows: z.array(FootprintRow) });
 
 // The rows the page can name, in the API's order. An unknown site is left out, never shown raw.
@@ -134,9 +135,10 @@ export function knownRows(rows: readonly FootprintRow[]): FootprintRow[] {
 }
 
 // The pill's color for each status; its words always come with it.
-export const STATUS_TONE: Record<Status, "needs" | "sent" | "waiting"> = {
+// "Set up" is no call to act (it may be a set-once site), so it never takes the amber "needs".
+export const STATUS_TONE: Record<Status, "queue" | "sent" | "waiting"> = {
   missing: "waiting",
-  exists: "needs",
+  exists: "queue",
   optimized: "sent",
 };
 
@@ -146,9 +148,10 @@ export function summaryLine(rows: readonly FootprintRow[]): string {
   return `${done} of ${rows.length} set up.`;
 }
 
-// The next one worth doing: the first site you don't have, in priority order.
+// The next one worth doing: the first site you don't have that is worth keeping up, in priority
+// order. A set-once site is never pushed as the next step (VIS-002: no one keeps 20 profiles).
 export function nextStep(rows: readonly FootprintRow[]): string | null {
-  const next = rows.find((r) => r.status === "missing");
+  const next = rows.find((r) => r.status === "missing" && !r.setAndForget);
   if (next === undefined) return null;
   const name = SITE_WORDS[next.site]?.name ?? null;
   return name === null ? null : `Next: ${name}.`;

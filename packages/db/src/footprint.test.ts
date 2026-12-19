@@ -89,6 +89,22 @@ describe("setFootprint and readFootprint", () => {
   });
 });
 
+describe("a failed save", () => {
+  it("throws fixed words with no cause, never the link", async () => {
+    // A candidate that doesn't exist trips the foreign key inside the write.
+    const nobody = CandidateId.parse("00000000-0000-4000-8000-000000000000");
+    const error = await set(GITHUB, nobody).then(
+      () => null,
+      (e: unknown) => e as Error,
+    );
+    expect([error?.message, error?.cause, String(error).includes("example-dev")]).toEqual([
+      "profile.footprint_set failed",
+      undefined,
+      false,
+    ]);
+  });
+});
+
 describe("the table", () => {
   it("refuses to change a saved row", async () => {
     await set(GITHUB);
@@ -96,6 +112,16 @@ describe("the table", () => {
       db.execute(sql`UPDATE profile_footprint SET status = 'optimized'`),
     );
     expect(state).toBe(RESTRICT_VIOLATION);
+  });
+
+  it("refuses to delete a saved row", async () => {
+    await set(GITHUB);
+    expect(await sqlState(db.execute(sql`DELETE FROM profile_footprint`))).toBe(RESTRICT_VIOLATION);
+  });
+
+  it("refuses to empty the table", async () => {
+    await set(GITHUB);
+    expect(await sqlState(db.execute(sql`TRUNCATE profile_footprint`))).toBe(RESTRICT_VIOLATION);
   });
 
   it("refuses a link on a missing site in the database too", async () => {

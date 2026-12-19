@@ -6,7 +6,7 @@ import { candidate } from "./schema.js";
 // and link, the newest per candidate and site current. Append-only (migration trigger), written
 // only through footprint-write.ts. The link is the candidate's own profile address: it stays in
 // this table, never in an event, span or log. The site list equals the domain's
-// FOOTPRINT_SITE_KEYS (footprint-write.test.ts reads the migration).
+// FOOTPRINT_SITE_KEYS (footprint.test.ts reads the migration).
 export const profileFootprint = pgTable(
   "profile_footprint",
   {

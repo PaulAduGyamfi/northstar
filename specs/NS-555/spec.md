@@ -1,6 +1,6 @@
 # NS-555: Profile footprint checklist (VIS-001, VIS-002)
 
-Status: draft
+Status: built
 Requirements: VIS-001, VIS-002 (docs/requirements/07-profile-optimization.md)
 Parent: #1421 (agent-filed under #1327 → #1257)
 Rules that apply: ADR-0012 (append-only), ADR-0016 (autonomous lane), ADR-0018 and ADR-0058
@@ -34,8 +34,7 @@ its own route.
     page take any public host name.
   - `footprintLinkProblem` and `footprintRows` are pure code. `footprintRows` gives the rows in
     priority order, with every site you haven't touched counted as `missing`.
-- **Storage (a new migration, number given by the orchestrator once the lane is free).** A new
-  table, `profile_footprint`:
+- **Storage (migration 0196).** A new table, `profile_footprint`:
   - append-only (`approval_reject_change` triggers);
   - one row per change, holding `candidate_id`, site, status and link;
   - the newest row per candidate and site is current;
@@ -57,7 +56,7 @@ its own route.
   - A link opens only through `safeHref` (new tab, `noopener noreferrer`).
   - A per-row form changes the status and link. It never uses `.primary`.
   - A summary line says "N of M set up". The first missing site that needs upkeep is named as
-    the next step.
+    the next step; a set-once site never is.
   - Account links to the page through `SETTINGS_GROUPS`.
 - Northstar never fetches, checks or visits a link stored here. It is just a link the candidate
   saved.
@@ -83,7 +82,8 @@ its own route.
 - Database down: the API answers 503. The page shows `Unreadable` with Try again. A save shows
   `REACH_FAILED` or `TIMED_OUT_MESSAGE`, and nothing is lost.
 - A link the server refuses: the row's form names the problem in words and keeps the input.
-- An unknown site or status code from the API is left off, never shown raw.
+- An unknown site from the API is left off, never shown raw. An unknown status fails the read
+  (`Unreadable`); the API's own output schema never sends one.
 
 ## Observability
 
@@ -110,8 +110,8 @@ its own route.
 2. **One priority order, not one per target role.** Northstar's target roles are software
    engineering, and the requirement lists those sites. Ranking per role is a follow-up.
 3. **A new table, not events.** A link is the candidate's personal data, and events never carry
-   personal text. The migration waits for the lane (agent 1 holds 0195 for NS-552); the
-   orchestrator gives the next number.
+   personal text. The migration waited for the lane (agent 1 held 0195 for NS-552); it is
+   0196.
 4. **One pull request, over ~300 lines.** The domain, API and page were built first, while the
    migration waited; the table, its writer and the API's wiring land with the migration in the
    same PR, so no half of the checklist ships without storage.

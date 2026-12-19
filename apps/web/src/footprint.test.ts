@@ -45,6 +45,15 @@ describe("nextStep", () => {
     expect(nextStep(rows)).toBe("Next: GitHub.");
   });
 
+  it("skips a set-once site and names the next one worth keeping up", () => {
+    const rows = [
+      row("linkedin", "optimized"),
+      { ...row("wellfound", "missing"), setAndForget: true },
+      row("blog", "missing"),
+    ];
+    expect(nextStep(rows)).toBe("Next: A blog (dev.to, Hashnode or Medium).");
+  });
+
   it("says nothing once every site is set up", () => {
     expect(nextStep([row("linkedin", "exists")])).toBe(null);
   });
