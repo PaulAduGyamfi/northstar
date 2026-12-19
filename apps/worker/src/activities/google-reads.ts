@@ -36,6 +36,8 @@ export const INBOX_STEPS = [
   "reply",
   "nudge",
   "alerts",
+  // NS-538 slice 4c-3b: closing outreach follow-ups whose company wrote back.
+  "outreach",
 ] as const;
 export type InboxStep = (typeof INBOX_STEPS)[number];
 // Interview detection's one step (robustness pass 2026-12-10, #794): its stop is lettered by

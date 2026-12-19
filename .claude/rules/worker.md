@@ -124,7 +124,9 @@ grant the worker can't open is one `grant_unreadable` letter a run, never a sile
 Since NS-375 the inbox pass keeps the run's report (`inboxStops`): a step stopped partway by a fault
 is one letter a step a day and reads as trouble on Status; never drop the report, and never letter
 a step held back on purpose (`HeldBack`, `RecruiterExtractOff`) or an outage the breakers already
-show (`GmailError`, `LlmTransportError`, `CalendarUnavailable`). A refusal no breaker counts
+show (`GmailError`, `LlmTransportError`, `CalendarUnavailable`). Since NS-538 slice 4c-3b the pass also
+closes outreach follow-ups whose company wrote back (`withFollowUpStop`, every pass that gets that
+far); a failed stop is the `outreach` step's letter (`inbox_outreach_stopped`). A refusal no breaker counts
 (`GmailRefused`, `LlmRefused`, a refused Calendar read) is a fault, never an outage, and the
 interviews pass keeps detection's report too (`interviewStops`, 2026-12-10 pass, #794).
 Since NS-357 an upstream answer that won't change on a retry (`permanentReason`,

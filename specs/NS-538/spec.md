@@ -100,8 +100,7 @@ diagnostics.
    Northstar knows only that the first note reached Paul's drafts, not that he sent it (OUT-008).
    Built in 4c-3b: every inbox read runs the stop after linking mail (`stopFollowUpsStep`), so a
    reply from the company's own domain closes the follow-up within 15 minutes; the API's
-   `POST /outreach/follow-up` and the page's "Draft a follow-up" file one on Paul's press. 4c-3b:
-   the inbox pass runs the stop after linking mail, and the page's "Draft a follow-up".
+   `POST /outreach/follow-up` and the page's "Draft a follow-up" file one on Paul's press.
    Originally: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
 

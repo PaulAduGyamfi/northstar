@@ -14,7 +14,8 @@ import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testi
 import { CandidateId } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stopFollowUpsStep } from "./inbox-run.js";
+import type { InboxRunReport } from "./inbox.js";
+import { stopFollowUpsStep, withFollowUpStop } from "./inbox-run.js";
 
 // The inbox pass's follow-up stop (NS-538 slice 4c-3, OUT-006): once a reply from the company's
 // own domain is linked, the next inbox read closes the person's open follow-up. On PGlite, the
@@ -110,10 +111,19 @@ describe("the inbox pass's follow-up stop (NS-538 slice 4c-3)", () => {
     ]);
   });
 
-  it("names a stop that failed by its error's class, never failing the pass", async () => {
+  it("names a stop that failed by its error's class, never its message", async () => {
     const failed = await stopFollowUpsStep(async () => {
       throw new TypeError("dana.quill@initech.example");
     });
     expect(failed).toBe("TypeError");
+  });
+
+  it("puts a failed stop on the inbox run's report and keeps the rest of it", async () => {
+    const report = { linked: 3 } as unknown as InboxRunReport;
+    const failed = await withFollowUpStop(report, async () => {
+      throw new TypeError("dana.quill@initech.example");
+    });
+    const ran = await withFollowUpStop({ linked: 1 } as unknown as InboxRunReport, async () => 2);
+    expect([failed, ran]).toEqual([{ linked: 3, outreachStoppedBy: "TypeError" }, { linked: 1 }]);
   });
 });

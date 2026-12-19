@@ -313,10 +313,9 @@ export async function runInboxWith(deps: InboxRunDeps) {
     },
   });
   // NS-538 slice 4c-3 (OUT-006): after linking, close every open outreach follow-up whose company
-  // wrote back from its own domain. Every pass, whatever this one linked, so a reply linked by an
-  // earlier pass whose stop failed is still caught.
-  const stopped = await stopFollowUpsStep(() => stopOutreachFollowUps(db, candidateId));
-  if (stopped !== null) report.followUpsStoppedBy = stopped;
+  // wrote back from its own domain. Every pass that gets this far, whatever this one linked, so a
+  // reply linked by an earlier pass whose stop failed (or that threw first) is still caught.
+  await withFollowUpStop(report, () => stopOutreachFollowUps(db, candidateId));
   // Keep alert failures independent of the ordinary inbox cursor and classification.
   if (deps.linkedinAlerts) {
     try {
@@ -345,4 +344,15 @@ export async function stopFollowUpsStep(stop: () => Promise<number>): Promise<st
         span.end();
       }
     });
+}
+
+// Runs the stop on a finished inbox run and copies a failure into its report (`outreachStoppedBy`,
+// read by the worker's `inboxStops` as the `outreach` step). runInboxWith's one use of it.
+export async function withFollowUpStop(
+  report: InboxRunReport,
+  stop: () => Promise<number>,
+): Promise<InboxRunReport> {
+  const stopped = await stopFollowUpsStep(stop);
+  if (stopped !== null) report.outreachStoppedBy = stopped;
+  return report;
 }
