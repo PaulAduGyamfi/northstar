@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GUESS_WARNING, noteLines, SHOW_NOTE_FIRST } from "./outreach";
+import { GUESS_WARNING, noteLines, SHOW_NOTE_FIRST, VERIFIED_LINE } from "./outreach";
 
 // To approve's outreach note (NS-538, ADR-0085). Invented people at example addresses only.
 const NOTE = {
@@ -11,9 +11,10 @@ const NOTE = {
 };
 
 describe("noteLines", () => {
-  it("says who it goes to, the subject, the note and how many lines back it", () => {
+  it("says who it goes to, that the address isn't a guess, the subject, the note and its backing", () => {
     expect(noteLines(NOTE)).toEqual([
       "To: dana.quill@initech.example",
+      VERIFIED_LINE,
       "Subject: About the Backend Engineer role",
       "Hi Dana, I'm applying for the Backend Engineer role at Initech.",
       "It is backed by 2 lines from your stories or resume.",

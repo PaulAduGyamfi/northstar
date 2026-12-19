@@ -20,11 +20,15 @@ export const SHOW_NOTE_FIRST = "Show the note and check who it goes to before yo
 export const GUESS_WARNING =
   "This address is a guess made from the person's name and the company's web address. It may be wrong.";
 
-// The note's lines, in a fixed order: who it goes to, the guess warning when it is one, the
+// Said under an address that isn't a guess (ADR-0085 item 2: every address shows its label).
+export const VERIFIED_LINE =
+  "You gave this address, or an email from the company showed it. It isn't a guess.";
+
+// The note's lines, in a fixed order: who it goes to, the address's label, the
 // subject, the note, and how many of Paul's lines back it (never their ids).
 export function noteLines(note: OutreachNoteBody): string[] {
   const lines = [`To: ${note.to}`];
-  if (note.emailStatus === "pattern_guess") lines.push(GUESS_WARNING);
+  lines.push(note.emailStatus === "pattern_guess" ? GUESS_WARNING : VERIFIED_LINE);
   lines.push(`Subject: ${note.subject}`, note.body);
   const n = note.cites.length;
   lines.push(
