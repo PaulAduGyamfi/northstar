@@ -352,3 +352,17 @@ whole limit to type there. `collectGenericPage` now leaves out an optional text 
 the page doesn't draw, by the browser's layout and never by an ancestor's `aria-hidden`. Required
 fields, box groups and uploads are read as before. An answer that brings such a section up still
 stops before the press: nobody approved its fields.
+
+## NS-547: how long sending takes, by tier (VECTRA Phase 1 item 4)
+
+Paul approved A1, B1 and the tier mapping on 2026-12-19. Production spans go nowhere yet (no tracer
+provider; ADR-0008 is Proposed), so latency comes from the apply ledger: `apply_submission`'s
+`started_at` and `finished_at`, both from the database clock. `readSubmissionDurations`
+(`packages/db`) reads only `ats`, `status`, `reason` and the two times; `latencySummary`
+(`packages/domain`) gives per tier and per site the count and, from `MIN_SAMPLE` sends, the median
+and 90th percentile by nearest rank, split into submitted and stopped. Runs still going,
+`outcome_unknown` rows (closed by the sweep, so their finish is the sweep's), `status_conflict` stops (before the browser) and a finish before
+the start are left out; the last are counted. Tier 0 (`api`) has no path: every adapter drives a
+browser. `apply.submit` now carries `northstar.apply.tier` (`compiled` or `fallback`), so once
+spans are exported each span's duration is the per-tier latency. No Meter (OBV-004 stays its own
+ticket), no dependency, no migration. Shown on the metrics page through `GET /pipeline/latency`.

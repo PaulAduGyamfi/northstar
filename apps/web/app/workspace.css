@@ -1172,30 +1172,74 @@ a.job-list-title::after {
   }
 }
 
+/* Activity uses the landing page's horizon, glass star and one italic accent.
+   Keep the copy on quiet sky and the artwork out of the document flow. */
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("./fonts/instrument-serif-italic.woff2") format("woff2");
+  font-style: italic;
+  font-display: swap;
+}
 .activity-command {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
   display: grid;
   align-content: center;
   justify-items: start;
-  gap: 20px;
-  padding: clamp(22px, 4vw, 44px);
-  min-height: clamp(190px, 29vw, 278px);
-  background: var(--sky-wash) url("/sky.webp") 74% center / cover;
+  gap: var(--space-5);
+  padding: clamp(24px, 4vw, 44px);
+  padding-bottom: clamp(40px, 5vw, 60px);
+  min-height: clamp(215px, 29vw, 270px);
   border-radius: var(--radius-hero);
+  background:
+    linear-gradient(103deg, var(--hero-from), transparent 65%),
+    var(--sky-wash) url("/activity-horizon.webp") center 55% / cover;
+}
+:root[data-theme="dark"] .activity-command {
+  background:
+    linear-gradient(105deg, var(--night-filter) 20%, transparent 86%),
+    linear-gradient(165deg, var(--night-filter) 26%, var(--accent-violet) 98%),
+    var(--night-filter) url("/activity-horizon.webp") center 55% / cover;
+  background-blend-mode: normal, multiply, normal;
 }
 .activity-command h1 {
-  font-size: clamp(23px, 3vw, 29px);
+  font-size: clamp(34px, 5.2vw, 52px);
   font-weight: 800;
+  line-height: 1.1;
   letter-spacing: -0.055em;
+  word-spacing: 0.1em;
+}
+.activity-command em {
+  font:
+    italic 1.12em / 1 "Instrument Serif",
+    Georgia,
+    serif;
+  letter-spacing: -0.035em;
+  padding-right: 0.08em;
+  color: var(--accent-violet);
+}
+@supports (background-clip: text) {
+  @media (forced-colors: none) {
+    .activity-command em {
+      background: linear-gradient(
+        105deg,
+        var(--iris) 10%,
+        var(--accent-violet) 57%,
+        var(--sky-rose)
+      );
+      background-clip: text;
+      color: transparent;
+    }
+  }
 }
 .activity-command-sub {
   margin: 0;
-  max-width: 30ch;
   font-weight: 500;
 }
 .activity-command .live-chip {
   background: var(--action);
   color: var(--on-action);
-  border: none;
   box-shadow: var(--shadow-action);
 }
 .activity-command .live-chip:hover {
@@ -1207,13 +1251,230 @@ a.job-list-title::after {
 .live-chip[data-working="true"] .live-chip-dot {
   background: var(--signal-send);
 }
+
+.activity-sky {
+  position: absolute;
+  inset: 0 3% 8% auto;
+  z-index: -1;
+  width: 54%;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: radial-gradient(ellipse closest-side, var(--hero-from), transparent);
+}
+.activity-sky > * {
+  grid-area: 1 / 1;
+}
+.sky-orbit {
+  width: 100%;
+  height: 46%;
+  border: 1px solid color-mix(in srgb, var(--logo-paper) 68%, transparent);
+  border-radius: 50%;
+  rotate: -12deg;
+}
+.sky-orbit-inner {
+  width: 88%;
+  height: 51%;
+  rotate: 13deg;
+}
+.sky-orbit::before {
+  content: "";
+  display: block;
+  width: 8px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  offset-path: ellipse(50% 50% at center);
+  --orbit-start: 9%;
+  offset-distance: var(--orbit-start);
+  background: var(--logo-paper);
+  box-shadow:
+    0 0 8px 2px var(--logo-paper),
+    0 0 12px 3px var(--signal-wait);
+}
+.sky-orbit-inner::before {
+  --orbit-start: 60%;
+  width: 6px;
+}
+.activity-sky::before,
+.activity-sky::after {
+  content: "";
+  position: absolute;
+  top: 19%;
+  right: 24%;
+  width: 22px;
+  aspect-ratio: 1;
+  background: var(--logo-paper);
+  clip-path: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%);
+}
+.activity-sky::after {
+  right: 81%;
+  top: 68%;
+  width: 16px;
+}
+.sky-star,
+.sky-spin {
+  position: relative;
+  width: min(51%, 204px);
+  aspect-ratio: 1;
+}
+.sky-gem {
+  display: block;
+  height: 100%;
+  background: url("/activity-star.webp") center / contain no-repeat;
+  filter: drop-shadow(0 12px 12px color-mix(in srgb, var(--progress-from) 25%, transparent));
+}
+.sky-spin,
+.sky-playback {
+  display: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.sky-spin {
+  pointer-events: auto;
+}
+.sky-playback {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: var(--tap);
+}
+.sky-playback::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  box-shadow: 0 2px 10px var(--shimmer);
+  z-index: -1;
+}
+.sky-playback:hover::before {
+  background: var(--surface);
+}
+
+@media (max-width: 600px) {
+  .activity-command {
+    padding: 22px 16px 34px;
+    min-height: 188px;
+    gap: 12px;
+  }
+  .activity-command-title {
+    max-width: 59%;
+  }
+  .activity-command h1 {
+    font-size: clamp(26px, 7.8vw, 36px);
+  }
+  .activity-command-sub {
+    font-size: var(--text-sm);
+  }
+  .activity-command .live-chip {
+    padding-inline: 12px;
+  }
+  .activity-sky {
+    width: 46%;
+    right: 0;
+    top: 8%;
+    mask-image: linear-gradient(to right, transparent, var(--ink) 12%);
+  }
+  .sky-star,
+  .sky-spin {
+    width: min(75%, 138px);
+  }
+  .sky-orbit {
+    width: 112%;
+    height: 35%;
+  }
+  .sky-orbit-inner {
+    width: 100%;
+    height: 43%;
+  }
+  .activity-sky::before {
+    width: 14px;
+    right: 75%;
+    top: 17%;
+  }
+  .activity-sky::after {
+    width: 10px;
+    top: 79%;
+  }
+  .sky-playback {
+    top: 2px;
+    right: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .activity-command[data-motion] .sky-playback,
+  .activity-command[data-motion][data-paused="false"] .sky-spin {
+    display: inline-flex;
+  }
+  .activity-command[data-motion="paused"],
+  .activity-command[data-paused="true"] {
+    --sky-play: paused;
+  }
+  .activity-command[data-motion] .sky-star {
+    transition: scale var(--duration-spring) var(--ease-spring);
+    animation: activity-float 5.6s ease-in-out infinite var(--sky-play, running);
+  }
+  .activity-sky:has(.sky-spin:is(:hover, :focus-visible)) .sky-star {
+    scale: 1.06;
+  }
+  .activity-command[data-motion] .sky-gem[data-spinning="true"] {
+    animation: activity-spin 0.9s ease-in-out var(--sky-play, running);
+  }
+  .activity-command[data-motion] .sky-orbit::before {
+    animation: activity-orbit 13s linear infinite var(--sky-play, running);
+  }
+  .activity-command[data-motion] .sky-orbit-inner::before {
+    animation-duration: 18s;
+    animation-direction: reverse;
+  }
+  .activity-command[data-motion] .activity-sky::before,
+  .activity-command[data-motion] .activity-sky::after {
+    animation: twinkle 3.6s ease-in-out infinite var(--sky-play, running);
+  }
+  .activity-command[data-motion] .activity-sky::after {
+    animation-delay: -1.8s;
+  }
+  @keyframes activity-float {
+    25% {
+      transform: translateY(-4%) rotate(5deg);
+    }
+    75% {
+      transform: translateY(3%) rotate(-4deg);
+    }
+  }
+  @keyframes activity-spin {
+    15% {
+      transform: rotate(-12deg) scale(0.94);
+    }
+    78% {
+      transform: rotate(371deg) scale(1.08);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes activity-orbit {
+    to {
+      offset-distance: calc(100% + var(--orbit-start));
+    }
+  }
+}
 .kpi-grid {
   position: relative;
-  margin: -24px 22px 26px;
+  margin: -28px 22px 26px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 12px;
-  background: var(--surface);
+  border: 1px solid var(--surface);
+  background: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--surface) 89%, transparent),
+    var(--surface)
+  );
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-hero);
 }
@@ -1227,7 +1488,7 @@ a.job-list-title::after {
   border-radius: 16px;
   color: var(--ink);
 }
-.kpi-card:hover {
+.kpi-card:is(:hover, :focus-visible) {
   background: var(--surface-2);
 }
 .shortcut {
@@ -1300,31 +1561,6 @@ a.job-list-title::after {
     width: 36px;
     height: 36px;
     border-radius: 13px;
-  }
-}
-@media (max-width: 600px) {
-  .activity-command {
-    background-size: cover;
-    background-position: 74% center;
-    gap: 14px;
-    padding: 20px 16px 32px;
-  }
-  .activity-command-title {
-    max-width: 57%;
-  }
-  .activity-command h1 {
-    font-size: clamp(21px, 5.6vw, 24px);
-  }
-  .activity-command-sub {
-    font-size: var(--text-sm);
-  }
-}
-@media (max-width: 410px) {
-  .activity-command {
-    background-position: 73% center;
-    min-height: 166px;
-    padding-block: 14px 26px;
-    gap: 10px;
   }
 }
 .up-next-banner {
@@ -1636,19 +1872,6 @@ section[aria-labelledby="new-jobs"] .section-header {
     padding: 0;
   }
 }
-@media (max-width: 355px) {
-  .activity-command {
-    background-position: 71% center;
-    background-size: 145% 100%;
-  }
-  .activity-command .live-chip {
-    padding-inline: 10px;
-  }
-  .activity-command-sub {
-    max-width: 145px;
-  }
-}
-
 .user-tools,
 .theme-switch span:not(.visually-hidden) {
   display: flex;
@@ -1681,18 +1904,6 @@ button.theme-switch:hover {
 }
 .welcome {
   position: relative;
-}
-:root[data-theme="dark"] .activity-command {
-  background-image:
-    linear-gradient(
-      100deg,
-      var(--night-filter) 2%,
-      color-mix(in srgb, var(--night-filter) 88%, transparent) 42%,
-      transparent 75%
-    ),
-    linear-gradient(0deg, color-mix(in srgb, var(--accent-violet) 20%, transparent), transparent),
-    url("/sky.webp");
-  background-blend-mode: normal, multiply, normal;
 }
 :root[data-theme="dark"] .flight {
   background-color: var(--accent-indigo);
@@ -1900,46 +2111,15 @@ button.queue-icon.remove:hover {
   width: 38px;
   height: 38px;
 }
-.activity-command {
-  position: relative;
-  isolation: isolate;
-}
-.activity-command::before,
-.activity-command::after {
-  content: "";
-  position: absolute;
-  top: 18%;
-  right: 12%;
-  width: 16px;
-  height: 16px;
-  background: var(--logo-paper);
-  clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%);
-  z-index: -1;
-}
-.activity-command::after {
-  right: 38%;
-  top: 64%;
-  width: 10px;
-  height: 10px;
-}
 @media (prefers-reduced-motion: no-preference) {
   .loading-wire:where([data-motion]) .brand-mark {
     animation: star-turn 1.35s linear infinite;
   }
-  .activity-command:where([data-motion])::before,
-  .activity-command:where([data-motion])::after {
-    animation: twinkle 3s ease-in-out infinite;
-  }
-  .activity-command::after {
-    animation-delay: -1.5s;
-  }
-  .loading-wire[data-motion="paused"] .brand-mark,
-  .activity-command[data-motion="paused"]::before,
-  .activity-command[data-motion="paused"]::after {
+  .loading-wire[data-motion="paused"] .brand-mark {
     animation-play-state: paused;
   }
   .brand:hover .brand-mark,
-  .kpi-card:hover .shortcut,
+  .kpi-card:is(:hover, :focus-visible) .shortcut,
   .queue-icon.priority[aria-pressed="true"] svg {
     animation: tilt 0.45s ease-out;
   }

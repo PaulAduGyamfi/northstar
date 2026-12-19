@@ -226,6 +226,16 @@ describe("fileOutreachDraft (NS-538)", () => {
     ]);
   });
 
+  it("refuses a note for an application that ended (slice 4b-3)", async () => {
+    const id = await added();
+    await db
+      .update(application)
+      .set({ status: "withdrawn" })
+      .where(eq(application.id, applicationId));
+    const filed = await fileOutreachDraft(db, { candidateId, note: note(id) });
+    expect(filed).toEqual({ ok: false, error: { kind: "ApplicationEnded" } });
+  });
+
   it("refuses a note past the day's limit", async () => {
     // One target at each of eleven companies, so the per-company limit never stops the setup.
     const results: string[] = [];

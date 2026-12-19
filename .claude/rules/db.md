@@ -1092,7 +1092,22 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   roles, statuses and counts only.
   `readApprovedOutreach` (`outreach-approved-read.ts`, slice 3) is the drafts pass's read-only list:
   `readApprovedReplies`' rule, only Paul's own decisions, never a note to an opted-out address, ids
-  only, at most 50. Notes use the reply writer's ledger tables, keyed by the decision, through
+  only, at most 50. `outreachRequestIds` (`outreach-approved-read.ts`, slice 4b) tells To approve
+  which requests are notes, so it approves one only once the note was shown. `readOutreachDraftInput`
+  (`outreach-draft-read.ts`, slice 4b-3, read-only) gives what a note is drafted from: the
+  candidate's own target, whether it opted out, whether its application ended, and its job's title,
+  company and posting text (untrusted). What came of writing to someone (slice 4c-1, OUT-007) has
+  no table: `recordOutreachOutcome` (`outreach-outcome-write.ts`) writes one `outreach.outcome`
+  event by `user` on `application:<id>` per person and outcome (`replied`, `referral`, `intro`;
+  keyed `outreach.outcome:<target>:<outcome>`, under the candidate's lock, the candidate's own
+  target only), its payload the application and target ids, the outcome and the role, its reason
+  fixed words; `readOutreachOutcomes` lists them for the page. Forget leaves these events: they
+  name no one. `readOutreachCompanies` (`outreach-companies-read.ts`, slice 4c-2, read-only) gives
+  each application Paul reached out about (its company, job title and start), for search
+  diagnostics' `outreach` channel: one with a person whose note has a Gmail draft record, or with a
+  recorded `outreach.outcome`. Forget removes it. The names stay in the API; never in an event,
+  span or log. Notes use the reply
+  writer's ledger tables, keyed by the decision, through
   `outreach-ledger.ts`: `claimOutreachDraft` answers `unknown` (taking no claim) while any lapsed
   attempt is in doubt, that is neither marked `outreach.draft_not_written` (`markNothingWritten`,
   one event for the caller's own attempt, never the newest) nor older than Paul's Try again on the

@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { decideApprovals, undoDecision } from "./approval-write.js";
 import type { Db } from "./db.js";
-import { readApprovedOutreach } from "./outreach-approved-read.js";
+import { outreachRequestIds, readApprovedOutreach } from "./outreach-approved-read.js";
 import {
   addOutreachTarget,
   fileOutreachDraft,
@@ -144,5 +144,18 @@ describe("readApprovedOutreach (NS-538)", () => {
     await later();
     const other = CandidateId.parse((await seedApplication(db, "submitted")).candidateId);
     expect(await readApprovedOutreach(db, other)).toEqual([]);
+  });
+});
+
+describe("outreachRequestIds (NS-538)", () => {
+  it("names only the candidate's own outreach requests among the ids given", async () => {
+    const requestId = await filed(await target());
+    const other = CandidateId.parse((await seedApplication(db, "submitted")).candidateId);
+    const stranger = "55555555-5555-4555-8555-555555555555";
+    expect([
+      await outreachRequestIds(db, candidateId, [requestId, stranger]),
+      await outreachRequestIds(db, other, [requestId]),
+      await outreachRequestIds(db, candidateId, []),
+    ]).toEqual([[requestId], [], []]);
   });
 });

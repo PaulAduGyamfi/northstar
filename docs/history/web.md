@@ -73,3 +73,9 @@ Where the two disagree, AGENTS.md and the code win.
   Dismiss on each queued thread (`app/inbox/queue-actions.tsx`). `/api/*` is rewritten to the API, and pages that need Paul go
   through `readSession`/`todayView` or `readApi` (`src/session.ts`, `src/system.ts`), which forward
   his session cookie to the API. It holds no secret.
+
+- NS-547: the metrics page has "How long sending takes" (`app/pipeline/metrics/latency-section.tsx`,
+  words in `src/submission-latency.ts`), read apart from `GET /pipeline/latency` so it fails alone.
+  Each way of sending and each job site Northstar knows well shows its usual time and nine in ten,
+  in words (`durationWords`); a group the API marks not `enough` reads "too few yet", the API tier
+  reads `NO_PATH`, and a company's own site is never named.
