@@ -179,8 +179,8 @@ lane.
 3. **Timestamps:** proposed as full `startedAt`/`finishedAt` times, which an engineer needs to
    line runs up with logs. The alternative is dates only, which reveal less about when Paul
    applied.
-4. **The draft ADR** (`docs/adr/0089-failure-evidence-export.md`, **Proposed**; number pending
-   coordination with NS-549's ADR). It records:
+4. **The draft ADR** (`docs/adr/0089-failure-evidence-export.md`, **Proposed**; 0089 agreed
+   with the orchestrator, since NS-549 takes 0088). It records:
    - what a bundle may contain;
    - that the screenshot is excluded;
    - session-only export;
