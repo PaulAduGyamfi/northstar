@@ -1,4 +1,5 @@
 import { createSocket } from "node:dgram";
+import type { NetworkSignal } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { chromium, type Page, type Request, type Response, type Route } from "playwright-core";
 import { offerVerification, type Puzzle } from "../../verification.js";
@@ -356,6 +357,23 @@ export type GenericLaunchOptions = Omit<GenericBrowserOptions, "isPublicAddress"
   stepTimeoutMs?: number;
 };
 
+// What the network said about the submit POSTs, as one code for the span (NS-549, ADR-0088):
+// `unknown` when no submit request went out or none answered, `ok` when every answer was a 2xx and
+// none failed, else `failed`. Statuses are kept as distinct codes, so a second request still
+// unanswered when the observer finishes doesn't change `ok`. A signal for traces only: the
+// gateway's receipt check never reads it.
+export function networkSignalOf(submit: {
+  requests: number;
+  statuses: readonly number[];
+  failed: number;
+}): NetworkSignal {
+  if (submit.requests === 0 || (submit.statuses.length === 0 && submit.failed === 0)) {
+    return "unknown";
+  }
+  const all2xx = submit.statuses.every((s) => s >= 200 && s < 300);
+  return all2xx && submit.failed === 0 && submit.statuses.length > 0 ? "ok" : "failed";
+}
+
 // The general filler's driver for one submission: the session above, with the driver's own guard
 // on its context as well (defence in depth, ADR-0042 item 6). Its `close()` ends both.
 // Post-click evidence only. An Ashby POST may be telemetry or an upload, so even a 2xx here
@@ -369,6 +387,7 @@ export function observeAshbyPosts(page: Pick<Page, "on" | "off">) {
   const submissions = new WeakSet<Request>();
   const operations = new Map<string, number>();
   let submitRequests = 0;
+  let submitFailures = 0;
   const submitStatuses = new Set<number>();
   const results = new Set<string>();
   const reads: Promise<void>[] = [];
@@ -405,6 +424,7 @@ export function observeAshbyPosts(page: Pick<Page, "on" | "off">) {
   };
   const onFailure = (request: Request) => {
     if (matching.has(request)) failures++;
+    if (submissions.has(request)) submitFailures++;
   };
   page.on("request", onRequest);
   page.on("response", onResponse);
@@ -427,6 +447,15 @@ export function observeAshbyPosts(page: Pick<Page, "on" | "off">) {
           clearTimeout(timer);
         }
       }
+      // The span gets one code only, never a URL, status line or body (ADR-0088 item 5).
+      trace.getActiveSpan()?.setAttribute(
+        "northstar.apply.network_signal",
+        networkSignalOf({
+          requests: submitRequests,
+          statuses: [...submitStatuses],
+          failed: submitFailures,
+        }),
+      );
       console.log(
         JSON.stringify({
           msg: "Ashby post-click network",

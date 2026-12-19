@@ -6,7 +6,7 @@ import type {
   NeedsHumanReason,
   OraclePart,
 } from "@northstar/domain";
-import { oracleTenantOf, traceRecorder } from "@northstar/domain";
+import { oracleTenantOf, traceRecorder, verdictFor } from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
 import { offerVerification } from "../verification.js";
 import { OracleStepFailed, type OracleStopReason, runOracleSignIn } from "./accounts/oracle-run.js";
@@ -235,7 +235,14 @@ export async function driveOracle(input: {
     // An unknown page after the press is never a reason to press again.
     if (pressed.value === "left" && site.receipt && timeLeft()) {
       const receipt = await site.receipt();
-      if (receipt) {
+      // The one verdict (NS-549, ADR-0088): Oracle's own receipt, seen, proves the send.
+      const proof = verdictFor({
+        dom: receipt ? "confirmed" : "none",
+        mail: false,
+        network: "unknown",
+      });
+      if (receipt && proof.verdict === "submitted") {
+        span.setAttribute("northstar.apply.proof", proof.by);
         trace.end("done");
         return {
           receipt,

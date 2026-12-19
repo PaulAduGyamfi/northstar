@@ -5,7 +5,13 @@ import {
   ORACLE_EMAIL_LOCATOR,
   oracleEmailPage,
 } from "@northstar/domain";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { OracleSignInPorts, OracleSignInSite } from "./accounts/oracle-run.js";
 import type { OracleSectionSite } from "./accounts/oracle-sections.js";
 import type { OracleField } from "./browser/oracle-collect.js";
@@ -80,6 +86,8 @@ type Script = {
   onEmail?: () => void;
   // The code's wait, when not the default verified answer.
   wait?: OracleSignInPorts["verification"]["wait"];
+  // What the confirmation page shows after Submit (NS-549); absent, the site reads no receipt.
+  receipt?: string | null;
 };
 
 // A fake Oracle site and the sign-in's stored reads; `log` keeps the order of what it did, and
@@ -125,6 +133,7 @@ function oracleWorld(script: Script) {
       log.push("submit");
       return script.submitted ?? { ok: true, value: "left" };
     },
+    ...(script.receipt === undefined ? {} : { receipt: async () => script.receipt ?? null }),
   };
   const signIn: Omit<OracleSignInPorts, "site"> = {
     readTenant: async () => ({ status: "none", email: EMAIL, paulOwned: false }),
@@ -361,5 +370,48 @@ describe("submitApplication with an Oracle package (NS-391 slice 3d)", () => {
         world.diagnostics.map((d) => d.trace.steps.map((s) => `${s.step}:${s.outcome}`)),
       ]).toEqual([[{ ok: true }], [["open:done", "fill:done", "submit:done"]]]);
     });
+  });
+});
+
+describe("the proof on an Oracle submission's span (NS-549, ADR-0088)", () => {
+  // submit.ts takes its tracer when it loads, and the proxy tracer keeps the first provider it
+  // delegates to: this file's only provider, reset after each test.
+  const exporter = new InMemorySpanExporter();
+  beforeAll(() => {
+    trace.setGlobalTracerProvider(
+      new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+    );
+  });
+  afterEach(() => exporter.reset());
+  afterAll(() => trace.disable());
+  const proofOnSpan = () =>
+    exporter.getFinishedSpans().find((s) => s.name === "apply.submit")?.attributes[
+      "northstar.apply.proof"
+    ];
+
+  it("records the submission and names the visible receipt as its proof when Oracle's page shows one", async () => {
+    const { world, ports } = oracleWorld({
+      sections: [{ last: true, fields: SIGNATURE }],
+      receipt: "Thank you for your job application.",
+    });
+    const result = await submit(ports, world);
+    expect([result.ok && result.value.outcome, world.status(), proofOnSpan()]).toEqual([
+      "submitted",
+      "submitted",
+      "dom",
+    ]);
+  });
+
+  it("hands the press to Paul with no proof named when Oracle's page shows no receipt", async () => {
+    const { world, ports } = oracleWorld({
+      sections: [{ last: true, fields: SIGNATURE }],
+      receipt: null,
+    });
+    const result = await submit(ports, world);
+    expect([reason(result), world.presses.length, proofOnSpan()]).toEqual([
+      "no_confirmation",
+      1,
+      undefined,
+    ]);
   });
 });

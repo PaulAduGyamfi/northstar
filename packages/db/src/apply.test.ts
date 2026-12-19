@@ -281,6 +281,28 @@ describe("recordSubmitted", () => {
     });
   });
 
+  it("names the visible confirmation as the proof on the submitted event, with ids only (NS-549)", async () => {
+    const input = await claimInput();
+    const id = await claimOk(input);
+    await recordSubmitted(db, candidateId, id, proof);
+    const [stored] = await db
+      .select({ id: submissionProof.id })
+      .from(submissionProof)
+      .where(eq(submissionProof.submissionId, id));
+    const [event] = await db
+      .select()
+      .from(domainEvent)
+      .where(
+        sql`${domainEvent.aggregate} = ${`apply_submission:${id}`} and ${domainEvent.type} = 'apply_submission.submitted'`,
+      );
+    expect(event?.payload).toEqual({
+      applicationId: input.applicationId,
+      ats: "greenhouse",
+      proofId: stored?.id,
+      proof: "dom",
+    });
+  });
+
   it("returns the stored proof to a repeated claim", async () => {
     const input = await claimInput();
     const id = await claimOk(input);
