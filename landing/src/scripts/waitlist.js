@@ -38,7 +38,7 @@ form.addEventListener("submit", async (event) => {
     $("#join-title").textContent = "You’re on the list!";
     notice.textContent =
       form.dataset.preview !== "true"
-        ? "We’ll email you when your early access is ready."
+        ? "If we can offer you early access, we’ll email you."
         : "Test signup saved locally. No email will be sent.";
     reveal(notice);
     if (form.closest("dialog").open && !form.closest("article").hidden)

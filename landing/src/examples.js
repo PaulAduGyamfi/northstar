@@ -101,7 +101,7 @@ export const faq = [
   ],
   [
     "Where does Northstar store my data?",
-    "Northstar runs on your computer and stores your job search there. Features you use may share relevant details with AI providers, job sites and services you connect.",
+    "Demo edits stay in this tab. Joining the waitlist separately saves your email and signup time with Cloudflare. The Northstar app stores your job search on your computer and may share relevant details with AI providers, job sites and services you connect.",
   ],
 ];
 

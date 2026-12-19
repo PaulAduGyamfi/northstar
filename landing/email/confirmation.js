@@ -1,9 +1,10 @@
 // The confirmation stays readable when images, gradients and web fonts are blocked.
 export function confirmation(origin) {
   const subject = "You’re on the Northstar waitlist!";
-  const next = "Thanks for joining Northstar. We’ll email you when your early access is ready.";
+  const next =
+    "Thanks for joining Northstar. If we can offer you early access, we’ll email you here.";
   const why =
-    "You received this because your email was used to join the Northstar waitlist. If that wasn’t you, you can ignore this email.";
+    "Didn’t sign up or want to leave the waitlist? Reply to this email and ask us to remove your address. We handle requests manually.";
   const textContent = [subject, next, why].join("\n\n");
   const htmlContent = `<!doctype html>
 <html lang="en">
@@ -43,7 +44,7 @@ export function confirmation(origin) {
 <p style="max-width:360px;margin:0 auto;color:#424b68;font-size:16px;line-height:25px;letter-spacing:-.25px">${next}</p>
 </td></tr></table>
 <!--[if mso]></td></tr></table><![endif]-->
-<p style="margin:20px auto 4px;max-width:395px;padding:0 14px;font:12px/18px Inter,Arial,sans-serif;color:#58637e;text-align:center">${why}</p>
+<p style="margin:20px auto 4px;max-width:395px;padding:0 14px;font:14px/21px Inter,Arial,sans-serif;color:#58637e;text-align:center">${why}</p>
 </td></tr></table>
 </body></html>`;
   return { subject, textContent, htmlContent };
