@@ -257,6 +257,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `OFF_UNTIL_TURNED_ON`, so no row means off. The Gate, the trigger and the Apply Gateway each
   check it; `profile-rule-sql.test.ts` holds 0195's list and prefix equal to the constants. A
   profile-only package waiting for that reads `site_not_admitted` in `auto-submit-blocker-read.ts`.
+  Since NS-564 (ADR-0095) it also stops at each site's own daily limit (`PROFILE_SITE_DAILY_LIMIT`:
+  Greenhouse 5, Lever 5, Ashby 2, each at most the 25): `policyApprovalsToday` with a site counts
+  today's "Your profile only" decisions whose request's facts name that site, not undone, under the
+  same candidate lock (`site_daily_limit`). No migration: the trigger doesn't count, as for the 25.
+  Raising a limit needs the site's verified-submit rate and, above 5, the approaching-limit alert.
   Since NS-408 (ADR-0053, migration 0158) the CHECK also allows a null set for the built-in
   fixed-text kind rules (`BUILT_IN_KIND_RULES`: prep plans, follow-ups, recruiter replies), and
   the deferred `approval_policy_builtin_check` refuses at commit any policy decision of those kinds,

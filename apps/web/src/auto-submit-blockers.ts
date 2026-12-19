@@ -96,6 +96,9 @@ const BLOCKER_WORDS: Record<string, { text: string; link?: BlockerLink }> = {
     text: "Sending by itself isn't turned on for this job site.",
     link: LINKS.turnOnOnStatus,
   },
+  site_daily_limit: {
+    text: "Today's limit for sending by itself on this job site was reached.",
+  },
   auto_send_off: {
     text: "Your own auto-send rule is off.",
     link: LINKS.sendForMe,

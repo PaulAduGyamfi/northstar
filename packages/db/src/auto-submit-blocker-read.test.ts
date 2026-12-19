@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId, PROFILE_SEND_SWITCH } from "@northstar/domain";
+import { CandidateId, PROFILE_SEND_SWITCH, PROFILE_SITE_DAILY_LIMIT } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applySubmission } from "./apply-schema.js";
@@ -227,6 +227,20 @@ describe("readApplicationBlockers — needs_approval", () => {
       retryAt: null,
       pendingSince: NOW,
     });
+  });
+
+  it("reports site_daily_limit when a profile-only package waits because its site reached today's limit (NS-564)", async () => {
+    const fix = await packageFixture(db, candidateId, { fit: 92, now: NOW, profileRule: true });
+    for (let i = 0; i < PROFILE_SITE_DAILY_LIMIT.greenhouse; i++) {
+      const filed = await fix.file({ packageId: randomUUID() });
+      if (!filed.ok || filed.value.decision === null) throw new Error("not approved");
+    }
+    await moveToAwaiting(fix.applicationId);
+    const filed = await fix.file({ packageId: randomUUID() });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(filed.value.decision).toBeNull();
+    const map = await readApplicationBlockers(db, candidateId, [fix.applicationId]);
+    expect(map.get(fix.applicationId)?.reasons).toEqual(["site_daily_limit"]);
   });
 
   it("reports low_fit when a saved auto-send policy requires a higher fit score", async () => {
