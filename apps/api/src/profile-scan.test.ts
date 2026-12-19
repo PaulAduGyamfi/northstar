@@ -27,7 +27,12 @@ const EXT_HASH = createHash("sha256").update(EXT_KEY).digest("hex");
 const EXT_ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
 const WEB = "http://northstar.localhost:3100";
 
-type Saved = { source: ProfileScanSource; outcome: ProfileScanOutcome; findings: ProfileFinding[] };
+type Saved = {
+  source: ProfileScanSource;
+  outcome: ProfileScanOutcome;
+  findings: ProfileFinding[];
+  actor?: "agent:extension";
+};
 
 let server: Server;
 let cookie: string;
@@ -137,8 +142,7 @@ describe("POST /profile/scan/github", () => {
   it("refuses no session and the extension token with 401, reading nothing", async () => {
     const statuses = [
       (await scan({ username: "coder-example" }, {})).status,
-      (await scan({ username: "coder-example" }, { authorization: "Bearer test-extension-token" }))
-        .status,
+      (await scan({ username: "coder-example" }, { authorization: `Bearer ${EXT_KEY}` })).status,
     ];
     expect(statuses).toEqual([401, 401]);
     expect(asked).toEqual([]);
@@ -569,9 +573,20 @@ describe("POST /extension/profile-tab", () => {
         ],
       },
     ]);
-    expect(saved.map((s) => [s.source, s.outcome, s.findings.length])).toEqual([
-      ["linkedin", "ok", 2],
+    expect(saved.map((s) => [s.source, s.outcome, s.findings.length, s.actor])).toEqual([
+      ["linkedin", "ok", 2, "agent:extension"],
     ]);
+  });
+
+  it("refuses a body over 1 KB, storing nothing", async () => {
+    const res = await tabScan({
+      headline: true,
+      about: true,
+      featured: true,
+      pad: "x".repeat(2048),
+    });
+    expect(res.status).toBe(413);
+    expect(saved).toEqual([]);
   });
 
   it("stores a clean scan when every part shows", async () => {

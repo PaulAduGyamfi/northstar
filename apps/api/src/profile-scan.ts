@@ -42,6 +42,8 @@ export type ProfileScanPorts = {
     source: ProfileScanSource;
     outcome: ProfileScanOutcome;
     findings: ProfileFinding[];
+    // Set only for the extension's tab read; the session's scans are the system's.
+    actor?: "agent:extension";
   }) => Promise<void>;
   now: () => Date;
 };
@@ -105,9 +107,6 @@ export function profileTexts(profiles: {
   ];
 }
 
-// A fixed word standing for a section the tab read found showing: its text never reaches here.
-const SHOWN = "shown";
-
 // A LinkedIn export's two CSVs are small; these caps hold far larger profiles.
 export const MAX_LINKEDIN_CSV_CHARS = 256 * 1024;
 
@@ -134,9 +133,10 @@ export function profileScanEndpoints(ports: ProfileScanPorts): AnyEndpoint[] {
     source: ProfileScanSource,
     outcome: ProfileScanOutcome,
     findings: ProfileFinding[],
+    actor?: "agent:extension",
   ): Promise<Answer> => {
     try {
-      await ports.save({ source, outcome, findings });
+      await ports.save({ source, outcome, findings, ...(actor ? { actor } : {}) });
     } catch {
       // Postgres down: the scan isn't kept, so the page says it couldn't be checked.
       return { ok: false, status: 503, error: "unavailable" };
@@ -259,10 +259,14 @@ export function profileScanEndpoints(ports: ProfileScanPorts): AnyEndpoint[] {
   // The extension's read of Paul's own open LinkedIn profile tab (slice 7), on his click: only
   // whether the headline, About and Featured sections show, never their text. It stores the
   // LinkedIn scan the facts give and reads nothing of Paul's (the extension key opens no read).
+  // A fixed word standing for a section the tab read found showing: its text never reaches here.
+  const SHOWN = "shown";
   const tab = endpoint({
     method: "POST",
     path: "/extension/profile-tab",
     auth: "extension",
+    // Three booleans: 1 KB is far more than they need (ADR-0019 asks each extension endpoint).
+    maxBodyBytes: 1024,
     input: z.object({ headline: z.boolean(), about: z.boolean(), featured: z.boolean() }).strict(),
     output: ScanAnswer,
     handler: async (facts) =>
@@ -277,6 +281,7 @@ export function profileScanEndpoints(ports: ProfileScanPorts): AnyEndpoint[] {
           skillCount: null,
           hasFeatured: facts.featured,
         }),
+        "agent:extension",
       ),
   });
   const list = endpoint({
