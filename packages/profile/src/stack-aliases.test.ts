@@ -39,6 +39,21 @@ describe("namesSpellingOf (NS-566)", () => {
     }
   });
 
+  // Each spelling inside other names it must never stand for, whatever their capitals.
+  const TRAPS: [string, string][] = [
+    ["APIs in Node.JS", "JavaScript"],
+    ["Next.JS and Vue.JS sites", "JavaScript"],
+    ["Charts in D3.JS", "JavaScript"],
+    ["Models with mongoose", "MongoDB"],
+    ["Ported to ASP.dotnet", ".NET"],
+    ["Ran pg.Postgres scripts", "PostgreSQL"],
+  ];
+
+  it("never reads a spelling that follows a dot as its term", () => {
+    for (const [text, term] of TRAPS)
+      expect([text, namesSpellingOf(text, term)]).toEqual([text, false]);
+  });
+
   it("never merges names that only look alike", () => {
     expect(namesSpellingOf("Java services", "JavaScript")).toBe(false);
     expect(namesSpellingOf("Built the API in Node.js", "JavaScript")).toBe(false);

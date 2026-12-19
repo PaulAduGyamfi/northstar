@@ -1,4 +1,4 @@
-import { namesStackTerm, namesWhole } from "@northstar/domain";
+import { namesStackTerm } from "@northstar/domain";
 import { normalize } from "./validate.js";
 
 // Other spellings of a technology (NS-566, PRF-005, TLR-004): plain code, a fixed list reviewed
@@ -43,6 +43,18 @@ export function sameStackTerm(word: string): string | null {
   return GROUP_OF.get(word.trim().toLowerCase()) ?? null;
 }
 
+// Characters that continue a name, as in packages/domain's `namesWhole`, plus a dot before a
+// spelling: an alias after a dot is the end of another name ("Node.JS", "D3.JS"), never the
+// technology itself.
+const NAME_CHAR = "A-Za-z0-9+#";
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// True when `text` names the spelling as a whole name, never right after a dot.
+function namesAlias(text: string, { name, exactCase }: Spelling): boolean {
+  const pattern = `(?<![.${NAME_CHAR}])${escapeRegex(name)}(?![${NAME_CHAR}])`;
+  return new RegExp(pattern, exactCase ? "" : "i").test(text);
+}
+
 // True when `text` names `term` or another spelling of it, each as a whole name. The group's
 // own name keeps STACK_TERMS' capital rule ("Go", not "go live"); a term in no group is matched
 // as a stack term on its own.
@@ -50,8 +62,7 @@ export function namesSpellingOf(text: string, term: string): boolean {
   const group = sameStackTerm(term);
   if (group === null) return namesStackTerm(text, term);
   return (
-    namesStackTerm(text, group) ||
-    (STACK_ALIASES[group] ?? []).some((a) => namesWhole(text, a.name, a.exactCase))
+    namesStackTerm(text, group) || (STACK_ALIASES[group] ?? []).some((a) => namesAlias(text, a))
   );
 }
 

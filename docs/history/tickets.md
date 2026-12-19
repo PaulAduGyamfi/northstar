@@ -554,7 +554,8 @@ Go to Golang, JavaScript to JS, and a few more. The profile keyword check (`targ
 the skill, so a resume's "Postgres" covers a posting's "PostgreSQL".
 - "Postgres" is never a keyword of its own.
 - A tag counts only when it is exactly a spelling.
-- A short form that other names contain needs its capitals ("JS", never the ".js" in "Node.js").
+- A spelling right after a dot never counts ("Node.JS" isn't JavaScript), and "JS" needs its
+  capitals.
 
 Left out on purpose: "TS" (also a clearance, "TS/SCI"), "Node" and "AngularJS". Java is never
 JavaScript. Scoring only: no resume or profile text changes, and no claim is added (ADR-0004).

@@ -91,7 +91,8 @@ function names({ text, tags = [] }: ProfileText, keyword: string): boolean {
   );
 }
 
-// The fixed names a keyword may be, so a caller can never put other words in a finding.
+// The fixed names a keyword may be, so a caller can never put other words in a finding. It keeps
+// every STACK_TERMS name, "Postgres" too, so a keyword list from before NS-566 still checks.
 const KNOWN = new Set(STACK_TERMS);
 
 // A missing_keyword finding for each keyword a profile's text never names. A keyword outside
