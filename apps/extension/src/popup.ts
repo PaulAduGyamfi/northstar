@@ -101,6 +101,8 @@ async function checkProfileTab(): Promise<string> {
   if (tab?.id === undefined || !source) return "Open your own profile first.";
   const [injected] = await chrome.scripting.executeScript({
     target: { tabId: tab.id, frameIds: [0] },
+    // The extension's own isolated world: the page's scripts can't change what the read sees.
+    world: "ISOLATED",
     func: readProfileTab,
     args: [source],
   });

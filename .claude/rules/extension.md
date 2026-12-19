@@ -24,7 +24,9 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   `https://www.linkedin.com/in/<name>/`, never a sub-page), only on his click, `readProfileTab`
   (`src/profile-tab.ts`, which loads and sends nothing) runs once in the tab's main frame and
   answers three booleans (headline, About, Featured shown), `not_own` when LinkedIn's owner-only
-  "Add profile section" button isn't showing, or `stop`. Never return, store or log its words.
+  "Add profile section" button isn't showing among the top card's buttons (never a link a page
+  names so), or `stop`, also when the headline line or the Experience anchor is missing (the
+  layout changed: never store a guess). Never return, store or log its words.
   `src/profile-tab-send.ts` sends only those booleans to `POST /extension/profile-tab`, with a
   time limit, and words the answer from its status and count. Keep the two files apart so the
   file that builds a request never names LinkedIn.

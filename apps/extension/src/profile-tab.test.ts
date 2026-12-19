@@ -18,8 +18,10 @@ afterAll(async () => {
 });
 
 const OWN = `<button aria-label="Add profile section">Add section</button>`;
+// Every profile shows Experience; the reader stops without its anchor.
+const EXPERIENCE = `<section><div id="experience"></div><h2>Experience</h2><div>Engineer</div></section>`;
 const TOP = (headline: string, extra = OWN) =>
-  `<section><h1>Alex Example</h1><div class="text-body-medium">${headline}</div>${extra}</section>`;
+  `<section><h1>Alex Example</h1><div class="text-body-medium">${headline}</div>${extra}</section>${EXPERIENCE}`;
 const ABOUT = (text: string) =>
   `<section><div id="about"></div><h2>About</h2><div>${text}</div><button>see more</button></section>`;
 const FEATURED = `<section><div id="featured"></div><h2>Featured</h2><a href="https://example.com/">A post</a></section>`;
@@ -84,6 +86,24 @@ describe("readProfileTab", () => {
     const hiddenOwn = `<button aria-label="Add profile section" style="display:none">Add</button>`;
     const { result } = await read(`<main>${TOP("Backend engineer", hiddenOwn)}</main>`);
     expect(result).toBe("not_own");
+  });
+
+  it("refuses someone else's profile whose Featured link is named like the owner's button", async () => {
+    const spoof = `<section><div id="featured"></div><h2>Featured</h2><a href="https://example.com/" aria-label="Add profile section">Add profile section</a><button>Add profile section</button></section>`;
+    const { result } = await read(`<main>${TOP("Backend engineer", "")}${spoof}</main>`);
+    expect(result).toBe("not_own");
+  });
+
+  it("stops when the headline line is gone from the top card, a changed layout", async () => {
+    const top = TOP("Backend engineer").replace('class="text-body-medium"', 'class="renamed"');
+    const { result } = await read(`<main>${top}${ABOUT("I build payment systems.")}</main>`);
+    expect(result).toBe("stop");
+  });
+
+  it("stops when the Experience anchor is gone, so a missing section isn't a guess", async () => {
+    const top = TOP("Backend engineer").replace(EXPERIENCE, "");
+    const { result } = await read(`<main>${top}${ABOUT("I build payment systems.")}</main>`);
+    expect(result).toBe("stop");
   });
 
   it("stops on a sign-in wall", async () => {

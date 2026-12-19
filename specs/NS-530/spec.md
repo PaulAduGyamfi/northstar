@@ -116,8 +116,10 @@ Decided in slice 1, before storage fixes the shape:
      Built: `src/profile-tab.ts` reads the tab (no request; it names LinkedIn) and
      `src/profile-tab-send.ts` builds the request (it never names LinkedIn); the popup only wires
      them. As a best-effort check the reader also requires LinkedIn's owner-only "Add profile
-     section" button and answers `not_own` without it, so another person's gaps aren't stored as
-     Paul's; if LinkedIn renames it, the check stops working rather than storing a wrong scan.
+     section" button among the top card's buttons and answers `not_own` without it, so another
+     person's gaps aren't stored as Paul's. It also stops when the headline line or the Experience
+     anchor is missing: if LinkedIn changes its layout, the check stops working rather than
+     storing a wrong scan.
 
 ## Acceptance criteria
 - [ ] Each scanner's findings come from fixed codes, and a test fails on any other.
