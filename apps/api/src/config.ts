@@ -103,6 +103,30 @@ export function loadOutreachDraft(env: Record<string, string | undefined>): bool
   throw new Error("OUTREACH_DRAFT must be on or off");
 }
 
+// Whether the public Career DNA preview is served (NS-540, ADR-0086 item 1): PUBLIC_CAREER_DNA is
+// `on` or `off`, off when unset. Any other value stops the API by name, like the other switches:
+// a typo must never read as on. Off, its endpoint isn't registered (the same 404 as any unknown
+// route); the `agent:career-dna-preview` kill switch pauses it while on.
+export function loadPublicCareerDna(env: Record<string, string | undefined>): boolean {
+  const raw = env.PUBLIC_CAREER_DNA?.trim();
+  if (raw === undefined || raw === "" || raw === "off") return false;
+  if (raw === "on") return true;
+  throw new Error("PUBLIC_CAREER_DNA must be on or off");
+}
+
+// The preview spends on strangers' uploads, so it never runs without its own daily cap
+// (ADR-0086 item 5): on with no `career-dna-preview` cap in LLM_ROUTE_DAILY_CAPS_USD stops the API.
+// On without a real Anthropic key stops it too, rather than answer every upload with an error.
+export function requirePreviewCap(on: boolean, capUsd: number | null, realKey: boolean): void {
+  if (!on) return;
+  if (capUsd === null) {
+    throw new Error(
+      "PUBLIC_CAREER_DNA=on needs a career-dna-preview cap in LLM_ROUTE_DAILY_CAPS_USD",
+    );
+  }
+  if (!realKey) throw new Error("PUBLIC_CAREER_DNA=on needs a real ANTHROPIC_API_KEY");
+}
+
 // The settings bin.ts used to read from the environment one by one (NS-430): picked here by name,
 // once, so the rest of the app reads them only through this result. Values are passed on as they
 // are; each one's own loader or check (loadLlmBudget, loadLlmConfig, isRealKey, the vault's key

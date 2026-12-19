@@ -1,5 +1,5 @@
 import type { CandidateId } from "@northstar/domain";
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, notInArray, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { llmSpend } from "./resilience-schema.js";
 
@@ -26,7 +26,13 @@ export async function recordLlmSpend(
   });
 }
 
-// Spend so far today and this month, in US dollars, by the UTC calendar of `now`.
+// Routes strangers call (NS-540, ADR-0086 item 6): the public preview. Their spend is recorded
+// like any route's, but Paul's daily and monthly sums leave it out, so strangers can never push his
+// spend to 80 % or 100 % and pause his own routes. Their own route cap still holds them.
+export const STRANGER_ROUTES = ["career-dna-preview"] as const;
+
+// Spend so far today and this month, in US dollars, by the UTC calendar of `now`, without the
+// routes strangers call.
 export async function readLlmSpend(
   db: Db,
   candidateId: CandidateId,
@@ -40,7 +46,13 @@ export async function readLlmSpend(
       month: sql<string>`coalesce(sum(${llmSpend.costMicroUsd}), 0)`,
     })
     .from(llmSpend)
-    .where(and(eq(llmSpend.candidateId, candidateId), gte(llmSpend.spentAt, month)));
+    .where(
+      and(
+        eq(llmSpend.candidateId, candidateId),
+        gte(llmSpend.spentAt, month),
+        notInArray(llmSpend.route, [...STRANGER_ROUTES]),
+      ),
+    );
   return {
     todayUsd: Number(row?.today ?? 0) / MICRO,
     monthUsd: Number(row?.month ?? 0) / MICRO,

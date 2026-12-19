@@ -314,6 +314,7 @@ import {
   type LlmGateway,
   loadLlmBudget,
   loadLlmConfig,
+  routeCap,
 } from "@northstar/llm";
 import {
   draftableForApplication,
@@ -396,7 +397,9 @@ import {
   loadGoogleReadsClient,
   loadGoogleWritesClient,
   loadOutreachDraft,
+  loadPublicCareerDna,
   loadPushPublicKey,
+  requirePreviewCap,
 } from "./config.js";
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
@@ -453,6 +456,7 @@ import { pipelineEndpoints } from "./pipeline.js";
 import { plainEmailEndpoints } from "./plain-email.js";
 import { createPrefillGrants, type PrefillPorts, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
+import { createPreviewParser } from "./preview-parse.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
 import { profileKitEndpoints } from "./profile-kit.js";
 import {
@@ -462,6 +466,8 @@ import {
   profileTexts,
 } from "./profile-scan.js";
 import { publicCardEndpoints } from "./public-card.js";
+import { publicDnaEndpoints } from "./public-dna.js";
+import { PREVIEW_ROUTE, previewGateway, publicDnaPorts } from "./public-dna-ports.js";
 import { pushEndpoints } from "./push.js";
 import { createReadMarks } from "./read-marks.js";
 import { resumeChoicesEndpoints } from "./resume-choices.js";
@@ -518,6 +524,14 @@ try {
   const { db } = connectDb(loadDbConfig(process.env));
   // The LLM spend caps, read at startup so a bad value shows at once (NS-176, ADR-0021).
   const llmBudget = loadLlmBudget(runtime.llmCaps);
+  // The public Career DNA preview (NS-540, ADR-0086): off unless PUBLIC_CAREER_DNA=on, and never
+  // on without its route's own daily cap.
+  const publicCareerDnaOn = loadPublicCareerDna(process.env);
+  requirePreviewCap(
+    publicCareerDnaOn,
+    routeCap(llmBudget, "career-dna-preview"),
+    isRealKey(runtime.anthropicKey),
+  );
   // Paul's candidate row, looked up on the first capture (the pool connects lazily, so sign-in
   // works while Postgres is down). A failed lookup is forgotten, so the next capture tries again.
   let candidate: Promise<Awaited<ReturnType<typeof soleCandidate>>> | undefined;
@@ -1798,6 +1812,37 @@ try {
   // public page is a 404 and filing or publishing answers "off"; revoking and the status read work.
   const cardPublish = cardPublishEndpoints(cardPublishPorts(db, candidateId));
   const publicCard = publicCardEndpoints(publicCardPorts(db));
+  // The public Career DNA preview (NS-540, ADR-0086): registered only while PUBLIC_CAREER_DNA is
+  // on, so off is the same 404 as any unknown route. One parser for the process (one parse at a
+  // time), and its own gateway: its own breaker and its route's cap alone, never Paul's caps.
+  const previewCapUsd = routeCap(llmBudget, PREVIEW_ROUTE);
+  let previewModel: LlmGateway | undefined;
+  const publicDna =
+    // Start-up already refused on without a cap or key; this also narrows the cap's type.
+    publicCareerDnaOn && previewCapUsd !== null && isRealKey(runtime.anthropicKey)
+      ? publicDnaEndpoints(
+          publicDnaPorts({
+            paused: async () =>
+              !(await isSubsystemOn(db, await candidateId(), `agent:${PREVIEW_ROUTE}`)),
+            parse: createPreviewParser(),
+            // Built on first use, like the API's own gateway: the API starts without a key.
+            gateway: {
+              call: (route, input) => {
+                previewModel ??= previewGateway({
+                  client: createAnthropicClient(
+                    loadLlmConfig({ ANTHROPIC_API_KEY: runtime.anthropicKey }),
+                  ),
+                  now: () => performance.now(),
+                  guard,
+                  meter: dbSpendMeter(db, candidateId),
+                  capUsd: previewCapUsd,
+                });
+                return previewModel.call(route, input);
+              },
+            },
+          }),
+        )
+      : [];
   // Directions and evidence gaps on the same page (NS-130 slice 9): the Fit Score's readers plus
   // confirmed Grow evidence, the newest report's dimensions, and Paul's growth tracks. Read-only.
   const skillsByOwner = concurrentSkillReads((id) => readCareerSkills(db, id));
@@ -2220,6 +2265,7 @@ try {
       ...careerDna,
       ...cardPublish,
       ...publicCard,
+      ...publicDna,
       ...careerDnaGrowth,
       ...careerSkillEndpoints(ownerSkills),
       ...careerDirections,
