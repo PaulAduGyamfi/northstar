@@ -67,8 +67,9 @@ The extension's popup points to it again once it exists.
 
 ## Slices (about 300 lines each)
 1. **Grade.** `profile-grade.ts` with its tables and tests, plus `GET /profile/grade`.
-2. **Page.** The grade page: score, dimensions, fixes, scans.
-3. **Checks.** The page's forms for the five checks, and the popup's pointer to the page.
+2. **Page.** The grade page: score, dimensions and fixes.
+3. **Checks.** The page's forms for the five checks, each source's newest scan time and outcome
+   beside its form, and the popup's pointer to the page.
 
 ## Acceptance criteria
 - [ ] Each dimension's caps add up to its weight, and the weights add up to 100 (a test).

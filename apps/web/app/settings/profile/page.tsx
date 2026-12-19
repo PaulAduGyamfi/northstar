@@ -3,6 +3,7 @@ import {
   ChevronRight,
   ContactRound,
   FileText,
+  Gauge,
   ListChecks,
   PenLine,
   Target,
@@ -108,6 +109,12 @@ export default async function MyProfile() {
             : voice.body.newest
               ? "Review your style"
               : "Optional · Help drafts sound like you",
+    },
+    {
+      title: "Profile grade",
+      icon: Gauge,
+      href: "/settings/profile/grade",
+      subtitle: "How strong your profiles look, and what to fix",
     },
   ];
   return (
