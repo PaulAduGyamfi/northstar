@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { ProfileFinding, ProfileScanOutcome, ProfileScanSource } from "@northstar/domain";
 import type { Claim, checkEmploymentFacts, ProfileText } from "@northstar/profile";
@@ -20,7 +21,10 @@ import { portOf, type Sent, send } from "./test/http.js";
 // Profile scan endpoints (NS-530 slice 6a) over a real http server, with the reader and the store
 // faked. Invented account and repos only.
 const HASH = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef"; // sha256("test-key")
-const EXT_HASH = "2f50a0607c1fb6606c98272169b134502f7c188b1e17f3d1579320aa3e3fb6c4";
+// The extension key: invented, its SHA-256 the server's.
+const EXT_KEY = "e".repeat(32);
+const EXT_HASH = createHash("sha256").update(EXT_KEY).digest("hex");
+const EXT_ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
 const WEB = "http://northstar.localhost:3100";
 
 type Saved = { source: ProfileScanSource; outcome: ProfileScanOutcome; findings: ProfileFinding[] };
@@ -528,5 +532,66 @@ describe("profileTexts (NS-530 slice 6d)", () => {
       site: { atoms: [], skills: [] },
     });
     expect(texts.map((p) => p.profile)).toEqual(["linkedin", "site"]);
+  });
+});
+
+const tabScan = (body: unknown, key: string | null = EXT_KEY) =>
+  send(server, {
+    method: "POST",
+    path: "/extension/profile-tab",
+    headers: {
+      "content-type": "application/json",
+      origin: EXT_ORIGIN,
+      ...(key === null ? {} : { authorization: `Bearer ${key}` }),
+    },
+    body: JSON.stringify(body),
+  });
+
+describe("POST /extension/profile-tab", () => {
+  it("refuses no extension key and the wrong one with 401, storing nothing", async () => {
+    const facts = { headline: true, about: true, featured: true };
+    expect([
+      (await tabScan(facts, null)).status,
+      (await tabScan(facts, "f".repeat(32))).status,
+    ]).toEqual([401, 401]);
+    expect(saved).toEqual([]);
+  });
+
+  it("stores the LinkedIn findings the tab's facts give, skills unknown", async () => {
+    const res = await tabScan({ headline: true, about: false, featured: false });
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      {
+        outcome: "ok",
+        findings: [
+          { code: "linkedin_no_about", subject: null, profile: null },
+          { code: "linkedin_no_featured", subject: null, profile: null },
+        ],
+      },
+    ]);
+    expect(saved.map((s) => [s.source, s.outcome, s.findings.length])).toEqual([
+      ["linkedin", "ok", 2],
+    ]);
+  });
+
+  it("stores a clean scan when every part shows", async () => {
+    const res = await tabScan({ headline: true, about: true, featured: true });
+    expect(JSON.parse(res.body)).toEqual({ outcome: "ok", findings: [] });
+  });
+
+  it("refuses text or extra fields, so no page words can be sent", async () => {
+    const statuses = [
+      (await tabScan({ headline: "Backend engineer", about: true, featured: true })).status,
+      (await tabScan({ headline: true, about: true, featured: true, about_text: "Hi" })).status,
+    ];
+    expect(statuses).toEqual([400, 400]);
+    expect(saved).toEqual([]);
+  });
+
+  it("answers 503 without the store's error when the scan can't be stored", async () => {
+    failSave = true;
+    const res = await tabScan({ headline: false, about: true, featured: true });
+    expect(res.status).toBe(503);
+    expect(res.body).not.toContain("secret detail");
   });
 });
