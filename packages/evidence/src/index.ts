@@ -157,4 +157,5 @@ export function review(item: Snapshot, confirmedSkills: string[]): Snapshot {
 export * from "./badges.js";
 export * from "./competencies.js";
 export * from "./coursework.js";
+export * from "./linkedin.js";
 export * from "./weight.js";
