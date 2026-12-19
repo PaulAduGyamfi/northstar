@@ -3,6 +3,7 @@ import { confirmation } from "./confirmation.js";
 // Never trust a submitted host or recipient-supplied content for links in a message.
 export async function sendConfirmation(env, email) {
   const id = crypto.randomUUID();
+  const sender = { name: "Northstar", email: env.WAITLIST_FROM_EMAIL };
   let status = "unknown";
   try {
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
@@ -11,7 +12,8 @@ export async function sendConfirmation(env, email) {
       redirect: "error",
       signal: AbortSignal.timeout(8000),
       body: JSON.stringify({
-        sender: { name: "Northstar", email: env.WAITLIST_FROM_EMAIL },
+        sender,
+        replyTo: sender,
         to: [{ email }],
         headers: { idempotencyKey: id },
         ...confirmation(env.PUBLIC_ORIGIN),
