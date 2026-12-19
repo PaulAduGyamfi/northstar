@@ -535,3 +535,6 @@ Where the two disagree, AGENTS.md and the code win.
 - NS-530 added profile scanners (GitHub, LinkedIn export and open tab, Paul's site, consistency
   with the official record, keywords against matched jobs) that store fixed finding codes, never
   page text; see `docs/history/tickets.md` and `specs/NS-530/spec.md`.
+- NS-554 added the Profile grade (GRD-001/002): plain code over the scanners' newest scans, five
+  weighted parts and a fix for every lost point, shown and run from `/settings/profile/grade`;
+  see `docs/history/tickets.md` and `specs/NS-554/spec.md`.

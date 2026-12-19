@@ -1,6 +1,6 @@
 # NS-554: Profile grade and the findings page
 
-Status: in progress (autonomous lane)
+Status: done (autonomous lane, three slices: #1422, #1431, #1434)
 Parent: #1327 (NS-530, the scanners) → #1257 (workstream 5C) · Issue: #1415
 Requirements: GRD-001, GRD-002 (07-profile-optimization); builds on PRF-001…005 (NS-530)
 Rules that apply:
@@ -72,12 +72,12 @@ The extension's popup points to it again once it exists.
    beside its form, and the popup's pointer to the page.
 
 ## Acceptance criteria
-- [ ] Each dimension's caps add up to its weight, and the weights add up to 100 (a test).
-- [ ] Fix impacts add up to `100 - score` for any set of scans (a test over many cases).
-- [ ] All checks run with no findings gives 100 and A; no scans gives 0 and five "check" fixes.
-- [ ] No model, network or write in the grade path; `GET /profile/grade` is session-only.
-- [ ] The page passes `no-sources.test.ts` and plain words; tests offline and synthetic.
-- [ ] Reviewer and security-reviewer on each PR.
+- [x] Each dimension's caps add up to its weight, and the weights add up to 100 (a test).
+- [x] Fix impacts add up to `100 - score` for any set of scans (a test over many cases).
+- [x] All checks run with no findings gives 100 and A; no scans gives 0 and five "check" fixes.
+- [x] No model, network or write in the grade path; `GET /profile/grade` is session-only.
+- [x] The page passes `no-sources.test.ts` and plain words; tests offline and synthetic.
+- [x] Reviewer and security-reviewer on each PR.
 
 ## Failure modes
 - **Postgres down:** `GET /profile/grade` answers a bare 503 and the page says Northstar couldn't
