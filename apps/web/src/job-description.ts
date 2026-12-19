@@ -8,7 +8,7 @@ export type DescriptionBlock =
   | { kind: "heading"; text: string }
   | { kind: "paragraph"; segments: TextSegment[] }
   | { kind: "bullets"; items: TextSegment[][] }
-  | { kind: "numbered"; items: TextSegment[][] };
+  | { kind: "numbered"; start?: number; items: TextSegment[][] };
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
@@ -28,7 +28,7 @@ const NAMED_ENTITIES: Record<string, string> = {
   middot: "\u00B7",
 };
 
-const ENTITY_RE = /&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z]{2,8});/g;
+const ENTITY_RE = /&(#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z]{2,8});/g;
 
 function decodeSafeEntities(text: string): string {
   return text.replace(ENTITY_RE, (whole, body: string) => {
@@ -56,11 +56,11 @@ function decodeSafeEntities(text: string): string {
 const DIVIDER_RE = /^[-*_=\u2013\u2014\s]{3,}$/;
 const MD_HEADING_RE = /^#{1,6}\s+(.+?)\s*#*$/;
 const BOLD_LINE_RE = /^(?:\*\*([^*]{2,90})\*\*|__([^_]{2,90})__)[:\s]*$/;
-const BULLET_RE = /^(?:[-*\u2022\u00B7\u25AA\u25E6\u2023\u2043\u2013\u2014\u2713\u2714])\s+(.+)$/;
+const BULLET_RE = /^(?:[-*·‣⁃–—]\s+|[•▪◦✓✔]\s*)(.+)$/;
 const NUMBERED_RE = /^(\d{1,2})[.)]\s+(.+)$/;
 
 const KNOWN_HEADING_RE =
-  /^(about(\s+(us|the\s+(role|team|job|company|opportunity)|this\s+(role|position)))?|the\s+(role|team|opportunity|position|company)|role\s+overview|position\s+overview|job\s+(overview|summary|description)|overview|summary|what\s+you('ll|\s+will)?\s+(do|build|own|bring|work\s+on|need)|what\s+we('re|\s+are)?\s+(looking\s+for|building|offer)|who\s+you\s+are|your\s+(impact|role|responsibilities|background)|key\s+responsibilities|responsibilities|requirements|required\s+(skills|experience|qualifications)|minimum\s+qualifications|basic\s+qualifications|preferred\s+qualifications|qualifications|nice\s+to\s+haves?|bonus\s+points|benefits(\s*(&|and)\s*perks)?|perks(\s*(&|and)\s*benefits)?|compensation(\s*(&|and)\s*benefits)?|pay\s*(&|and)\s*benefits|salary|why\s+(join|work\s+with)\s+us|our\s+(mission|values|culture|team)|how\s+we\s+work|interview\s+process|hiring\s+process|equal\s+opportunity(\s+employer)?|diversity(\s*(&|and)\s*inclusion)?)$/i;
+  /^(about(\s+(us|the\s+(role|team|job|company|opportunity)|this\s+(role|position)))?|the\s+(role|team|opportunity|position|company)|role\s+overview|position\s+overview|job\s+(overview|summary|description)|overview|summary|what\s+you('ll|\s+will)?\s+(do|build|own|bring|work\s+on|need)|what\s+we('re|\s+are)?\s+(looking\s+for|building|offer)|who\s+you\s+are|your\s+(impact|role|responsibilities|background)|key\s+responsibilities|responsibilities|requirements|required\s+(skills|experience|qualifications)|(minimum|basic|preferred)\s+(qualifications|requirements|skills)|education(\s+(and|&)\s+experience)?|skills\s+(and|&)\s+experience|key\s+duties|qualifications|nice\s+to\s+haves?|bonus\s+points|benefits(\s*(&|and)\s*perks)?|perks(\s*(&|and)\s*benefits)?|compensation(\s*(&|and)\s*benefits)?|pay\s*(&|and)\s*benefits|salary|why\s+(join|work\s+with)\s+us|our\s+(mission|values|culture|team)|how\s+we\s+work|how\s+to\s+apply|work\s+schedule|interview\s+process|hiring\s+process|equal\s+opportunity(\s+employer)?|diversity(\s*(&|and)\s*inclusion)?)$/i;
 
 function normalizeLine(raw: string): string {
   // Decode up to twice for double-escaped postings (e.g. Greenhouse `&amp;rsquo;`).
@@ -98,7 +98,8 @@ function isHeadingLine(line: string): string | null {
     }
   }
 
-  if (KNOWN_HEADING_RE.test(line)) return line;
+  // Normalize only for comparison. Keep smart punctuation in the displayed heading.
+  if (KNOWN_HEADING_RE.test(line.replace(/[’‘]/g, "'"))) return line;
 
   // Short ALL-CAPS section heading (e.g. "REQUIREMENTS", "WHAT YOU WILL DO").
   if (
@@ -143,32 +144,38 @@ export function parseInlineSegments(line: string): TextSegment[] {
   return [{ text: line }];
 }
 
-// Splits lines where an ATS concatenated multiple bullets with ` • ` onto one line.
-function expandInlineBullets(lines: readonly string[]): string[] {
+// Some feeds flatten section breaks. Only split familiar headings at a sentence
+// boundary, never facts like "Pay: $24 per hour" or times like "9:30".
+const INLINE_SECTION =
+  /(^|[.!?] )((?:key )?responsibilities|(?:minimum |required |preferred |basic )?(?:qualifications|requirements)|what you(?:['’]ll| will) (?:do|bring|need)|what we(?:['’]re| are) looking for|about the (?:job|role|team)|benefits|how to apply): */gi;
+
+function postingLines(lines: readonly string[]): string[] {
   const out: string[] = [];
   for (const raw of lines) {
-    const line = normalizeLine(raw);
-    if (line === "" || DIVIDER_RE.test(line)) continue;
-    const bulletCount = (line.match(/\u2022/g) ?? []).length;
-    if (bulletCount >= 2) {
-      const parts = line
-        .split(/\s*\u2022\s*/)
-        .map((p) => p.trim())
-        .filter((p) => p !== "");
-      const startsWithBullet = line.startsWith("\u2022");
-      parts.forEach((part, index) => {
-        if (index === 0 && !startsWithBullet) out.push(part);
-        else out.push(`- ${part}`);
-      });
-      continue;
+    const normalized = normalizeLine(raw);
+    // In "1. Responsibilities: …" the period belongs to the list marker.
+    const text = NUMBERED_RE.test(normalized)
+      ? normalized
+      : normalized.replace(INLINE_SECTION, "$1\n$2:\n");
+    for (const part of text.split("\n")) {
+      const line = part.trim();
+      if (!line || DIVIDER_RE.test(line)) continue;
+      // A single bullet in the middle can separate location and work mode.
+      const items = line.split("•");
+      if (items.length < 3) {
+        out.push(line);
+        continue;
+      }
+      for (const [i, item] of items.entries()) {
+        if (item.trim()) out.push(i === 0 ? item.trim() : `- ${item.trim()}`);
+      }
     }
-    out.push(line);
   }
   return out;
 }
 
 export function parseJobDescription(lines: readonly string[]): DescriptionBlock[] {
-  const expanded = expandInlineBullets(lines);
+  const expanded = postingLines(lines);
   const blocks: DescriptionBlock[] = [];
 
   for (const line of expanded) {
@@ -185,13 +192,19 @@ export function parseJobDescription(lines: readonly string[]): DescriptionBlock[
     if (numbered?.[2]) {
       const item = parseInlineSegments(numbered[2].trim());
       const prev = blocks.at(-1);
-      if (prev?.kind === "numbered") prev.items.push(item);
-      else blocks.push({ kind: "numbered", items: [item] });
+      const n = Number(numbered[1]);
+      if (prev?.kind === "numbered" && (prev.start ?? 1) + prev.items.length === n) {
+        prev.items.push(item);
+      } else {
+        blocks.push({ kind: "numbered", ...(n === 1 ? {} : { start: n }), items: [item] });
+      }
       continue;
     }
 
     const heading = isHeadingLine(line);
     if (heading !== null) {
+      // The page already supplies this title above the employer's text.
+      if (blocks.length === 0 && /^about the job$/i.test(heading)) continue;
       blocks.push({ kind: "heading", text: heading });
       continue;
     }
