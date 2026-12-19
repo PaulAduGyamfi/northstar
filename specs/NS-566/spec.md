@@ -37,7 +37,7 @@ adds no claim.
 - [x] No false merges: Java isn't JavaScript, "Node.js" isn't JavaScript, and AngularJS isn't
   Angular.
 - [x] Every table key is a `STACK_TERMS` name, and no spelling appears in two groups.
-- [ ] Reviewer and security-reviewer on the PR.
+- [x] Reviewer and security-reviewer on the PR.
 
 ## Failure modes
 Plain code over in-memory text: there is no dependency to fail. A wrong alias would count a skill
