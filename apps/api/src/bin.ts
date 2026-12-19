@@ -31,6 +31,7 @@ import {
   deleteGoogleWriteGrant,
   dismissCoverLetterOffer,
   dismissDuplicateSuggestion,
+  fileOutreachDraft,
   fileTypedAnswer,
   fillDraftJob,
   finishAccountHandoff,
@@ -141,6 +142,7 @@ import {
   readOpenStatusProposals,
   readOriginalOnly,
   readOutreachDraft,
+  readOutreachDraftInput,
   readOutreachTargets,
   readPackageAnswers,
   readPackageCoverLetter,
@@ -311,6 +313,7 @@ import {
 import {
   atomEvidence,
   draftAnswer,
+  draftOutreach,
   draftStoryOnce,
   draftTheses,
   importResume,
@@ -379,6 +382,7 @@ import {
   loadExtensionTokenHash,
   loadGoogleReadsClient,
   loadGoogleWritesClient,
+  loadOutreachDraft,
   loadPushPublicKey,
 } from "./config.js";
 import { consentEndpoints } from "./consent.js";
@@ -422,6 +426,7 @@ import { loopsEndpoints } from "./loops.js";
 import { createManualScan, manualScanEndpoints } from "./manual-scan.js";
 import { networkEndpoints, networkReads } from "./network.js";
 import { outreachEndpoints } from "./outreach.js";
+import { draftNote } from "./outreach-draft.js";
 import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
@@ -487,6 +492,8 @@ try {
   const pushPublicKey = loadPushPublicKey(process.env);
   // The interview brief's model summary (NS-283 slice 6): off unless INTERVIEW_BRIEF_SUMMARY=on.
   const briefSummaryOn = loadBriefSummary(process.env);
+  // "Draft a note" to a person Paul picked (NS-538 slice 4b-3): off unless OUTREACH_DRAFT=on.
+  const outreachDraftOn = loadOutreachDraft(process.env);
   const { db } = connectDb(loadDbConfig(process.env));
   // The LLM spend caps, read at startup so a bad value shows at once (NS-176, ADR-0021).
   const llmBudget = loadLlmBudget(runtime.llmCaps);
@@ -1249,6 +1256,42 @@ try {
       optOut: async (targetId) => optOutTarget(db, await candidateId(), targetId),
       forget: async (targetId) => forgetOutreachTarget(db, await candidateId(), targetId),
       note: async (requestId) => readOutreachDraft(db, await candidateId(), requestId),
+      // "Draft a note" (slice 4b-3): only while the setting is on with a real Claude key, through
+      // the same gateway as capture, so agent:outreach-draft, the anthropic breaker and the spend
+      // cap hold it. Drafted from the evidence answer drafts use; filed for Paul's approval.
+      ...(outreachDraftOn && isRealKey(runtime.anthropicKey)
+        ? {
+            draftNote: (targetId: string) =>
+              draftNote(
+                {
+                  input: async (id) => readOutreachDraftInput(db, await candidateId(), id),
+                  evidence: async () => {
+                    const owner = await candidateId();
+                    const [stories, profile, voice] = await Promise.all([
+                      readStories(db, owner),
+                      readThesisProfile(db, owner),
+                      loadVoice(db, owner),
+                    ]);
+                    return {
+                      items: [
+                        ...stories.map(storyEvidence),
+                        ...(profile?.atoms ?? []).map((a) =>
+                          atomEvidence({ id: a.id, sourceQuote: a.quote }),
+                        ),
+                      ],
+                      voiceGuide: voice.guide ?? "",
+                      avoid: voice.avoid,
+                    };
+                  },
+                  draft: (request) =>
+                    draftOutreach({ gateway: lazyGateway, enabled: true }, request),
+                  file: async (note) =>
+                    fileOutreachDraft(db, { candidateId: await candidateId(), note }),
+                },
+                targetId,
+              ),
+          }
+        : {}),
     },
     notesRead,
   );

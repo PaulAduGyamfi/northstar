@@ -70,8 +70,14 @@ diagnostics.
    and the pages (4b-1: To approve's "Show the note", with Approve held on the page and on the
    server until the note, its address and whether that is a guess were shown; 4b-2: the
    application page's "People to write to", which adds only addresses Paul typed, opts out and
-   forgets; 4b-3: the drafting route, off until Paul records it); 4c the follow-up
+   forgets; 4b-3: the drafting route, off until Paul records it; 4b-4: the page's "Draft a note"); 4c the follow-up
    stop, outcomes and diagnostics.
+   Built in 4b-3: `POST /outreach/draft` (`apps/api/src/outreach-draft.ts`, `draftNote`), served
+   only while `OUTREACH_DRAFT=on` with a real Claude key, and `GET /outreach/drafting` (a yes or
+   no). It reads the target and its job (`readOutreachDraftInput`), drafts from the evidence answer
+   drafts use, builds the subject in code (`noteSubject`), cites only the ids the note cites, and
+   files through `fileOutreachDraft`. An opted-out person or an ended application costs no model
+   call; a failed check files nothing; every outcome is a fixed code.
    Originally: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
 
