@@ -6,7 +6,7 @@ import {
   ProfileFinding,
   type ProfileScanSource,
 } from "@northstar/domain";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db.js";
 import { profileFinding, profileGradeSnapshot, profileScan } from "./profile-scan-schema.js";
@@ -79,11 +79,12 @@ export async function saveProfileScan(
   return inSpan("profile.scan", attributes, (span) =>
     db.transaction(async (tx) => {
       // One scan at a time per candidate, so each grade snapshot sees every scan stored before it.
+      // `no key update` still lets other writers' foreign-key checks on the candidate through.
       await tx
         .select({ id: candidate.id })
         .from(candidate)
         .where(eq(candidate.id, input.candidateId))
-        .for("update");
+        .for("no key update");
       const [scan] = await tx
         .insert(profileScan)
         .values({
@@ -91,6 +92,9 @@ export async function saveProfileScan(
           source: input.source,
           outcome: input.outcome,
           findingCount: findings.length,
+          // The clock now, after the lock: `now()` is the transaction's start, before it, so two
+          // scans at once could be stamped in the opposite order to the one they were stored in.
+          createdAt: sql`clock_timestamp()`,
         })
         .returning({ id: profileScan.id, createdAt: profileScan.createdAt });
       if (!scan) throw new Error("profile_scan insert returned no row");
@@ -108,6 +112,8 @@ export async function saveProfileScan(
       }
       // The grade after this scan (NS-556, GRD-004), stored with it: numbers and a letter only.
       const grade = gradeProfile(await readLatestProfileScans(tx, input.candidateId));
+      // A part missing here would read 0, but the score CHECK (the parts' sum) then refuses the row
+      // and the whole scan rolls back: never a silent 0.
       const points = Object.fromEntries(grade.dimensions.map((d) => [d.dimension, d.points]));
       await tx.insert(profileGradeSnapshot).values({
         candidateId: input.candidateId,

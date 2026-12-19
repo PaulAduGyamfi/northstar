@@ -25,7 +25,7 @@ A snapshot holds codes and numbers only, never a finding's subject.
 **Rules for the table:**
 - **Append-only:** an `approval_reject_change` trigger, like the scans' own.
 - **Candidate-scoped,** and tied to the scan that made it (a composite foreign key).
-- **CHECKs:** the score is 0–100, the letter is one of A to F, and each part is between 0 and its
+- **CHECKs:** the score is 0–100, the letter is A, B, C, D or F, and each part is between 0 and its
   weight.
 - **Repeats:** a scan that changes nothing still stores a row, because the history shows when
   Paul checked. The chart reads the rows as they are.
