@@ -77,6 +77,10 @@ ops/
 
 ## Commands
 
+`pnpm start` checks protected GitHub `main` for updates before building and launching.
+The local-only option is `NORTHSTAR_AUTO_UPDATE=off pnpm start`. Both remain Paul only.
+Test the updater in disposable repositories with the worker launch boundary tests.
+
 Every command must run as written. The full table is `docs/history/commands.md`, including the
 commands that read Paul's real data (`profile`, `funnel`, `jobs`, `pnpm keys|start|beta:check`,
 `eval --live|--record|agreement`, starting an app, `pnpm stop`, the worker's `fill-only`). **Agents

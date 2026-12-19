@@ -239,6 +239,8 @@ pnpm start
 3. Use the guide on **Activity** to add your [resume](#resume-setup), review contact details, choose job preferences and save work and visa answers for each country. A work story is optional. Reopen the guide and manage saved details in **Account → My profile**.
 4. Open **Jobs** and select **Check now**. To include email alerts, [connect the Gmail account that receives them](#linkedin-job-alerts-in-gmail).
 
+**Automatic updates.** On a clean copy of the official GitHub `main` branch in WSL, `pnpm start` picks up changes and installs the locked dependencies before launching. Running sessions keep their current version. If GitHub is unavailable or you have local edits, Northstar uses your installed version. See [Every day](docs/runbooks/beta.md#every-day) for older installations and local-only starts.
+
 `pnpm start` checks for an existing listener and waits for the API, web app and worker to start and the web app to respond. A failed launch stops only its own processes. Run `pnpm beta:check` to diagnose setup issues.
 
 ### Resume setup

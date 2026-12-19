@@ -256,7 +256,10 @@ drafts stay optional. Never let the check read as clean while nothing can go out
 Since NS-320 slice 4 it also says whether Gmail and Calendar are connected (`readGoogleGrantStatus`,
 read apart so a database waiting for its update says "unknown"), never failing on it: reading
 them is optional.
-Since NS-295 slice 2 `bin.ts launch` is `pnpm start` and `bin.ts stop` is `pnpm stop`
+Before building, `pnpm start` runs `scripts/start.sh` and `scripts/update-on-start.mjs`.
+Keep the checkout lock across launch, the clean main and protected branch checks, and
+the install retry marker. Exercise updates only in temporary copies.
+Since NS-295 slice 2 `bin.ts launch` is the launcher and `bin.ts stop` is `pnpm stop`
 (`src/launch/`): plain steps over ports, tested on fakes. The launcher passes no setting on
 (each app it starts loads its own), runs compose only as `docker compose -f docker-compose.yml
 up -d --wait`, `… stop` (never `down`) and, since #794, `… exec -T postgres psql` for the app's
