@@ -27,6 +27,18 @@ describe("namesSpellingOf (NS-566)", () => {
     expect(namesSpellingOf("Tuned PostgreSQL queries", "Postgres")).toBe(true);
   });
 
+  it("reads every listed spelling as its own group's term, and as no other term", () => {
+    for (const [term, aliases] of Object.entries(STACK_ALIASES)) {
+      for (const alias of aliases) {
+        const text = `Built it with ${alias.name}.`;
+        expect(namesSpellingOf(text, term)).toBe(true);
+        for (const other of Object.keys(STACK_ALIASES)) {
+          if (other !== term) expect(namesSpellingOf(text, other)).toBe(false);
+        }
+      }
+    }
+  });
+
   it("never merges names that only look alike", () => {
     expect(namesSpellingOf("Java services", "JavaScript")).toBe(false);
     expect(namesSpellingOf("Built the API in Node.js", "JavaScript")).toBe(false);

@@ -544,3 +544,17 @@ The breaker for the built-in "Your profile only" rule, built before any site is 
   turns the site back on.
 
 No migration and no new table. Paul's own approvals and saved rules are never counted.
+
+## NS-566 another spelling of a technology counts as the same keyword (PRF-005, TLR-004)
+
+One PR. `STACK_ALIASES` (`packages/profile/src/stack-aliases.ts`) is a fixed, hand-reviewed list
+that maps a `STACK_TERMS` name to its other spellings: PostgreSQL to Postgres, Kubernetes to K8s,
+Go to Golang, JavaScript to JS, and a few more. The profile keyword check (`targetKeywords`,
+`keywordFindings`) and the tailor's pre-send coverage (`keywordCoverage`) count any spelling as
+the skill, so a resume's "Postgres" covers a posting's "PostgreSQL".
+- "Postgres" is never a keyword of its own.
+- A tag counts only when it is exactly a spelling.
+- A short form that other names contain needs its capitals ("JS", never the ".js" in "Node.js").
+
+Left out on purpose: "TS" (also a clearance, "TS/SCI"), "Node" and "AngularJS". Java is never
+JavaScript. Scoring only: no resume or profile text changes, and no claim is added (ADR-0004).

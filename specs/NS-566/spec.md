@@ -1,6 +1,6 @@
 # NS-566: Synonym and alias equivalence in keyword coverage
 
-Status: in progress (autonomous lane)
+Status: done (autonomous lane)
 Parent: #1415 (NS-554) → #1327 → #1257 · Issue: #1436
 Requirements: PRF-005 (profile keyword alignment), TLR-004 (pre-send keyword coverage)
 Rules that apply: ADR-0004 (no fabrication: scoring only, no new claim), AGENTS.md "Code decides"
@@ -31,12 +31,12 @@ Nothing written on a resume or profile changes. This changes how existing words 
 adds no claim.
 
 ## Acceptance criteria
-- [ ] A profile saying "Postgres" covers a target job asking for "PostgreSQL", and the reverse.
-- [ ] A resume skill "Postgres" covers a requirement naming "PostgreSQL" in the pre-send score.
-- [ ] An unrelated term still reads as missing.
-- [ ] No false merges: Java isn't JavaScript, "Node.js" isn't JavaScript, and AngularJS isn't
+- [x] A profile saying "Postgres" covers a target job asking for "PostgreSQL", and the reverse.
+- [x] A resume skill "Postgres" covers a requirement naming "PostgreSQL" in the pre-send score.
+- [x] An unrelated term still reads as missing.
+- [x] No false merges: Java isn't JavaScript, "Node.js" isn't JavaScript, and AngularJS isn't
   Angular.
-- [ ] Every table key is a `STACK_TERMS` name, and no spelling appears in two groups.
+- [x] Every table key is a `STACK_TERMS` name, and no spelling appears in two groups.
 - [ ] Reviewer and security-reviewer on the PR.
 
 ## Failure modes
