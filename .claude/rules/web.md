@@ -814,6 +814,14 @@ are CSS variables in `apps/web/app/globals.css`.
   Keep message IDs, raw cards, headers, bodies and tracking URLs out of API
   responses. Never prefetch external postings.
 
+- "Where recruiters can find you" (NS-555, `/settings/footprint`, words in `src/footprint.ts`) lists
+  the API's `GET /profile/footprint` rows in the API's order (packages/domain's priority), each
+  site's status in words (`STATUS_WORDS`), "Set up once" where it applies, and its link only
+  through `safeHref` (new tab, `noopener noreferrer`). A row's form saves only through
+  `POST /profile/footprint`, worded by `saveWords`, never `.primary`. `SITE_WORDS` is held to the
+  domain's sites by `footprint-parity.test.ts`; an unknown site is left out. It is apart from the
+  profile grade's page (NS-554).
+
 ## NS-451 preference choices
 
 `/settings/jobs` uses `PreferencePicker` for specific jobs and places. Common choices work

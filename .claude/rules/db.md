@@ -1179,6 +1179,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (a subject may be an employer name from Paul's profiles). `readLatestProfileScans` gives each
   source's newest scan.
 
+- The profile footprint checklist (NS-555, VIS-001/002, migration 0196) is `profile_footprint`:
+  one row per change of one site's status (`missing`, `exists`, `optimized`) and link, the newest
+  per candidate and site current, append-only (`approval_reject_change` triggers), written only
+  through `footprint-write.ts` (`setFootprint`, `readFootprint`), which checks with the domain's
+  `footprintLinkProblem` first; the same value stores nothing. CHECKs hold the site list equal to
+  `FOOTPRINT_SITE_KEYS` (a test reads the migration; a new site needs a migration) and a link
+  exactly when not `missing` (https, at most 500 characters). The link is the candidate's own
+  profile address: `profile.footprint_set` and its span carry the site and status only, and
+  nothing ever fetches a stored link.
+
 ## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
 
 Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.
