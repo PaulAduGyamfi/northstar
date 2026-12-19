@@ -63,7 +63,12 @@ diagnostics.
    kind (`mail.outreach_draft`): a new thread can't be searched for its draft without reading
    Paul's mail, so his Try again (after looking in his drafts) lets the next run write once. An
    attempt the writer knows made nothing is marked, and the note waits as a reply does.
-4. **App and outcomes**: API and pages (targets on an application, draft, opt-out), follow-up stop on
+4. **App and outcomes**, in three PRs: 4a the API's session routes (`apps/api/src/outreach.ts`:
+   list, add, opt out and forget an application's people, and To approve's note view, which shows
+   the address and whether it is a guess; the browser may only call an address Paul's own or ask
+   for the guess, never `company_mail`); 4b the drafting route (off until Paul records the route)
+   and the pages; 4c the follow-up stop, outcomes and diagnostics.
+   Originally:: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
 
 ## Acceptance criteria

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   abandonInterview,
   acquireCall,
+  addOutreachTarget,
   addWatch,
   alertCoverage,
   alertLinkCounts,
@@ -34,6 +35,7 @@ import {
   fillDraftJob,
   finishAccountHandoff,
   forgetNetwork,
+  forgetOutreachTarget,
   hasTenantSecret,
   isSubsystemOn,
   latestFactsCheck,
@@ -54,6 +56,7 @@ import {
   markGoogleGrantBroken,
   nextAtomForInterview,
   offerCoverLetter,
+  optOutTarget,
   pageSha256,
   previewPolicy,
   putBackInQueue,
@@ -137,6 +140,8 @@ import {
   readOpenJobs,
   readOpenStatusProposals,
   readOriginalOnly,
+  readOutreachDraft,
+  readOutreachTargets,
   readPackageAnswers,
   readPackageCoverLetter,
   readPackageInputs,
@@ -413,6 +418,7 @@ import { logoEndpoints } from "./logos.js";
 import { loopsEndpoints } from "./loops.js";
 import { createManualScan, manualScanEndpoints } from "./manual-scan.js";
 import { networkEndpoints, networkReads } from "./network.js";
+import { outreachEndpoints } from "./outreach.js";
 import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
@@ -1214,6 +1220,15 @@ try {
           .map((p) => p.employer),
       applications: async () => listApplications(db, await candidateId()),
     }),
+  });
+  // People Paul writes to about an application, and To approve's view of a note (NS-538,
+  // ADR-0085). Only outreach-write.ts writes them.
+  const outreach = outreachEndpoints({
+    targets: async (applicationId) => readOutreachTargets(db, await candidateId(), applicationId),
+    add: async (input) => addOutreachTarget(db, { candidateId: await candidateId(), ...input }),
+    optOut: async (targetId) => optOutTarget(db, await candidateId(), targetId),
+    forget: async (targetId) => forgetOutreachTarget(db, await candidateId(), targetId),
+    note: async (requestId) => readOutreachDraft(db, await candidateId(), requestId),
   });
   const pipeline = pipelineEndpoints({
     wake: wakeApplicationNow,
@@ -2025,6 +2040,7 @@ try {
       ...pipeline,
       ...tracker,
       ...network,
+      ...outreach,
       ...backfillEndpoints(backfill),
       ...inbox,
       ...growth,
