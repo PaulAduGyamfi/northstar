@@ -21,6 +21,43 @@ const NO_SERVER_WORDS = "[app] the server didn't answer (normal while Northstar 
 // The same problem is said at most once in this long; the next one says how many were left out.
 export const REPEAT_MS = 60 * 60_000;
 
+// What Northstar saw of a job site's answer to the one press, from the Apply Gateway's own codes
+// (NS-553). Never proof either way (ADR-0059, ADR-0088): a form can leave after the watching ends,
+// and a success still needs the receipt or its email. So each line ends with the same caution.
+const CHECK_FIRST = "not proof: look for a receipt or email before applying again";
+const ASHBY_ANSWERS: Record<string, string> = {
+  application_blocked: "Ashby refused the application",
+  graphql_error: "Ashby answered with an error",
+  api_error: "Ashby answered with an error",
+  form_returned: "Ashby sent the form back",
+  success_reported: "Ashby reported success",
+};
+const UNREAD = "Ashby's answer couldn't be read";
+
+function siteAnswer(line: Record<string, unknown>): string | null {
+  const seen =
+    line.msg === "Lever post-click form"
+      ? `Lever: Northstar ${line.posted === true ? "let the form go out" : "didn't see the form go out"}`
+      : line.msg === "Ashby post-click network"
+        ? ashbyAnswer(line)
+        : null;
+  return seen === null ? null : `${seen} (${CHECK_FIRST})`;
+}
+
+function ashbyAnswer(line: Record<string, unknown>): string {
+  const requests = Number(line.submitRequests);
+  if (requests === 0) return "Ashby: Northstar didn't see an application go out";
+  const results = Array.isArray(line.submitResults) ? line.submitResults : [];
+  const answered = Array.isArray(line.submitStatuses) && line.submitStatuses.length > 0;
+  const words =
+    results.length > 0
+      ? [...new Set(results.map((r) => ASHBY_ANSWERS[String(r)] ?? UNREAD))]
+      : [answered ? UNREAD : "Northstar saw no answer from Ashby"];
+  // Equal answers are logged once and one can be missing, so a count can't be matched to them.
+  if (requests > 1) words.push(`${requests} requests went out, and an answer may be missing`);
+  return words.join("; ");
+}
+
 // One output line of a service to the line to print, or null to leave it out. Structured JSON
 // lines are kept only at warn or error, as their message. Their reason is the raw error message,
 // which a library error can fill with a host, user name or query parameter, so only the setting it
@@ -32,7 +69,9 @@ export function shownLine(service: ServiceName, line: string): string | null {
   if (text.startsWith("{")) {
     const parsed = parseJson(text);
     if (parsed !== null) {
-      if (parsed.level !== "warn" && parsed.level !== "error") return null;
+      const answer = service === "worker" ? siteAnswer(parsed) : null;
+      if (answer !== null) return `[${service}] ${answer}`;
+      if (!isProblem(parsed)) return null;
       const msg = typeof parsed.msg === "string" ? parsed.msg : "a problem";
       const setting =
         typeof parsed.reason === "string" ? SETTING.exec(parsed.reason)?.[0] : undefined;
@@ -80,9 +119,13 @@ export function serviceLines(
     const shown = shownLine(service, line);
     // Only a structured line is a whole problem; a plain one may be part of a longer message.
     const problem = line.startsWith("{") ? parseJson(line) : null;
-    return shown !== null && problem !== null ? once(shown, problem) : shown;
+    // A site's answer is about one send, so the same answer to the next one is never a repeat.
+    return shown !== null && problem !== null && isProblem(problem) ? once(shown, problem) : shown;
   };
 }
+
+const isProblem = (line: Record<string, unknown>): boolean =>
+  line.level === "warn" || line.level === "error";
 
 function parseJson(text: string): Record<string, unknown> | null {
   try {

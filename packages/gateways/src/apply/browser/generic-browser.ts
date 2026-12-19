@@ -1561,6 +1561,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         }
       } finally {
         await posts?.finish();
+        // For a person at the terminal (NS-553): whether the form's one POST left, nothing else.
+        if (hosted && host === LEVER_HOST)
+          console.log(JSON.stringify({ msg: "Lever post-click form", posted }));
       }
       // After submit the page is reported as it is: a challenge, a later form of the application
       // (ADR-0034 item 6, NS-162), read as `open` reads one and opened for the next press, or
