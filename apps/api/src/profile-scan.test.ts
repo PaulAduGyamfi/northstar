@@ -1,11 +1,17 @@
 import { createServer, type Server } from "node:http";
 import type { ProfileFinding, ProfileScanOutcome, ProfileScanSource } from "@northstar/domain";
-import type { Claim, checkEmploymentFacts } from "@northstar/profile";
+import type { Claim, checkEmploymentFacts, ProfileText } from "@northstar/profile";
 import type { ProfileSiteRead } from "@northstar/sources";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import type { GitHubProfileRead } from "./github-profile-read.js";
-import { type LatestScan, profileScanEndpoints } from "./profile-scan.js";
+import {
+  keywordJobs,
+  type LatestScan,
+  MAX_KEYWORD_TEXT,
+  profileScanEndpoints,
+  profileTexts,
+} from "./profile-scan.js";
 
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
@@ -29,6 +35,7 @@ let consistency: { official: OfficialRecord; claims: Claim[] };
 let failConsistency: boolean;
 let failLatest: boolean;
 let latest: LatestScan[];
+let keywordInput: { jobs: string[][]; profiles: ProfileText[] } | null;
 let asked: string[];
 let saved: Saved[];
 let failSave: boolean;
@@ -55,6 +62,7 @@ beforeEach(async () => {
   consistency = { official: [], claims: [] };
   failConsistency = false;
   failLatest = false;
+  keywordInput = { jobs: [], profiles: [] };
   latest = [];
   siteAnswer = {
     ok: true,
@@ -89,6 +97,11 @@ beforeEach(async () => {
           // Standing in for Postgres being down.
           if (failConsistency) throw new Error("connection refused (secret detail)");
           return consistency;
+        },
+        keywordInput: async () => {
+          asked.push("keywords");
+          if (keywordInput === null) throw new Error("connection refused (secret detail)");
+          return keywordInput;
         },
         latest: async () => {
           if (failLatest) throw new Error("connection refused (secret detail)");
@@ -390,5 +403,130 @@ describe("GET /profile/scans", () => {
     expect(
       (await send(server, { method: "GET", path: "/profile/scans", headers: {} })).status,
     ).toBe(401);
+  });
+});
+
+// Synthetic job lines and profile text: Kafka in both jobs, Go in one; the resume says Kafka.
+const JOBS = [
+  ["5+ years with Kafka", "We write Go services. A secret posting line the answer never shows."],
+  ["Experience with Kafka"],
+];
+const RESUME: ProfileText = { profile: "resume", text: "Built Kafka pipelines.", tags: [] };
+
+describe("POST /profile/scan/keywords", () => {
+  it("refuses no session with 401, reading nothing", async () => {
+    expect((await post("/profile/scan/keywords", {}, {})).status).toBe(401);
+    expect(asked).toEqual([]);
+  });
+
+  it("stores no_jobs when no job is in the queue band", async () => {
+    keywordInput = { jobs: [], profiles: [RESUME] };
+    const res = await post("/profile/scan/keywords", {});
+    expect(JSON.parse(res.body)).toEqual({ outcome: "no_jobs", findings: [] });
+    expect(saved).toEqual([{ source: "keywords", outcome: "no_jobs", findings: [] }]);
+  });
+
+  it("stores no_profiles when every profile is empty", async () => {
+    keywordInput = { jobs: JOBS, profiles: [{ profile: "linkedin", text: "  ", tags: [" "] }] };
+    const res = await post("/profile/scan/keywords", {});
+    expect(JSON.parse(res.body)).toEqual({ outcome: "no_profiles", findings: [] });
+    expect(saved).toEqual([{ source: "keywords", outcome: "no_profiles", findings: [] }]);
+  });
+
+  it("stores no_keywords when the jobs name no tracked technology", async () => {
+    keywordInput = { jobs: [["Great communication", "A fast pace"]], profiles: [RESUME] };
+    const res = await post("/profile/scan/keywords", {});
+    expect(JSON.parse(res.body)).toEqual({ outcome: "no_keywords", findings: [] });
+    expect(saved).toEqual([{ source: "keywords", outcome: "no_keywords", findings: [] }]);
+  });
+
+  it("finds each target technology a profile never names, and never answers job text", async () => {
+    keywordInput = {
+      jobs: JOBS,
+      profiles: [RESUME, { profile: "site", text: "", tags: [] }],
+    };
+    const res = await post("/profile/scan/keywords", {});
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      {
+        outcome: "ok",
+        findings: [{ code: "missing_keyword", subject: "Go", profile: "resume" }],
+      },
+    ]);
+    expect(res.body).not.toContain("secret posting line");
+  });
+
+  it("answers 503 without the store's error when the inputs can't be read", async () => {
+    keywordInput = null;
+    const res = await post("/profile/scan/keywords", {});
+    expect(res.status).toBe(503);
+    expect(res.body).not.toContain("secret detail");
+    expect(saved).toEqual([]);
+  });
+});
+
+describe("keywordJobs (NS-530 slice 6d)", () => {
+  const queue = (id: string) => ({ id, status: "ready", fit: { band: "queue" } });
+  const open = (id: string) => ({ id, requirements: [`needs ${id}`], description: `about ${id}` });
+
+  it("keeps ready queue-band jobs in the list's order, as requirements and description", () => {
+    expect(
+      keywordJobs(
+        [queue("b"), { id: "x", status: "ready", fit: { band: "suggest" } }, queue("a")],
+        [open("a"), open("b"), open("x")],
+        50,
+      ),
+    ).toEqual([
+      ["needs b", "about b"],
+      ["needs a", "about a"],
+    ]);
+  });
+
+  it("drops a draft, an unscored job and a closed posting before the cap", () => {
+    expect(
+      keywordJobs(
+        [
+          queue("closed"),
+          { id: "draft", status: "draft", fit: { band: "queue" } },
+          { id: "unscored", status: "ready", fit: null },
+          queue("a"),
+          queue("b"),
+        ],
+        [open("draft"), open("unscored"), open("a"), open("b")],
+        1,
+      ),
+    ).toEqual([["needs a", "about a"]]);
+  });
+
+  it("cuts a long description before matching", () => {
+    const long = { id: "a", requirements: [], description: "x".repeat(MAX_KEYWORD_TEXT + 10) };
+    expect(keywordJobs([queue("a")], [long], 50)[0]?.[0]?.length).toBe(MAX_KEYWORD_TEXT);
+  });
+});
+
+describe("profileTexts (NS-530 slice 6d)", () => {
+  const atoms = [{ what: "Built Kafka pipelines", how: ["Go"] }];
+
+  it("gives each profile its own lines and its own skills as tags", () => {
+    expect(
+      profileTexts({
+        resume: { atoms, skills: ["Postgres"] },
+        linkedin: { atoms: [], skills: ["Rust"] },
+        site: { atoms: [], skills: [] },
+      }),
+    ).toEqual([
+      { profile: "resume", text: "Built Kafka pipelines\nGo", tags: ["Postgres"] },
+      { profile: "linkedin", text: "", tags: ["Rust"] },
+      { profile: "site", text: "", tags: [] },
+    ]);
+  });
+
+  it("leaves the resume out before any resume import", () => {
+    const texts = profileTexts({
+      resume: null,
+      linkedin: { atoms, skills: [] },
+      site: { atoms: [], skills: [] },
+    });
+    expect(texts.map((p) => p.profile)).toEqual(["linkedin", "site"]);
   });
 });

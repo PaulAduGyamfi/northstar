@@ -164,6 +164,7 @@ import {
   readSnapshotJobs,
   readSourceAtoms,
   readSourceRoles,
+  readSourceSkills,
   readStepStartedAt,
   readStoredFile,
   readStories,
@@ -420,7 +421,12 @@ import { plainEmailEndpoints } from "./plain-email.js";
 import { createPrefillGrants, type PrefillPorts, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
-import { profileScanEndpoints } from "./profile-scan.js";
+import {
+  keywordJobs,
+  MAX_KEYWORD_JOBS,
+  profileScanEndpoints,
+  profileTexts,
+} from "./profile-scan.js";
 import { publicCardEndpoints } from "./public-card.js";
 import { pushEndpoints } from "./push.js";
 import { createReadMarks } from "./read-marks.js";
@@ -1389,6 +1395,37 @@ try {
         )
       ).flat();
       return { official, claims };
+    },
+    keywordInput: async () => {
+      const id = await candidateId();
+      const [
+        listed,
+        open,
+        resume,
+        resumeSkills,
+        linkedinAtoms,
+        linkedinSkills,
+        siteAtoms,
+        siteSkills,
+      ] = await Promise.all([
+        listJobs(db, id),
+        readScorableJobs(db, id),
+        readScoringProfile(db, id),
+        readSourceSkills(db, id, "resume"),
+        readSourceAtoms(db, id, "linkedin"),
+        readSourceSkills(db, id, "linkedin"),
+        readSourceAtoms(db, id, "site"),
+        readSourceSkills(db, id, "site"),
+      ]);
+      return {
+        jobs: keywordJobs(listed, open, MAX_KEYWORD_JOBS),
+        profiles: profileTexts({
+          // The resume's atoms, with its own skills only (readScoringProfile's skills add Growth's).
+          resume: resume ? { atoms: resume.atoms, skills: resumeSkills } : null,
+          linkedin: { atoms: linkedinAtoms, skills: linkedinSkills },
+          site: { atoms: siteAtoms, skills: siteSkills },
+        }),
+      };
     },
     latest: async () => readLatestProfileScans(db, await candidateId()),
     save: async (scan) => {

@@ -82,8 +82,17 @@ Decided in slice 1, before storage fixes the shape:
      `POST /profile/scan/consistency` compares the official record with every stored profile's
      roles (resume, LinkedIn, site imports); with nothing to compare it stores `no_record` or
      `no_profiles`, never an empty `ok`. `GET /profile/scans` lists each source's newest scan.
-   - **6d, keywords.** The keyword scan, which needs a reader for the matched jobs' requirements
-     and the profiles' text.
+   - **6d, keywords.** `POST /profile/scan/keywords` takes the newest 50 ready jobs whose
+     latest score is in the queue band (`listJobs`, `readScorableJobs`: requirements and
+     description) and the stored profiles' own words (the resume's atoms with its skills as
+     tags, the LinkedIn and site imports' atoms; GitHub's text isn't stored). Held in memory for
+     the scan; only `STACK_TERMS` names become subjects. Each profile's tags are the skills it
+     lists itself (`readSourceSkills`), never Growth's course skills, which no profile document
+     shows. LinkedIn's headline and About aren't stored (the export scan drops them), so a term
+     only there still reads as missing. Closed jobs are dropped before the cap, and each
+     description is cut to 20,000 characters. The two job reads load every ready job (fine at
+     Paul's scale); a reader that picks the newest open queue-band ids in SQL can follow. With nothing to compare it stores
+     `no_jobs`, `no_profiles` or `no_keywords`, never an empty `ok`.
    Outcomes come from the fixed `PROFILE_SCAN_OUTCOMES` (`packages/domain`), which
    `saveProfileScan` enforces: each reader adds its refusal codes there.
 7. **Extension.** On the user's click only, the popup reads their own open LinkedIn profile tab
