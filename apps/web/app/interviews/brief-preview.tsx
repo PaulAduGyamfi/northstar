@@ -226,7 +226,7 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
     <div className="preview-actions">
       <button
         type="button"
-        className="secondary"
+        className="primary"
         disabled={busy}
         aria-label={`Show the brief: ${what}`}
         onClick={() => void show()}

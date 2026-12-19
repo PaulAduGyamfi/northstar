@@ -31,6 +31,7 @@ import {
   type DirectionsRead,
   dimensionRow,
   emptyReport,
+  evidenceGuide,
   showDirections,
   sinceLine,
   topDirections,
@@ -84,7 +85,7 @@ function Role({ item }: { item: CareerDirectionView }) {
         title={d.role}
         trigger={
           <>
-            <MotionSurface className={styles.ring}>
+            <MotionSurface className={styles.ring} role="img" aria-label={d.coverage}>
               <svg viewBox="0 0 48 48" aria-hidden="true">
                 <title>Requirements met</title>
                 <circle cx="24" cy="24" r="21" />
@@ -275,7 +276,7 @@ export default async function CareerDnaPage() {
                 <p>{NO_DIRECTIONS}</p>
               ) : (
                 <>
-                  <p>Job requirements you meet</p>
+                  <p>Percent of job requirements met</p>
                   <ul className={styles.roles}>
                     {topDirections(where.list).map((item) => (
                       <Role key={item.rank} item={item} />
@@ -370,15 +371,7 @@ export default async function CareerDnaPage() {
               </>
             )}
           </section>
-          <section className={`${styles.panel} ${styles.growth}`} aria-labelledby="from-github">
-            <h2 id="from-github">GitHub projects</h2>
-            {github.kind === "ok" ? (
-              <GitHubProjects projects={github.body.projects} />
-            ) : (
-              <Unreadable what="Your GitHub projects" unreachable={github.kind === "unreachable"} />
-            )}
-          </section>
-          <section className={`${styles.panel} ${styles.growth}`} aria-labelledby="from-grow">
+          <section className={styles.panel} aria-labelledby="from-grow">
             <div className={styles.growthHeader}>
               <div>
                 <h2 id="from-grow">Growth progress</h2>
@@ -507,11 +500,19 @@ export default async function CareerDnaPage() {
               </div>
             ) : null}
           </section>
+          <section className={styles.panel} aria-labelledby="from-github">
+            <h2 id="from-github">GitHub projects</h2>
+            {github.kind === "ok" ? (
+              <GitHubProjects projects={github.body.projects} />
+            ) : (
+              <Unreadable what="Your GitHub projects" unreachable={github.kind === "unreachable"} />
+            )}
+          </section>
 
           {report && report.dimensions.length > 0 && (
             <section className={`${styles.panel} ${styles.evidence}`} aria-labelledby="dimensions">
               <h2 id="dimensions">Strength breakdown</h2>
-              <p>Examples come from your resume, stories, and growth plan.</p>
+              <p>{evidenceGuide(report.dimensions)}</p>
               <table className={`stack-table ${styles.strengths}`} aria-labelledby="dimensions">
                 <thead>
                   <tr>
