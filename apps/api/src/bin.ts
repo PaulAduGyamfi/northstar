@@ -141,6 +141,7 @@ import {
   readOpenJobs,
   readOpenStatusProposals,
   readOriginalOnly,
+  readOutreachCompanies,
   readOutreachDraft,
   readOutreachDraftInput,
   readOutreachOutcomes,
@@ -284,6 +285,7 @@ import {
   runBackfillWith,
   runTelemetry,
   telemetryWindow,
+  withOutreachChannel,
 } from "@northstar/funnel";
 import {
   finishGoogleConnect,
@@ -886,14 +888,23 @@ try {
     read: async () => {
       const owner = await candidateId();
       const now = new Date();
-      const [messages, manual, facts, baselines] = await Promise.all([
+      const [messages, manual, facts, baselines, outreachCompanies] = await Promise.all([
         readFunnelMessages(db, owner),
         readManualRows(db, owner),
         latestFactsCheck(db, owner),
         readBaselines(),
+        // NS-538 slice 4c-2: records of an application Paul reached out about count as
+        // `outreach` in the channel table.
+        readOutreachCompanies(db, owner),
       ]);
       const { records } = mergeRecords(gmailRecords(messages, now), manual);
-      return buildDiagnostics(records, baselines, facts, now);
+      return buildDiagnostics(
+        records,
+        baselines,
+        facts,
+        now,
+        withOutreachChannel(records, outreachCompanies),
+      );
     },
   });
   // Run telemetry (NS-546, ADR-0087): the session's candidate's own submission ledger, read now.

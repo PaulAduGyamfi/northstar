@@ -84,8 +84,15 @@ diagnostics.
    Built in 4c-1: outcomes (OUT-007). Paul records that a person replied, referred him or
    introduced him (`POST /outreach/outcome`): one `outreach.outcome` event by `user` on the
    application, once per person and outcome, ids, the outcome and the role only, so it shows on
-   the timeline. No table, no migration. 4c-2: the `outreach` channel in search diagnostics. 4c-3:
-   one follow-up per person, stopped by a reply from the company's own domain (migration 0194).
+   the timeline. No table, no migration.
+   Built in 4c-2: the `outreach` channel in search diagnostics. `readOutreachCompanies` gives the
+   applications where a note went into Gmail drafts or an outcome was recorded, and
+   `withOutreachChannel` (packages/funnel) counts a record matching one (same company, same role
+   or none, within 14 days, as `mergeRecords` matches) with no channel as `outreach`; the
+   tracker's or Gmail's channel wins. Only the channel table counts it: the cold-apply check
+   reads the records untagged, since tagging only outreach would bias its share.
+   4c-3: one follow-up per person, stopped by a reply from the company's own domain (migration
+   0194).
    Originally: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
 

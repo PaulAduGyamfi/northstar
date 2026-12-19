@@ -1092,7 +1092,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   keyed `outreach.outcome:<target>:<outcome>`, under the candidate's lock, the candidate's own
   target only), its payload the application and target ids, the outcome and the role, its reason
   fixed words; `readOutreachOutcomes` lists them for the page. Forget leaves these events: they
-  name no one. Notes use the reply
+  name no one. `readOutreachCompanies` (`outreach-companies-read.ts`, slice 4c-2, read-only) gives
+  each application Paul reached out about (its company, job title and start), for search
+  diagnostics' `outreach` channel: one with a person whose note has a Gmail draft record, or with a
+  recorded `outreach.outcome`. Forget removes it. The names stay in the API; never in an event,
+  span or log. Notes use the reply
   writer's ledger tables, keyed by the decision, through
   `outreach-ledger.ts`: `claimOutreachDraft` answers `unknown` (taking no claim) while any lapsed
   attempt is in doubt, that is neither marked `outreach.draft_not_written` (`markNothingWritten`,
