@@ -43,7 +43,6 @@ it("reveals both marks together in employer order and respects reduced motion", 
     page.setDefaultTimeout(5000);
     // Freeze the entrance so the assertions don't depend on the speed of the runner.
     await page.setContent(`<!doctype html><style>
-      :root { --ease-out: ease-out; }
       main { width: 1000px; }
       rect { animation-play-state: paused !important; }
     </style><main></main>`);
@@ -62,9 +61,14 @@ it("reveals both marks together in employer order and respects reduced motion", 
         const animation = rect.getAnimations()[0];
         const delay = animation?.effect?.getTiming().delay;
         if (!animation || delay === undefined) throw Error("Missing bar entrance");
-        animation.currentTime = delay + 100;
+        animation.currentTime = delay + 200;
+        const early = Number(getComputedStyle(rect).opacity);
+        animation.currentTime = delay + 500;
+        const later = Number(getComputedStyle(rect).opacity);
         return {
           delay,
+          early,
+          later,
           clip: getComputedStyle(rect).clipPath,
           width: rect.getBoundingClientRect().width,
         };
@@ -74,6 +78,10 @@ it("reveals both marks together in employer order and respects reduced motion", 
       Array.from({ length: 20 }, (_, i) => Math.floor(i / 2) * 40),
     );
     expect(timing.every((t) => t.width === 20 && t.clip.includes("fill-box"))).toBe(true);
+    // Leave room for a gradual entrance before accelerating through the middle.
+    expect(
+      timing.every(({ early, later }) => early > 0 && early < 0.35 && later > 0.65 && later < 1),
+    ).toBe(true);
     expect(timing[0]?.clip).not.toBe(timing[1]?.clip);
     await page.emulateMedia({ reducedMotion: "reduce" });
     expect(
