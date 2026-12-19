@@ -57,6 +57,11 @@ diagnostics.
    caps counted under the candidate's lock, opt-out, ADR-0085.
 3. **Gmail Drafts**: a new-thread envelope, the approved-outreach reader, the writer's second kind,
    the worker's `gmail_drafts` pass; `outreach_send` no longer listed as unbuilt.
+   Built: `writeOutreachDraft` (`packages/gateways/src/mail/outreach.ts`), `readApprovedOutreach`,
+   the drafts pass (`runDrafts`, CLI and worker) writing replies and notes on one consent. A claim
+   whose outcome is unknown writes nothing and becomes a `draft_outcome_unknown` letter: a new
+   thread can't be searched for its marked draft without reading Paul's mail. Stuck work still
+   words a note's letter as a reply; slice 4 can give notes their own words.
 4. **App and outcomes**: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
 

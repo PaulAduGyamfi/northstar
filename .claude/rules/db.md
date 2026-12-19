@@ -1071,6 +1071,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `forgetNetwork` for targets made from a forgotten person) deletes the target and its notes.
   Addresses, names and bodies never go in an event, span or log: `outreach.*` events carry ids,
   roles, statuses and counts only.
+  `readApprovedOutreach` (`outreach-approved-read.ts`, slice 3) is the drafts pass's read-only list:
+  `readApprovedReplies`' rule, only Paul's own decisions, never a note to an opted-out address, ids
+  only, at most 50. Notes share the reply writer's ledger (`claimDraft`, `recordDraft`, keyed by the
+  decision); `dbOutreachLedger` records `outreach.draft_created` with its own fixed-word reason.
 - Migration 0186 (NS-515) stores a job-data provider's postings: `job_source.provider` and
   `provider_posting_id` (both or neither, only with method `provider`; one source per candidate,
   provider and posting id) and append-only `provider_posting_removal` (one row per posting and

@@ -147,7 +147,8 @@ export const KINDS: Record<string, KindWords> = {
     },
   },
   // NS-281 slice 1: an approved reply `funnel drafts` couldn't write as a Gmail draft. Nothing was
-  // sent, and a draft already written is never written twice (one per approval).
+  // sent, and a draft already written is never written twice (one per approval). Since NS-538 an
+  // approved outreach note's letter has this kind too (its words still say "reply").
   "mail.draft_write": {
     what: "Putting an approved reply in your Gmail drafts",
     next: {
@@ -350,6 +351,8 @@ const REASONS: Record<string, string> = {
   draft_not_found: "its stored reply wasn't found",
   draft_changed: "its stored reply changed after you approved it",
   draft_conflict: "Northstar already made a different draft of this reply",
+  // NS-538: a note's earlier write may have made its draft; look in Gmail's Drafts.
+  draft_outcome_unknown: "Northstar can't tell if the draft was made, so look in your Gmail drafts",
   read_failed: "Gmail wouldn't give the email",
   step_failed: "linking it to your applications failed",
   classify_failed: "sorting it failed",

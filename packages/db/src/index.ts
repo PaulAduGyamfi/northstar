@@ -854,6 +854,12 @@ export {
   readOrigin,
   type StageCounts,
 } from "./origin-write.js";
+// The approved outreach notes not yet written as Gmail drafts (NS-538).
+export {
+  APPROVED_OUTREACH_LIMIT,
+  type ApprovedOutreach,
+  readApprovedOutreach,
+} from "./outreach-approved-read.js";
 // The people Paul picks to write to, and the notes filed for them (NS-538, ADR-0085).
 export {
   addOutreachTarget,
@@ -1170,6 +1176,7 @@ export {
   DraftClaimsExhausted,
   DraftRecordConflict,
   dbMailLedger,
+  dbOutreachLedger,
   MAX_CLAIM_ROUNDS,
   MAX_DRAFT_CLAIMS,
   recordDraft,

@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { lookup, Resolver } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import {
-  type ApprovedReply,
   acquireCall,
   bankApprovedAnswer,
   countJobDataRequests,
@@ -91,7 +90,7 @@ import {
   PROFILE_SEND_SWITCH,
 } from "@northstar/domain";
 import {
-  draftWriterPorts,
+  type ApprovedDraft,
   loadInboxSteps,
   type PrepConfig,
   planPrep,
@@ -100,6 +99,7 @@ import {
   runInboxWith,
   runInterviewsWith,
   storedDraftsDeps,
+  storedDraftWriter,
   storedPrepPorts,
   storedPrepWriteDeps,
   writePrep,
@@ -127,6 +127,7 @@ import {
   storedComposeAccess,
   submitApplication,
   sweepStaleClaims,
+  writeOutreachDraft,
   writePrepPlan,
   writeReplyDraft,
 } from "@northstar/gateways";
@@ -1509,8 +1510,9 @@ export function googleWritesPorts(
   db: Db,
   writes: WorkerConfig["googleReads"],
   beat: () => void,
-  // The approved replies to write; a test passes a stand-in so it needs no stored approval.
-  approvedReplies?: () => Promise<readonly ApprovedReply[]>,
+  // The approved replies and notes to write; a test passes a stand-in so it needs no stored
+  // approval.
+  approvedReplies?: () => Promise<readonly ApprovedDraft[]>,
 ): GoogleWritesPorts {
   const guardFor = (candidateId: CandidateId): CallGuard => ({
     isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
@@ -1580,14 +1582,10 @@ export function googleWritesPorts(
           consent: async () => {
             const got = await tokenFrom((ports) => storedComposeAccess(ports, candidateId));
             if (got.kind !== "ok") return notReady(got.kind);
-            const ports = draftWriterPorts(db, guard);
-            return (reply, round) =>
-              writeReplyDraft(ports, got.access, {
-                candidateId,
-                decisionId: reply.decisionId,
-                requestId: reply.requestId,
-                round,
-              });
+            return storedDraftWriter(db, guard, candidateId, got.access, {
+              writeReplyDraft,
+              writeOutreachDraft,
+            });
           },
         });
         rethrow();

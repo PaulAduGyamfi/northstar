@@ -41,7 +41,12 @@ export {
   type TrackerProblem,
 } from "./csv.js";
 export { buildDiagnostics, type Diagnostics, readBaselines } from "./diagnostics.js";
-export { type DraftsRunDeps, type DraftsRunReport, runDrafts } from "./drafts.js";
+export {
+  type ApprovedDraft,
+  type DraftsRunDeps,
+  type DraftsRunReport,
+  runDrafts,
+} from "./drafts.js";
 export {
   type Basis,
   COLD_SHARE,
@@ -84,7 +89,9 @@ export {
 } from "./report.js";
 export {
   draftWriterPorts,
+  outreachWriterPorts,
   prepWriterPorts,
   storedDraftsDeps,
+  storedDraftWriter,
   storedPrepWriteDeps,
 } from "./write-ports.js";

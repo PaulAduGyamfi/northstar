@@ -48,9 +48,9 @@ import { calendarBusyIntervals, runPrep } from "./prep.js";
 import { storedPrepPorts } from "./prep-ports.js";
 import { Baselines } from "./report.js";
 import {
-  draftWriterPorts,
   prepWriterPorts,
   storedDraftsDeps,
+  storedDraftWriter,
   storedPrepWriteDeps,
 } from "./write-ports.js";
 
@@ -223,7 +223,8 @@ try {
         consent: async () => {
           // Loaded only when an approved reply is waiting, so other funnel commands never load
           // the Mail Gateway's writer.
-          const { authorizeCompose, writeReplyDraft } = await import("@northstar/gateways");
+          const gateways = await import("@northstar/gateways");
+          const { authorizeCompose } = gateways;
           // ADR-0025: gmail.compose only, on this run; the token lives in this closure until the
           // process ends and is never stored (#400). It can create drafts, never send them.
           const access = await authorizeCompose({
@@ -237,14 +238,7 @@ try {
               openInBrowser(url);
             },
           });
-          const ports = draftWriterPorts(db, guard);
-          return (reply, round) =>
-            writeReplyDraft(ports, access, {
-              candidateId,
-              decisionId: reply.decisionId,
-              requestId: reply.requestId,
-              round,
-            });
+          return storedDraftWriter(db, guard, candidateId, access, gateways);
         },
       }),
     runInbox: async () => {

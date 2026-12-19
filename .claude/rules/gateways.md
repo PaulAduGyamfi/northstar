@@ -25,6 +25,12 @@ For the same reason no `src/mail/` function takes a `fetch`-shaped port, and no 
 replaces the global `fetch` (the boundary test). That stops the API handing out the token; it is
 not process isolation, so review any new code that touches the global `fetch`.
 Never add `include_granted_scopes` or a second scope.
+Since NS-538 (ADR-0085) `writeOutreachDraft` (`src/mail/outreach.ts`) writes an approved outreach
+note as a draft in a new thread: `drafts.create` with `raw` alone, the only new request the
+allowlist takes. It makes `writeReplyDraft`'s checks in the same order, also refuses a decision
+that isn't Paul's own (`NotByPaul`) and answers to the `outreach_send` switch. A claim with an
+unknown outcome writes nothing (`OutcomeUnknown`): a new thread has no thread to search for the
+marked draft, so never create a second one or search Paul's mail for it. It never sends.
 The Calendar Gateway's writer (NS-241 slice 3, ADR-0031) is `src/calendar/`, built the same way:
 its token `CalendarWriteAccess` comes only from `authorizeCalendarWrite` (`calendar.app.created`
 alone, PKCE, no refresh token, a wider grant refused), only `requests.ts` reads it back

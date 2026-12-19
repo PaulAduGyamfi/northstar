@@ -1,0 +1,233 @@
+import type { VerifyError } from "@northstar/db";
+import {
+  err,
+  type OutreachPackage,
+  ok,
+  outreachContentSha256,
+  outreachSubject,
+} from "@northstar/domain";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { OUTREACH_SUBSYSTEM, type OutreachMailPorts, writeOutreachDraft } from "./outreach.js";
+import {
+  CANDIDATE,
+  composeAccess,
+  created,
+  DECISION,
+  fakeGmail,
+  fakeLedger,
+  REQUEST,
+} from "./test/fixtures.js";
+
+// Synthetic notes only (example.com, invented people).
+const TARGET = "33333333-3333-4333-8333-333333333333";
+const NOTE: OutreachPackage = {
+  targetId: TARGET,
+  to: "dana.reyes@example.com",
+  subject: "Platform engineer role at Example Co",
+  body: "Hi Dana, I applied for the platform engineer role. Would you share how the team works?",
+  cites: ["atom-1"],
+};
+
+const stored = (pkg: OutreachPackage = NOTE, contentSha256 = outreachContentSha256(pkg)) => ({
+  ...pkg,
+  contentSha256,
+  emailStatus: "verified" as const,
+  firstName: "Dana",
+  lastName: "Reyes",
+});
+
+type Options = {
+  fetch: typeof globalThis.fetch;
+  note?: ReturnType<typeof stored> | null;
+  refusal?: VerifyError;
+  decidedBy?: "user" | "policy";
+  off?: string;
+  ledger?: ReturnType<typeof fakeLedger>;
+};
+
+function ports(o: Options) {
+  const verified: unknown[] = [];
+  const ledger = o.ledger ?? fakeLedger();
+  const p: OutreachMailPorts = {
+    readOutreachDraft: async () => (o.note === undefined ? stored() : o.note),
+    verifyApproval: async (input) => {
+      verified.push(input);
+      if (o.refusal) return err(o.refusal);
+      return ok({
+        decisionId: DECISION,
+        requestId: REQUEST,
+        decidedBy: o.decidedBy ?? "user",
+        effectiveAt: new Date(0),
+      });
+    },
+    claimDraft: ledger.claimDraft,
+    recordDraft: ledger.recordDraft,
+    guard: () => ({
+      isOn: async (subsystem) => subsystem !== o.off,
+      acquire: async () => ({ allowed: true, probe: false }),
+      report: async () => {},
+    }),
+  };
+  vi.stubGlobal("fetch", o.fetch);
+  return { ports: p, verified, ledger };
+}
+
+const input = { candidateId: CANDIDATE, decisionId: DECISION, requestId: REQUEST };
+
+function sentMessage(body: string | undefined): { message: Record<string, string>; text: string } {
+  const message = (JSON.parse(body ?? "{}") as { message: Record<string, string> }).message;
+  return { message, text: Buffer.from(message.raw ?? "", "base64url").toString("utf8") };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("writeOutreachDraft (NS-538, ADR-0085)", () => {
+  it("creates one draft in a new thread with the approved address, subject, body and marker", async () => {
+    const gmail = fakeGmail(() => created("18c2f0a1b2c3d4aa"));
+    const { ports: p, ledger } = ports({ fetch: gmail.fetch });
+    const result = await writeOutreachDraft(p, composeAccess(), input);
+    expect(result).toEqual({
+      ok: true,
+      value: { kind: "created", draftMessageId: "18c2f0a1b2c3d4aa" },
+    });
+    expect(gmail.calls.map((c) => [c.method, c.url])).toEqual([
+      ["POST", "https://gmail.googleapis.com/gmail/v1/users/me/drafts"],
+    ]);
+    const { message, text } = sentMessage(gmail.calls[0]?.body);
+    expect(Object.keys(message)).toEqual(["raw"]);
+    const [head, body] = text.split("\r\n\r\n");
+    expect(head?.split("\r\n")).toEqual([
+      "To: dana.reyes@example.com",
+      "Subject: Platform engineer role at Example Co",
+      `X-Northstar-Approval: ${DECISION}`,
+      "MIME-Version: 1.0",
+      "Content-Type: text/plain; charset=UTF-8",
+      "Content-Transfer-Encoding: base64",
+    ]);
+    expect(Buffer.from(body?.replace(/\r\n/g, "") ?? "", "base64").toString("utf8")).toBe(
+      NOTE.body,
+    );
+    expect(ledger.rows.get(DECISION)).toBe("18c2f0a1b2c3d4aa");
+  });
+
+  it("asks the Gate for this exact note: kind outreach, the target's subject and the note's hash", async () => {
+    const gmail = fakeGmail(() => created());
+    const { ports: p, verified } = ports({ fetch: gmail.fetch });
+    await writeOutreachDraft(p, composeAccess(), input);
+    expect(verified).toEqual([
+      {
+        candidateId: CANDIDATE,
+        decisionId: DECISION,
+        kind: "outreach",
+        subject: outreachSubject(TARGET),
+        contentSha256: outreachContentSha256(NOTE),
+      },
+    ]);
+  });
+
+  it("writing the same approval twice makes one draft", async () => {
+    const gmail = fakeGmail(() => created("18c2f0a1b2c3d4aa"));
+    const ledger = fakeLedger();
+    const first = ports({ fetch: gmail.fetch, ledger });
+    await writeOutreachDraft(first.ports, composeAccess(), input);
+    const second = await writeOutreachDraft(first.ports, composeAccess(), input);
+    expect([second, gmail.calls.length]).toEqual([
+      { ok: true, value: { kind: "already_created", draftMessageId: "18c2f0a1b2c3d4aa" } },
+      1,
+    ]);
+  });
+
+  it("refuses a note it can't read (none stored, or the person opted out) and calls nothing", async () => {
+    const gmail = fakeGmail(() => created());
+    const { ports: p, verified } = ports({ fetch: gmail.fetch, note: null });
+    expect([await writeOutreachDraft(p, composeAccess(), input), verified, gmail.calls]).toEqual([
+      { ok: false, error: { kind: "NotFound" } },
+      [],
+      [],
+    ]);
+  });
+
+  it("refuses a stored note that no longer hashes to its stored hash, before the Gate", async () => {
+    const gmail = fakeGmail(() => created());
+    const tampered = stored(
+      { ...NOTE, to: "someone.else@example.com" },
+      outreachContentSha256(NOTE),
+    );
+    const { ports: p, verified } = ports({ fetch: gmail.fetch, note: tampered });
+    expect([await writeOutreachDraft(p, composeAccess(), input), verified, gmail.calls]).toEqual([
+      { ok: false, error: { kind: "ContentMismatch" } },
+      [],
+      [],
+    ]);
+  });
+
+  it.each([
+    "NotFound",
+    "Rejected",
+    "Undone",
+    "SubjectMismatch",
+    "ContentChanged",
+    "Withdrawn",
+  ] as const)(
+    "sends nothing to Gmail and claims nothing when the Gate answers %s",
+    async (refusal) => {
+      const gmail = fakeGmail(() => created());
+      const { ports: p, ledger } = ports({ fetch: gmail.fetch, refusal: { kind: refusal } });
+      expect([
+        await writeOutreachDraft(p, composeAccess(), input),
+        gmail.calls,
+        ledger.rows.size,
+      ]).toEqual([{ ok: false, error: { kind: "NotApproved", reason: refusal } }, [], 0]);
+    },
+  );
+
+  it("refuses an approval that isn't Paul's own decision", async () => {
+    const gmail = fakeGmail(() => created());
+    const { ports: p, ledger } = ports({ fetch: gmail.fetch, decidedBy: "policy" });
+    expect([
+      await writeOutreachDraft(p, composeAccess(), input),
+      gmail.calls,
+      ledger.rows.size,
+    ]).toEqual([{ ok: false, error: { kind: "NotApproved", reason: "NotByPaul" } }, [], 0]);
+  });
+
+  it.each(["gmail_drafts", OUTREACH_SUBSYSTEM])(
+    "holds the note back and claims nothing while %s is paused",
+    async (off) => {
+      const gmail = fakeGmail(() => created());
+      const { ports: p, ledger } = ports({ fetch: gmail.fetch, off });
+      expect([
+        await writeOutreachDraft(p, composeAccess(), input),
+        gmail.calls,
+        ledger.rows.size,
+      ]).toEqual([
+        { ok: false, error: { kind: "HeldBack", by: "kill_switch", what: off, retryAt: null } },
+        [],
+        0,
+      ]);
+    },
+  );
+
+  it("writes nothing after an earlier run's unknown outcome, so a second draft can't appear", async () => {
+    const gmail = fakeGmail(() => created());
+    const ledger = fakeLedger();
+    ledger.rows.set(DECISION, null);
+    const { ports: p } = ports({ fetch: gmail.fetch, ledger });
+    expect([await writeOutreachDraft(p, composeAccess(), input), gmail.calls]).toEqual([
+      { ok: false, error: { kind: "OutcomeUnknown" } },
+      [],
+    ]);
+  });
+
+  it("returns needs_human (scope_missing) and calls nothing when the grant lacks gmail.compose", async () => {
+    const gmail = fakeGmail(() => created());
+    const { ports: p } = ports({ fetch: gmail.fetch });
+    const readonly = composeAccess(["https://www.googleapis.com/auth/gmail.readonly"]);
+    expect([await writeOutreachDraft(p, readonly, input), gmail.calls]).toEqual([
+      { ok: true, value: { kind: "needs_human", reason: "scope_missing" } },
+      [],
+    ]);
+  });
+});

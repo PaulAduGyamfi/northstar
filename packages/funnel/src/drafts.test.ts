@@ -1,8 +1,8 @@
-import type { ApprovedReply } from "@northstar/db";
 import { err, ok, type Result } from "@northstar/domain";
-import type { DraftRefusal, DraftWritten } from "@northstar/gateways";
+import type { DraftWritten, OutreachRefusal } from "@northstar/gateways";
 import { describe, expect, it } from "vitest";
 import {
+  type ApprovedDraft,
   type DraftLetterReason,
   type DraftsRunDeps,
   type DraftsRunReport,
@@ -14,12 +14,20 @@ import type { LetterRow } from "./inbox.js";
 
 // `funnel drafts` (NS-281 slice 1) on fakes: no database, Google or Gmail. Invented ids only.
 
-const reply = (n: number): ApprovedReply => ({
+const reply = (n: number): ApprovedDraft => ({
+  kind: "reply",
   requestId: `00000000-0000-4000-8000-00000000000${n}`,
   decisionId: `10000000-0000-4000-8000-00000000000${n}`,
 });
 
-type Answer = Result<DraftWritten, DraftRefusal> | Error;
+// An approved outreach note (NS-538): the same ids, its own kind.
+const note = (n: number): ApprovedDraft => ({
+  kind: "outreach",
+  requestId: `20000000-0000-4000-8000-00000000000${n}`,
+  decisionId: `30000000-0000-4000-8000-00000000000${n}`,
+});
+
+type Answer = Result<DraftWritten, OutreachRefusal> | Error;
 
 class DraftWriteError extends Error {
   override name = "DraftWriteError";
@@ -30,12 +38,13 @@ class DraftWriteError extends Error {
 const named = (name: string) => Object.assign(new Error("x"), { name });
 
 function harness(
-  approved: ApprovedReply[],
+  approved: ApprovedDraft[],
   answers: Record<string, Answer> = {},
   letterRows: LetterRow[] = [],
 ) {
   const letters: { decisionId: string; reason: DraftLetterReason; key: string }[] = [];
   const written: string[] = [];
+  const kinds: string[] = [];
   const rounds: number[] = [];
   let consents = 0;
   const deps: DraftsRunDeps = {
@@ -49,6 +58,7 @@ function harness(
       consents++;
       return async (r, round) => {
         written.push(r.decisionId);
+        kinds.push(r.kind);
         rounds.push(round);
         const answer = answers[r.decisionId] ?? ok({ kind: "created", draftMessageId: "18c0ffee" });
         if (answer instanceof Error) throw answer;
@@ -56,7 +66,7 @@ function harness(
       };
     },
   };
-  return { deps, letters, written, rounds, consents: () => consents };
+  return { deps, letters, written, kinds, rounds, consents: () => consents };
 }
 
 describe("runDrafts", () => {
@@ -219,9 +229,31 @@ describe("runDrafts", () => {
   });
 });
 
+describe("runDrafts with outreach notes (NS-538)", () => {
+  it("writes approved replies and notes on one consent, handing each its own kind", async () => {
+    const h = harness([reply(1), note(1)]);
+    const report = await runDrafts(h.deps);
+    expect([h.consents(), h.kinds, report.written]).toEqual([1, ["reply", "outreach"], 2]);
+  });
+
+  it("letters a note whose earlier write has an unknown outcome, and writes nothing for it", async () => {
+    const h = harness([note(1)], { [note(1).decisionId]: err({ kind: "OutcomeUnknown" }) });
+    const report = await runDrafts(h.deps);
+    expect([h.letters.map((l) => l.reason), report.written, report.stuck]).toEqual([
+      ["draft_outcome_unknown"],
+      0,
+      1,
+    ]);
+  });
+});
+
 describe("lasting", () => {
   it("treats a decision for another request as an approval that no longer stands", () => {
     expect(lasting({ kind: "NotApproved", reason: "RequestMismatch" })).toBe("approval_not_valid");
+  });
+
+  it("treats a note not approved by Paul himself as an approval that no longer stands", () => {
+    expect(lasting({ kind: "NotApproved", reason: "NotByPaul" })).toBe("approval_not_valid");
   });
 });
 

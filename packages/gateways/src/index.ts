@@ -197,6 +197,14 @@ export {
   type WriteDraftInput,
   writeReplyDraft,
 } from "./mail/gateway.js";
+// The outreach note writer (NS-538, ADR-0085): an approved note as a new-thread Gmail draft.
+export {
+  OUTREACH_SUBSYSTEM,
+  type OutreachMailPorts,
+  type OutreachRefusal,
+  type WriteOutreachInput,
+  writeOutreachDraft,
+} from "./mail/outreach.js";
 export { type StoredComposeAccess, storedComposeAccess } from "./mail/stored.js";
 // The web push sender (NS-193, ADR-0032): pushes fixed words to Paul's own browsers, behind the
 // endpoint allowlist, the `push` kill switch and breaker. A push never acts on anything.
