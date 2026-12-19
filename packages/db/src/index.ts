@@ -737,6 +737,7 @@ export {
   type SetKillSwitchResult,
   setKillSwitch,
 } from "./kill-switch-write.js";
+export { changeLearning, type EvidenceChange, learningHistory } from "./learning-history.js";
 export {
   alertCoverage,
   alertReceipts,

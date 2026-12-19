@@ -358,3 +358,6 @@ CI also runs repository scans, boundary and parity tests, replay evaluations and
 ### Cross-industry evidence
 
 [ADR-0095](docs/adr/0095-unified-growth-evidence.md) describes the shared evidence format. A source proposes skills. You choose which ones count. The format is independent of locked résumé facts and permission to send applications.
+
+Migration 0199 keeps course, credential and project reviews in one local history per candidate.
+A changed item needs review again. Importing an unchanged file preserves earlier decisions.

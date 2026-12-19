@@ -1226,3 +1226,7 @@ Compare recent roles with existing applications before scoring. Offer one clear 
 NS-459: `readRoundPackage` (`round-package-read.ts`, read-only) gives the newest round's stored
 package of either table, only when it parses and hashes to its row's pin. Its one caller is the
 worker's fill-only command, which hands it to the browser only.
+
+NS-581 (ADR-0095). Write growth_evidence_history only through changeLearning.
+Serialize on the owning candidate, select the latest revision per source and external ID,
+and bind each review to its row UUID. A changed import always starts pending.
