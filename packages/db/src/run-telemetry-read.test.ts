@@ -92,20 +92,26 @@ async function attempt(opts: {
   }
 }
 
+// A move to `submitted` as transitionApplication writes it, or (`created`) an application
+// createApplication made already submitted, as Paul's "I applied outside Northstar" does.
 async function submittedEvent(
   owner: { candidateId: CandidateId; applicationId: string },
   via: string,
   at: Date,
+  kind: "moved" | "created" = "moved",
 ): Promise<void> {
   await db.insert(domainEvent).values({
     id: randomUUID(),
     candidateId: owner.candidateId,
     aggregate: `application:${owner.applicationId}`,
-    type: "application.submitted",
+    type: kind === "created" ? "application.created" : "application.submitted",
     actor: "system",
     reason: "Submitted",
     inputsSummary: "",
-    payload: { from: "submitting", to: "submitted", submittedVia: via },
+    payload:
+      kind === "created"
+        ? { to: "submitted", submittedVia: via }
+        : { from: "submitting", to: "submitted", submittedVia: via },
     links: [],
     idempotencyKey: randomUUID(),
     occurredAt: at,
@@ -170,11 +176,40 @@ describe("readRunTelemetryRows", () => {
     ]);
   });
 
-  it("names no ATS for an application Northstar never claimed, and skips one sent before the window", async () => {
-    await submittedEvent({ candidateId, applicationId }, "by_hand", days(6));
+  it("counts an application Paul logged as applied outside Northstar, naming no ATS, and skips one sent before the window", async () => {
+    await submittedEvent({ candidateId, applicationId }, "by_hand", days(6), "created");
     await submittedEvent(other, "auto", days(200));
     expect((await readRunTelemetryRows(db, candidateId, SINCE)).submitted).toEqual([
       { submittedVia: "by_hand", ats: null, at: days(6) },
     ]);
+  });
+
+  it("never counts an application created at another status", async () => {
+    await db.insert(domainEvent).values({
+      id: randomUUID(),
+      candidateId,
+      aggregate: `application:${applicationId}`,
+      type: "application.created",
+      actor: "system",
+      reason: "Queued",
+      inputsSummary: "",
+      payload: { to: "queued" },
+      links: [],
+      idempotencyKey: randomUUID(),
+      occurredAt: days(4),
+    });
+    expect((await readRunTelemetryRows(db, candidateId, SINCE)).submitted).toEqual([]);
+  });
+
+  it("keeps the newest rows and says so when the read reaches its limit", async () => {
+    await attempt({ ats: "lever", status: "submitted", startedAt: days(9) });
+    await attempt({ ats: "ashby", status: "submitted", startedAt: days(2) });
+    const rows = await readRunTelemetryRows(db, candidateId, SINCE, 1);
+    expect([rows.capped, rows.attempts.map((a) => a.ats)]).toEqual([true, ["ashby"]]);
+  });
+
+  it("says nothing was capped when the rows fit", async () => {
+    await attempt({ status: "submitted" });
+    expect((await readRunTelemetryRows(db, candidateId, SINCE, 1)).capped).toBe(false);
   });
 });

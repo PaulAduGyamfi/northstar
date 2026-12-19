@@ -1026,8 +1026,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Run telemetry (NS-546, ADR-0087) has no table: `readRunTelemetryRows` (`run-telemetry-read.ts`,
   read-only, the candidate's own rows) gives the window's finished `apply_submission` attempts but
   status conflicts (ATS, status, reason code, a press flag, the handoff's outcome code, the start
-  time) and each application whose `application.submitted` falls in it (`submittedVia`, its
-  newest attempt's ATS), capped at `MAX_TELEMETRY_ROWS`. Codes, booleans and times only; the rates
+  time) and each application that reached `submitted` in it (an `application.submitted` move, or
+  an `application.created` at `submitted` for Paul's "I applied outside Northstar", as
+  `submissionTimes` reads it; `submittedVia`, its newest attempt's ATS), capped at `MAX_TELEMETRY_ROWS`. Codes, booleans and times only; the rates
   are `runTelemetry`'s (`packages/funnel`), derived on read. Never store them: a snapshot table
   needs a new ADR.
 

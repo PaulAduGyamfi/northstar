@@ -47,6 +47,8 @@ export async function readRunTelemetryRows(
   db: Db,
   candidateId: CandidateId,
   since: Date,
+  // At most this many rows of each kind; tests pass a small one to show the cap.
+  limit: number = MAX_TELEMETRY_ROWS,
 ): Promise<TelemetryRows> {
   return inSpan("db.funnel.telemetry_rows", {}, async (span) => {
     // Finished attempts in the window, but for a status conflict (nothing was attempted). One
@@ -91,7 +93,7 @@ export async function readRunTelemetryRows(
         ),
       )
       .orderBy(desc(applySubmission.startedAt), desc(applySubmission.id))
-      .limit(MAX_TELEMETRY_ROWS + 1);
+      .limit(limit + 1);
 
     // Applications whose move to `submitted` falls in the window, with how they went out.
     const moves = await db
@@ -104,13 +106,16 @@ export async function readRunTelemetryRows(
       .where(
         and(
           eq(domainEvent.candidateId, candidateId),
-          eq(domainEvent.type, "application.submitted"),
+          // Reached `submitted`: a status move, or (Paul's "I applied outside Northstar") an
+          // application created already submitted, as submissionTimes reads it.
+          inArray(domainEvent.type, ["application.submitted", "application.created"]),
+          sql`${domainEvent.payload}->>'to' = 'submitted'`,
           sql`${domainEvent.aggregate} like 'application:%'`,
           gte(domainEvent.occurredAt, since),
         ),
       )
       .orderBy(desc(domainEvent.occurredAt), desc(domainEvent.position))
-      .limit(MAX_TELEMETRY_ROWS + 1);
+      .limit(limit + 1);
     // One per application: its newest move (a re-submission after a retry replaces the earlier).
     const newestMove = new Map<string, { via: string | null; at: Date }>();
     for (const m of moves) {
@@ -119,11 +124,16 @@ export async function readRunTelemetryRows(
     }
 
     // Each of those applications' newest attempt's ATS, whatever its status.
-    const ids = [...newestMove.keys()].slice(0, MAX_TELEMETRY_ROWS);
+    const kept = [...newestMove.entries()].slice(0, limit);
+    const ids = kept.map(([id]) => id);
     const atsOf = new Map<string, string>();
     if (ids.length > 0) {
+      // One row per application, its newest attempt: at most as many rows as applications.
       const claims = await db
-        .select({ applicationId: applySubmission.applicationId, ats: applySubmission.ats })
+        .selectDistinctOn([applySubmission.applicationId], {
+          applicationId: applySubmission.applicationId,
+          ats: applySubmission.ats,
+        })
         .from(applySubmission)
         .where(
           and(
@@ -131,19 +141,21 @@ export async function readRunTelemetryRows(
             inArray(applySubmission.applicationId, ids),
           ),
         )
-        .orderBy(desc(applySubmission.startedAt), desc(applySubmission.id));
-      for (const c of claims) if (!atsOf.has(c.applicationId)) atsOf.set(c.applicationId, c.ats);
+        .orderBy(
+          applySubmission.applicationId,
+          desc(applySubmission.startedAt),
+          desc(applySubmission.id),
+        );
+      for (const c of claims) atsOf.set(c.applicationId, c.ats);
     }
 
-    const capped = attempts.length > MAX_TELEMETRY_ROWS || moves.length > MAX_TELEMETRY_ROWS;
-    span.setAttribute(
-      "northstar.telemetry.attempts",
-      Math.min(attempts.length, MAX_TELEMETRY_ROWS),
-    );
+    // Either read hit its limit: older rows may be missing, so say so.
+    const capped = attempts.length > limit || moves.length > limit;
+    span.setAttribute("northstar.telemetry.attempts", Math.min(attempts.length, limit));
     span.setAttribute("northstar.telemetry.submitted", ids.length);
     span.setAttribute("northstar.telemetry.capped", capped);
     return {
-      attempts: attempts.slice(0, MAX_TELEMETRY_ROWS).map((a) => ({
+      attempts: attempts.slice(0, limit).map((a) => ({
         ats: a.ats,
         status: a.status === "submitted" ? ("submitted" as const) : ("needs_human" as const),
         reason: a.reason,
@@ -151,10 +163,11 @@ export async function readRunTelemetryRows(
         handoffOutcome: a.handoffOutcome,
         startedAt: a.startedAt,
       })),
-      submitted: ids.map((id) => {
-        const m = newestMove.get(id);
-        return { submittedVia: m?.via ?? null, ats: atsOf.get(id) ?? null, at: m?.at ?? since };
-      }),
+      submitted: kept.map(([id, m]) => ({
+        submittedVia: m.via,
+        ats: atsOf.get(id) ?? null,
+        at: m.at,
+      })),
       capped,
     };
   });

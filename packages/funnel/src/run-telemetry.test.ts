@@ -5,6 +5,10 @@ import { runTelemetry, telemetryWindow } from "./run-telemetry.js";
 // The run-telemetry rates (NS-546, ADR-0087) on synthetic ledger rows: no database, no network.
 
 const AT = new Date("2026-12-10T12:00:00Z");
+// The 95 % Wilson interval of 18 out of 20, as the domain's `rate()` gives it: shows each rate
+// comes from that one rule.
+const LOW_18_OF_20 = 0.6989617935882066;
+const HIGH_18_OF_20 = 0.9721341060158468;
 
 // `n` copies of one attempt.
 const attempts = (n: number, a: Partial<TelemetryAttempt>): TelemetryAttempt[] =>
@@ -42,7 +46,16 @@ describe("runTelemetry", () => {
       90,
     );
     const v = t.attempts.verifiedSubmit;
-    expect([v.k, v.n, v.dom, v.mail, v.enough, v.rate]).toEqual([18, 20, 14, 4, true, 0.9]);
+    expect([v.k, v.n, v.dom, v.mail, v.enough, v.rate, v.low, v.high]).toEqual([
+      18,
+      20,
+      14,
+      4,
+      true,
+      0.9,
+      LOW_18_OF_20,
+      HIGH_18_OF_20,
+    ]);
   });
 
   it("says not enough below 20 attempts, with no number", () => {

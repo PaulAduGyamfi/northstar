@@ -80,7 +80,10 @@ export function telemetryEndpoints(ports: TelemetryPorts): AnyEndpoint[] {
         return { ok: true, body };
       } catch (error) {
         // The error's class only: a database error's message can quote a row.
-        span.setAttribute("telemetry.error", error instanceof Error ? error.name : "unknown");
+        span.setAttribute(
+          "northstar.telemetry.error",
+          error instanceof Error ? error.name : "unknown",
+        );
         return { ok: false, status: 503, error: "unavailable" };
       }
     },
