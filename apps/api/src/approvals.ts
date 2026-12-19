@@ -87,6 +87,8 @@ export type ApprovalPorts = {
   // Which of these ids are answer requests (#794 audit M1): an answer is approved only once this
   // server served its text to Paul, alone or in a batch.
   answerRequests: (requestIds: string[]) => Promise<string[]>;
+  // Which of these requests are outreach notes (NS-538): approved only once the note was shown.
+  outreachRequests: (requestIds: string[]) => Promise<string[]>;
   // Which of a batch's requests are application packages with no stored package of either kind
   // (NS-316, NS-336): Paul couldn't see what he approves, so it is never approved here.
   missingPackages: (requestIds: string[]) => Promise<string[]>;
@@ -402,6 +404,8 @@ const Outcome = z.union([
       // read_answer_first: an answer whose text this server hasn't shown Paul (#794 audit M1). A
       // drafted answer he approves is banked and later counts as his reuse, so he reads it first.
       "read_answer_first",
+      // read_note_first: an outreach note this server hasn't shown Paul (NS-538, ADR-0085 item 2).
+      "read_note_first",
     ]),
   }),
 ]);
@@ -452,6 +456,10 @@ export function approvalEndpoints(
   // Drafted cover letters "Show the cover letter" served to Paul (NS-390 slice 3), shared with
   // packageCoverLetterEndpoints, which marks them.
   lettersRead: ReadMarks = createReadMarks(now, ANSWERS_READ_MS),
+  // Outreach notes GET /approvals/outreach served to Paul (NS-538), shared with outreachEndpoints,
+  // which marks them: the page's own hold on Approve is a convenience, so the server holds the rule
+  // (ADR-0085 item 2: he sees the address, and whether it is a guess, before he approves).
+  notesRead: ReadMarks = createReadMarks(now, ANSWERS_READ_MS),
 ): AnyEndpoint[] {
   // Packages whose answers this server has served to Paul's session (GET /approvals/package or
   // /approvals/generic-package), by lowercase request id, with when. A package sending an answer
@@ -720,6 +728,11 @@ export function approvalEndpoints(
       const missingAnswer = new Set(approving ? await ports.missingAnswers(requestIds) : []);
       // An answer, alone or in a batch, only once this server served its text (#794 audit M1):
       // "Show the answer" on its card or on the Quick items card, within ANSWERS_READ_MS.
+      const unreadNote = new Set(
+        approving
+          ? (await ports.outreachRequests(requestIds)).filter((id) => !notesRead.wasRead(id))
+          : [],
+      );
       const unreadAnswer = new Set(
         approving ? (await ports.answerRequests(requestIds)).filter((id) => !wasRead(id)) : [],
       );
@@ -774,31 +787,33 @@ export function approvalEndpoints(
           ? ("missing_draft" as const)
           : missingAnswer.has(id)
             ? ("missing_answer" as const)
-            : unreadAnswer.has(id)
-              ? ("read_answer_first" as const)
-              : missingPackage.has(id)
-                ? ("missing_package" as const)
-                : aloneCard.has(id)
-                  ? ("approve_alone_card" as const)
-                  : alone.has(id)
-                    ? ("approve_alone" as const)
-                    : aloneSite.has(id)
-                      ? ("approve_alone_site" as const)
-                      : aloneAnswers.has(id)
-                        ? ("approve_alone_answers" as const)
-                        : unread.has(id)
-                          ? ("read_answers_first" as const)
-                          : letterChanged.has(id)
-                            ? ("letter_changed" as const)
-                            : aloneLetter.has(id)
-                              ? ("approve_alone_letter" as const)
-                              : unreadLetter.has(id)
-                                ? ("read_letter_first" as const)
-                                : aloneFiles.has(id)
-                                  ? ("approve_alone_files" as const)
-                                  : aloneByHand.has(id)
-                                    ? ("approve_alone_by_hand" as const)
-                                    : null;
+            : unreadNote.has(id)
+              ? ("read_note_first" as const)
+              : unreadAnswer.has(id)
+                ? ("read_answer_first" as const)
+                : missingPackage.has(id)
+                  ? ("missing_package" as const)
+                  : aloneCard.has(id)
+                    ? ("approve_alone_card" as const)
+                    : alone.has(id)
+                      ? ("approve_alone" as const)
+                      : aloneSite.has(id)
+                        ? ("approve_alone_site" as const)
+                        : aloneAnswers.has(id)
+                          ? ("approve_alone_answers" as const)
+                          : unread.has(id)
+                            ? ("read_answers_first" as const)
+                            : letterChanged.has(id)
+                              ? ("letter_changed" as const)
+                              : aloneLetter.has(id)
+                                ? ("approve_alone_letter" as const)
+                                : unreadLetter.has(id)
+                                  ? ("read_letter_first" as const)
+                                  : aloneFiles.has(id)
+                                    ? ("approve_alone_files" as const)
+                                    : aloneByHand.has(id)
+                                      ? ("approve_alone_by_hand" as const)
+                                      : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {

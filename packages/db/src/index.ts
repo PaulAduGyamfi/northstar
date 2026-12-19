@@ -858,6 +858,7 @@ export {
 export {
   APPROVED_OUTREACH_LIMIT,
   type ApprovedOutreach,
+  outreachRequestIds,
   readApprovedOutreach,
 } from "./outreach-approved-read.js";
 // The outreach note writer's claims (NS-538): an attempt in doubt is never followed by a blind

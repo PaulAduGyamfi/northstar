@@ -1080,6 +1080,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `forgetNetwork` for targets made from a forgotten person) deletes the target and its notes.
   Addresses, names and bodies never go in an event, span or log: `outreach.*` events carry ids,
   roles, statuses and counts only.
+  `outreachRequestIds` (same file, slice 4b) tells To approve which requests are notes, so it
+  approves one only once the note was shown.
   `readApprovedOutreach` (`outreach-approved-read.ts`, slice 3) is the drafts pass's read-only list:
   `readApprovedReplies`' rule, only Paul's own decisions, never a note to an opted-out address, ids
   only, at most 50. Notes use the reply writer's ledger tables, keyed by the decision, through
