@@ -453,6 +453,7 @@ import { plainEmailEndpoints } from "./plain-email.js";
 import { createPrefillGrants, type PrefillPorts, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
+import { profileKitEndpoints } from "./profile-kit.js";
 import {
   keywordJobs,
   MAX_KEYWORD_JOBS,
@@ -1098,6 +1099,14 @@ try {
   const footprint = footprintEndpoints({
     read: async () => readFootprint(db, await candidateId()),
     save: async (entry) => setFootprint(db, { candidateId: await candidateId(), entry }),
+  });
+  // "Your profile kit" (NS-559): the approved summary and the official record, read only, the
+  // same readers as the summary and work-history pages.
+  const profileKit = profileKitEndpoints({
+    month: () => new Date().toISOString().slice(0, 7),
+    profile: async () => readThesisProfile(db, await candidateId()),
+    current: async () => readCurrentThesis(db, await candidateId()),
+    positions: async () => readEmploymentFacts(db, await candidateId()),
   });
   // "Your cover letter" on Settings (NS-390 slice 2a): Paul's own PDF, stored through
   // `setCoverLetter`. No package uses it until slice 2b.
@@ -2136,6 +2145,7 @@ try {
       ...plainEmail,
       ...address,
       ...footprint,
+      ...profileKit,
       ...coverLetter,
       ...applicationFiles,
       ...jobPreferences,
