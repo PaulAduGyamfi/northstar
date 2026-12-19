@@ -59,6 +59,52 @@ export type LatestScan = {
 // The keyword scan looks at the newest jobs in the queue band, at most this many.
 export const MAX_KEYWORD_JOBS = 50;
 
+// A posting's description is cut to this many characters before matching: a job-data provider's
+// may run to 200,000, and the terms a scan looks for are named early in any real posting.
+export const MAX_KEYWORD_TEXT = 20_000;
+
+type ListedJob = { id: string; status: string; fit: { band: string } | null };
+type OpenJob = { id: string; requirements: string[]; description: string | null };
+
+// The keyword scan's jobs: ready ones whose latest score is in the queue band and whose posting
+// isn't closed (in `open`), in `listed`'s order (newest first), at most `max`, each its
+// requirement lines and its cut description. Closed jobs are dropped before the cap, so they
+// never crowd out open ones.
+export function keywordJobs(
+  listed: readonly ListedJob[],
+  open: readonly OpenJob[],
+  max: number,
+): string[][] {
+  const byId = new Map(open.map((j) => [j.id, j]));
+  return listed
+    .flatMap((j) => {
+      const job = byId.get(j.id);
+      return j.status === "ready" && j.fit?.band === "queue" && job ? [job] : [];
+    })
+    .slice(0, max)
+    .map((j) => [...j.requirements, (j.description ?? "").slice(0, MAX_KEYWORD_TEXT)]);
+}
+
+type Words = { atoms: readonly { what: string; how: readonly string[] }[]; skills: string[] };
+
+// Each stored profile's own words: its lines with their how-parts, and the skills it lists itself
+// as tags (the resume's skills, LinkedIn's Skills.csv). Never Growth's course skills, which no
+// profile document shows. LinkedIn's headline and About aren't stored, so they aren't here.
+export function profileTexts(profiles: {
+  resume: Words | null;
+  linkedin: Words;
+  site: Words;
+}): ProfileText[] {
+  const text = (w: Words) => w.atoms.map((a) => [a.what, ...a.how].join("\n")).join("\n");
+  return [
+    ...(profiles.resume
+      ? [{ profile: "resume" as const, text: text(profiles.resume), tags: profiles.resume.skills }]
+      : []),
+    { profile: "linkedin", text: text(profiles.linkedin), tags: profiles.linkedin.skills },
+    { profile: "site", text: text(profiles.site), tags: profiles.site.skills },
+  ];
+}
+
 // A LinkedIn export's two CSVs are small; these caps hold far larger profiles.
 export const MAX_LINKEDIN_CSV_CHARS = 256 * 1024;
 

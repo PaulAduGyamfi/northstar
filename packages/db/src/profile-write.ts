@@ -516,6 +516,32 @@ export async function readSourceAtoms(
     .orderBy(experienceAtom.position);
 }
 
+// The skill names of the current import of one kind, in no set order, or [] before any import of
+// that kind (NS-530 slice 6d: what each profile itself lists, for the keyword check). Only that
+// import's own rows: never the course skills Growth adds, which no profile document shows.
+export async function readSourceSkills(
+  db: Db,
+  candidateId: CandidateId,
+  kind: ProfileSourceKind,
+): Promise<string[]> {
+  const [source] = await db
+    .select({ id: profileSource.id })
+    .from(profileSource)
+    .where(
+      and(
+        eq(profileSource.candidateId, candidateId),
+        eq(profileSource.kind, kind),
+        isNull(profileSource.supersededAt),
+      ),
+    );
+  if (!source) return [];
+  const rows = await db
+    .select({ name: skill.name })
+    .from(skill)
+    .where(and(eq(skill.candidateId, candidateId), eq(skill.sourceId, source.id)));
+  return rows.map((r) => r.name);
+}
+
 // Current upload only; historical sources and approved package bytes remain available.
 export async function readActiveResume(db: Db, candidateId: CandidateId) {
   const [row] = await db

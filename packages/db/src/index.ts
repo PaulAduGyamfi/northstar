@@ -975,6 +975,7 @@ export {
   readResumeTracks,
   readSourceAtoms,
   readSourceRoles,
+  readSourceSkills,
   readThesisProfile,
   removeActiveResume,
   type SourceAtom,
