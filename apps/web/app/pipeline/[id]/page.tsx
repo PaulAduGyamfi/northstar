@@ -25,7 +25,7 @@ import { HandoffsBody, handoffCards, safeHref, stopReasonSummary } from "../../.
 import { JobGrade } from "../../../src/job-grade";
 import { jobPage, PRESS_SUBMIT } from "../../../src/jobs";
 import { WarmPaths } from "../../../src/network";
-import { TargetsBody } from "../../../src/outreach";
+import { DraftingBody, TargetsBody } from "../../../src/outreach";
 import {
   detailAction,
   latestStopLine,
@@ -127,6 +127,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   const people = application
     ? await readApi(deps, `/outreach/targets?applicationId=${encodeURIComponent(id)}`, TargetsBody)
     : null;
+  // Whether "Draft a note" is offered (slice 4b-4): only on an open application, and only when the
+  // API says drafting is on. A failed read offers no button; nothing else depends on it.
+  const drafting =
+    application && people?.kind === "ok" && !ENDED.has(application.status)
+      ? await readApi(deps, "/outreach/drafting", DraftingBody)
+      : null;
   const cards =
     handoffs?.kind === "ok"
       ? handoffCards(
@@ -271,6 +277,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 applicationId={id}
                 targets={people.body.targets}
                 ended={ENDED.has(found.body.application.status)}
+                canDraft={drafting?.kind === "ok" && drafting.body.on}
               />
             ) : people ? (
               <Unreadable what="The people you picked to write to" />
