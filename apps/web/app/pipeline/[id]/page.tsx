@@ -25,6 +25,7 @@ import { HandoffsBody, handoffCards, safeHref, stopReasonSummary } from "../../.
 import { JobGrade } from "../../../src/job-grade";
 import { jobPage, PRESS_SUBMIT } from "../../../src/jobs";
 import { WarmPaths } from "../../../src/network";
+import { TargetsBody } from "../../../src/outreach";
 import {
   detailAction,
   latestStopLine,
@@ -70,6 +71,7 @@ import { TypedAnswerForm } from "./answers/typed-answer-form";
 import { BrowserSaw } from "./browser-saw";
 import { ByHandActions } from "./by-hand-actions";
 import { ExtraFiles } from "./files-form";
+import { OutreachPeople } from "./outreach-people";
 import { PrepareAgain } from "./prepare-again";
 import { PrepareNow } from "./prepare-now";
 import { WhatWasSent } from "./what-was-sent";
@@ -119,6 +121,15 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   const warm =
     application?.jobId && !ENDED.has(application.status)
       ? await readApi(deps, `/network/job?id=${encodeURIComponent(application.jobId)}`, WarmPaths)
+      : null;
+  // The people Paul picked to write to (NS-538), while the application hasn't ended; read apart.
+  const people =
+    application && !ENDED.has(application.status)
+      ? await readApi(
+          deps,
+          `/outreach/targets?applicationId=${encodeURIComponent(id)}`,
+          TargetsBody,
+        )
       : null;
   const cards =
     handoffs?.kind === "ok"
@@ -258,6 +269,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               view={warm?.kind === "ok" ? warm.body : null}
               company={found.body.application.company}
             />
+            {/* NS-538: the people Paul picked to write to, and adding one. */}
+            {people?.kind === "ok" ? (
+              <OutreachPeople applicationId={id} targets={people.body.targets} />
+            ) : people ? (
+              <Unreadable what="The people you picked to write to" />
+            ) : null}
             {!handoffs &&
             !canRetry &&
             !found.body.application.pickup &&
