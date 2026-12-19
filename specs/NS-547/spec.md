@@ -1,6 +1,6 @@
 # NS-547: Submission latency per tier (VECTRA Phase 1, item 4)
 
-Status: draft, waiting for Paul's plan approval (outside the autonomous lane; Parent: #1388)
+Status: approved by Paul 2026-12-19 ("Whatever you suggest": A1, B1, the tier mapping, 30 days, p90); built on ns-547. Parent: #1388
 Requirements: OBV-004 (golden signals: latency; the time-to-apply SLI), OBV-001, OBS-004, DX-003
 Rules that apply: ADR-0008 (Proposed), ADR-0007, ADR-0012, ADR-0016 (items 6, 10–15), ADR-0078,
 `.claude/rules/gateways.md`, `.claude/rules/db.md`, `.claude/rules/web.md`, and the approved
@@ -102,24 +102,24 @@ something else (for example LLM tiers), this spec changes before code.
 
 ## Acceptance criteria
 
-- [ ] `tierOf` maps the four recorded sites to `compiled`, `generic` to `fallback`, and anything
+- [x] `tierOf` maps the four recorded sites to `compiled`, `generic` to `fallback`, and anything
       else to `null` (domain test).
-- [ ] `latencySummary` skips `in_progress`, `outcome_unknown` and negative rows, and counts the
+- [x] `latencySummary` skips `in_progress`, `outcome_unknown` and negative rows, and counts the
       skipped ones (domain test).
-- [ ] Median and 90th percentile match hand-computed nearest-rank values on a fixed set
+- [x] Median and 90th percentile match hand-computed nearest-rank values on a fixed set
       (domain test).
-- [ ] A group with 19 rows has `enough: false` and no percentiles; one with 20 has both
+- [x] A group with 19 rows has `enough: false` and no percentiles; one with 20 has both
       (domain test).
-- [ ] Tier `api` is always present with count 0 and `noPath: true` (domain test).
-- [ ] `readSubmissionDurations` returns only the five columns, and only the asked candidate's
+- [x] Tier `api` is always present with count 0 and `noPath: true` (domain test).
+- [x] `readSubmissionDurations` returns only the five columns, and only the asked candidate's
       rows since the given day (db test on PGlite).
-- [ ] A source test fails if the read selects any other column.
-- [ ] `apply.submit` sets `northstar.apply.tier` for a recorded site and for the general filler
+- [x] A source test fails if the read selects any other column.
+- [x] `apply.submit` sets `northstar.apply.tier` for a recorded site and for the general filler
       (gateways span test with an in-memory exporter).
-- [ ] If B1: the endpoint refuses without a session (401). It answers the summary and nothing
+- [x] If B1: the endpoint refuses without a session (401). It answers the summary and nothing
       personal. The web section shows "too few yet" under 20 and words for times. The
       plain-words, readability and phone tests pass.
-- [ ] `pnpm turbo run lint typecheck test build` passes in every touched package.
+- [x] `pnpm turbo run lint typecheck test build` passes in every touched package.
 
 ## Failure modes
 
@@ -154,12 +154,11 @@ something else (for example LLM tiers), this spec changes before code.
   `packages/funnel`.
 - Any change to how or when Northstar submits.
 
-## Open questions
+## Open questions (decided 2026-12-19)
 
-1. The tier mapping (Paul call C). It is inferred: the plan doesn't define Tier 0/1/2.
-2. The window: the last 30 days by default, or all time?
-3. Should the 90th percentile be the 95th? With about 20 to 100 rows, p95 is one or two runs,
-   so p90 is proposed.
+Paul answered "Whatever you suggest will help me reach my goal", so the recommendations stand:
+A1 (no Meter now), B1 (the metrics page and `GET /pipeline/latency`), the tier mapping above, a
+30-day window (`LATENCY_WINDOW_DAYS`) and the 90th percentile.
 
 ## Plan
 

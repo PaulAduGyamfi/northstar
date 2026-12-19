@@ -1290,6 +1290,7 @@ export {
   saveApprovedStory,
   startInterview,
 } from "./story-write.js";
+export { readSubmissionDurations } from "./submission-latency-read.js";
 export {
   REDRIVE_LIMIT,
   type RedriveRound,

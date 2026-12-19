@@ -173,6 +173,7 @@ import {
   readStepStartedAt,
   readStoredFile,
   readStories,
+  readSubmissionDurations,
   readSystemHealth,
   readTailoredResumes,
   readTailorInput,
@@ -263,6 +264,9 @@ import {
 import {
   effectiveFeature,
   featureEnvText,
+  LATENCY_WINDOW_DAYS,
+  latencySummary,
+  MIN_SAMPLE,
   ONE_CLICK_SWITCH,
   pipelineMetrics,
   results,
@@ -452,6 +456,7 @@ import { isRealKey, setupEndpoints } from "./setup.js";
 import { spendEndpoints } from "./spend.js";
 import { storyHelperEndpoints } from "./story-helper.js";
 import { storyInterviewEndpoints } from "./story-interview.js";
+import { latencyEndpoints } from "./submission-latency.js";
 import { systemEndpoints } from "./system.js";
 import { thesisEndpoints } from "./thesis.js";
 import { trackerImportEndpoints } from "./tracker-import.js";
@@ -865,6 +870,15 @@ try {
     readFeatures: async () => readFeatureSettings(db, await candidateId()),
     readLastBoardScan: async () => readLastBoardScan(db, await candidateId()),
     readPasses: async () => readLoopPasses(db, await candidateId()),
+  });
+  // How long sending takes, on the metrics page (NS-547): the session's candidate's apply ledger
+  // over the window, summed by tier and site in packages/domain.
+  const latency = latencyEndpoints({
+    read: async () => {
+      const since = new Date(Date.now() - LATENCY_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+      const summary = latencySummary(await readSubmissionDurations(db, await candidateId(), since));
+      return { windowDays: LATENCY_WINDOW_DAYS, minSample: MIN_SAMPLE, ...summary };
+    },
   });
   // Search diagnostics on the metrics page (NS-509): the funnel report and hypothesis board over
   // the session's candidate's stored backfill and tracker rows, as `funnel report` builds them.
@@ -2013,6 +2027,7 @@ try {
       ...featureSettings,
       ...loops,
       ...diagnostics,
+      ...latency,
       ...manualScan,
       ...sendForMe,
       ...typedAnswers,
