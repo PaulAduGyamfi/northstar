@@ -21,6 +21,7 @@ import {
   packageSha256,
   packageSubject,
   parsePackage,
+  profileSiteOf,
   taggedAddress,
   usableChoiceLabels,
   weakerReuse,
@@ -384,6 +385,8 @@ export async function derivePackage(
       inputs.fitBand === "queue" &&
       everyFieldPauls &&
       (pkg.coverLetter === null || inputs.coverLetterIsPauls),
+    // ADR-0093 item 3: the site the built-in rule would send on, from the stored package only.
+    site: profileSiteOf(pkg.ats, pkg.applyUrl),
   };
   // These reads run before the Gate's own transaction: a fit or form stored in between
   // only shows on the next package, and the request still pins this package's content.

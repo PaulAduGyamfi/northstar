@@ -122,12 +122,22 @@ const FIXED = [
   // NS-522 (ADR-0080): filling an application the web app armed, in one click from the extension.
   // It starts off, so it is always offered: Paul turns it on here.
   "agent:one-click-fill",
+  // NS-552 (ADR-0093): the built-in rule per job site. Each starts off, so each is always offered:
+  // Paul turns a site on here.
+  "agent:profile-send.greenhouse",
+  "agent:profile-send.lever",
+  "agent:profile-send.ashby",
 ];
 
 // A copy of packages/domain's `OFF_UNTIL_TURNED_ON` (NS-522; `unbuilt-switches-parity.test.ts`
 // fails when they differ): switches that read as off until Paul turns them on, where every other
 // switch reads as on with nothing stored.
-export const OFF_UNTIL_TURNED_ON: readonly string[] = ["agent:one-click-fill"];
+export const OFF_UNTIL_TURNED_ON: readonly string[] = [
+  "agent:one-click-fill",
+  "agent:profile-send.greenhouse",
+  "agent:profile-send.lever",
+  "agent:profile-send.ashby",
+];
 
 // A copy of packages/domain's `NOT_BUILT_SWITCHES` (NS-313: this app doesn't depend on that
 // package; `unbuilt-switches-parity.test.ts` fails when they differ).

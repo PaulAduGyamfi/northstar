@@ -435,3 +435,23 @@ What is recorded:
   (`networkSignalOf`), beside `northstar.apply.proof`.
 
 No outcome changed, and no table or migration was added. Paul accepted ADR-0088 as written.
+
+## NS-552 the built-in rule sends only on sites Paul admits (ADR-0093, NS-551 slice 1)
+
+NS-551's plan assumed nothing sent unattended yet. In fact ADR-0050's built-in "Your profile only"
+rule already approved profile-only packages, and the freeze let Greenhouse, Ashby and hosted Lever
+send them with no click. Paul chose to harden that rule rather than add a second policy, so the
+ADR-0092 draft was dropped.
+
+- `PROFILE_RULE_SITES` (Greenhouse, Lever, Ashby) are the only sites the rule may ever send on.
+  `profileSiteOf` names a package's site from the stored package; the Gate stores it as the
+  `site` fact.
+- Each site has its own switch, `agent:profile-send.<site>`, off until Paul turns it on in Status
+  (`OFF_UNTIL_TURNED_ON`). The canary is Paul turning on Ashby.
+- The Gate (`site_not_admitted`), the database's check (migration 0195) and the Apply Gateway at
+  send (`profileRuleSwitches`) each check it. Pausing the rule or a site now holds back an approved,
+  unsent application too, with nothing claimed.
+- Status says `site_not_admitted` for a profile-only package waiting for that.
+
+When this ships the rule approves nothing until Paul turns a site on. Paul accepted ADR-0093 as
+written.

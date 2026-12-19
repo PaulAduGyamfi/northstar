@@ -58,7 +58,7 @@ import {
   registerTenant,
 } from "./tenant-write.js";
 import { packageFixture } from "./test/package-fixture.js";
-import { createReusableTestDb, seedApplication } from "./test/pglite.js";
+import { admitProfileSites, createReusableTestDb, seedApplication } from "./test/pglite.js";
 import { TENANT_KEY_PATTERN } from "./vault-schema.js";
 
 // The Gate files a general form filler package (NS-316 slice 5, ADR-0034): every value resolved
@@ -339,6 +339,8 @@ describe("requestGenericPackageApproval", () => {
       // Every value is Paul's own, but the Gate's own reading of "Why this company?" doesn't reach
       // the banked question's reuse bar, so nobody would have reviewed it (ADR-0050): not sent unseen.
       profileOnly: false,
+      // A company's own career site: never one the built-in rule sends on (NS-552).
+      site: null,
     });
   });
 
@@ -2201,6 +2203,59 @@ describe("the school question (NS-497)", () => {
 });
 
 describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
+  // The rule sends only on a job site Paul switched on (NS-552, ADR-0093), never on a company's own
+  // career site: these tests use the job's hosted Lever posting, with Lever switched on.
+  const LEVER_POSTING = "00000000-0000-4000-8000-000000000011";
+  const LEVER_URL = `https://jobs.lever.co/globex/${LEVER_POSTING}`;
+  const onLever = (p: GenericApplicationPackage): GenericApplicationPackage => ({
+    ...p,
+    applyUrl: `${LEVER_URL}/apply`,
+    firstPage: { ...p.firstPage, page: { ...p.firstPage.page, actionHost: "jobs.lever.co" } },
+  });
+  beforeEach(async () => {
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: LEVER_URL,
+      method: "ats_api",
+      ats: "lever",
+      atsPostingId: LEVER_POSTING,
+    });
+    await admitProfileSites(db, candidateId, ["lever"]);
+  });
+
+  it("keeps a package for the company's own career site waiting: the rule never sends there (NS-552)", async () => {
+    await scoreJob(40);
+    const filed = await request(genericPkg());
+    expect(filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error).toEqual([
+      { auto: false, why: "no_policies" },
+      null,
+    ]);
+  });
+
+  it("keeps a package waiting while Paul hasn't switched its site on (NS-552)", async () => {
+    await scoreJob(40);
+    await setKillSwitch(db, {
+      candidateId,
+      subsystem: "agent:profile-send.lever",
+      enabled: false,
+      actor: "user",
+      reason: "Turned off in a test",
+    });
+    const filed = await request(onLever(genericPkg()));
+    expect(filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error).toEqual([
+      { auto: false, why: "no_policies" },
+      null,
+    ]);
+  });
+
+  it("lets the database refuse a profile-rule decision on a site Paul hasn't switched on (NS-552)", async () => {
+    await scoreJob(40);
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await expect(forgeProfileDecision(filed.value.requestId)).rejects.toThrow();
+  });
+
   // A field whose label asks something else: the Gate's own reading of it isn't the setting.
   const RELOCATE_PAGE: GenericFormPage = {
     ...PAGE,
@@ -2211,7 +2266,7 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
 
   it("sends a package built only from Paul's stored details with no tap, under no policy set", async () => {
     await scoreJob(40);
-    const filed = await request(genericPkg());
+    const filed = await request(onLever(genericPkg()));
     if (!filed.ok) throw new Error(filed.error.kind);
     expect([
       filed.value.outcome,
@@ -2223,7 +2278,7 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
   it("keeps every package waiting while Paul has paused it", async () => {
     await scoreJob(40);
     await pauseProfileRule();
-    const filed = await request(genericPkg());
+    const filed = await request(onLever(genericPkg()));
     expect(filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error).toEqual([
       { auto: false, why: "no_policies" },
       null,
@@ -2233,9 +2288,11 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
   it("keeps a package waiting when a setting fills a box whose label the Gate reads as another question", async () => {
     await scoreJob(40);
     const filed = await request(
-      genericPkg([NAME, AUTHORIZED, CV], {
-        firstPage: { page: RELOCATE_PAGE, fields: [NAME, AUTHORIZED, CV] },
-      }),
+      onLever(
+        genericPkg([NAME, AUTHORIZED, CV], {
+          firstPage: { page: RELOCATE_PAGE, fields: [NAME, AUTHORIZED, CV] },
+        }),
+      ),
     );
     expect(filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error).toEqual([
       { auto: false, why: "no_policies" },
@@ -2254,9 +2311,11 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
       ),
     };
     const filed = await request(
-      genericPkg([NAME, AUTHORIZED, CV], {
-        firstPage: { page: spousePage, fields: [NAME, AUTHORIZED, CV] },
-      }),
+      onLever(
+        genericPkg([NAME, AUTHORIZED, CV], {
+          firstPage: { page: spousePage, fields: [NAME, AUTHORIZED, CV] },
+        }),
+      ),
     );
     expect(filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error).toEqual([
       { auto: false, why: "no_policies" },
@@ -2266,13 +2325,15 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
 
   it("never counts a package Paul ticked later values on as built only from his details", async () => {
     await scoreJob(40);
-    const derived = await deriveGenericPackage(db, candidateId, genericPkg(), { ticked: true });
+    const derived = await deriveGenericPackage(db, candidateId, onLever(genericPkg()), {
+      ticked: true,
+    });
     expect(derived.ok ? derived.value.facts.profileOnly : derived.error).toBe(false);
   });
 
   it("keeps a job outside the queue band waiting", async () => {
     // No score stored: no band, so nothing is sent unseen.
-    const filed = await request(genericPkg());
+    const filed = await request(onLever(genericPkg()));
     expect(filed.ok ? filed.value.decision : filed.error).toBeNull();
   });
 
@@ -2280,9 +2341,11 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
     await scoreJob(40);
     await pauseProfileRule();
     const filed = await request(
-      genericPkg([NAME, AUTHORIZED, CV], {
-        firstPage: { page: RELOCATE_PAGE, fields: [NAME, AUTHORIZED, CV] },
-      }),
+      onLever(
+        genericPkg([NAME, AUTHORIZED, CV], {
+          firstPage: { page: RELOCATE_PAGE, fields: [NAME, AUTHORIZED, CV] },
+        }),
+      ),
     );
     if (!filed.ok) throw new Error(filed.error.kind);
     await pauseProfileRule(true);
@@ -2292,7 +2355,7 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
   it("lets the database refuse a profile-rule decision while Paul has paused it", async () => {
     await scoreJob(40);
     await pauseProfileRule();
-    const filed = await request(genericPkg());
+    const filed = await request(onLever(genericPkg()));
     if (!filed.ok) throw new Error(filed.error.kind);
     await expect(forgeProfileDecision(filed.value.requestId)).rejects.toThrow();
   });
@@ -2300,7 +2363,7 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
   it("lets the database take a forged-free profile-rule decision on facts the Gate derived as Paul's", async () => {
     await scoreJob(40);
     await pauseProfileRule();
-    const filed = await request(genericPkg());
+    const filed = await request(onLever(genericPkg()));
     if (!filed.ok) throw new Error(filed.error.kind);
     await pauseProfileRule(true);
     await expect(forgeProfileDecision(filed.value.requestId)).resolves.toBeUndefined();
