@@ -44,6 +44,14 @@ A queued job with someone he could ask for a referral can sit unnoticed in the q
 - [x] No job-source word appears (`no-sources.test.ts`); plain words pass.
 - [ ] Reviewer and security-reviewer on the PR.
 
+## Limits (known, not fixed)
+- Counts cover the statuses the Queue view lists (queued, being prepared, waiting for an OK,
+  stopped for Paul), at most `COMPANIES_LOOKED_AT` (30) companies.
+- Applications whose companies share a key are counted once, with the first one's job. A job at a
+  company row with other saved email domains may get a slightly different count than its own page.
+- Flags are read when the page loads. A row the Queue view adds on a later poll gets its flag on
+  the next load.
+
 ## Out of scope
 - Drafting from the queue in one press: it needs a picked person and an address, which only the
   application's page asks for.

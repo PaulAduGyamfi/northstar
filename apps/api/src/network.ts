@@ -34,9 +34,19 @@ export type NetworkReadDeps = {
   employers: () => Promise<string[]>;
   // His applications, with their id, job, company and status.
   applications: () => Promise<
-    { applicationId?: string; jobId: string; company: string | null; status: ApplicationStatus }[]
+    { applicationId: string; jobId: string; company: string | null; status: ApplicationStatus }[]
   >;
 };
+
+// The statuses Applications' Queue view lists (NS-570): being prepared, waiting for Paul's OK, or
+// stopped for him. Only these are counted, so sent applications never crowd a queued one out of
+// COMPANIES_LOOKED_AT.
+const IN_QUEUE_VIEW = new Set<ApplicationStatus>([
+  "queued",
+  "package_ready",
+  "awaiting_approval",
+  "needs_human",
+]);
 
 // Applications Northstar hasn't started on yet, or that have ended, have no one to ask.
 const NOT_STARTED = new Set<ApplicationStatus>(["discovered", "scored"]);
@@ -77,15 +87,16 @@ export function networkReads(deps: NetworkReadDeps) {
       );
       return found.filter((c) => c.total > 0);
     },
-    // How many people Paul knows at each open application's company, for the queue (NS-570):
-    // one read per company (the first application's job, as atApplications reads), counts only,
-    // and only applications with anyone there. Never names: the queue shows a count.
+    // How many people Paul knows at each queued application's company (NS-570): one read per
+    // company key, with the first application's job (as atApplications reads), counts only, and
+    // only applications with anyone there. Never names: the queue shows a count. Two jobs whose
+    // company rows share a key but not their saved email domains share the first one's count.
     atQueue: async (): Promise<{ applicationId: string; people: number }[]> => {
       const byKey = new Map<string, { jobId: string; applications: string[] }>();
       for (const a of await deps.applications()) {
-        if (isTerminal(a.status) || NOT_STARTED.has(a.status)) continue;
+        if (!IN_QUEUE_VIEW.has(a.status)) continue;
         const key = networkCompanyKey(a.company);
-        if (key === null || a.applicationId === undefined) continue;
+        if (key === null) continue;
         const known = byKey.get(key);
         if (known !== undefined) known.applications.push(a.applicationId);
         else if (byKey.size < COMPANIES_LOOKED_AT) {
