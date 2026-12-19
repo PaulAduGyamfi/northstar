@@ -40,7 +40,8 @@ export const LOOP_SPECS: Record<WorkerLoop, LoopSpec> = {
   notify: { everyMinutes: 1, setting: null },
   google_inbox: { everyMinutes: 15, setting: null },
   google_interviews: { everyMinutes: 60, setting: null },
-  // NS-355's hourly prep planning: read from the settings file (WORKER_PREP_PLAN), not the app.
+  // NS-355's hourly prep planning: read from the settings file (WORKER_PREP_PLAN, on by default
+  // once a zone is named since NS-427), not the app.
   prep_plan: { everyMinutes: 60, setting: null },
   // Paul turns them on by allowing the write grant in Settings; `google_writes` pauses them.
   gmail_drafts: { everyMinutes: 5, setting: null },

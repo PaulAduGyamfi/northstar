@@ -93,7 +93,7 @@ export const LOOP_ACTIVITIES: Record<string, Reading> = {
           : null,
     outcome: googleOutcome,
   },
-  // Not set up (WORKER_PREP_PLAN off or no time zone): it planned nothing on purpose.
+  // Not set up (WORKER_PREP_PLAN off, or no time zone named): it planned nothing on purpose.
   // NS-415 slice 3: a grant that isn't set up, connected or switched on is off; a grant Google
   // stopped, one this worker can't open, or a pass that stopped partway is trouble.
   writeGoogle: {
