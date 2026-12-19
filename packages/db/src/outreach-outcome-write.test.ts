@@ -64,7 +64,11 @@ describe("recordOutreachOutcome (NS-538 slice 4c-1)", () => {
   it("shows on the application's timeline", async () => {
     await recordOutreachOutcome(db, { candidateId, targetId, outcome: "replied" });
     const timeline = await readApplicationTimeline(db, candidateId, applicationId);
-    expect(JSON.stringify(timeline).includes("Someone you wrote to replied")).toBe(true);
+    expect(
+      (timeline?.items ?? [])
+        .filter((i) => i.type === "outreach.outcome")
+        .map((i) => [i.actor, i.line]),
+    ).toEqual([["user", "Someone you wrote to replied"]]);
   });
 
   it("lists an application's outcomes by person", async () => {
@@ -74,6 +78,12 @@ describe("recordOutreachOutcome (NS-538 slice 4c-1)", () => {
       { targetId, outcome: "replied" },
       { targetId, outcome: "intro" },
     ]);
+  });
+
+  it("no longer lists a forgotten person's outcomes", async () => {
+    await recordOutreachOutcome(db, { candidateId, targetId, outcome: "replied" });
+    await forgetOutreachTarget(db, candidateId, targetId);
+    expect(await readOutreachOutcomes(db, candidateId, applicationId)).toEqual([]);
   });
 
   it("answers not found for a forgotten person or another candidate's", async () => {

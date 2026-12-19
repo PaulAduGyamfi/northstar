@@ -1,12 +1,10 @@
-import type { OutreachOutcome } from "@northstar/db";
+import { OUTREACH_OUTCOMES, type OutreachOutcome } from "@northstar/db";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // What came of writing to someone (NS-538 slice 4c-1, OUT-007): Paul records that a person he
 // picked replied, referred him or introduced him, and the application's page reads them back.
 // Session only, the candidate's own. Ids and the outcome only: spans carry the outcome code.
-
-const OUTCOMES = ["replied", "referral", "intro"] as const satisfies readonly OutreachOutcome[];
 
 export type OutreachOutcomePorts = {
   record: (
@@ -23,7 +21,7 @@ export function outreachOutcomeEndpoints(ports: OutreachOutcomePorts): AnyEndpoi
     method: "POST",
     path: "/outreach/outcome",
     auth: "session",
-    input: z.object({ targetId: z.string().uuid(), outcome: z.enum(OUTCOMES) }),
+    input: z.object({ targetId: z.string().uuid(), outcome: z.enum(OUTREACH_OUTCOMES) }),
     output: z.object({ result: z.enum(["recorded", "already"]) }),
     handler: async ({ targetId, outcome }, { span }) => {
       span.setAttribute("northstar.outreach.outcome", outcome);
@@ -43,7 +41,7 @@ export function outreachOutcomeEndpoints(ports: OutreachOutcomePorts): AnyEndpoi
     auth: "session",
     input: z.object({ applicationId: z.string().uuid() }),
     output: z.object({
-      outcomes: z.array(z.object({ targetId: z.string(), outcome: z.enum(OUTCOMES) })),
+      outcomes: z.array(z.object({ targetId: z.string(), outcome: z.enum(OUTREACH_OUTCOMES) })),
     }),
     handler: async ({ applicationId }) => {
       try {

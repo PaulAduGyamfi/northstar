@@ -88,6 +88,14 @@ export async function readOutreachOutcomes(
       outcome: sql<string>`${domainEvent.payload}->>'outcome'`,
     })
     .from(domainEvent)
+    // Only people still on the list: a forgotten person's outcomes stay as history, unlisted here.
+    .innerJoin(
+      outreachTarget,
+      and(
+        eq(outreachTarget.candidateId, candidateId),
+        sql`${outreachTarget.id}::text = ${domainEvent.payload}->>'targetId'`,
+      ),
+    )
     .where(
       and(
         eq(domainEvent.candidateId, candidateId),

@@ -228,6 +228,9 @@ const OUTCOME_LINES: Record<Outcome, string> = {
   intro: "They introduced you to someone.",
 };
 
+// Said before an outcome is saved: it stays and can't be taken back.
+export const OUTCOME_WARNING = "This stays under What happened and can't be taken back. Save it?";
+
 // One person's recorded outcomes, in the fixed order, as lines.
 export function outcomeLines(recorded: readonly Outcome[]): string[] {
   return OUTCOMES.filter((o) => recorded.includes(o)).map((o) => OUTCOME_LINES[o]);
@@ -238,7 +241,7 @@ export function outcomeWords(code: string | null): string {
   switch (code) {
     case "recorded":
     case "already":
-      return "Saved. It shows on this application's history.";
+      return "Saved. It shows under What happened.";
     case "not_found":
       return "This person is no longer on the list. Reload the page.";
     default:

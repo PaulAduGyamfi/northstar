@@ -17,6 +17,7 @@ import {
   forgetWords,
   OPT_OUT_WARNING,
   OUTCOME_BUTTONS,
+  OUTCOME_WARNING,
   OUTCOMES,
   type Outcome,
   optOutWords,
@@ -57,6 +58,10 @@ export function OutreachPeople({
   const [draftedAt, setDraftedAt] = useState<string | null>(null);
   const [confirmForget, setConfirmForget] = useState<string | null>(null);
   const [confirmOptOut, setConfirmOptOut] = useState<string | null>(null);
+  // An outcome asks once more before it is saved: it can't be taken back.
+  const [confirmOutcome, setConfirmOutcome] = useState<{ id: string; outcome: Outcome } | null>(
+    null,
+  );
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -139,24 +144,49 @@ export function OutreachPeople({
                 </p>
               ))}
               <div className="preview-actions">
-                {OUTCOMES.filter((o) => !(outcomes[t.id] ?? []).includes(o)).map((o) => (
-                  <button
-                    key={o}
-                    type="button"
-                    className="secondary"
-                    disabled={busy}
-                    aria-label={`${OUTCOME_BUTTONS[o]}: ${t.firstName} ${t.lastName}`}
-                    onClick={() =>
-                      void post(
-                        "/api/outreach/outcome",
-                        { targetId: t.id, outcome: o },
-                        outcomeWords,
-                      )
-                    }
-                  >
-                    {OUTCOME_BUTTONS[o]}
-                  </button>
-                ))}
+                {confirmOutcome?.id === t.id ? (
+                  <>
+                    <span role="status">
+                      {OUTCOME_BUTTONS[confirmOutcome.outcome]}. {OUTCOME_WARNING}
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        const chosen = confirmOutcome.outcome;
+                        setConfirmOutcome(null);
+                        void post(
+                          "/api/outreach/outcome",
+                          { targetId: t.id, outcome: chosen },
+                          outcomeWords,
+                        );
+                      }}
+                    >
+                      Yes, save it
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => setConfirmOutcome(null)}
+                    >
+                      Go back
+                    </button>
+                  </>
+                ) : (
+                  OUTCOMES.filter((o) => !(outcomes[t.id] ?? []).includes(o)).map((o) => (
+                    <button
+                      key={o}
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      aria-label={`${OUTCOME_BUTTONS[o]}: ${t.firstName} ${t.lastName}`}
+                      onClick={() => setConfirmOutcome({ id: t.id, outcome: o })}
+                    >
+                      {OUTCOME_BUTTONS[o]}
+                    </button>
+                  ))
+                )}
               </div>
               <div className="preview-actions">
                 {canDraft && !ended && !t.optedOut ? (

@@ -14,6 +14,7 @@ import {
   noteLines,
   OPT_OUT_WARNING,
   OUTCOME_BUTTONS,
+  OUTCOME_WARNING,
   OUTCOMES,
   OutcomesBody,
   optOutWords,
@@ -264,8 +265,8 @@ describe("what came of writing to someone (NS-538 slice 4c-1)", () => {
 
   it("words every answer of the outcome route, never its code", () => {
     expect(["recorded", "already", "not_found", "unavailable", null].map(outcomeWords)).toEqual([
-      "Saved. It shows on this application's history.",
-      "Saved. It shows on this application's history.",
+      "Saved. It shows under What happened.",
+      "Saved. It shows under What happened.",
       "This person is no longer on the list. Reload the page.",
       "That didn't work. Try again.",
       "That didn't work. Try again.",
@@ -278,5 +279,13 @@ describe("what came of writing to someone (NS-538 slice 4c-1)", () => {
       OutcomesBody.safeParse({ outcomes: [{ targetId: target, outcome: "referral" }] }).success,
       OutcomesBody.safeParse({ outcomes: [{ targetId: target, outcome: "hired" }] }).success,
     ]).toEqual([true, false]);
+  });
+});
+
+describe("saving an outcome (NS-538 slice 4c-1)", () => {
+  it("asks once more, since it can't be taken back", () => {
+    expect(OUTCOME_WARNING).toBe(
+      "This stays under What happened and can't be taken back. Save it?",
+    );
   });
 });
