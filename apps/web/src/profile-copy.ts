@@ -43,6 +43,21 @@ export function citesLine(cites: number): string {
     : `Every sentence comes from ${cites} of your stories and resume lines.`;
 }
 
+// What the page shows for the API's answer to "Draft it": the draft when the answer is one, else
+// the words for its refusal code (an answer with no readable code reads as the general one).
+export function answerView(
+  ok: boolean,
+  reply: unknown,
+): { draft: z.infer<typeof DraftedBody> } | { message: string } {
+  const drafted = ok ? DraftedBody.safeParse(reply) : null;
+  if (drafted?.success) return { draft: drafted.data };
+  const code =
+    typeof reply === "object" && reply !== null && "error" in reply
+      ? (reply as { error: unknown }).error
+      : null;
+  return { message: draftProblem(typeof code === "string" ? code : null) };
+}
+
 // Each answer that shows no draft, in words. An unknown code reads as the general one.
 export function draftProblem(code: string | null): string {
   switch (code) {

@@ -54,7 +54,9 @@ export default async function ProfileGradePage() {
   // A fix this page can't word is left out, never shown as a code.
   const fixes = (view?.fixes ?? []).flatMap((fix) => {
     const words = fixWords(fix);
-    return words ? [{ fix, words }] : [];
+    // The kind "Draft it" asks for, for the fixes a model drafts (NS-558); null for the rest.
+    const draft = fix.kind === "finding" ? (DRAFTABLE[fix.code] ?? null) : null;
+    return words ? [{ fix, words, draft }] : [];
   });
   return (
     <AppShell current="/settings/profile/grade" health={dotStatus(health)}>
@@ -100,7 +102,7 @@ export default async function ProfileGradePage() {
             ) : (
               <RowList label="Fixes, largest gain first">
                 {/* The grade sends one fix per source and code, so the pair is a unique key. */}
-                {fixes.map(({ fix, words }) => (
+                {fixes.map(({ fix, words, draft }) => (
                   <li key={`${fix.source}-${fix.kind === "check" ? "check" : fix.code}`}>
                     <ListRow
                       title={words}
@@ -113,9 +115,7 @@ export default async function ProfileGradePage() {
                         {HEADLINE_LINK}
                       </Link>
                     ) : null}
-                    {fix.kind === "finding" && draftingOn && DRAFTABLE[fix.code] !== undefined ? (
-                      <DraftFix kind={DRAFTABLE[fix.code] as "linkedin_about" | "github_readme"} />
-                    ) : null}
+                    {draftingOn && draft !== null ? <DraftFix kind={draft} /> : null}
                   </li>
                 ))}
               </RowList>

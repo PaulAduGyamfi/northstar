@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { citesLine, DRAFTABLE, DraftedBody, draftProblem, HEADLINE_CODE } from "./profile-copy";
+import {
+  answerView,
+  citesLine,
+  DRAFTABLE,
+  DraftedBody,
+  draftProblem,
+  HEADLINE_CODE,
+} from "./profile-copy";
 import { fixWords } from "./profile-grade";
 
 describe("profile copy words (NS-558 slice 2)", () => {
@@ -47,5 +54,31 @@ describe("profile copy words (NS-558 slice 2)", () => {
       DraftedBody.safeParse({ text: "", cites: 2 }).success,
       DraftedBody.safeParse({ text: "I wrote it.", cites: 1.5 }).success,
     ]).toEqual([true, false, false]);
+  });
+});
+
+describe("answerView (NS-558 slice 2)", () => {
+  it("shows a draft only from an ok answer of the right shape", () => {
+    expect([
+      answerView(true, { text: "I wrote it.", cites: 1 }),
+      answerView(false, { text: "I wrote it.", cites: 1 }),
+      answerView(true, { text: "", cites: 1 }),
+    ]).toEqual([
+      { draft: { text: "I wrote it.", cites: 1 } },
+      { message: draftProblem(null) },
+      { message: draftProblem(null) },
+    ]);
+  });
+
+  it("words a refusal by its code, and an answer with no readable code as the general one", () => {
+    expect([
+      answerView(false, { error: "no_evidence" }),
+      answerView(false, { error: 409 }),
+      answerView(false, null),
+    ]).toEqual([
+      { message: draftProblem("no_evidence") },
+      { message: draftProblem(null) },
+      { message: draftProblem(null) },
+    ]);
   });
 });

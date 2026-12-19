@@ -126,10 +126,17 @@ describe("POST /profile/grade/draft (NS-558 slice 2)", () => {
     ]);
   });
 
-  it("says paused when the model call was held back", async () => {
-    await start(answering(new HeldBack("kill_switch", "agent:profile-copy-draft")));
-    const res = await post({ kind: "linkedin_about" });
-    expect([res.status, JSON.parse(res.body).error]).toEqual([503, "paused"]);
+  it("says paused when the model call was held back, then drafts on the next press", async () => {
+    let calls = 0;
+    await start(async () => {
+      calls += 1;
+      if (calls === 1) throw new HeldBack("kill_switch", "agent:profile-copy-draft");
+      return DRAFTED;
+    });
+    const held = await post({ kind: "linkedin_about" });
+    // A thrown draft frees the one-at-a-time guard: the next press is answered, never "busy".
+    const next = await post({ kind: "linkedin_about" });
+    expect([held.status, JSON.parse(held.body).error, next.status]).toEqual([503, "paused", 200]);
   });
 
   it("keeps an unexpected error's class on its span, never its message", async () => {
@@ -143,15 +150,20 @@ describe("POST /profile/grade/draft (NS-558 slice 2)", () => {
 
   it("drafts one at a time", async () => {
     let release: () => void = () => {};
+    let reached: () => void = () => {};
+    const inHandler = new Promise<void>((done) => {
+      reached = done;
+    });
     await start(
       () =>
         new Promise<ProfileCopyOutcome>((done) => {
           release = () => done(DRAFTED);
+          reached();
         }),
     );
     const first = post({ kind: "linkedin_about" });
-    // Let the first press reach the handler before the second arrives.
-    await new Promise((done) => setTimeout(done, 50));
+    // The second press arrives only once the first is inside the handler.
+    await inHandler;
     const second = await post({ kind: "linkedin_about" });
     release();
     expect([second.status, JSON.parse(second.body).error, (await first).status]).toEqual([

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { apiFetch, isTimeout } from "../../../../src/client-fetch";
 import {
+  answerView,
   COPIED,
   COPY_FAILED,
   citesLine,
@@ -10,7 +11,6 @@ import {
   DRAFT_NOTE,
   DRAFT_TIMEOUT_MS,
   DRAFTING_LABEL,
-  DraftedBody,
   draftProblem,
   TIMED_OUT,
 } from "../../../../src/profile-copy";
@@ -38,17 +38,9 @@ export function DraftFix({ kind }: { kind: "linkedin_about" | "github_readme" })
         fetch,
         DRAFT_TIMEOUT_MS,
       );
-      const reply: unknown = await res.json().catch(() => null);
-      const drafted = res.ok ? DraftedBody.safeParse(reply) : null;
-      if (drafted?.success) {
-        setDraft(drafted.data);
-      } else {
-        const code =
-          typeof reply === "object" && reply !== null && "error" in reply
-            ? String((reply as { error: unknown }).error)
-            : null;
-        setMessage(draftProblem(code));
-      }
+      const view = answerView(res.ok, await res.json().catch(() => null));
+      if ("draft" in view) setDraft(view.draft);
+      else setMessage(view.message);
     } catch (caught) {
       setMessage(isTimeout(caught) ? TIMED_OUT : draftProblem(null));
     } finally {
