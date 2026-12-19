@@ -79,3 +79,10 @@ Where the two disagree, AGENTS.md and the code win.
   Each way of sending and each job site Northstar knows well shows its usual time and nine in ten,
   in words (`durationWords`); a group the API marks not `enough` reads "too few yet", the API tier
   reads `NO_PATH`, and a company's own site is never named.
+
+- NS-550 slice 2 (ADR-0089): Status has "Help with applications that stopped"
+  (`app/health/failure-evidence.tsx`, words and checks in `src/failure-evidence.ts`), a folded card
+  with one button (never `.primary`) that posts only to `POST /evidence/export` on Paul's click.
+  `fetchEvidence` saves the answer only when it is the evidence file, word for word, from a `blob:`
+  URL revoked after the click, and `evidenceSavedWords` says how many stops it covers. A timed-out
+  export says it may have gone through (`evidenceErrorWords`). The page never shows the file.
