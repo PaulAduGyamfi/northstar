@@ -100,6 +100,7 @@ export default async function ProfileGradePage() {
             )}
           </section>
         ) : null}
+        {/* The history shows beside a readable grade only: a line with no current number reads oddly. */}
         {view !== null ? (
           <section aria-labelledby="grade-history">
             <SectionHeader id="grade-history">How your grade changed</SectionHeader>

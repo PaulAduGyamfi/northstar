@@ -402,7 +402,8 @@ export function profileScanEndpoints(ports: ProfileScanPorts): AnyEndpoint[] {
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
-      // Field by field: a stored letter the table's CHECK already held to the fixed list.
+      // Field by field: a stored letter the table's CHECK already held to the fixed list. A score the
+      // CHECK holds to its parts' sum, so 0–100; the output schema checks it again.
       const history = rows.flatMap((r) => {
         const letter = z.enum(["A", "B", "C", "D", "F"]).safeParse(r.letter);
         return letter.success

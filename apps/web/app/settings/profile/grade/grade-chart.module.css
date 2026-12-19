@@ -29,11 +29,6 @@
   stroke: var(--surface);
   stroke-width: 2;
 }
-.point:hover,
-.point:focus-visible {
+.point:hover {
   r: 6px;
-}
-.point:focus-visible {
-  outline: none;
-  stroke: var(--ink);
 }

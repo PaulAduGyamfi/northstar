@@ -7,8 +7,8 @@ import { calendarDay } from "./day-words";
 export const HistoryBody = z.object({
   history: z.array(
     z.object({
-      at: z.string(),
-      score: z.number().min(0).max(100),
+      at: z.string().datetime(),
+      score: z.number().int().min(0).max(100),
       letter: z.enum(["A", "B", "C", "D", "F"]),
     }),
   ),
@@ -46,9 +46,14 @@ export function chartPoints(history: readonly HistoryPoint[]): ChartPoint[] {
 export const linePath = (points: readonly ChartPoint[]) =>
   points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
 
-// One point in words, for its hover title and the table: "Dec 18, 2026: 72, a C".
+// A grade in words, as the page's headline says it: "72 out of 100, a C".
+export function gradeWords(p: Pick<HistoryPoint, "score" | "letter">): string {
+  return `${p.score} out of 100, ${p.letter === "A" || p.letter === "F" ? "an" : "a"} ${p.letter}`;
+}
+
+// One point in words, for its hover title: "Dec 18, 2026: 72 out of 100, a C".
 export function pointWords(p: HistoryPoint): string {
-  return `${calendarDay(p.at)}: ${p.score}, ${p.letter === "A" || p.letter === "F" ? "an" : "a"} ${p.letter}`;
+  return `${calendarDay(p.at)}: ${gradeWords(p)}`;
 }
 
 // What the history says before there is a line to draw.

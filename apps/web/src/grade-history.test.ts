@@ -54,7 +54,7 @@ describe("the grade history's words", () => {
     expect([
       pointWords(point("2026-12-18T10:00:00Z", 72)),
       pointWords(point("2026-12-18T10:00:00Z", 91, "A")),
-    ]).toEqual(["Dec 18, 2026: 72, a C", "Dec 18, 2026: 91, an A"]);
+    ]).toEqual(["Dec 18, 2026: 72 out of 100, a C", "Dec 18, 2026: 91 out of 100, an A"]);
   });
 
   it("asks for another check before there is a line to draw", () => {

@@ -157,9 +157,9 @@ it("shows how the grade changed, with the same points as a table", async () => {
   for (const words of [
     "How your grade changed",
     "Your grade is 32 points higher than on Dec 1, 2026.",
-    "Dec 18, 2026: 72, a C",
+    "Dec 18, 2026: 72 out of 100, a C",
     "Show the numbers",
-    "72 out of 100, C",
+    "40 out of 100, an F",
   ]) {
     expect(page).toContain(words);
   }

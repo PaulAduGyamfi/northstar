@@ -4,6 +4,7 @@ import {
   changeLine,
   chartPoints,
   GRID,
+  gradeWords,
   type HistoryPoint,
   historyNote,
   linePath,
@@ -13,8 +14,9 @@ import {
 import styles from "./grade-chart.module.css";
 
 // "How your grade changed" (NS-556, GRD-004): the score after each check, as one thin line on a
-// fixed 0–100 axis, with the same points as a table under it. Each point says its day and score
-// when hovered or focused (its own title). No colors carry meaning beyond the one line.
+// fixed 0–100 axis, with the same points as a table under it. Each point says its day and grade
+// when hovered (its own title); the table is the way to read them by keyboard or screen reader.
+// No colors carry meaning beyond the one line.
 export function GradeHistory({ history }: { history: readonly HistoryPoint[] }) {
   const note = historyNote(history);
   if (note) return <p>{note}</p>;
@@ -45,8 +47,10 @@ export function GradeHistory({ history }: { history: readonly HistoryPoint[] }) 
             </g>
           ))}
           <path className={styles.line} d={linePath(points)} />
-          {points.map((p) => (
-            <circle key={p.at} className={styles.point} cx={p.x} cy={p.y} r={4} tabIndex={0}>
+          {points.map((p, i) => (
+            // Snapshots can share a time; the list is append-only and ordered, so the place is steady.
+            // biome-ignore lint/suspicious/noArrayIndexKey: see above.
+            <circle key={`${p.at}-${i}`} className={styles.point} cx={p.x} cy={p.y} r={4}>
               <title>{pointWords(p)}</title>
             </circle>
           ))}
@@ -72,10 +76,11 @@ export function GradeHistory({ history }: { history: readonly HistoryPoint[] }) 
             </tr>
           </thead>
           <tbody>
-            {points.map((p) => (
-              <tr key={p.at}>
+            {points.map((p, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: snapshots can share a time; see above.
+              <tr key={`${p.at}-${i}`}>
                 <td data-label="Day">{p.day}</td>
-                <td data-label="Grade">{`${p.score} out of 100, ${p.letter}`}</td>
+                <td data-label="Grade">{gradeWords(p)}</td>
               </tr>
             ))}
           </tbody>
