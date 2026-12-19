@@ -1,6 +1,6 @@
 # NS-558: Drafted replacements for the profile grade's text fixes
 
-Status: in progress (autonomous lane)
+Status: done (autonomous lane): slice 1 #1480, slice 2 this PR
 Parent: #1415 (NS-554) → #1327 → #1257 · Issue: #1417
 Requirements: GRD-003 (drafted replacements, the user applies them); builds on GRD-001/002
 Rules that apply:
@@ -17,8 +17,9 @@ and applies himself.
 
 ## Behavior
 Three text fixes get a drafted replacement:
-- **LinkedIn headline** (`linkedin_no_headline`): no model. Reuse the approved positioning
-  thesis as the headline (`thesisHeadline`, NS-231): it is already cited and checked.
+- **LinkedIn headline** (`linkedin_no_headline`): no model. Paul's saved one-line summary is
+  already his headline, cited and checked (`thesisHeadline`, NS-231), with its own Copy button on
+  "Your one-line summary" (`/settings/thesis`). The fix links there.
 - **LinkedIn About** (`linkedin_no_about`) and **GitHub profile README** (`github_no_profile_readme`):
   a new route, `profile-copy-draft`.
   - **Input:** the kind, Paul's evidence (approved stories and current resume atoms, as the
@@ -33,26 +34,28 @@ The draft is made only when Paul presses "Draft it" on that fix. It is shown wit
 and is never stored or sent anywhere: Paul pastes it himself. Opening a pull request on his
 GitHub repo (GRD-003's second half) is out of scope: it needs the Approval Gate and its own ADR.
 
-Until Paul records real fixtures, the route is off (ADR-0016 item 8). The page says drafting is
-not on yet and offers nothing.
+Until Paul records real fixtures, the route is off (ADR-0016 item 8), and the page offers no
+"Draft it".
 
 ## Slices
 1. **Route, check and eval.** `packages/profile/src/profile-copy/` (schema, route, check,
    drafter), the prompt and its lock, and an eval set with hand-written fixtures. Also its name in
    `part-names.ts` and the web's copy.
-2. **API and page.** `POST /profile/grade/draft` (session; on Paul's press only) and the grade
-   page's "Draft it" on the three fixes, with Copy.
+2. **API and page.** `POST /profile/grade/draft` and `GET /profile/grade/drafting` (session;
+   drafted on Paul's press only, behind `PROFILE_COPY_DRAFT`), the grade page's "Draft it" on the
+   About and README fixes with Copy, and the headline fix's link to the saved summary.
 
 ## Acceptance criteria
-- [ ] A draft whose every sentence cites evidence verbatim passes. A sentence with no cite, a
+- [x] A draft whose every sentence cites evidence verbatim passes. A sentence with no cite, a
   wrong quote or an unknown id fails, naming the sentence and never the text.
-- [ ] A claim-word, hidden-space or length problem fails.
-- [ ] The drafter returns `off` until enabled, `no_evidence` without evidence, and `needs_human`
+- [x] A claim-word, hidden-space or length problem fails.
+- [x] The drafter returns `off` until enabled, `no_evidence` without evidence, and `needs_human`
   on any failed check. It never returns an unchecked draft.
-- [ ] The eval replays offline at or above its baseline. Cases are synthetic.
-- [ ] The headline fix offers the thesis headline only when `thesisHeadline` is ok.
-- [ ] The endpoint is session-only, drafts only on a POST, and stores nothing.
-- [ ] Reviewer and security-reviewer on each PR.
+- [x] The eval replays offline at or above its baseline. Cases are synthetic.
+- [x] The headline fix links to the saved summary's page, which shows it only when
+  `thesisHeadline` is ok.
+- [x] The endpoint is session-only, drafts only on a POST, and stores nothing.
+- [x] Reviewer and security-reviewer on each PR.
 
 ## Failure modes
 - **Model refuses, truncates or returns a bad shape:** `needs_human`, and the page says it

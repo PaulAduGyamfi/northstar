@@ -104,8 +104,11 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   stories or atoms verbatim (the answer-draft rules plus `claimWordFailures`), within its kind's
   sentence and word limits. Only Paul's own evidence, his saved roles (`focus`, which only orders
   the evidence) and his voice guide go in, never scanned page text. It is off by default
-  (`enabled: true` turns it on) and has no caller yet. It runs on `top` with hand-written fixtures
-  (ADR-0016 item 8). Nothing it drafts is stored or sent: Paul pastes it himself.
+  (`enabled: true` turns it on). Its one caller is the API's `POST /profile/grade/draft`
+  (`profile-copy.ts`, slice 2), bound only while `PROFILE_COPY_DRAFT=on` with a real Claude key,
+  on Paul's press only; it answers the copy and a count of cited items, never the call's record,
+  the evidence or the check's failures. It runs on `top` with hand-written fixtures (ADR-0016
+  item 8). Nothing it drafts is stored or sent: Paul pastes it himself.
 - The `form-map` route (NS-162 item 3, ADR-0034 item 3) lives in `packages/pipeline/src/form-map.ts`.
   Call it only through `modelPicks`. It answers menu indexes only (`formMenu`: descriptions,
   never a value), and its picks go through `mapPicks` (code's pick first) and then `checkFieldMap`,
@@ -118,9 +121,6 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   bullets and their tools. It runs for strangers, so it opts out of thinking, fallbacks and
   retries (`thinking: "off"` maps per model in `request.ts`). It has no caller yet; part 2's public
   endpoint is its one. Its fixtures are Paul's real recordings (6/6, about $0.0065 a report).
-  Its gateway (NS-540 part 2b-ii-b) must be its own: `createLlmGateway`'s `dependency`, a breaker
-  key other than `anthropic`, and a budget of the route cap alone (`dailyUsd` and `monthlyUsd`
-  null), never Paul's `llmBudget`, so strangers never open his breaker or touch his caps.
 - A new route with no real recordings gets hand-written fixtures (ADR-0016 item 8). Write the
   expected outputs to `evals/<route>/handwritten.jsonl` and run
   `node evals/dist/handwrite-bin.js <route>` (after building `evals`). Each fixture is marked

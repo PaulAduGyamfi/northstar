@@ -834,6 +834,13 @@ are CSS variables in `apps/web/app/globals.css`.
   guessed). Its JSON escapes `<`, `>`, `&`, U+2028 and U+2029 so a saved link can't close the
   script tag. With no website or no other profile it says what to save first. A Copy button only
   (never `.primary`); nothing is written to the website.
+- The Profile grade's text fixes (NS-558, GRD-003, words in `src/profile-copy.ts`): the About and
+  README fixes offer "Draft it" (`DraftFix`, never `.primary`) only while
+  `GET /profile/grade/drafting` says on (a failed read offers nothing). It posts only `{ kind }` to
+  `POST /profile/grade/draft` on Paul's press, shows the copy as text with Copy and how many items
+  it cites (`citesLine`), and words each refusal with `draftProblem`. The copy lives in that
+  component only: never storage, the URL or a log. The headline fix links to the saved summary's
+  page (`HEADLINE_HREF`), never a second copy of the headline.
 
 ## NS-451 preference choices
 

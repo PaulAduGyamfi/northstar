@@ -327,6 +327,7 @@ import {
   atomEvidence,
   draftAnswer,
   draftOutreach,
+  draftProfileCopy,
   draftStoryOnce,
   draftTheses,
   importResume,
@@ -397,6 +398,7 @@ import {
   loadGoogleReadsClient,
   loadGoogleWritesClient,
   loadOutreachDraft,
+  loadProfileCopyDraft,
   loadPublicCareerDna,
   loadPushPublicKey,
   requirePreviewCap,
@@ -458,6 +460,7 @@ import { createPrefillGrants, type PrefillPorts, prefillEndpoints } from "./pref
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { createPreviewParser } from "./preview-parse.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
+import { draftCopy, profileCopyEndpoints } from "./profile-copy.js";
 import { profileKitEndpoints } from "./profile-kit.js";
 import {
   keywordJobs,
@@ -521,6 +524,8 @@ try {
   const briefSummaryOn = loadBriefSummary(process.env);
   // "Draft a note" to a person Paul picked (NS-538 slice 4b-3): off unless OUTREACH_DRAFT=on.
   const outreachDraftOn = loadOutreachDraft(process.env);
+  // "Draft it" on the grade's text fixes (NS-558 slice 2): off unless PROFILE_COPY_DRAFT=on.
+  const profileCopyDraftOn = loadProfileCopyDraft(process.env);
   const { db } = connectDb(loadDbConfig(process.env));
   // The LLM spend caps, read at startup so a bad value shows at once (NS-176, ADR-0021).
   const llmBudget = loadLlmBudget(runtime.llmCaps);
@@ -1363,6 +1368,42 @@ try {
         : {}),
     },
     notesRead,
+  );
+  // "Draft it" on the Profile grade's text fixes (NS-558 slice 2, GRD-003): only while the setting
+  // is on with a real Claude key, through the same gateway as capture, so agent:profile-copy-draft,
+  // the anthropic breaker and the spend cap hold it. Drafted from the evidence answer drafts use,
+  // led by Paul's saved roles; nothing is stored or sent.
+  const profileCopy = profileCopyEndpoints(
+    profileCopyDraftOn && isRealKey(runtime.anthropicKey)
+      ? (kind) =>
+          draftCopy(
+            {
+              evidence: async () => {
+                const owner = await candidateId();
+                const [stories, profile, voice, preferences] = await Promise.all([
+                  readStories(db, owner),
+                  readThesisProfile(db, owner),
+                  loadVoice(db, owner),
+                  readPreferences(db, owner),
+                ]);
+                return {
+                  items: [
+                    ...stories.map(storyEvidence),
+                    ...(profile?.atoms ?? []).map((a) =>
+                      atomEvidence({ id: a.id, sourceQuote: a.quote }),
+                    ),
+                  ],
+                  voiceGuide: voice.guide ?? "",
+                  avoid: voice.avoid,
+                  focus: (preferences?.titles ?? []).join(", "),
+                };
+              },
+              draft: (request) =>
+                draftProfileCopy({ gateway: lazyGateway, enabled: true }, request),
+            },
+            kind,
+          )
+      : undefined,
   );
   // "Draft a follow-up" (NS-538 slice 4c-3b): the one follow-up to a person, on Paul's press.
   const outreachFollowUp = outreachFollowUpEndpoints({
@@ -2216,6 +2257,7 @@ try {
       ...outreach,
       ...outreachOutcomes,
       ...outreachFollowUp,
+      ...profileCopy,
       ...backfillEndpoints(backfill),
       ...inbox,
       ...growth,
