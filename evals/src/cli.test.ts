@@ -136,6 +136,20 @@ describe("eval cli", () => {
     expect(kept.passed).toBe(3);
   });
 
+  it("names an API failure's HTTP status, so a refused request reads apart from a bad key", async () => {
+    writeEvalFolder(1);
+    const refused = (argv: string[]): CliDeps => ({
+      ...deps(argv),
+      liveClient: () => ({
+        create: async () => {
+          throw new LlmTransportError({ status: 400, retryable: false });
+        },
+      }),
+    });
+    await main(refused(["test-classify", "--live"]));
+    expect(printed[1]).toBe("  FAIL remote-1 (LlmTransportError status=400)");
+  });
+
   it("names the missing fixture's key so it can be re-recorded", async () => {
     writeEvalFolder(2);
     await main(deps(["test-classify"]));
