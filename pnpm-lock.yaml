@@ -32,6 +32,9 @@ importers:
       '@northstar/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@northstar/evidence':
+        specifier: workspace:*
+        version: link:../../packages/evidence
       '@northstar/funnel':
         specifier: workspace:*
         version: link:../../packages/funnel
