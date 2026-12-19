@@ -871,6 +871,13 @@ export {
   markNothingWritten,
   NOTHING_WRITTEN_TYPE,
 } from "./outreach-ledger.js";
+// What came of writing to someone (NS-538 slice 4c-1): Paul's word, on the timeline.
+export {
+  OUTREACH_OUTCOMES,
+  type OutreachOutcome,
+  readOutreachOutcomes,
+  recordOutreachOutcome,
+} from "./outreach-outcome-write.js";
 // The people Paul picks to write to, and the notes filed for them (NS-538, ADR-0085).
 export {
   addOutreachTarget,

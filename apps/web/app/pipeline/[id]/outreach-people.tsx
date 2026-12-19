@@ -16,7 +16,13 @@ import {
   FORGET_WARNING,
   forgetWords,
   OPT_OUT_WARNING,
+  OUTCOME_BUTTONS,
+  OUTCOME_WARNING,
+  OUTCOMES,
+  type Outcome,
   optOutWords,
+  outcomeLines,
+  outcomeWords,
   PEOPLE_HEADING,
   PEOPLE_INTRO,
   ROLE_WORDS,
@@ -34,6 +40,7 @@ export function OutreachPeople({
   targets,
   ended,
   canDraft,
+  outcomes,
 }: {
   applicationId: string;
   targets: Target[];
@@ -41,6 +48,8 @@ export function OutreachPeople({
   ended: boolean;
   // The API drafts notes (slice 4b-4): only then is "Draft a note" offered.
   canDraft: boolean;
+  // What Paul recorded came of writing to each person (slice 4c-1), by target id.
+  outcomes: Record<string, Outcome[]>;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
@@ -49,6 +58,10 @@ export function OutreachPeople({
   const [draftedAt, setDraftedAt] = useState<string | null>(null);
   const [confirmForget, setConfirmForget] = useState<string | null>(null);
   const [confirmOptOut, setConfirmOptOut] = useState<string | null>(null);
+  // An outcome asks once more before it is saved: it can't be taken back.
+  const [confirmOutcome, setConfirmOutcome] = useState<{ id: string; outcome: Outcome } | null>(
+    null,
+  );
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -125,11 +138,56 @@ export function OutreachPeople({
               <p>
                 {t.firstName} {t.lastName}
               </p>
-              {targetLines(t).map((line) => (
+              {[...targetLines(t), ...outcomeLines(outcomes[t.id] ?? [])].map((line) => (
                 <p key={line} className="muted">
                   {line}
                 </p>
               ))}
+              <div className="preview-actions">
+                {confirmOutcome?.id === t.id ? (
+                  <>
+                    <span role="status">
+                      {OUTCOME_BUTTONS[confirmOutcome.outcome]}. {OUTCOME_WARNING}
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        const chosen = confirmOutcome.outcome;
+                        setConfirmOutcome(null);
+                        void post(
+                          "/api/outreach/outcome",
+                          { targetId: t.id, outcome: chosen },
+                          outcomeWords,
+                        );
+                      }}
+                    >
+                      Yes, save it
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => setConfirmOutcome(null)}
+                    >
+                      Go back
+                    </button>
+                  </>
+                ) : (
+                  OUTCOMES.filter((o) => !(outcomes[t.id] ?? []).includes(o)).map((o) => (
+                    <button
+                      key={o}
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      aria-label={`${OUTCOME_BUTTONS[o]}: ${t.firstName} ${t.lastName}`}
+                      onClick={() => setConfirmOutcome({ id: t.id, outcome: o })}
+                    >
+                      {OUTCOME_BUTTONS[o]}
+                    </button>
+                  ))
+                )}
+              </div>
               <div className="preview-actions">
                 {canDraft && !ended && !t.optedOut ? (
                   <button
