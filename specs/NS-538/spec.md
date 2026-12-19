@@ -68,7 +68,9 @@ diagnostics.
    the address and whether it is a guess; the browser may only call an address Paul's own or ask
    for the guess, never `company_mail`); 4b the drafting route (off until Paul records the route)
    and the pages (4b-1: To approve's "Show the note", with Approve held on the page and on the
-   server until the note, its address and whether that is a guess were shown); 4c the follow-up
+   server until the note, its address and whether that is a guess were shown; 4b-2: the
+   application page's "People to write to", which adds only addresses Paul typed, opts out and
+   forgets; 4b-3: the drafting route, off until Paul records it); 4c the follow-up
    stop, outcomes and diagnostics.
    Originally: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
