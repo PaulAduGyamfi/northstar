@@ -201,5 +201,15 @@ writing approved plans stays with `funnel prep` and the write grant.
 - The `loop-pass.ts` and `worker-loops.ts` comments, if they say "off unless".
 
 **Acceptance.**
-- [ ] The four default cases above hold, each tested.
-- [ ] Worker lint, typecheck and tests pass.
+- **Status copy (`apps/web/src/loops.ts`, from review).** The prep loop's "Off" line now names
+  the missing time zone or `WORKER_PREP_PLAN=off`, not a switch to turn on. Its exact-string test
+  in `loops.test.ts` follows: old "Off. It stays off until you turn it on, as …" → new "Off. It
+  starts once your time zone is set, unless WORKER_PREP_PLAN is off, as …".
+- **Also tested:** a bad zone, when prep is on by default, is named and nothing is planned.
+- **Known effect.** Prep plans are approved by default (ADR-0053, "Interview prep time"), so with
+  the Drafts and prep time grant allowed, an alert zone alone now leads to prep blocks on
+  Northstar's own calendar. Paul can stop this with `WORKER_PREP_PLAN=off`, by turning off
+  Interview prep time, or by pausing the write grant.
+
+- [x] Each default case above holds, and each is tested.
+- [x] Worker and web lint, typecheck and tests pass.

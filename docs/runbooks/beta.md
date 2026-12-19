@@ -199,7 +199,8 @@ finish. See [AI costs and limits](../cost-model.md) for details.
    **Putting approved drafts and prep time in Gmail and Calendar** on Status.
 6. **Planning interview prep.** Once you confirm an interview, Northstar can plan prep time
    for it each hour. Planning is on once your time zone is in `PREP_TIME_ZONE` (or
-   `ALERT_TIME_ZONE`) in `.env.app`; to turn it off, set `WORKER_PREP_PLAN=off` and restart. To review each plan in
+   `ALERT_TIME_ZONE`, which alone is enough) in `.env.app`; restart after changing either. To turn it
+   off, set `WORKER_PREP_PLAN=off` and restart. To review each plan in
    **Review**, turn off **Interview prep time** under **Account** → **Automation** → **Sending without asking**.
    Approved plans reach Northstar's calendar through **Drafts and prep time** or `funnel prep`.
 
