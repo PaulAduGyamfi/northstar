@@ -42,6 +42,22 @@ function ports(run: WriteRun | Error, over: Partial<GoogleWritesPorts> = {}) {
   return { activities: createGoogleWritesActivities(p), runs, letters };
 }
 
+describe("a pass whose letter can't be recorded (NS-541)", () => {
+  it("fails by the error's class only, still retryable", async () => {
+    const f = ports(
+      { ...CLEAN, grant: "broken" },
+      {
+        recordLetter: async () => {
+          throw new Error("duplicate key (email)=(jane@example.com)");
+        },
+      },
+    );
+    await expect(
+      f.activities.writeGoogle({ candidateId: CANDIDATE, what: "gmail_drafts" }),
+    ).rejects.toMatchObject({ message: "Error", type: "GoogleWriteFailed", nonRetryable: false });
+  });
+});
+
 describe("a pass of the Google writes (NS-415 slice 3)", () => {
   it("does nothing until the writes client and vault key are set", async () => {
     const f = ports(CLEAN, { ready: () => false });
