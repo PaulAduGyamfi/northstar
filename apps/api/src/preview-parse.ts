@@ -78,6 +78,28 @@ export function createPreviewParser(
   };
 }
 
+// prlimit's arguments: the limits, then Node and its own arguments. One place, so a test can
+// check that Node starts under exactly these.
+export function limitArgs(limits: ParseLimits, nodeArgs: string[]): string[] {
+  return [
+    `--data=${limits.dataBytes}`,
+    `--cpu=${limits.cpuSeconds}`,
+    // A parse killed by a limit dumps core by default, and the dump holds the file.
+    "--core=0",
+    "--",
+    process.execPath,
+    ...nodeArgs,
+  ];
+}
+
+// How the child runs, wherever it's started from.
+export const CHILD_OPTIONS = {
+  // No secret reaches the process that reads untrusted bytes: only where to find prlimit.
+  env: { PATH: "/usr/bin:/bin" },
+  // Never the API's own folder (it may be the checkout): anything left lands in tmp.
+  cwd: tmpdir(),
+};
+
 function parseOnce(
   input: { kind: "pdf" | "docx"; bytes: Uint8Array },
   limits: ParseLimits,
@@ -86,24 +108,13 @@ function parseOnce(
   return new Promise((resolve) => {
     const child = execFile(
       command.prlimit,
-      [
-        `--data=${limits.dataBytes}`,
-        `--cpu=${limits.cpuSeconds}`,
-        // A parse killed by a limit dumps core by default, and the dump holds the file.
-        "--core=0",
-        "--",
-        process.execPath,
-        ...command.node(input.kind),
-      ],
+      limitArgs(limits, command.node(input.kind)),
       {
+        ...CHILD_OPTIONS,
         encoding: "utf8",
         timeout: limits.timeoutMs,
         killSignal: "SIGKILL",
         maxBuffer: MAX_ANSWER_BYTES,
-        // No secret reaches the process that reads untrusted bytes: only where to find prlimit.
-        env: { PATH: "/usr/bin:/bin" },
-        // Never the API's own folder (it may be the checkout): anything left lands in tmp.
-        cwd: tmpdir(),
       },
       (error, stdout) => {
         // Any failure (no prlimit, a limit hit, a crash, the clock) is the same refusal.

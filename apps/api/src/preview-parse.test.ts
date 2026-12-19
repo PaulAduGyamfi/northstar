@@ -1,9 +1,16 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { createPreviewParser, PARSE_LIMITS, type ParseCommand } from "./preview-parse.js";
+import {
+  CHILD_OPTIONS,
+  createPreviewParser,
+  limitArgs,
+  PARSE_LIMITS,
+  type ParseCommand,
+} from "./preview-parse.js";
 
 // The public preview's parse process (NS-540, ADR-0086 item 3). The real child reads the profile
 // package's synthetic fixtures and a synthetic bomb; `node -e` children stand in for a process
@@ -20,6 +27,31 @@ const fake = (code: string): ParseCommand => ({ prlimit: "prlimit", node: () => 
 const one = new Uint8Array(1);
 
 describe("the preview's parse process", () => {
+  it("leaves room for Node to start under its limits", () => {
+    // Plain Node, no file: what it prints, its exit and its errors, so a machine where the limits
+    // are too tight says why instead of refusing every file.
+    const run = spawnSync(
+      "prlimit",
+      limitArgs(PARSE_LIMITS, [
+        `--max-old-space-size=${PARSE_LIMITS.heapMb}`,
+        "-e",
+        'process.stdout.write("started")',
+      ]),
+      { ...CHILD_OPTIONS, encoding: "utf8", timeout: 10_000 },
+    );
+    expect({
+      status: run.status,
+      signal: run.signal,
+      stdout: run.stdout,
+      stderr: run.stderr,
+    }).toEqual({
+      status: 0,
+      signal: null,
+      stdout: "started",
+      stderr: "",
+    });
+  });
+
   it("reads a PDF's text and page count in its own process", async () => {
     const parse = createPreviewParser();
     expect(await parse({ kind: "pdf", bytes: sample("sample.pdf") })).toEqual({
