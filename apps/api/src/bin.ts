@@ -401,6 +401,7 @@ import {
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
 import { contactHints } from "./contact-suggestion.js";
+import { coursePreview } from "./course-preview.js";
 import { coverLetterEndpoints } from "./cover-letter.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
 import { diagnosticEndpoints } from "./diagnostic.js";
@@ -2176,6 +2177,7 @@ try {
         ...(runtime.anthropicKey ? { llm: lazyGateway } : {}),
       }),
       ...githubProjects,
+      coursePreview(),
       ...workSampleEndpoints({
         readText: resumeBytesToText,
         list: async () => readWorkSamples(db, await candidateId()),
