@@ -103,6 +103,17 @@ export function loadOutreachDraft(env: Record<string, string | undefined>): bool
   throw new Error("OUTREACH_DRAFT must be on or off");
 }
 
+// Whether "Draft it" on the Profile grade's text fixes may call the profile-copy-draft route
+// (NS-558 slice 2, ADR-0016 item 8): PROFILE_COPY_DRAFT is `on` or `off`, off when unset, until
+// Paul records the route. Any other value stops the API by name: a typo must never read as on.
+// The route still asks its own switch, the anthropic breaker and the spend cap every call.
+export function loadProfileCopyDraft(env: Record<string, string | undefined>): boolean {
+  const raw = env.PROFILE_COPY_DRAFT?.trim();
+  if (raw === undefined || raw === "" || raw === "off") return false;
+  if (raw === "on") return true;
+  throw new Error("PROFILE_COPY_DRAFT must be on or off");
+}
+
 // The settings bin.ts used to read from the environment one by one (NS-430): picked here by name,
 // once, so the rest of the app reads them only through this result. Values are passed on as they
 // are; each one's own loader or check (loadLlmBudget, loadLlmConfig, isRealKey, the vault's key

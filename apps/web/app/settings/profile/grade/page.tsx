@@ -1,10 +1,18 @@
 import { Gauge } from "lucide-react";
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../../src/app-shell";
 import { Unreadable } from "../../../../src/cant-reach";
 import { webConfig } from "../../../../src/config";
 import { HistoryBody } from "../../../../src/grade-history";
+import {
+  DRAFTABLE,
+  DraftingBody,
+  HEADLINE_CODE,
+  HEADLINE_HREF,
+  HEADLINE_LINK,
+} from "../../../../src/profile-copy";
 import {
   DIMENSION_WORDS,
   fixWords,
@@ -18,6 +26,7 @@ import { dotStatus, HealthBody, readApi } from "../../../../src/system";
 import { ListRow, RowList, SectionHeader } from "../../../../src/ui";
 import styles from "../../profile-settings.module.css";
 import { CheckForms } from "./check-forms";
+import { DraftFix } from "./draft-fix";
 import { GradeHistory } from "./grade-history";
 
 // Asked for on every request: it needs Paul's session, and a new check must show at once.
@@ -29,14 +38,17 @@ export const dynamic = "force-dynamic";
 export default async function ProfileGradePage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [grade, history, scans, health] = await Promise.all([
+  const [grade, history, scans, health, drafting] = await Promise.all([
     readApi(deps, "/profile/grade", GradeBody),
     // Read apart, like the scans: the chart can fail alone.
     readApi(deps, "/profile/grade/history", HistoryBody),
     // Read apart: the forms still work when the last checks can't be read.
     readApi(deps, "/profile/scans", ScansBody),
     readApi(deps, "/system/health", HealthBody),
+    // Read apart: drafting is offered only when this says on; a failed read offers nothing.
+    readApi(deps, "/profile/grade/drafting", DraftingBody),
   ]);
+  const draftingOn = drafting.kind === "ok" && drafting.body.on;
   if (grade.kind === "signed_out") redirect("/sign-in");
   const view = grade.kind === "ok" ? grade.body : null;
   // A fix this page can't word is left out, never shown as a code.
@@ -94,6 +106,16 @@ export default async function ProfileGradePage() {
                       title={words}
                       trailing={<span className="badge">{impactWords(fix)}</span>}
                     />
+                    {/* A drafted replacement (NS-558, GRD-003): the headline is Paul's saved
+                        summary; About and the README are drafted on his press. */}
+                    {fix.kind === "finding" && fix.code === HEADLINE_CODE ? (
+                      <Link href={HEADLINE_HREF} className="link-arrow">
+                        {HEADLINE_LINK}
+                      </Link>
+                    ) : null}
+                    {fix.kind === "finding" && draftingOn && DRAFTABLE[fix.code] !== undefined ? (
+                      <DraftFix kind={DRAFTABLE[fix.code] as "linkedin_about" | "github_readme"} />
+                    ) : null}
                   </li>
                 ))}
               </RowList>

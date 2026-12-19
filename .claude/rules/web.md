@@ -821,6 +821,13 @@ are CSS variables in `apps/web/app/globals.css`.
   `POST /profile/footprint`, worded by `saveWords`, never `.primary`. `SITE_WORDS` is held to the
   domain's sites by `footprint-parity.test.ts`; an unknown site is left out. It is apart from the
   profile grade's page (NS-554).
+- The Profile grade's text fixes (NS-558, GRD-003, words in `src/profile-copy.ts`): the About and
+  README fixes offer "Draft it" (`DraftFix`, never `.primary`) only while
+  `GET /profile/grade/drafting` says on (a failed read offers nothing). It posts only `{ kind }` to
+  `POST /profile/grade/draft` on Paul's press, shows the copy as text with Copy and how many items
+  it cites (`citesLine`), and words each refusal with `draftProblem`. The copy lives in that
+  component only: never storage, the URL or a log. The headline fix links to the saved summary's
+  page (`HEADLINE_HREF`), never a second copy of the headline.
 
 ## NS-451 preference choices
 

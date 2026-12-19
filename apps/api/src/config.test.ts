@@ -7,6 +7,7 @@ import {
   loadGoogleReadsClient,
   loadGoogleWritesClient,
   loadOutreachDraft,
+  loadProfileCopyDraft,
 } from "./config.js";
 
 // A made-up hash (sha256 of "test-key"); never a real key.
@@ -193,6 +194,23 @@ describe("loadOutreachDraft (NS-538 slice 4b-3)", () => {
   it("refuses any other value by name, never echoing it", () => {
     expect(() => loadOutreachDraft({ OUTREACH_DRAFT: "yes-secret" })).toThrow(
       /^OUTREACH_DRAFT must be on or off$/,
+    );
+  });
+});
+
+describe("loadProfileCopyDraft (NS-558 slice 2)", () => {
+  it("is off unless the setting says on", () => {
+    expect([
+      loadProfileCopyDraft({}),
+      loadProfileCopyDraft({ PROFILE_COPY_DRAFT: "" }),
+      loadProfileCopyDraft({ PROFILE_COPY_DRAFT: "off" }),
+      loadProfileCopyDraft({ PROFILE_COPY_DRAFT: "on" }),
+    ]).toEqual([false, false, false, true]);
+  });
+
+  it("refuses any other value by name, never echoing it", () => {
+    expect(() => loadProfileCopyDraft({ PROFILE_COPY_DRAFT: "yes-secret" })).toThrow(
+      /^PROFILE_COPY_DRAFT must be on or off$/,
     );
   });
 });
