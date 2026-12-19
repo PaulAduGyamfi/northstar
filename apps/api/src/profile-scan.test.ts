@@ -342,6 +342,77 @@ describe("POST /profile/scan/consistency", () => {
   });
 });
 
+describe("GET /profile/grade", () => {
+  const grade = (headers: Record<string, string> = { cookie }) =>
+    send(server, { method: "GET", path: "/profile/grade", headers });
+
+  it("refuses no session with 401", async () => {
+    expect((await grade({})).status).toBe(401);
+  });
+
+  it("grades the newest scans, counting unchecked sources and costing each finding", async () => {
+    latest = [
+      {
+        source: "github",
+        outcome: "ok",
+        createdAt: new Date("2026-12-18T10:00:00Z"),
+        findings: [
+          { source: "github", code: "github_no_bio", subject: null, profile: null },
+          { source: "github", code: "github_repo_stale", subject: "ledger-tools", profile: null },
+        ],
+      },
+      {
+        source: "site",
+        outcome: "robots_disallow",
+        createdAt: new Date("2026-12-18T11:00:00Z"),
+        findings: [],
+      },
+    ];
+    const res = await grade();
+    const body = JSON.parse(res.body);
+    expect([res.status, body.score, body.letter]).toEqual([200, 27, "F"]);
+    expect(body.fixes).toEqual([
+      { kind: "check", source: "consistency", outcome: null, impact: 20 },
+      { kind: "check", source: "keywords", outcome: null, impact: 20 },
+      { kind: "check", source: "site", outcome: "robots_disallow", impact: 16 },
+      { kind: "check", source: "linkedin", outcome: null, impact: 13 },
+      {
+        kind: "finding",
+        source: "github",
+        code: "github_no_bio",
+        dimension: "discoverability",
+        impact: 2,
+        count: 1,
+        subjects: [],
+        profiles: [],
+      },
+      {
+        kind: "finding",
+        source: "github",
+        code: "github_repo_stale",
+        dimension: "freshness",
+        impact: 2,
+        count: 1,
+        subjects: ["ledger-tools"],
+        profiles: [],
+      },
+    ]);
+    expect(body.dimensions).toEqual([
+      { dimension: "discoverability", weight: 25, points: 4 },
+      { dimension: "credibility", weight: 25, points: 15 },
+      { dimension: "consistency", weight: 20, points: 0 },
+      { dimension: "freshness", weight: 10, points: 8 },
+      { dimension: "alignment", weight: 20, points: 0 },
+    ]);
+  });
+
+  it("answers 503 without the store's error when the scans can't be read", async () => {
+    failLatest = true;
+    const res = await grade();
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+});
+
 describe("GET /profile/scans", () => {
   it("answers each source's newest scan, codes and subjects only", async () => {
     latest = [

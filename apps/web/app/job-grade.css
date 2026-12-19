@@ -113,26 +113,13 @@
 :root[data-theme="dark"] .grade-arc {
   mask-image: linear-gradient(black 65%, transparent 95%);
 }
-@media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  /* Hold the starting pose until first intersection. Without script, the
-     server-rendered SVG keeps its final values. */
-  .job-grade:not([data-motion]) .grade-fill {
-    stroke-dasharray: 0 100;
-  }
-  .job-grade:not([data-motion]) .grade-needle {
-    transform: rotate(0deg);
-  }
-  .job-grade:not([data-motion]) .grade-stars {
-    opacity: 0;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
-  /* Start on first entry. The SVG carries its final values, so only hold
-     the start during the delay and release each list ring when it ends. */
+  /* List rings display the actual score even before hydration, during the
+     stagger and while paused. Only the decorative glint moves on a ring. */
   .job-grade[data-motion] {
     --grade-motion: 890ms cubic-bezier(0.333, 1, 0.667, 1) var(--grade-delay, 0ms) backwards;
   }
-  .job-grade[data-motion] .grade-fill {
+  .job-grade[data-motion] .grade-gauge .grade-fill {
     animation: grade-fill var(--grade-motion);
   }
   .job-grade[data-motion] .grade-needle {

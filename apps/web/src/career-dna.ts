@@ -46,6 +46,22 @@ export const BAND_WORDS: Record<CareerDnaDimension["band"], string> = {
   high: "High",
 };
 
+// The API returns saved bands, without a rubric version. Only explain the current
+// count ranges (profile/career-dna/rubric.ts) when they fit the whole report.
+export function evidenceGuide(
+  dimensions: readonly Pick<CareerDnaDimension, "band" | "evidenceCount">[],
+): string {
+  const matches = dimensions.every(({ band, evidenceCount: n }) => {
+    if (n < 3) return band === "not_enough";
+    if (n < 6) return band === "low";
+    if (n < 10) return band === "medium";
+    return band === "high";
+  });
+  return matches
+    ? "Levels show how much evidence supports each strength. Each example counts once. Low takes 3–5 examples, Medium 6–9 and High 10 or more."
+    : "These saved levels differ from today’s ranges. The table shows the levels and example counts as recorded.";
+}
+
 // How much backs a dimension, in a newcomer's words (NS-302): "items" meant nothing to them.
 const items = (n: number) =>
   `backed by ${n === 1 ? "1 thing" : `${n} things`} from your resume and stories`;

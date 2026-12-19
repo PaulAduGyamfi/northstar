@@ -10,8 +10,59 @@
   margin-top: 0;
 }
 
-.intro {
-  background: linear-gradient(120deg, var(--hero-from), var(--hero-to));
+.pageHead {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content);
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.pageHead > nav {
+  grid-column: 1 / -1;
+  margin-block: 0;
+}
+
+.pageHead > h1 {
+  margin: 0;
+}
+
+.pageHead > section,
+.access[open] {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 860px) {
+  .pageHead {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem) minmax(0, 1fr);
+  }
+
+  .pageHead > nav {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .pageHead > h1 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+.jobHeading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+@media (max-width: 600px) {
+  .jobHeading {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--space-2);
+  }
+
+  .jobHeading > .status {
+    grid-column: 2;
+  }
 }
 
 .heading {
@@ -24,7 +75,7 @@
   flex-shrink: 0;
 }
 
-.heading h1,
+.jobHeading h2,
 .heading h2 {
   margin: 0;
 }
@@ -50,7 +101,6 @@
   text-decoration: underline;
 }
 
-.intro p,
 .section > p {
   margin: var(--space-3) 0 0;
 }
@@ -204,25 +254,29 @@
   margin: var(--space-1) 0 0;
 }
 
-.inbox .access {
-  padding: var(--space-1) var(--space-4);
-}
-
 .inbox .access > summary {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline-start: auto;
+  gap: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--success-wash);
+  color: var(--success-text);
+  padding: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
   font-weight: 600;
+}
+
+.inbox .access > summary:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 .inbox details.access > summary::before {
   content: none;
 }
 
-.access > summary svg:first-child {
-  color: var(--success-text);
-}
-
-.access > summary svg:last-child {
-  margin-left: auto;
+.access > summary svg {
+  flex-shrink: 0;
 }
 
 .access[open] > summary svg:last-child {
@@ -230,12 +284,7 @@
 }
 
 .access > section {
-  border: 0;
-  border-top: 1px solid var(--line);
-  padding-inline: 0;
-  background: none;
-  border-radius: 0;
-  box-shadow: none;
+  margin-top: var(--space-2);
 }
 
 .access h2 {

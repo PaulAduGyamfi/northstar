@@ -17,6 +17,7 @@ describe("access details on Inbox and Interviews", () => {
       );
       expect(html).toContain("<details");
       expect(html).toContain("<summary>");
+      expect(html).toContain(context === "mail" ? "Gmail connected" : "Calendar connected");
       expect(html).toContain("/settings/google#google-reads");
       expect(html).toContain("/settings/google#google-writes");
     },
@@ -49,6 +50,7 @@ describe("access details on Inbox and Interviews", () => {
       const html = renderToStaticMarkup(<GoogleAccess {...props} context="mail" />);
       expect(html).not.toContain("<details");
       expect(html).toContain("Google access");
+      expect(html).not.toContain("Gmail connected");
     }
   });
 });

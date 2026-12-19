@@ -20,10 +20,10 @@ export function GoogleAccess(props: ComponentProps<typeof GoogleIntegration>) {
     );
   if (!connected) return <GoogleIntegration {...props} />;
   return (
-    <details className={`card ${styles.access}`}>
+    <details className={styles.access}>
       <summary>
-        <ShieldCheck size={18} aria-hidden="true" />
-        Gmail and Calendar access
+        <ShieldCheck size={16} aria-hidden="true" />
+        {props.context === "mail" ? "Gmail connected" : "Calendar connected"}
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
       <GoogleIntegration {...props} />
