@@ -71,11 +71,25 @@ describe("buildRequest", () => {
     };
     const { params, options } = buildRequest(strict, input);
     expect([params.thinking, "betas" in params, "fallbacks" in params, options]).toEqual([
-      { type: "disabled" },
+      // Sonnet 5.5 answers `disabled` with a 400 (Paul's live run, 2026-12-19).
+      { type: "between_tools" },
       false,
       false,
       { timeout: testRoute.timeoutMs, maxRetries: 0 },
     ]);
+  });
+
+  it("turns thinking off the way each tier's model accepts, and never on the top tier", () => {
+    const off = { ...testRoute, thinking: "off" as const };
+    expect(buildRequest({ ...off, tier: "small" }, input).params.thinking).toEqual({
+      type: "disabled",
+    });
+    expect(() => buildRequest(off, input)).toThrow(
+      "thinking can't be turned off on claude-opus-5-5",
+    );
+    expect(() => buildRequest({ ...off, tier: "mid", effort: "xhigh" }, input)).toThrow(
+      "thinking can't be turned off at effort xhigh",
+    );
   });
 
   it("puts the prompt then the stable context first, with one cache breakpoint on the last", () => {

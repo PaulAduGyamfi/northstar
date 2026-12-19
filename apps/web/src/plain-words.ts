@@ -17,7 +17,7 @@ export const UNKNOWN_SITE = "a job site";
 // worker's pools (NS-225).
 export const PARTS: Record<string, string> = {
   auto_apply: "Sending applications",
-  outreach_send: "Sending messages to people",
+  outreach_send: "Putting outreach notes in Gmail drafts",
   inbox_auto_label: "Labelling your email",
   push: "Notifications",
   vault: "Saved passwords",

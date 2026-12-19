@@ -1,7 +1,13 @@
 import { PREVIEW_FOOTER } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { SAMPLE_RESUME, sampleExtract } from "../test/sample.js";
-import { capPreviewText, PREVIEW_MAX_BYTES, previewFromExtract } from "./preview.js";
+import {
+  capPreviewText,
+  PREVIEW_MAX_ATOMS,
+  PREVIEW_MAX_BYTES,
+  PreviewExtract,
+  previewFromExtract,
+} from "./preview.js";
 import { buildCareerDna } from "./report.js";
 
 // The public Career DNA preview from an extraction held in memory (NS-540, ADR-0086). Synthetic
@@ -93,6 +99,27 @@ describe("the public Career DNA preview (NS-540)", () => {
       ...sampleExtract().atoms.map((a) => a.sourceQuote),
     ];
     expect(fromResume.filter((t) => shown.includes(t))).toEqual([]);
+  });
+});
+
+describe("the preview's own output (prompt v2, NS-540)", () => {
+  const quotes = sampleExtract().atoms.map((a) => ({ sourceQuote: a.sourceQuote, how: a.how }));
+
+  it("builds the same view from just the quotes and tools as from a full extraction", () => {
+    expect(previewFromExtract({ atoms: quotes }, SAMPLE_RESUME)).toEqual(
+      previewFromExtract(sampleExtract(), SAMPLE_RESUME),
+    );
+  });
+
+  it("takes at most ten atoms from the model", () => {
+    const eleven = Array.from({ length: PREVIEW_MAX_ATOMS + 1 }, (_, i) => ({
+      sourceQuote: `Built thing number ${i} for the team.`,
+      how: [],
+    }));
+    expect([
+      PreviewExtract.safeParse({ atoms: eleven.slice(0, PREVIEW_MAX_ATOMS) }).success,
+      PreviewExtract.safeParse({ atoms: eleven }).success,
+    ]).toEqual([true, false]);
   });
 });
 

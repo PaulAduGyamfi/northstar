@@ -1,0 +1,36 @@
+{
+  "requestSha256": "a9005553ca5f1ad7040fd10156279becce51ca4f3547e90d1284d2ff5a6ed3e5",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011CiBUBqt6BPpcVAYtgom94",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"atoms\":[{\"sourceQuote\":\"Led the move of the shipment tracking service from a single Postgres instance to a sharded cluster, cutting p99 query time from 900 ms to 120 ms.\",\"how\":[\"Postgres\",\"sharded cluster\"]},{\"sourceQuote\":\"Designed the event pipeline on Kafka that now carries 40 million tracking updates a day across 6 regional services.\",\"how\":[\"Kafka\"]},{\"sourceQuote\":\"Mentored 4 engineers through their first on-call rotations and wrote the incident review template the team still uses.\",\"how\":[]},{\"sourceQuote\":\"Replaced a nightly batch reconciliation job with a streaming consumer, so carriers see corrected invoices within 5 minutes.\",\"how\":[\"streaming consumer\"]},{\"sourceQuote\":\"Ran the architecture review for the customs-documents service and documented the trade-offs for leadership.\",\"how\":[]},{\"sourceQuote\":\"Built the billing API in Go that handled 3,000 requests a second at peak during the annual renewal season.\",\"how\":[\"Go\"]},{\"sourceQuote\":\"Introduced contract tests between 9 services, which cut integration-test failures in CI by half.\",\"how\":[\"contract tests\"]},{\"sourceQuote\":\"Partnered with support to rewrite the refund flow, reducing refund-related tickets by 30%.\",\"how\":[]},{\"sourceQuote\":\"Owned the Terraform modules for the payments VPC and moved secrets into a managed vault.\",\"how\":[\"Terraform\",\"managed vault\"]},{\"sourceQuote\":\"Wrote the asset upload service in Python that resized and stored 200,000 images a month.\",\"how\":[\"Python\"]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 710,
+      "cache_creation_input_tokens": 891,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 891,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 564,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

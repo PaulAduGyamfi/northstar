@@ -149,7 +149,10 @@ describe("readFeed", () => {
     if (!last) throw new Error("empty first page");
     const second = await readFeed(db, candidateId, { before: last.position, limit: 10 });
     expect([first, second].map((page) => page.map((f) => f.line))).toEqual([
-      ["You switched off sending messages to people", "You switched off sending applications"],
+      [
+        "You switched off putting outreach notes in Gmail drafts",
+        "You switched off sending applications",
+      ],
       [
         "Now checking a company's job list only once a day or less after 5 tries that didn't work",
         "Couldn't check a company's job list",
@@ -223,7 +226,7 @@ describe("readFeedAfter", () => {
     await off("inbox_auto_label");
     const after = await readFeedAfter(db, candidateId, { after: newest.position, limit: 10 });
     expect(after.map((f) => f.line)).toEqual([
-      "You switched off sending messages to people",
+      "You switched off putting outreach notes in Gmail drafts",
       "You switched off labelling your email",
     ]);
   });

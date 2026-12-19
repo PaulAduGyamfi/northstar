@@ -1,0 +1,36 @@
+{
+  "requestSha256": "f38223619be6a1a7824e4f054ba88773bb0ef1fd4534c67d7147b8f28fdd3c51",
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011CiBUD1yLivnb7QbtcxKMQ",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"atoms\":[{\"sourceQuote\":\"Shipped the team calendar sync feature end to end, from schema design to the React settings page.\",\"how\":[\"React\"]},{\"sourceQuote\":\"Reduced the onboarding drop-off rate by 18% by rewriting the first-run checklist with design.\",\"how\":[]},{\"sourceQuote\":\"Built a feature-flag service in TypeScript that 14 product teams now use for staged rollouts.\",\"how\":[\"TypeScript\"]},{\"sourceQuote\":\"Built the seat map renderer in Canvas that draws stadiums of 60,000 seats without lag.\",\"how\":[\"Canvas\"]},{\"sourceQuote\":\"Moved the checkout service from Rails to Node.js with no downtime during a live sale.\",\"how\":[\"Rails\",\"Node.js\"]},{\"sourceQuote\":\"Wrote the load tests that found a payment queue bottleneck before the biggest on-sale of the year.\",\"how\":[\"load tests\"]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 480,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 891,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 320,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}
