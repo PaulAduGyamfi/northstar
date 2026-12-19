@@ -15,13 +15,14 @@ approved both changes and their test updates in agent 8's session on 2026-12-19.
    `packages/domain/src/part-names.ts`, its web copy (`apps/web/src/plain-words.ts`, held equal by
    the parity test) and the setup check (`apps/worker/src/check/report.ts`).
 
-The tests updated, as Paul approved: `apps/web/src/approvals.test.ts` and
-`apps/web/src/health.test.ts`.
+The tests updated, as Paul approved: `apps/web/src/approvals.test.ts`,
+`apps/web/src/health.test.ts` and (his second OK, 2026-12-19, after review found it) the two feed
+lines in `packages/db/src/health-feed.test.ts`, which name the switch through `PARTS`.
 
 ## Acceptance criteria
-- [ ] To approve says an approved outreach note waits in Gmail drafts and is never sent.
-- [ ] Status, the setup check and every copy name the switch the same new way (parity test).
-- [ ] The plain-words and readability checks pass.
+- [x] To approve says an approved outreach note waits in Gmail drafts and is never sent.
+- [x] Status, the feed, the setup check and every copy name the switch the same new way (parity test).
+- [x] The plain-words and readability checks pass.
 
 ## Out of scope
 Any change to what the switch does.
