@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { listVerifications, verificationAction } from "../../verification.js";
 import { isGenericConfirmation } from "../generic-confirmation.js";
 import type { DriverPage } from "./driver.js";
+import { invalidKinds, readInvalid } from "./form-validity.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
 import { livePuzzle, liveVerification } from "./launch.js";
 
@@ -816,6 +817,119 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
       { slow: true, quiet: true },
     );
   }, 30_000);
+
+  // NS-565: Lever's script sends the form through its hidden submit, so the browser's own check
+  // decides first. A field it refuses would stop the send with nothing to see.
+  it.each([
+    { held: "x", pressed: 0, detail: "invalid:text.patternMismatch" },
+    { held: "7", pressed: 1 },
+    // A form that skips its own check is pressed as before.
+    { held: "x", pressed: 1, form: "novalidate" },
+  ] as { held: string; pressed: number; detail?: string; form?: string }[])(
+    "asks Lever's form its own check before the press (case %#)",
+    async (c) => {
+      const host = "jobs.lever.co";
+      const path = "/globex/00000000-0000-4000-8000-000000000014";
+      const apply = `https://${host}${path}/apply`;
+      const lever = `<!doctype html><html><body><form id="application" method="post" ${c.form ?? ""}>
+      <label for="first">First name</label><input id="first" name="first" required>
+      <label for="code">Referral code</label>
+      <input id="code" name="code" pattern="[0-9]+" value="${c.held}">
+      <button type="button" id="btn-submit">Submit application</button>
+      <button type="submit" id="hidden" class="h-captcha" style="display:none" data-sitekey="x">Send</button>
+      </form><iframe src="https://newassets.hcaptcha.com/captcha" style="display:none"></iframe>
+      <script>
+      document.getElementById("btn-submit").onclick = () => {
+        console.log("pressed");
+        document.getElementById("hidden").click();
+      };
+      </script></body></html>`;
+      const context = await browser.newContext();
+      let posts = 0;
+      let presses = 0;
+      try {
+        await context.route("**/*", (route) => {
+          const request = route.request();
+          if (request.url() !== apply) return route.abort();
+          const post = request.method() === "POST";
+          if (post) posts++;
+          const body = post
+            ? `<script>history.replaceState({}, "", "${path}/thanks")</script><h3>Application submitted!</h3>`
+            : lever;
+          return route.fulfill({ contentType: "text/html", body });
+        });
+        const page = await context.newPage();
+        page.on("console", (message) => {
+          if (message.text() === "pressed") presses++;
+        });
+        const driver = createGenericDriver({
+          page: page as unknown as DriverPage,
+          context: context as unknown as GuardContext,
+          host,
+          checks: {
+            isPublicAddress: () => true,
+            resolvesPublic: async () => true,
+            prohibited: () => false,
+          },
+          stepTimeoutMs: 8000,
+          onClose: async () => {},
+        });
+        expect((await driver.open(apply)).kind).toBe("form");
+        const lines: string[] = [];
+        const log = vi.spyOn(console, "log").mockImplementation((line) => {
+          lines.push(String(line));
+        });
+        const after = await driver
+          .fillAndSubmit(submitted, [])
+          .catch((error: unknown) => error)
+          .finally(() => log.mockRestore());
+        expect({ presses, posts }).toEqual({ presses: c.pressed, posts: c.pressed });
+        if (c.pressed === 1) {
+          expect(isGenericConfirmation(apply, after as never)).toBe(true);
+          return;
+        }
+        expect(after).toBeInstanceOf(Error);
+        // The stop names the kind and the check's own reason, never the field or what it held.
+        expect(lines.map((line) => JSON.parse(line))).toEqual([
+          {
+            msg: "Generic pre-click stop",
+            hostKind: "generic",
+            stage: "form_validity",
+            detail: c.detail,
+            errorClass: "DriverError",
+          },
+        ]);
+      } finally {
+        await context.close();
+      }
+    },
+    30_000,
+  );
+
+  it("doesn't count a required box that Lever's script clears at the click", async () => {
+    const context = await browser.newContext();
+    try {
+      const page = await context.newPage();
+      const read = async (boxes: string) => {
+        await page.setContent(`<form><input name="first" required value="A">${boxes}</form>`);
+        return invalidKinds(await page.evaluate(readInvalid, 0));
+      };
+      const box = (name: string, more = "") =>
+        `<input type="checkbox" name="${name}" required ${more}>`;
+      // One box of the group ticked, and a group in a hidden section: neither stops the send.
+      expect(await read(`${box("g", "checked")}${box("g")}`)).toEqual([]);
+      expect(await read(`<div class="hidden" style="display:none">${box("h")}</div>`)).toEqual([]);
+      // No box of a shown group ticked: the send would stop. So would a ticked box of another group.
+      expect(await read(`${box("g")}${box("g")}`)).toEqual(["checkbox.valueMissing"]);
+      expect(await read(`${box("g")}${box("other", "checked")}`)).toEqual([
+        "checkbox.valueMissing",
+      ]);
+      // No such form.
+      expect(invalidKinds(await page.evaluate(readInvalid, 3))).toBeNull();
+    } finally {
+      await context.close();
+    }
+  }, 15_000);
 
   it("stops at Lever's puzzle, with nothing sent, when nobody passes it", async () => {
     const verify = vi.fn(async () => {});

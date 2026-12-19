@@ -298,6 +298,13 @@ finds the puzzle frames on the page or in an enclave, and names the one a person
 in its own document and in the page's, with nothing over it in either. Two shown side by side, or none,
 offer nothing. Ashby's rule (exactly one puzzle frame, on the page) is unchanged.
 
+## NS-565 Lever's form asked its own check before the press
+
+Lever's script sends the form by clicking a hidden submit button, so a field the browser's own
+check refuses stops the send with nothing a headless run can see. On Lever's shape the driver now
+asks that check right before the press (`form-validity.ts`). A form it refuses is not pressed, and
+the stop says each field's kind and the check's reason as fixed codes, nothing else.
+
 ## NS-543 A puzzle click its answer removes
 
 The last click on a live puzzle often makes the page remove the puzzle's frame. On a loaded machine

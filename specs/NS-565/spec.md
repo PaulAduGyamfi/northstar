@@ -23,6 +23,9 @@ cause, not yet seen on the live form: the new stop is also how it gets confirmed
 - It is a stop before the press: stage `form_validity` on the span and the "Generic pre-click stop"
   line, as every other check there. No daily slot is used and nothing was sent.
 - A form marked `novalidate` has no such check and is pressed as before.
+- Lever's script takes `required` off a box group at the hidden submit's click when one of its
+  boxes is ticked or it sits in a hidden section (`requiredCheckboxGroups.js`, read 2026-12-19).
+  Such a box would not stop the send, so it is not counted.
 - A fill-only run reaches the same check, since it stops at the press itself.
 
 ## Limits
@@ -30,9 +33,14 @@ cause, not yet seen on the live form: the new stop is also how it gets confirmed
 - Only Lever's shape. On another site a script may send a form the browser's check refuses, so
   stopping there could block a send that works.
 - A field the page marks not valid only after the press is not seen here.
+- Anything else Lever's click handler repairs before its hidden click would read as not valid
+  here and stop a form that would have sent. The page script shows only the box groups; the first
+  fill-only run on a live form is the confirmation.
 
 ## Tests
 
 In a real Chromium, on a synthetic Lever page: a form holding a field its own check refuses is not
 pressed and nothing is sent, and the stop names the kind and reason; the same form made valid is
-pressed once. `invalidKinds` keeps only known codes.
+pressed once. A `novalidate` form is pressed. A box Lever's script clears at
+the click is not counted, and a required group with nothing ticked is. `invalidKinds` keeps only
+known codes.
