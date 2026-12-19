@@ -36,7 +36,8 @@ export type Route<Input, Output> = {
   // with this timeout, so the worst case is about 3 × timeoutMs plus backoff.
   timeoutMs: number;
   // Opt-outs for a route strangers can call (ADR-0086 item 4), so one call has a fixed price:
-  // `thinking: "off"` sends no thinking, `serverFallback: false` drops the refusal fallback (a
+  // `thinking: "off"` sends no thinking (Sonnet 5.5's `between_tools`, Haiku 5.5's `disabled`;
+  // refused on the top tier, where it can't be turned off), `serverFallback: false` drops the refusal fallback (a
   // rerun on another model), and `retries: 0` stops the SDK retrying. Unset keeps today's request
   // bytes, so every other route's fixtures stay valid.
   thinking?: "off";

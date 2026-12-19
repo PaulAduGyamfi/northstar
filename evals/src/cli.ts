@@ -171,7 +171,7 @@ async function runOne(deps: CliDeps): Promise<number> {
     // A baseline measures model quality. Cases lost to the API (a wrong key, an outage) or to a
     // missing fixture would lower the bar for every later run, so refuse.
     const infraFailures = report.cases.filter(
-      (c) => c.outcome === "LlmTransportError" || c.outcome.startsWith("MissingFixture"),
+      (c) => c.outcome.startsWith("LlmTransportError") || c.outcome.startsWith("MissingFixture"),
     ).length;
     if (infraFailures > 0) {
       deps.print(

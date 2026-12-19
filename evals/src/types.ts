@@ -106,7 +106,10 @@ async function runCase<I, O, E>(
       return { caseResult: { id: testCase.id, outcome, passed: false }, record: null };
     }
     if (error instanceof LlmTransportError) {
-      return { caseResult: { id: testCase.id, outcome: error.name, passed: false }, record: null };
+      // The HTTP status only (never the SDK's message, which can quote the request), so a
+      // refused request (400) reads apart from a key (401) or network (none) problem.
+      const outcome = `${error.name} status=${error.status ?? "none"}`;
+      return { caseResult: { id: testCase.id, outcome, passed: false }, record: null };
     }
     throw error;
   }
