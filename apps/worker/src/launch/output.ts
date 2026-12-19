@@ -37,7 +37,7 @@ const UNREAD = "Ashby's answer couldn't be read";
 function siteAnswer(line: Record<string, unknown>): string | null {
   const seen =
     line.msg === "Lever post-click form"
-      ? `Lever: Northstar ${line.posted === true ? "let the form go out" : `didn't see the form go out${leverCheck(line)}`}`
+      ? `Lever: Northstar ${line.posted === true ? `let the form go out${leverAnswer(line)}` : `didn't see the form go out${leverCheck(line)}`}`
       : line.msg === "Ashby post-click network"
         ? ashbyAnswer(line)
         : null;
@@ -53,6 +53,20 @@ function leverCheck(line: Record<string, unknown>): string {
   return Number(line.checkAsked) > 0
     ? "; Lever's own check was asked and didn't answer"
     : "; Lever's own check was never asked";
+}
+
+// NS-575: how Lever answered a form that was sent, from the line's fixed values; nothing when
+// they are unread or absent.
+function leverAnswer(line: Record<string, unknown>): string {
+  if (line.endedOn === "receipt") return "; the page ended on Lever's receipt address";
+  if (line.endedOn === "other") return "; the page ended on another address";
+  if (line.endedOn !== "form") return "";
+  if (line.answer === "same_page" || line.answer === "waiting")
+    return "; Lever hadn't answered when Northstar stopped waiting";
+  if (line.answer !== "new_page") return "";
+  const code = Number(line.status);
+  const status = Number.isInteger(code) && code >= 100 && code <= 599 ? ` (status ${code})` : "";
+  return `; Lever answered by showing the form again${status}`;
 }
 
 function ashbyAnswer(line: Record<string, unknown>): string {

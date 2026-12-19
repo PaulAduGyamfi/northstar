@@ -595,6 +595,13 @@ asked only while the page is still the one pressed), and how many form sends the
 (`sendRefused`). Never put the answer itself on a line or span, never read it anywhere else, and
 never let any of these decide "sent" or allow another press.
 
+NS-575: when the form's POST did leave, the same line says how the site answered: `endedOn`
+(`form`, `receipt`, `other`), `answer` (`new_page`, `same_page`, `waiting`, `unread`, from
+`leverDocument`, read with the words before the click and again after) and the new document's
+`status`. A page script can forge them, within those fixed values: never trust them, never put an
+address or page text beside them, never count a send or press again on them, and never put a read
+between the last checks and the press.
+
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one
 over more than one control, or one the field's own label contradicts), and leaves out, never fills,
