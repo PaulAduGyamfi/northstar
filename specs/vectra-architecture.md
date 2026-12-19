@@ -392,9 +392,10 @@ own decision; agents can neither add them nor write an ADR to allow them.
 
 Listed, not guessed. Each needs Paul's word before any Step-2 spec.
 
-1. **Engine vs. build-on.** Does VECTRA replace Temporal + `transitionApplication` with a
-   bespoke engine, or build plane-1 behaviours *inside* them? ADR-0001 and ADR-0012 say on
-   top; a replacement needs a new ADR and cannot edit the accepted ones.
+1. **Engine vs. build-on. — RESOLVED (Paul, 2026-12-19): build on, do not replace.** All VECTRA
+   plane-1 behaviours are built *inside* the existing Temporal + `transitionApplication` engine;
+   nothing replaces them, consistent with ADR-0001 and ADR-0012. Any future proposal to replace
+   the engine would need its own new ADR and Paul's word; it is not in this plan.
 2. **Zero-touch scope.** Expand autonomy past the "Your profile only" rule (ADR-0050,
    ≤25/day)? This is a Gate/ADR decision, not an engine setting.
 3. **A `verifying` status.** Add a distinct application status for the T+15m receipt, or keep
