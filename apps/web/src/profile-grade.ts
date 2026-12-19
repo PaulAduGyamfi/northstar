@@ -183,7 +183,6 @@ export const WORDED_CODES = Object.keys(FINDING_WORDS);
 
 // --- The checks (slice 3): each source's newest scan and the answer to running one.
 
-export const CHECK_SOURCES = SOURCES;
 export type CheckSource = (typeof SOURCES)[number];
 
 // The API's `GET /profile/scans`: each source's newest scan. Only what this page shows is read.
@@ -203,8 +202,25 @@ export type ScanView = z.infer<typeof ScansBody>["scans"][number];
 // than the usual 15 s before saying it may have gone through.
 export const CHECK_TIMEOUT_MS = 60_000;
 
-// The most of each LinkedIn data file the page sends (the API's MAX_LINKEDIN_CSV_CHARS).
+// The most of each LinkedIn data file the page sends: a copy of MAX_LINKEDIN_CSV_CHARS in
+// apps/api/src/profile-scan.ts, held equal by profile-grade-parity.test.ts.
 export const MAX_LINKEDIN_FILE_CHARS = 256 * 1024;
+// A character takes at most 3 bytes, so a file bigger than this is surely over the limit and is
+// refused before it is read.
+export const MAX_LINKEDIN_FILE_BYTES = 3 * MAX_LINKEDIN_FILE_CHARS;
+
+// What the LinkedIn check sends, from the two files' text (null when not chosen), or what to fix
+// first. Skills.csv is left out entirely when it wasn't chosen, as the API's optional field wants.
+export function linkedinBody(
+  profile: string | null,
+  skills: string | null,
+): { body: { profile: string; skills?: string } } | { problem: string } {
+  if (profile === null) return { problem: "Choose the Profile.csv file first." };
+  if (profile.length > MAX_LINKEDIN_FILE_CHARS) return { problem: "Profile.csv is too big." };
+  if (skills === null) return { body: { profile } };
+  if (skills.length > MAX_LINKEDIN_FILE_CHARS) return { problem: "Skills.csv is too big." };
+  return { body: { profile, skills } };
+}
 
 const gaps = (n: number) => (n === 1 ? "1 thing to fix" : `${n} things to fix`);
 

@@ -5,7 +5,9 @@ import {
   type GradeFixView,
   impactWords,
   lastCheckLine,
+  linkedinBody,
   listWords,
+  MAX_LINKEDIN_FILE_CHARS,
   scoreLine,
   WORDED_CODES,
 } from "./profile-grade";
@@ -213,5 +215,26 @@ describe("the check forms' words", () => {
       "Northstar couldn't save the check. Try again in a minute.",
       "Northstar couldn't do this right now. Try again in a minute.",
     ]);
+  });
+});
+
+describe("the LinkedIn check's request", () => {
+  it("asks for Profile.csv first, sends Skills.csv only when chosen, and refuses a file too big", () => {
+    const big = "x".repeat(MAX_LINKEDIN_FILE_CHARS + 1);
+    expect([
+      linkedinBody(null, null),
+      linkedinBody("First Name,Last Name", null),
+      linkedinBody("First Name,Last Name", "Name\nGo"),
+      linkedinBody(big, null),
+      linkedinBody("First Name", big),
+    ]).toEqual([
+      { problem: "Choose the Profile.csv file first." },
+      { body: { profile: "First Name,Last Name" } },
+      { body: { profile: "First Name,Last Name", skills: "Name\nGo" } },
+      { problem: "Profile.csv is too big." },
+      { problem: "Skills.csv is too big." },
+    ]);
+    // Left out, not sent as undefined: the API's field is optional, not nullable.
+    expect(Object.keys((linkedinBody("a", null) as { body: object }).body)).toEqual(["profile"]);
   });
 });

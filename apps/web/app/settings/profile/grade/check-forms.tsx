@@ -9,7 +9,8 @@ import {
   type CheckSource,
   checkResultWords,
   lastCheckLine,
-  MAX_LINKEDIN_FILE_CHARS,
+  linkedinBody,
+  MAX_LINKEDIN_FILE_BYTES,
   type ScanView,
 } from "../../../../src/profile-grade";
 
@@ -17,7 +18,13 @@ import {
 // session endpoints (`/profile/scan/*`), which read, check and store the scan. The page then
 // reloads, so the grade shows the new scan. No form here is the page's main button.
 
-type Ask = { path: string; body: () => Promise<Record<string, unknown> | string> };
+// What a form sends, or a problem with what Paul entered, said before anything is sent.
+type Ask = {
+  path: string;
+  body: () => Promise<{ body: Record<string, unknown> } | { problem: string }>;
+  // Run after a check Northstar answered, to clear what was sent.
+  done?: () => void;
+};
 
 function CheckForm({
   source,
@@ -42,10 +49,9 @@ function CheckForm({
     setBusy(true);
     setMessage(null);
     try {
-      const body = await ask.body();
-      // A string is a problem with what Paul entered, said before anything is sent.
-      if (typeof body === "string") {
-        setMessage(body);
+      const asked = await ask.body();
+      if ("problem" in asked) {
+        setMessage(asked.problem);
         return;
       }
       const res = await apiFetch(
@@ -53,13 +59,16 @@ function CheckForm({
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify(asked.body),
         },
         fetch,
         CHECK_TIMEOUT_MS,
       );
       setMessage(checkResultWords(res.status, await res.json().catch(() => null)));
-      if (res.ok) router.refresh();
+      if (res.ok) {
+        ask.done?.();
+        router.refresh();
+      }
     } catch (error) {
       setMessage(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
@@ -91,14 +100,19 @@ function CheckForm({
   );
 }
 
-// A chosen file's text, or a problem with it in words; nothing when no file was chosen.
+// A chosen file's text: null when none was chosen, a problem when it is surely too big or can't
+// be read (moved or deleted after it was chosen), never blamed on the connection.
 async function fileText(
   file: File | undefined,
   what: string,
-): Promise<{ text: string } | { problem: string } | null> {
-  if (!file) return null;
-  const text = await file.text();
-  return text.length > MAX_LINKEDIN_FILE_CHARS ? { problem: `${what} is too big.` } : { text };
+): Promise<{ text: string | null } | { problem: string }> {
+  if (!file) return { text: null };
+  if (file.size > MAX_LINKEDIN_FILE_BYTES) return { problem: `${what} is too big.` };
+  try {
+    return { text: await file.text() };
+  } catch {
+    return { problem: `Northstar couldn't open ${what}. Choose it again.` };
+  }
 }
 
 export function CheckForms({ scans }: { scans: ScanView[] | null }) {
@@ -106,6 +120,8 @@ export function CheckForms({ scans }: { scans: ScanView[] | null }) {
   const [site, setSite] = useState("");
   const [profileFile, setProfileFile] = useState<File | undefined>();
   const [skillsFile, setSkillsFile] = useState<File | undefined>();
+  // Bumped after a LinkedIn check, so the file pickers start empty and the page holds no file.
+  const [picked, setPicked] = useState(0);
   const last = (source: CheckSource) =>
     scans === null ? null : scans.find((s) => s.source === source);
 
@@ -119,7 +135,9 @@ export function CheckForms({ scans }: { scans: ScanView[] | null }) {
         ask={{
           path: "github",
           body: async () =>
-            username.trim() ? { username: username.trim() } : "Type your GitHub name first.",
+            username.trim()
+              ? { body: { username: username.trim() } }
+              : { problem: "Type your GitHub name first." },
         }}
       >
         <label htmlFor="check-github-name">Your GitHub name</label>
@@ -141,7 +159,9 @@ export function CheckForms({ scans }: { scans: ScanView[] | null }) {
         ask={{
           path: "site",
           body: async () =>
-            site.trim() ? { url: site.trim() } : "Type your website's address first.",
+            site.trim()
+              ? { body: { url: site.trim() } }
+              : { problem: "Type your website's address first." },
         }}
       >
         <label htmlFor="check-site-url">Your website's address</label>
@@ -165,13 +185,15 @@ export function CheckForms({ scans }: { scans: ScanView[] | null }) {
           path: "linkedin",
           body: async () => {
             const profile = await fileText(profileFile, "Profile.csv");
-            if (profile === null) return "Choose the Profile.csv file first.";
-            if ("problem" in profile) return profile.problem;
+            if ("problem" in profile) return profile;
             const skills = await fileText(skillsFile, "Skills.csv");
-            if (skills && "problem" in skills) return skills.problem;
-            return skills
-              ? { profile: profile.text, skills: skills.text }
-              : { profile: profile.text };
+            if ("problem" in skills) return skills;
+            return linkedinBody(profile.text, skills.text);
+          },
+          done: () => {
+            setProfileFile(undefined);
+            setSkillsFile(undefined);
+            setPicked((n) => n + 1);
           },
         }}
       >
@@ -181,6 +203,7 @@ export function CheckForms({ scans }: { scans: ScanView[] | null }) {
         </p>
         <label htmlFor="check-linkedin-profile">Profile.csv</label>
         <input
+          key={`profile-${picked}`}
           id="check-linkedin-profile"
           className="field"
           type="file"
@@ -189,6 +212,7 @@ export function CheckForms({ scans }: { scans: ScanView[] | null }) {
         />
         <label htmlFor="check-linkedin-skills">Skills.csv (if you have it)</label>
         <input
+          key={`skills-${picked}`}
           id="check-linkedin-skills"
           className="field"
           type="file"
@@ -201,7 +225,7 @@ export function CheckForms({ scans }: { scans: ScanView[] | null }) {
         title="Your past jobs"
         last={last("consistency")}
         button="Check my profiles agree"
-        ask={{ path: "consistency", body: async () => ({}) }}
+        ask={{ path: "consistency", body: async () => ({ body: {} }) }}
       >
         <p className="muted">
           Checks that your profiles name the same companies, titles and dates as your past jobs.
@@ -212,7 +236,7 @@ export function CheckForms({ scans }: { scans: ScanView[] | null }) {
         title="The jobs you want"
         last={last("keywords")}
         button="Check against my jobs"
-        ask={{ path: "keywords", body: async () => ({}) }}
+        ask={{ path: "keywords", body: async () => ({ body: {} }) }}
       >
         <p className="muted">
           Checks your profiles mention the skills your best job matches ask for.
