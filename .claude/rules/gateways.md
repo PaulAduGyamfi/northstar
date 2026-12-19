@@ -529,6 +529,11 @@ on) last, so pausing either holds the send back with nothing claimed. Paul's app
 saved rules ask nothing more. Never take the site from a caller, and never let a site switch read
 as on with no row.
 
+NS-572: every `needs_human` ending, the gateways' and the stale sweep's alike, goes through
+`recordNeedsHuman`, which runs the per-site breaker after the ending is recorded. A site it trips
+off holds the next approved send back at `admit()` (`profileRuleSwitches`, NS-552). Never record a
+needs_human ending another way, or the breaker never sees it.
+
 NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a visible invalid
 control. The gateway records `validation_failed` or `unconfirmed`, retaining `no_confirmation`
 and the press ledger. These diagnostics never authorize a second click or prove rejection.

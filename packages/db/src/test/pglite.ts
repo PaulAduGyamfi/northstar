@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
@@ -5,6 +6,7 @@ import {
   type ApplicationStatus,
   BUILT_IN_KIND_RULES,
   type CandidateId,
+  PROFILE_RULE_NAME,
   PROFILE_RULE_SITES,
   type ProfileSite,
   profileSiteSwitch,
@@ -293,6 +295,71 @@ export async function admitProfileSites(
     });
     if (!set.ok) throw new Error("admitProfileSites: switch refused");
   }
+}
+
+// The per-site breaker's tests (NS-572): moves a candidate's switch rows back to `at`, so attempts
+// a test writes after it count as after Paul's newest "on" (a switch row is stamped by now()).
+export async function backdateKillSwitches(
+  db: Db,
+  candidateId: CandidateId | string,
+  at: Date,
+): Promise<void> {
+  await withTriggersOff(db, () =>
+    db.execute(sql`update kill_switch set set_at = ${at} where candidate_id = ${candidateId}`),
+  );
+}
+
+// Makes an approval decision read as the built-in "Your profile only" rule's on `site` (NS-572),
+// with triggers off: the Gate's own path needs a whole stored package a breaker test doesn't read.
+export async function asProfileRuleDecision(
+  db: Db,
+  decisionId: string,
+  site: ProfileSite,
+): Promise<void> {
+  await withTriggersOff(db, async () => {
+    await db.execute(sql`update approval_decision
+      set decided_by = 'policy', rule_name = ${PROFILE_RULE_NAME} where id = ${decisionId}`);
+    await db.execute(sql`update approval_request set facts = ${JSON.stringify({ site })}::jsonb
+      where id = (select request_id from approval_decision where id = ${decisionId})`);
+  });
+}
+
+// One finished attempt the built-in rule approved on `site` (NS-572), written straight into the
+// ledger with triggers off: its own request and decision, a press row unless `pressed` is false.
+export async function seedProfileRuleAttempt(
+  db: Db,
+  input: {
+    candidateId: CandidateId | string;
+    applicationId: string;
+    site: ProfileSite;
+    reason: string;
+    at: Date;
+    pressed?: boolean;
+  },
+): Promise<string> {
+  const { candidateId, applicationId, site, reason, at } = input;
+  const requestId = randomUUID();
+  const decisionId = randomUUID();
+  const submissionId = randomUUID();
+  await withTriggersOff(db, async () => {
+    await db.execute(sql`
+      insert into approval_request (id, candidate_id, kind, subject, content_sha256, facts, actor, idempotency_key, requested_at)
+      values (${requestId}, ${candidateId}, 'application_package', ${`application_package:${randomUUID()}`},
+        ${"a".repeat(64)}, ${JSON.stringify({ site })}::jsonb, 'agent:apply', ${randomUUID()}, ${at})`);
+    await db.execute(sql`
+      insert into approval_decision (id, candidate_id, request_id, decision, decided_by, rule_name, decided_at, effective_at)
+      values (${decisionId}, ${candidateId}, ${requestId}, 'approved', 'policy', ${PROFILE_RULE_NAME}, ${at}, ${at})`);
+    await db.execute(sql`
+      insert into apply_submission (id, candidate_id, application_id, decision_id, ats, requisition_key, idempotency_key, status, reason, started_at, finished_at)
+      values (${submissionId}, ${candidateId}, ${applicationId}, ${decisionId}, 'greenhouse',
+        ${`greenhouse:${randomUUID()}`}, ${`application:${randomUUID()}:submit`}, 'needs_human', ${reason}, ${at}, ${at})`);
+    if (input.pressed ?? true) {
+      await db.execute(sql`
+        insert into apply_submission_press (submission_id, candidate_id, pressed_at)
+        values (${submissionId}, ${candidateId}, ${at})`);
+    }
+  });
+  return submissionId;
 }
 
 // Runs a test's setup with triggers off (NS-423): for a setup that edits a row of a history table
