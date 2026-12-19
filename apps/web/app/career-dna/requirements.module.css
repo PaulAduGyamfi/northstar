@@ -50,12 +50,16 @@
       transparent 0 calc(25% - 1px),
       var(--hairline) calc(25% - 1px) 25%
     );
-  border-bottom: 1px solid var(--hairline);
+  box-shadow: inset 0 -1px var(--hairline);
 }
 .plot svg {
   display: block;
   height: 100%;
   width: 100%;
+}
+.bar,
+.bar rect {
+  transition: none;
 }
 .bar {
   opacity: 0.94;
@@ -244,21 +248,20 @@
 }
 @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
   .plot:not([data-motion]) svg {
-    transform: scaleY(0);
+    opacity: 0;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* All bars share the same baseline. Scale the plot once for the whole series. */
+  /* Reveal the plot without stretching the marks during the transition. */
   .plot[data-motion] svg {
-    transform-origin: center;
-    animation: grow 0.65s var(--ease-spring);
+    animation: reveal 0.24s ease-out;
   }
   .plot[data-motion="paused"] svg {
     animation-play-state: paused;
   }
-  @keyframes grow {
+  @keyframes reveal {
     from {
-      transform: scaleY(0);
+      opacity: 0;
     }
   }
 }

@@ -143,3 +143,18 @@ describe("the Career DNA page", () => {
     ]).toEqual([true, true]);
   });
 });
+
+it("centres equal-width job markers without stretching their corners or changing the count scale", () => {
+  const html = renderToStaticMarkup(
+    <Requirements
+      bars={[
+        { id: "one", rank: 1, title: "Engineer", company: "One", matched: 20, missing: 1 },
+        { id: "two", rank: 2, title: "Engineer", company: "Two", matched: 0, missing: 1 },
+      ]}
+    />,
+  );
+  expect(html).not.toContain('preserveAspectRatio="none"');
+  expect(html).toContain('x="25%" y="4" width="20" height="62" rx="4"');
+  expect(html).toContain('x="75%" y="70" width="20" height="3.1" rx="1.55"');
+  expect(html.match(/translate\(-10 0\)/g)).toHaveLength(2);
+});

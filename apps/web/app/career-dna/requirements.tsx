@@ -19,7 +19,10 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
     },
     [],
   );
-  const max = useMemo(() => Math.max(...bars.map((b) => Math.max(b.matched, b.missing))), [bars]);
+  const max = useMemo(
+    () => Math.max(1, ...bars.map((b) => Math.max(b.matched, b.missing))),
+    [bars],
+  );
   // Keep each employer target at least 44px wide. Only load logos in the current
   // group, but keep the scale and keyboard range consistent across all jobs.
   const [pageSize, setPageSize] = useState(6);
@@ -42,8 +45,9 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
     );
   const start = Math.floor(selected / pageSize) * pageSize;
   const visible = bars.slice(start, start + pageSize);
-  const step = 720 / visible.length;
-  const barWidth = Math.min(30, step * 0.5);
+  // Keep the centre relative to the employer slot, but draw in CSS pixels.
+  // Scaling a fixed viewBox to fill the plot distorts the shorter bars.
+  const barWidth = 20;
   // A native slider places its first and last stops at the edges. Touch and mouse
   // need a full, equal-width target around the centre of each bar instead.
   function selectAt(plot: SVGSVGElement, x: number) {
@@ -75,11 +79,10 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
       </div>
       <div ref={watchMotion} className={styles.plot}>
         <svg
-          viewBox="0 0 720 136"
-          preserveAspectRatio="none"
           aria-hidden="true"
           onPointerDown={(event) => {
             if (!slider.current || event.button !== 0) return;
+            event.preventDefault();
             slider.current.focus({ preventScroll: true });
             event.currentTarget.setPointerCapture(event.pointerId);
             if (frame.current !== null) cancelAnimationFrame(frame.current);
@@ -114,16 +117,21 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
           {visible.map((b, i) => {
             const up = (62 * b.matched) / max;
             const down = (62 * b.missing) / max;
-            const x = (i + 0.5) * step - barWidth / 2;
+            const x = `${(100 * (i + 0.5)) / visible.length}%`;
             return (
-              <g key={b.rank} className={styles.bar} data-selected={selected === start + i}>
+              <g
+                key={b.rank}
+                transform={`translate(${-barWidth / 2} 0)`}
+                className={styles.bar}
+                data-selected={selected === start + i}
+              >
                 <rect
                   fill="url(#met)"
                   x={x}
                   y={66 - up}
                   width={barWidth}
                   height={up}
-                  rx={barWidth / 2}
+                  rx={Math.min(4, up / 2)}
                 />
                 <rect
                   fill="url(#missing)"
@@ -131,7 +139,7 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
                   y="70"
                   width={barWidth}
                   height={down}
-                  rx={barWidth / 2}
+                  rx={Math.min(4, down / 2)}
                 />
               </g>
             );
@@ -161,6 +169,7 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
               type="button"
               aria-label={label}
               aria-pressed={selected === start + i}
+              aria-description={`${bar.matched} matched · ${bar.missing} missing`}
               title={label}
               onClick={() => setIndex(start + i)}
             >

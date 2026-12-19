@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ImportReport, ProfileCounts, ProfileImportInput } from "@northstar/db";
-import type { CandidateId } from "@northstar/domain";
+import { type CandidateId, skillMentions, skillName } from "@northstar/domain";
 import type { CallRecord, LlmGateway, LlmOutcome, Route } from "@northstar/llm";
 import { isSpanContextValid, SpanStatusCode, trace } from "@opentelemetry/api";
 import { verifiedSubset } from "./recover.js";
@@ -118,6 +118,30 @@ async function run(
     if (candidate) skippedLinks = provenance.failures.length;
     else skippedDetails = recovered?.skippedDetails ?? 0;
   }
+
+  // Only fill gaps in explicitly labelled skill lists. Store the literal
+  // spelling on the document. Inferred aliases stay in the private skills view.
+  const skills = [...extract.skills];
+  const seen = new Set(skills.map((s) => skillName(s).toLowerCase()));
+  const lines = input.text.split(/\r?\n/);
+  for (const [i, line] of lines.entries()) {
+    const heading =
+      /^\s*(?:#{1,4}\s*)?(?:(?:technical|core)\s+)?(?:skills|tech stack|technologies|programming languages)\s*(?::|$)\s*(.*)$/i.exec(
+        line,
+      );
+    if (!heading) continue;
+    const list = heading[1] || lines[i + 1] || "";
+    for (const { name, literal } of skillMentions(list)) {
+      const key = name.toLowerCase();
+      if (!seen.has(key)) {
+        skills.push(literal);
+        seen.add(key);
+      }
+    }
+  }
+  const enriched = { ...extract, skills };
+  if (skills.length > extract.skills.length && validateProvenance(enriched, input.text).ok)
+    extract = enriched;
 
   const report = await deps.store({
     candidateId: input.candidateId,

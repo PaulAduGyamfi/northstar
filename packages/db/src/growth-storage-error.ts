@@ -5,9 +5,11 @@ function category(error: unknown) {
   const detail = error as { code?: unknown; cause?: { code?: unknown } } | null;
   switch (detail?.code ?? detail?.cause?.code) {
     case "42P01": // undefined table
-    case "42703": // undefined column
-    case "42883": // undefined function
       return "project_schema";
+    case "42703": // undefined column
+      return "project_column";
+    case "42883": // undefined function
+      return "project_function";
     case "42501":
       return "project_access";
     case "53100":
@@ -28,6 +30,8 @@ function category(error: unknown) {
 export class GrowthStorageError extends Error {
   readonly issue:
     | "project_schema"
+    | "project_column"
+    | "project_function"
     | "project_access"
     | "project_disk"
     | "project_busy"
