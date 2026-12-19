@@ -438,6 +438,10 @@ are CSS variables in `apps/web/app/globals.css`.
   nothing). It posts only `{ targetId }` to `POST /outreach/draft` on Paul's press, waits
   `DRAFT_TIMEOUT_MS`, words the answer with `draftWords`, and links to the note in To approve only
   through `draftedHref` (a checked id). It never says a note was sent.
+  Since slice 4c-1 each person also has a button for each outcome not yet recorded
+  (`OUTCOME_BUTTONS`: replied, referred, introduced), posting only `{ targetId, outcome }` to
+  `POST /outreach/outcome`, worded by `outcomeWords`, and their recorded outcomes as lines
+  (`outcomeLines`) from `GET /outreach/outcomes`, read apart (a failed read shows none).
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,

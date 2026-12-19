@@ -207,3 +207,44 @@ export function draftedHref(requestId: string): string | null {
     ? `/approvals?request=${requestId}`
     : null;
 }
+
+// What came of writing to someone (NS-538 slice 4c-1, OUT-007), Paul's own word. Read apart from
+// the people: a failed read shows nothing recorded and still offers the buttons.
+export const OUTCOMES = ["replied", "referral", "intro"] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+export const OutcomesBody = z.object({
+  outcomes: z.array(z.object({ targetId: z.string(), outcome: z.enum(OUTCOMES) })),
+});
+
+// The button for each outcome, and the line once it is recorded.
+export const OUTCOME_BUTTONS: Record<Outcome, string> = {
+  replied: "They replied",
+  referral: "They referred me",
+  intro: "They introduced me to someone",
+};
+const OUTCOME_LINES: Record<Outcome, string> = {
+  replied: "They replied.",
+  referral: "They referred you.",
+  intro: "They introduced you to someone.",
+};
+
+// Said before an outcome is saved: it stays and can't be taken back.
+export const OUTCOME_WARNING = "This stays under What happened and can't be taken back. Save it?";
+
+// One person's recorded outcomes, in the fixed order, as lines.
+export function outcomeLines(recorded: readonly Outcome[]): string[] {
+  return OUTCOMES.filter((o) => recorded.includes(o)).map((o) => OUTCOME_LINES[o]);
+}
+
+// The answer to an outcome button, by the API's code; never the code itself.
+export function outcomeWords(code: string | null): string {
+  switch (code) {
+    case "recorded":
+    case "already":
+      return "Saved. It shows under What happened.";
+    case "not_found":
+      return "This person is no longer on the list. Reload the page.";
+    default:
+      return "That didn't work. Try again.";
+  }
+}

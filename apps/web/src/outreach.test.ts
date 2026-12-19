@@ -13,7 +13,13 @@ import {
   GUESS_WARNING,
   noteLines,
   OPT_OUT_WARNING,
+  OUTCOME_BUTTONS,
+  OUTCOME_WARNING,
+  OUTCOMES,
+  OutcomesBody,
   optOutWords,
+  outcomeLines,
+  outcomeWords,
   SHOW_NOTE_FIRST,
   targetLines,
   VERIFIED_LINE,
@@ -238,5 +244,48 @@ describe("drafting a note (NS-538 slice 4b-4)", () => {
       DraftingBody.safeParse({ on: true }).success,
       DraftingBody.safeParse({ on: "yes" }).success,
     ]).toEqual([true, false]);
+  });
+});
+
+describe("what came of writing to someone (NS-538 slice 4c-1)", () => {
+  it("shows recorded outcomes in a fixed order, as lines", () => {
+    expect([outcomeLines(["intro", "replied"]), outcomeLines([])]).toEqual([
+      ["They replied.", "They introduced you to someone."],
+      [],
+    ]);
+  });
+
+  it("names each outcome's button in plain words", () => {
+    expect(OUTCOMES.map((o) => OUTCOME_BUTTONS[o])).toEqual([
+      "They replied",
+      "They referred me",
+      "They introduced me to someone",
+    ]);
+  });
+
+  it("words every answer of the outcome route, never its code", () => {
+    expect(["recorded", "already", "not_found", "unavailable", null].map(outcomeWords)).toEqual([
+      "Saved. It shows under What happened.",
+      "Saved. It shows under What happened.",
+      "This person is no longer on the list. Reload the page.",
+      "That didn't work. Try again.",
+      "That didn't work. Try again.",
+    ]);
+  });
+
+  it("reads only the outcomes it knows", () => {
+    const target = "33333333-3333-4333-8333-333333333333";
+    expect([
+      OutcomesBody.safeParse({ outcomes: [{ targetId: target, outcome: "referral" }] }).success,
+      OutcomesBody.safeParse({ outcomes: [{ targetId: target, outcome: "hired" }] }).success,
+    ]).toEqual([true, false]);
+  });
+});
+
+describe("saving an outcome (NS-538 slice 4c-1)", () => {
+  it("asks once more, since it can't be taken back", () => {
+    expect(OUTCOME_WARNING).toBe(
+      "This stays under What happened and can't be taken back. Save it?",
+    );
   });
 });

@@ -144,6 +144,7 @@ import {
   readOutreachCompanies,
   readOutreachDraft,
   readOutreachDraftInput,
+  readOutreachOutcomes,
   readOutreachTargets,
   readPackageAnswers,
   readPackageCoverLetter,
@@ -197,6 +198,7 @@ import {
   recordFunnelEvent,
   recordHandoffPrefill,
   recordJobAddedByUser,
+  recordOutreachOutcome,
   recordPasskeyUse,
   recordRescore,
   recordTailorRefused,
@@ -429,6 +431,7 @@ import { createManualScan, manualScanEndpoints } from "./manual-scan.js";
 import { networkEndpoints, networkReads } from "./network.js";
 import { outreachEndpoints } from "./outreach.js";
 import { draftNote } from "./outreach-draft.js";
+import { outreachOutcomeEndpoints } from "./outreach-outcome.js";
 import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
@@ -1306,6 +1309,12 @@ try {
     },
     notesRead,
   );
+  // What came of writing to someone (NS-538 slice 4c-1): Paul's word, on the timeline.
+  const outreachOutcomes = outreachOutcomeEndpoints({
+    record: async (targetId, outcome) =>
+      recordOutreachOutcome(db, { candidateId: await candidateId(), targetId, outcome }),
+    list: async (applicationId) => readOutreachOutcomes(db, await candidateId(), applicationId),
+  });
   const pipeline = pipelineEndpoints({
     wake: wakeApplicationNow,
     list: async (filter) => listApplications(db, await candidateId(), filter),
@@ -2118,6 +2127,7 @@ try {
       ...tracker,
       ...network,
       ...outreach,
+      ...outreachOutcomes,
       ...backfillEndpoints(backfill),
       ...inbox,
       ...growth,
