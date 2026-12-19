@@ -53,8 +53,14 @@
 }
 .row .heading {
   grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   font-size: var(--text-md);
   margin: 0;
+}
+.row .heading svg {
+  color: var(--needs-ink);
 }
 .row:first-child {
   margin-top: var(--space-4);
@@ -129,14 +135,12 @@
 .reason {
   color: var(--muted);
 }
-.questions,
-.warning {
+.questions {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
 }
-.questions svg,
-.warning svg {
+.questions svg {
   color: var(--iris);
   margin-top: 2px;
 }
@@ -168,16 +172,32 @@
   justify-self: end;
   max-width: 18rem;
 }
+.row[data-check="true"] .identity,
 .row[data-check="true"] .context,
 .row[data-check="true"] .actions {
   grid-column: 1 / -1;
+}
+.row[data-check="true"] .identity > :global(.job-grade) {
+  margin-inline-start: auto;
 }
 .row[data-check="true"] .actions {
   grid-row: auto;
   max-width: none;
   justify-self: stretch;
-  grid-template-columns: minmax(0, 1fr) var(--tap);
+  grid-template-columns: minmax(0, 1fr) auto var(--tap);
   padding-inline-start: var(--inset);
+  margin-top: var(--space-2);
+}
+.row[data-check="true"] .choices .secondary {
+  background: var(--surface-2);
+  border-color: var(--hairline);
+}
+.row[data-check="true"] .choices .secondary:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--line);
+}
+.row[data-check="true"] .choices:has(> :nth-child(3)) {
+  max-width: 20rem;
 }
 @container (min-width: 740px) {
   .row {
@@ -194,6 +214,7 @@
   display: none;
 }
 .checks a,
+.checks button[aria-haspopup="dialog"],
 .toggle,
 .primary,
 .secondary {
@@ -208,10 +229,18 @@
   font-weight: 600;
   cursor: pointer;
 }
-.checks a {
+.checks a,
+.list .row .checks button[aria-haspopup="dialog"] {
+  color: var(--iris);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--space-1);
+  box-shadow: none;
   text-decoration: none;
 }
-.checks a:hover {
+.checks a:hover,
+.checks button[aria-haspopup="dialog"]:hover {
   text-decoration: underline;
 }
 .row svg {
@@ -291,9 +320,36 @@
 .confirm > p {
   flex-basis: 100%;
 }
-.warning,
-.warning svg {
+.warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.warning strong {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+}
+.warning strong,
+.warning > svg {
   color: var(--needs-ink);
+}
+.warning > svg + span {
+  flex: 1;
+}
+
+@container (max-width: 665px) {
+  .row[data-check="true"] .actions {
+    grid-template-columns: minmax(0, auto) var(--tap);
+    justify-content: start;
+    margin-top: 0;
+    row-gap: var(--space-1);
+  }
+  .row[data-check="true"] .checks {
+    grid-column: 1 / -1;
+  }
 }
 
 @container (max-width: 610px) {
@@ -322,17 +378,24 @@
 }
 
 @container (max-width: 465px) {
+  .row[data-check="true"] .actions {
+    grid-template-columns: minmax(0, 1fr) var(--tap);
+  }
   .row[data-check="true"] .choices > * {
-    flex: 1 0 100%;
+    flex: 1 0 6rem;
+    padding-inline: var(--space-2);
     text-wrap: balance;
   }
-  .row[data-check="true"] .toggle {
-    align-self: start;
+  .row[data-check="true"] .choices {
+    align-items: stretch;
   }
 }
 @container (max-width: 310px) {
-  .checks a > svg:first-child {
+  .checks :is(a:not([target]), button[aria-haspopup="dialog"]) > svg {
     display: none;
+  }
+  .checks a[target] {
+    gap: var(--space-1);
   }
   .checks {
     column-gap: var(--space-2);
@@ -342,6 +405,9 @@
   }
   .choices > * {
     padding-inline: var(--space-3);
+  }
+  .row[data-check="true"] .choices > * {
+    padding-inline: var(--space-1);
   }
 }
 
