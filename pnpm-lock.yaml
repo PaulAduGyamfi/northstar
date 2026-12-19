@@ -209,6 +209,9 @@ importers:
       '@northstar/domain':
         specifier: workspace:*
         version: link:../domain
+      '@northstar/evidence':
+        specifier: workspace:*
+        version: link:../evidence
       '@opentelemetry/api':
         specifier: 1.10.0
         version: 1.10.0
