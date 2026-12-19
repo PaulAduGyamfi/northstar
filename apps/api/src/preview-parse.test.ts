@@ -32,11 +32,7 @@ describe("the preview's parse process", () => {
     // are too tight says why instead of refusing every file.
     const run = spawnSync(
       "prlimit",
-      limitArgs(PARSE_LIMITS, [
-        `--max-old-space-size=${PARSE_LIMITS.heapMb}`,
-        "-e",
-        'process.stdout.write("started")',
-      ]),
+      limitArgs(PARSE_LIMITS, ["-e", 'process.stdout.write("started")']),
       { ...CHILD_OPTIONS, encoding: "utf8", timeout: 10_000 },
     );
     expect({

@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
 import { PREVIEW_MAX_BYTES, type PreviewText } from "@northstar/profile";
 import { z } from "zod";
 
@@ -39,22 +38,27 @@ const Answer = z.union([
 // Tests replace the Node arguments with a few lines of their own; the limits always apply.
 export type ParseCommand = { prlimit: string; node: (kind: "pdf" | "docx") => string[] };
 
-// The child's file next to this one: built `.js` when the API runs, the `.ts` source under the
-// tests, which Node reads with its type stripping.
-function childCommand(limits: ParseLimits): ParseCommand {
-  const source = import.meta.url.endsWith(".ts");
-  const file = fileURLToPath(
-    new URL(source ? "./preview-parse-child.ts" : "./preview-parse-child.js", import.meta.url),
-  );
-  return {
-    prlimit: "prlimit",
-    node: (kind) => [
-      `--max-old-space-size=${limits.heapMb}`,
-      ...(source ? ["--experimental-strip-types", "--no-warnings"] : []),
-      file,
-      kind,
-    ],
-  };
+// What the child runs: read one file from stdin, write its text or a refusal to stdout as JSON,
+// and exit. It writes nothing else: no file, no log. Plain JavaScript passed with `-e`, the same
+// when the API runs and under the tests (a `.ts` child can't load without wasm, which `--jitless`
+// removes). It imports only the reader, by the absolute path resolved here, never the whole
+// profile package, so it loads nothing it doesn't need and starts quickly inside its clock.
+export function childSource(readerUrl: string): string {
+  return [
+    `const { previewFileText } = await import(${JSON.stringify(readerUrl)});`,
+    "const kind = process.argv[1];",
+    "const chunks = [];",
+    "for await (const chunk of process.stdin) chunks.push(chunk);",
+    'const answer = kind === "pdf" || kind === "docx"',
+    "  ? await previewFileText(kind, new Uint8Array(Buffer.concat(chunks)))",
+    "  : { ok: false };",
+    "process.stdout.write(JSON.stringify(answer));",
+  ].join("\n");
+}
+
+function childCommand(): ParseCommand {
+  const code = childSource(import.meta.resolve("@northstar/profile/preview-text"));
+  return { prlimit: "prlimit", node: (kind) => ["--input-type=module", "-e", code, kind] };
 }
 
 // The answer to send back is at most 8,000 bytes of text, escaped: far under this.
@@ -67,7 +71,7 @@ export type PreviewParser = (file: {
 
 export function createPreviewParser(
   limits: ParseLimits = PARSE_LIMITS,
-  command: ParseCommand = childCommand(limits),
+  command: ParseCommand = childCommand(),
 ): PreviewParser {
   // One parse at a time: each waits for the one before it to end, however it ended.
   let last: Promise<unknown> = Promise.resolve();
@@ -78,8 +82,8 @@ export function createPreviewParser(
   };
 }
 
-// prlimit's arguments: the limits, then Node and its own arguments. One place, so a test can
-// check that Node starts under exactly these.
+// prlimit's arguments: the limits, then Node with its V8 limits and its own arguments. One place,
+// so a test can check that Node starts under exactly these (CI's Node 24 once couldn't).
 export function limitArgs(limits: ParseLimits, nodeArgs: string[]): string[] {
   return [
     `--data=${limits.dataBytes}`,
@@ -88,6 +92,12 @@ export function limitArgs(limits: ParseLimits, nodeArgs: string[]): string[] {
     "--core=0",
     "--",
     process.execPath,
+    // No JIT: V8 then reserves no code range, which Node 24 maps as writable memory that the data
+    // cap counts (it wouldn't start), and the process reading untrusted bytes generates no code.
+    "--jitless",
+    // Wasm goes with the JIT; said here so V8 doesn't warn on stderr.
+    "--no-expose-wasm",
+    `--max-old-space-size=${limits.heapMb}`,
     ...nodeArgs,
   ];
 }
