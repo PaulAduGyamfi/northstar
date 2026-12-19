@@ -296,6 +296,18 @@ an existing guard.
 
 ## Section 6 — Open decisions for Paul (numbered)
 
+**RESOLVED (Paul, 2026-12-19): all taken as recommended.**
+1. First canary = **Ashby, cap 2/day**.
+2. ADR-0091 = **per-site tiered (Option C)**, global 25 ceiling kept; an admitted site **starts at 5/day** and is raised only as its verified-submit rate proves out.
+3. Counter keys on the **ATS** (`ats:<ats>`) for Greenhouse/Lever/Ashby; host-level only for the generic filler, so counting and the breaker act on the same unit.
+4. On a kill-switch flip, a **single already-started press finishes** to its receipt/handoff; the switch stops all **new** sends (RES-008 "≤10s" = no new sends within 10s). No mid-press abort (it would create an ambiguous submission, forbidden by no-blind-retry).
+5. Breaker **auto-pauses a site after 2 consecutive unverified sends**.
+6. Resolved by NS-549 merging (agents read the merged two-signal verdict).
+7. Inbox/funnel scaling: non-issue at canary volume; revisit before widening.
+8. **Add the "approaching cap" alert before any cap raise.**
+
+The original open-question text is kept below for context.
+
 1. **First canary site and cap.** Ashby has the most reliable recorded receipt today; Greenhouse
    lacks a recorded on-page page. Start with Ashby at cap 1–2? Or a different site, given per-site
    `apply_by_hand` volume (not visible to this read-only planning)?
