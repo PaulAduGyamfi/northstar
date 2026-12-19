@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkResultWords,
   fixWords,
   type GradeFixView,
   impactWords,
+  lastCheckLine,
   listWords,
   scoreLine,
   WORDED_CODES,
@@ -166,5 +168,50 @@ describe("profile grade words", () => {
       listWords(["a", "b"]),
       listWords(["a", "b", "c"]),
     ]).toEqual(["", "a", "a and b", "a, b and c"]);
+  });
+});
+
+describe("the check forms' words", () => {
+  const scan = (outcome: string, findings: number) => ({
+    source: "github" as const,
+    outcome,
+    scannedAt: "2026-12-18T10:00:00.000Z",
+    findings: Array.from({ length: findings }, () => ({})),
+  });
+
+  it("says when each check last ran, in words and never as a raw date", () => {
+    expect([
+      lastCheckLine(undefined),
+      lastCheckLine(scan("ok", 0)),
+      lastCheckLine(scan("ok", 3)),
+      lastCheckLine(scan("not_public", 0)),
+    ]).toEqual([
+      "Not checked yet.",
+      "Last checked Dec 18, 2026. Nothing to fix.",
+      "Last checked Dec 18, 2026. Found 3 things to fix.",
+      "Last tried Dec 18, 2026, but it didn't finish.",
+    ]);
+  });
+
+  it("words a check's answer from its status and outcome, never the server's text", () => {
+    expect([
+      checkResultWords(200, { outcome: "ok", findings: [] }),
+      checkResultWords(200, { outcome: "ok", findings: [{}] }),
+      checkResultWords(200, { outcome: "rate_limit", findings: [] }),
+      checkResultWords(400, { error: "secret detail" }),
+      checkResultWords(401, null),
+      checkResultWords(413, null),
+      checkResultWords(503, { error: "unavailable" }),
+      checkResultWords(200, { surprise: true }),
+    ]).toEqual([
+      "Checked. Nothing to fix here.",
+      "Checked. Northstar found 1 thing to fix.",
+      "This check didn't finish. Your grade says what to do next.",
+      "Northstar couldn't use what you entered. Check it, then try again.",
+      "You've been signed out. Sign in again, then try again.",
+      "That file is too big. Use the one from your LinkedIn data.",
+      "Northstar couldn't save the check. Try again in a minute.",
+      "Northstar couldn't do this right now. Try again in a minute.",
+    ]);
   });
 });

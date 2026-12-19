@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calendarDay } from "./day-words";
 
 // The Profile Grade page (NS-554, GRD-001/002): the API's `GET /profile/grade` and the words for
 // it. The grade is the API's plain code over Northstar's last checks; this file only words it.
@@ -179,3 +180,56 @@ export function scoreLine(grade: GradeView): string {
 
 // Every code the page can word, for its test.
 export const WORDED_CODES = Object.keys(FINDING_WORDS);
+
+// --- The checks (slice 3): each source's newest scan and the answer to running one.
+
+export const CHECK_SOURCES = SOURCES;
+export type CheckSource = (typeof SOURCES)[number];
+
+// The API's `GET /profile/scans`: each source's newest scan. Only what this page shows is read.
+export const ScansBody = z.object({
+  scans: z.array(
+    z.object({
+      source: z.enum(SOURCES),
+      outcome: z.string(),
+      scannedAt: z.string(),
+      findings: z.array(z.unknown()),
+    }),
+  ),
+});
+export type ScanView = z.infer<typeof ScansBody>["scans"][number];
+
+// A check can take a while (GitHub's pages, a website's own answer), so its form waits longer
+// than the usual 15 s before saying it may have gone through.
+export const CHECK_TIMEOUT_MS = 60_000;
+
+// The most of each LinkedIn data file the page sends (the API's MAX_LINKEDIN_CSV_CHARS).
+export const MAX_LINKEDIN_FILE_CHARS = 256 * 1024;
+
+const gaps = (n: number) => (n === 1 ? "1 thing to fix" : `${n} things to fix`);
+
+// The last time a check ran, in words: never a raw date.
+export function lastCheckLine(scan: ScanView | undefined): string {
+  if (!scan) return "Not checked yet.";
+  const day = calendarDay(scan.scannedAt);
+  if (scan.outcome !== "ok") return `Last tried ${day}, but it didn't finish.`;
+  return scan.findings.length === 0
+    ? `Last checked ${day}. Nothing to fix.`
+    : `Last checked ${day}. Found ${gaps(scan.findings.length)}.`;
+}
+
+// The answer to running a check, worded from its status and outcome only.
+export function checkResultWords(status: number, body: unknown): string {
+  if (status === 401) return "You've been signed out. Sign in again, then try again.";
+  if (status === 400) return "Northstar couldn't use what you entered. Check it, then try again.";
+  if (status === 413) return "That file is too big. Use the one from your LinkedIn data.";
+  if (status === 503) return "Northstar couldn't save the check. Try again in a minute.";
+  const answer = z.object({ outcome: z.string(), findings: z.array(z.unknown()) }).safeParse(body);
+  if (status !== 200 || !answer.success)
+    return "Northstar couldn't do this right now. Try again in a minute.";
+  if (answer.data.outcome !== "ok")
+    return "This check didn't finish. Your grade says what to do next.";
+  return answer.data.findings.length === 0
+    ? "Checked. Nothing to fix here."
+    : `Checked. Northstar found ${gaps(answer.data.findings.length)}.`;
+}

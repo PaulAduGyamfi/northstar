@@ -38,6 +38,6 @@ export function profileTabResult(status: number, body: unknown): string {
     status === 200 && body && typeof body === "object" && "findings" in body ? body.findings : null;
   if (!Array.isArray(findings)) return "Northstar couldn't check this profile. Try again.";
   if (findings.length === 0) return "Checked. Nothing to fix on this profile.";
-  // No page shows the findings yet (the next ticket's grade), so the words name none.
-  return `Checked. Northstar found ${findings.length} ${findings.length === 1 ? "thing" : "things"} to improve on this profile.`;
+  // The findings and what each is worth show on Account → My profile → Profile grade (NS-554).
+  return `Checked. Northstar found ${findings.length} ${findings.length === 1 ? "thing" : "things"} to improve. See ${findings.length === 1 ? "it" : "them"} under Profile grade in Northstar.`;
 }
