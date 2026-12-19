@@ -20,8 +20,9 @@ site is switched on.
 
 ## What changes
 1. **What counts (domain).**
-   - `PROFILE_SITE_TRIP_AFTER = 2` (`packages/domain/src/approval.ts`).
-   - `isUnverifiedSend` names an attempt that counts: it pressed submit, or may have, and ended
+   - `PROFILE_SITE_TRIP_AFTER = 2` and `sendVerdict` / `shouldTripSite`, in their own file,
+     `packages/domain/src/site-breaker.ts` (built there rather than in `approval.ts`).
+   - `sendVerdict` names an attempt that counts: it pressed submit, or may have, and ended
      without proof. Its inputs are the attempt's status, its reason, whether it has a press row and
      its handoff's outcome.
      - **Unverified:** `needs_human` after a press. This covers no receipt (`no_confirmation`), a
@@ -40,6 +41,8 @@ site is switched on.
    - The site is the decision's request's stored `facts->>'site'` (NS-552), never a caller's.
    - Read that site's rule-approved attempts, newest first, skipping the ones that aren't sends,
      and take the newest `PROFILE_SITE_TRIP_AFTER`.
+   - Only attempts started after the site switch's newest "on" count (added after review): turning
+     a site back on starts its run over, so the sends that tripped it never trip it again.
    - When all of them are unverified, turn the site's switch off through `setKillSwitch`: actor
      `system`, reason "Paused after 2 unverified sends in a row". It answers `tripped`, or
      `already_off` when it was off. Otherwise it answers `ok`.
@@ -82,8 +85,11 @@ site is switched on.
 - [ ] Another site's attempts never count toward this site.
 - [ ] A check that throws never fails the ending: the attempt is still `needs_human` and the
       handoff open.
-- [ ] After a trip, the next approved send on that site is held back with nothing claimed (the
-      gateway's existing check, shown end to end on fakes).
+- [ ] After a trip, the next approved send on that site is held back with nothing claimed: the
+      gateway's own `admit()` with `profileRuleSwitches`, on PGlite, after the real stale-claim
+      sweep closed the tripping run (`packages/gateways/src/apply/sweep-breaker-db.test.ts`).
+- [ ] Turning a site back on starts its run over: a stop before a press, then one unverified send,
+      leave it on.
 - [ ] Every check passes in each touched package.
 
 ## Failure modes

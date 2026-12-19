@@ -10,11 +10,12 @@ import { createTestDb, seedApplication, setGateClock, withTriggersOff } from "./
 
 // A per-site breaker check that throws never fails the ending it follows (NS-572, ADR-0007): the
 // check is replaced here by one that throws.
-vi.mock("./profile-site-breaker.js", () => ({
-  checkProfileSiteBreaker: async () => {
+const failingCheck = vi.hoisted(() =>
+  vi.fn(async (_db: unknown, _candidateId: string, _submissionId: string): Promise<string> => {
     throw new Error("the breaker's read failed");
-  },
-}));
+  }),
+);
+vi.mock("./profile-site-breaker.js", () => ({ checkProfileSiteBreaker: failingCheck }));
 
 const NOW = new Date("2026-12-19T12:00:00Z");
 let db: Db;
@@ -32,7 +33,7 @@ beforeEach(async () => {
 
 afterEach(() => close());
 
-it("records the ending and opens its handoff even when the breaker's check throws", async () => {
+it("runs the breaker after the ending, and still records it and opens its handoff when the check throws", async () => {
   const submissionId = randomUUID();
   await withTriggersOff(db, async () => {
     const requestId = randomUUID();
@@ -67,5 +68,10 @@ it("records the ending and opens its handoff even when the breaker's check throw
     .select({ id: applyHandoff.id })
     .from(applyHandoff)
     .where(eq(applyHandoff.submissionId, submissionId));
-  expect([ended.ok, row?.status, handoffs.length]).toEqual([true, "needs_human", 1]);
+  expect([
+    failingCheck.mock.calls.map(([, c, s]) => [c, s]),
+    ended.ok,
+    row?.status,
+    handoffs.length,
+  ]).toEqual([[[candidateId, submissionId]], true, "needs_human", 1]);
 });
