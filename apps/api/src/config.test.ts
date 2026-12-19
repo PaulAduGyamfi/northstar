@@ -6,6 +6,7 @@ import {
   loadExtensionTokenHash,
   loadGoogleReadsClient,
   loadGoogleWritesClient,
+  loadOutreachDraft,
 } from "./config.js";
 
 // A made-up hash (sha256 of "test-key"); never a real key.
@@ -175,6 +176,23 @@ describe("loadBriefSummary (NS-283 slice 6)", () => {
   it("refuses any other value by name, never echoing it", () => {
     expect(() => loadBriefSummary({ INTERVIEW_BRIEF_SUMMARY: "yes-secret" })).toThrow(
       /^INTERVIEW_BRIEF_SUMMARY must be on or off$/,
+    );
+  });
+});
+
+describe("loadOutreachDraft (NS-538 slice 4b-3)", () => {
+  it("is off unless the setting says on", () => {
+    expect([
+      loadOutreachDraft({}),
+      loadOutreachDraft({ OUTREACH_DRAFT: "" }),
+      loadOutreachDraft({ OUTREACH_DRAFT: "off" }),
+      loadOutreachDraft({ OUTREACH_DRAFT: "on" }),
+    ]).toEqual([false, false, false, true]);
+  });
+
+  it("refuses any other value by name, never echoing it", () => {
+    expect(() => loadOutreachDraft({ OUTREACH_DRAFT: "yes-secret" })).toThrow(
+      /^OUTREACH_DRAFT must be on or off$/,
     );
   });
 });

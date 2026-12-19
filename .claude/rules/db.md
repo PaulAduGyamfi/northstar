@@ -1083,7 +1083,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `readApprovedOutreach` (`outreach-approved-read.ts`, slice 3) is the drafts pass's read-only list:
   `readApprovedReplies`' rule, only Paul's own decisions, never a note to an opted-out address, ids
   only, at most 50. `outreachRequestIds` (`outreach-approved-read.ts`, slice 4b) tells To approve
-  which requests are notes, so it approves one only once the note was shown. Notes use the reply
+  which requests are notes, so it approves one only once the note was shown. `readOutreachDraftInput`
+  (`outreach-draft-read.ts`, slice 4b-3, read-only) gives what a note is drafted from: the
+  candidate's own target, whether it opted out, whether its application ended, and its job's title,
+  company and posting text (untrusted). Notes use the reply
   writer's ledger tables, keyed by the decision, through
   `outreach-ledger.ts`: `claimOutreachDraft` answers `unknown` (taking no claim) while any lapsed
   attempt is in doubt, that is neither marked `outreach.draft_not_written` (`markNothingWritten`,
