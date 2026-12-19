@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  followUpNote,
   guessAddress,
   normalizeAddress,
   outreachContentSha256,
+  outreachFollowUpSubject,
   outreachSubject,
   parseOutreachPackage,
   statusOfSource,
@@ -78,5 +80,44 @@ describe("addresses (NS-538, ADR-0085)", () => {
       guessAddress("Mary Ann", "Lee", "initech.example"),
       guessAddress("Dana", "Quill", "not a domain"),
     ]).toEqual(["dana.quill@initech.example", null, null, null]);
+  });
+});
+
+describe("the follow-up (NS-538 slice 4c-3)", () => {
+  const target = "33333333-3333-4333-8333-333333333333";
+
+  it("has its own Gate subject, apart from the first note's", () => {
+    expect([outreachFollowUpSubject(target), outreachSubject(target)]).toEqual([
+      `outreach_follow_up:${target}`,
+      `outreach:${target}`,
+    ]);
+  });
+
+  it("is fixed words that answer the first note, greeting a plain first name only", () => {
+    expect([
+      followUpNote({ firstName: "Dana", firstSubject: "About the Backend Engineer role" }),
+      followUpNote({ firstName: "dana <x@example.com>", firstSubject: "About a role" }),
+    ]).toEqual([
+      {
+        subject: "Re: About the Backend Engineer role",
+        body: "Hi Dana, I wanted to follow up on my earlier note. If you have a few minutes, I'd be glad to hear from you.",
+      },
+      {
+        subject: "Re: About a role",
+        body: "Hi, I wanted to follow up on my earlier note. If you have a few minutes, I'd be glad to hear from you.",
+      },
+    ]);
+  });
+
+  it("passes the note's own envelope check", () => {
+    const note = followUpNote({ firstName: "Dana", firstSubject: "A".repeat(120) });
+    expect(
+      parseOutreachPackage({
+        targetId: target,
+        to: "dana.quill@initech.example",
+        ...note,
+        cites: ["atom-1"],
+      }).ok,
+    ).toBe(true);
   });
 });

@@ -36,7 +36,9 @@ for it. Only its own attempt, and only when it knows nothing was made (refused b
 a 4xx or 429, its last check refusing, or past `DRAFT_WRITE_BUDGET_MS` before the create), is
 marked (`markNothingWritten`), and only Paul's Try again on the "can't tell" letter clears doubt
 (`claimOutreachDraft`). Never mark a 5xx, a missed answer or another run's attempt. It never
-sends, and Forget can't take a draft back out of Gmail (no delete scope).
+sends, and Forget can't take a draft back out of Gmail (no delete scope). Since NS-538 slice 4c-3 a follow-up is verified
+under its own subject (`outreachFollowUpSubject`), chosen from the stored note's `followUp`: a
+wrong reading meets the other subject and is refused, never written under the first note's OK.
 The Calendar Gateway's writer (NS-241 slice 3, ADR-0031) is `src/calendar/`, built the same way:
 its token `CalendarWriteAccess` comes only from `authorizeCalendarWrite` (`calendar.app.created`
 alone, PKCE, no refresh token, a wider grant refused), only `requests.ts` reads it back

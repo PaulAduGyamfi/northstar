@@ -4,6 +4,7 @@ import {
   type OutreachPackage,
   ok,
   outreachContentSha256,
+  outreachFollowUpSubject,
   outreachSubject,
 } from "@northstar/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -29,9 +30,14 @@ const NOTE: OutreachPackage = {
   cites: ["atom-1"],
 };
 
-const stored = (pkg: OutreachPackage = NOTE, contentSha256 = outreachContentSha256(pkg)) => ({
+const stored = (
+  pkg: OutreachPackage = NOTE,
+  contentSha256 = outreachContentSha256(pkg),
+  followUp = false,
+) => ({
   ...pkg,
   contentSha256,
+  followUp,
   emailStatus: "verified" as const,
   firstName: "Dana",
   lastName: "Reyes",
@@ -149,6 +155,17 @@ describe("writeOutreachDraft (NS-538, ADR-0085)", () => {
       contentSha256: outreachContentSha256(NOTE),
     };
     expect(verified).toEqual([asked, asked]);
+  });
+
+  it("asks the Gate for a follow-up under the follow-up's own subject (slice 4c-3)", async () => {
+    const gmail = fakeGmail(() => created());
+    const note = stored(NOTE, outreachContentSha256(NOTE), true);
+    const { ports: p, verified } = ports({ fetch: gmail.fetch, note });
+    await writeOutreachDraft(p, composeAccess(), input);
+    expect((verified as { subject: string }[]).map((v) => v.subject)).toEqual([
+      outreachFollowUpSubject(TARGET),
+      outreachFollowUpSubject(TARGET),
+    ]);
   });
 
   it("writing the same approval twice makes one draft", async () => {

@@ -91,8 +91,12 @@ diagnostics.
    or none, within 14 days, as `mergeRecords` matches) with no channel as `outreach`; the
    tracker's or Gmail's channel wins. Only the channel table counts it: the cold-apply check
    reads the records untagged, since tagging only outreach would bias its share.
-   4c-3: one follow-up per person, stopped by a reply from the company's own domain (migration
-   0194).
+   Built in 4c-3a (migration 0194): the one follow-up per person, fixed words under its own Gate
+   subject `outreach_follow_up:<target>` (the Gate's `<word>:<uuid>` shape), filed only a week
+   after the first note went into Gmail drafts and only while the company's own domain hasn't
+   written; `stopOutreachFollowUps` closes an open one when it does (a `system` withdrawal,
+   `company_replied`), and the draft writer verifies a follow-up under its own subject. 4c-3b:
+   the inbox pass runs the stop after linking mail, and the page's "Draft a follow-up".
    Originally: API and pages (targets on an application, draft, opt-out), follow-up stop on
    a company reply, outcomes on the timeline, the `outreach` channel in diagnostics.
 
