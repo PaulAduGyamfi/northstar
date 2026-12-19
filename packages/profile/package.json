@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./preview-text": {
+      "types": "./dist/career-dna/preview-text.d.ts",
+      "default": "./dist/career-dna/preview-text.js"
     }
   },
   "scripts": {

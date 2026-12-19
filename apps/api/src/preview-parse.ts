@@ -1,12 +1,15 @@
 import { Worker } from "node:worker_threads";
-import type { PreviewText } from "@northstar/profile";
+import { PREVIEW_MAX_BYTES, type PreviewText } from "@northstar/profile";
 import { z } from "zod";
 
 // Parses a stranger's resume in a fenced-off worker thread (NS-540, ADR-0086 item 3): a 256 MB
 // heap, a 5-second wall clock, then the thread is terminated, and one parse at a time. A parse
 // that crashes, runs out of memory or runs out of time is the same `{ ok: false }` (the endpoint's
 // `unreadable`). The worker's own output streams are read and dropped, so nothing it might print
-// about a file reaches the API's logs.
+// about a file reaches the API's logs, and the worker gets an empty environment, never the API's
+// secrets. The heap limit counts only V8's heap: what pdf.js inflates outside it is bounded by
+// pdf-limit.ts in packages/profile, which measures every stream before pdf.js reads the file.
+// Callers pass an exact copy of the bytes (the whole buffer behind a view is copied to the worker).
 
 export const PARSE_LIMITS = { heapMb: 256, timeoutMs: 5_000 };
 
@@ -14,7 +17,8 @@ export const PARSE_LIMITS = { heapMb: 256, timeoutMs: 5_000 };
 const Answer = z.union([
   z.object({
     ok: z.literal(true),
-    text: z.string(),
+    // The worker cuts the text to the preview's limit; a longer answer is refused, not trusted.
+    text: z.string().refine((t) => Buffer.byteLength(t, "utf8") <= PREVIEW_MAX_BYTES),
     pages: z.number().int().nonnegative().nullable(),
   }),
   z.object({ ok: z.literal(false) }),
@@ -57,14 +61,23 @@ function parseOnce(
   file: { url: URL; execArgv: string[] },
 ): Promise<PreviewText> {
   return new Promise((resolve) => {
-    const worker = new Worker(file.url, {
-      workerData: input,
-      execArgv: file.execArgv,
-      resourceLimits: { maxOldGenerationSizeMb: limits.heapMb },
-      // Piped here and dropped, never inherited by the API's own stdout and stderr.
-      stdout: true,
-      stderr: true,
-    });
+    let worker: Worker;
+    try {
+      worker = new Worker(file.url, {
+        workerData: input,
+        execArgv: file.execArgv,
+        resourceLimits: { maxOldGenerationSizeMb: limits.heapMb },
+        // No environment: nothing in the thread that reads untrusted bytes can read a secret.
+        env: {},
+        // Piped here and dropped, never inherited by the API's own stdout and stderr.
+        stdout: true,
+        stderr: true,
+      });
+    } catch {
+      // A worker that can't start is a refusal too, never a throw at the endpoint.
+      resolve({ ok: false });
+      return;
+    }
     worker.stdout.resume();
     worker.stderr.resume();
     let settled = false;
@@ -81,7 +94,8 @@ function parseOnce(
       const parsed = Answer.safeParse(message);
       settle(parsed.success ? parsed.data : { ok: false });
     });
-    worker.once("error", () => settle({ ok: false }));
+    // `on`, not `once`: a second error with no listener would throw in the API's own process.
+    worker.on("error", () => settle({ ok: false }));
     worker.once("exit", () => settle({ ok: false }));
   });
 }

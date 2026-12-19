@@ -3,6 +3,7 @@ import { basename, extname } from "node:path";
 import mammoth from "mammoth";
 import { extractText, getDocumentProxy, getResolvedPDFJS } from "unpdf";
 import { type PositionedText, pageText } from "./pdf-layout.js";
+import { pdfWithinLimit } from "./pdf-limit.js";
 import { zipWithinLimit } from "./zip-limit.js";
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -75,9 +76,13 @@ export async function pdfToText(bytes: Uint8Array, requireAllPages = false): Pro
   return (await readPdf(bytes, requireAllPages)).text;
 }
 
-// How a stranger's PDF is read (NS-540, ADR-0086 item 3): fewer pages, and pdf.js's logging
-// silent. ADR-0086 also asks for `isEvalSupported: false`; the pdf.js unpdf bundles has no eval
-// path left and no such option, which preview-text.test.ts pins. Paul's reading keeps defaults.
+// How a stranger's PDF is read (NS-540, ADR-0086 item 3), while Paul's keeps pdf.js's defaults:
+// - fewer pages;
+// - every stream measured first (pdf-limit.ts), since pdf.js inflates outside the V8 heap;
+// - `useWasm: false`: ADR-0086 asks for `isEvalSupported: false`, but this pdf.js has no eval path
+//   and no such option (preview-text.test.ts pins that); its successor compiles a PDF's own
+//   PostScript functions to WebAssembly, so that is turned off and its plain-JS fallback runs;
+// - logging silent.
 export type UntrustedPdf = { maxPages: number };
 
 // The text and the page count. With `untrusted`, its page limit and pdf.js settings apply.
@@ -89,9 +94,13 @@ export async function readPdf(
   // The same cap fileToText puts on files, so bytes from anywhere can't exhaust pdf.js.
   if (bytes.byteLength > MAX_BYTES) throw new Error("PDF larger than 10 MB");
   const maxPages = untrusted?.maxPages ?? MAX_PDF_PAGES;
+  if (untrusted && !pdfWithinLimit(bytes)) throw new Error("PDF streams expand too far");
   // A copy: pdf.js detaches the buffer it is given, which would leave the caller's bytes empty
   // (the rendered resume NS-146 stores after scoring it).
-  const pdf = await getDocumentProxy(bytes.slice(), untrusted ? { verbosity: 0 } : undefined);
+  const pdf = await getDocumentProxy(
+    bytes.slice(),
+    untrusted ? { useWasm: false, verbosity: 0 } : undefined,
+  );
   // pdf.js runs on the caller's one event loop with no time limit: a crafted file with thousands
   // of pages would hold the API (NS-299). No resume is anywhere near this long.
   if (pdf.numPages > maxPages) throw new Error(`PDF has more than ${maxPages} pages`);

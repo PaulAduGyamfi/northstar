@@ -43,7 +43,7 @@ describe("the preview's parse worker", () => {
     expect(await parse({ kind: "pdf", bytes })).toEqual({ ok: false });
   });
 
-  it("refuses a parse that runs past its wall clock, and ends the thread", async () => {
+  it("refuses a parse that runs past its wall clock", async () => {
     const parse = createPreviewParser(
       { ...PARSE_LIMITS, timeoutMs: 200 },
       fake("setInterval(() => {}, 1000);"),
@@ -59,6 +59,37 @@ describe("the preview's parse worker", () => {
     expect(await parse({ kind: "pdf", bytes: new Uint8Array(1) })).toEqual({ ok: false });
     // V8 collects hard before it gives up, which takes a few seconds even at 16 MB.
   }, 30_000);
+
+  it("gives the worker no environment, so it can read none of the API's settings", async () => {
+    process.env.NORTHSTAR_PREVIEW_TEST = "test-key";
+    const parse = createPreviewParser(
+      PARSE_LIMITS,
+      fake(
+        'import { parentPort } from "node:worker_threads"; parentPort.postMessage({ ok: true, text: JSON.stringify(Object.keys(process.env)), pages: 0 });',
+      ),
+    );
+    const read = await parse({ kind: "pdf", bytes: new Uint8Array(1) });
+    delete process.env.NORTHSTAR_PREVIEW_TEST;
+    expect(read).toEqual({ ok: true, text: "[]", pages: 0 });
+  });
+
+  it("refuses an answer longer than the preview's text limit", async () => {
+    const parse = createPreviewParser(
+      PARSE_LIMITS,
+      fake(
+        'import { parentPort } from "node:worker_threads"; parentPort.postMessage({ ok: true, text: "x".repeat(8001), pages: 1 });',
+      ),
+    );
+    expect(await parse({ kind: "pdf", bytes: new Uint8Array(1) })).toEqual({ ok: false });
+  });
+
+  it("refuses, rather than throws, when the worker can't start", async () => {
+    const parse = createPreviewParser(PARSE_LIMITS, {
+      url: new URL("data:text/javascript,"),
+      execArgv: ["--not-a-real-node-option"],
+    });
+    expect(await parse({ kind: "pdf", bytes: new Uint8Array(1) })).toEqual({ ok: false });
+  });
 
   it("refuses an answer that isn't text or a refusal", async () => {
     const parse = createPreviewParser(
