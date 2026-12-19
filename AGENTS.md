@@ -282,3 +282,5 @@ When a command, folder or convention changes, update this file (and the matching
 Keep `README.md` current the same way: a PR that adds an app or package, changes how to set up
 or run the project, or changes what it can do end to end updates the README's repo map, Status
 or Getting started in the same PR (Paul, 2026-11-27).
+
+- `packages/evidence` validates reviewed learning and work evidence (ADR-0095). Only confirmed skills enter scoring.

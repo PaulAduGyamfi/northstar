@@ -37,11 +37,22 @@ const UNREAD = "Ashby's answer couldn't be read";
 function siteAnswer(line: Record<string, unknown>): string | null {
   const seen =
     line.msg === "Lever post-click form"
-      ? `Lever: Northstar ${line.posted === true ? "let the form go out" : "didn't see the form go out"}`
+      ? `Lever: Northstar ${line.posted === true ? "let the form go out" : `didn't see the form go out${leverCheck(line)}`}`
       : line.msg === "Ashby post-click network"
         ? ashbyAnswer(line)
         : null;
   return seen === null ? null : `${seen} (${CHECK_FIRST})`;
+}
+
+// NS-569: why a Lever form stayed, from the line's fixed values; nothing when they are unread.
+function leverCheck(line: Record<string, unknown>): string {
+  if (Number(line.sendRefused) > 0) return "; Northstar's own guard refused the page's send";
+  if (line.checkAnswered === true)
+    return "; Lever's own check answered, and the form still didn't go out";
+  if (line.checkAnswered !== false) return "";
+  return Number(line.checkAsked) > 0
+    ? "; Lever's own check was asked and didn't answer"
+    : "; Lever's own check was never asked";
 }
 
 function ashbyAnswer(line: Record<string, unknown>): string {

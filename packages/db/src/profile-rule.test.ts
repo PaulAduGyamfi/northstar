@@ -1,10 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId, PROFILE_RULE_NAME } from "@northstar/domain";
+import { CandidateId, PROFILE_RULE_NAME, PROFILE_SITE_DAILY_LIMIT } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { setApprovalPolicies } from "./approval-write.js";
+import {
+  decideApprovals,
+  policyApprovalsToday,
+  setApprovalPolicies,
+  undoDecision,
+} from "./approval-write.js";
 import type { Db } from "./db.js";
 import type { JobFormQuestion } from "./job-form-schema.js";
 import { saveJobForm } from "./job-form-write.js";
+import { setKillSwitch } from "./kill-switch-write.js";
 import { recordPackageNeedsHuman } from "./package-write.js";
 import { candidate } from "./schema.js";
 import { setProfileSetting } from "./settings-write.js";
@@ -247,5 +253,109 @@ describe("factual settings count as Paul's own details (NS-416)", () => {
       { field: "work_authorization", qualifier: "United States", value: "yes" },
     );
     expect(await outcome(fx, "Yes")).toBeNull();
+  });
+});
+
+describe("the built-in rule's daily limit per job site (NS-564, ADR-0095)", () => {
+  // The fixture's package is on Greenhouse, switched on for the rule: file rounds until the limit.
+  const fileRounds = async (fx: Awaited<ReturnType<typeof packageFixture>>, n: number) => {
+    const outcomes: unknown[] = [];
+    for (let i = 0; i < n; i++) {
+      const filed = await fx.file({ packageId: randomUUID() });
+      outcomes.push(filed.ok ? filed.value.outcome : filed.error);
+    }
+    return outcomes;
+  };
+
+  it("approves up to Greenhouse's limit in a day, then keeps the next one waiting for Paul", async () => {
+    const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
+    const limit = PROFILE_SITE_DAILY_LIMIT.greenhouse;
+    const outcomes = await fileRounds(fx, limit + 1);
+    expect([outcomes.slice(0, limit), outcomes[limit]]).toEqual([
+      Array.from({ length: limit }, () => ({ auto: true, rule: PROFILE_RULE_NAME })),
+      // The Gate names no reason for a declined built-in rule (as for its 25): Status does.
+      { auto: false, why: "no_policies" },
+    ]);
+  });
+
+  it("counts the rule's approvals per site, leaving out one Paul undid", async () => {
+    const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
+    const decisions: string[] = [];
+    for (let i = 0; i < PROFILE_SITE_DAILY_LIMIT.greenhouse; i++) {
+      const filed = await fx.file({ packageId: randomUUID() });
+      if (!filed.ok || filed.value.decision === null) throw new Error("not approved");
+      decisions.push(filed.value.decision.decisionId);
+    }
+    const undone = await undoDecision(db, { candidateId, decisionId: decisions[0] ?? "" });
+    if (!undone.ok) throw new Error(undone.error.kind);
+    // The Gate's own count: the undone approval is gone from Greenhouse's, and Lever has none.
+    const count = (site: "greenhouse" | "lever") =>
+      db.transaction((tx) =>
+        policyApprovalsToday(tx, candidateId, "application_package", undefined, site),
+      );
+    expect([await count("greenhouse"), await count("lever")]).toEqual([
+      PROFILE_SITE_DAILY_LIMIT.greenhouse - 1,
+      0,
+    ]);
+  });
+
+  it("starts counting again on the next UTC day", async () => {
+    const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
+    const limit = PROFILE_SITE_DAILY_LIMIT.greenhouse;
+    const today = await fileRounds(fx, limit + 1);
+    await setGateClock(db, new Date(NOW.getTime() + 24 * 60 * 60 * 1000));
+    expect([today[limit], await fileRounds(fx, 1)]).toEqual([
+      { auto: false, why: "no_policies" },
+      [{ auto: true, rule: PROFILE_RULE_NAME }],
+    ]);
+  });
+
+  it("never counts Paul's own saved rule's approvals toward the site's limit", async () => {
+    const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
+    const strong = {
+      name: "strong",
+      kind: "application_package" as const,
+      minFit: 0,
+      allowHighConfidenceAnswers: true,
+      maxFreeTextWords: 1000,
+    };
+    const saved = await setApprovalPolicies(db, { candidateId, rules: [strong] });
+    if (!saved.ok) throw new Error(saved.error.kind);
+    const byPaulsRule = await fileRounds(fx, PROFILE_SITE_DAILY_LIMIT.greenhouse);
+    const cleared = await setApprovalPolicies(db, { candidateId, rules: [] });
+    if (!cleared.ok) throw new Error(cleared.error.kind);
+    expect([
+      byPaulsRule.every(
+        (o) => JSON.stringify(o) === JSON.stringify({ auto: true, rule: "strong" }),
+      ),
+      await fileRounds(fx, 1),
+    ]).toEqual([true, [{ auto: true, rule: PROFILE_RULE_NAME }]]);
+  });
+
+  it("never counts Paul's own approvals toward the site's limit", async () => {
+    const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
+    // Greenhouse off for the rule while Paul approves each by hand.
+    await setKillSwitch(db, {
+      candidateId,
+      subsystem: "agent:profile-send.greenhouse",
+      enabled: false,
+      actor: "user",
+      reason: "Paul approves these himself",
+    });
+    for (let i = 0; i < PROFILE_SITE_DAILY_LIMIT.greenhouse; i++) {
+      const filed = await fx.file({ packageId: randomUUID() });
+      if (!filed.ok) throw new Error(filed.error.kind);
+      const decided = await decideApprovals(db, {
+        candidateId,
+        requestIds: [filed.value.requestId],
+        decision: "approve",
+      });
+      if (!decided.ok) throw new Error(decided.error.kind);
+    }
+    expect(
+      await db.transaction((tx) =>
+        policyApprovalsToday(tx, candidateId, "application_package", undefined, "greenhouse"),
+      ),
+    ).toBe(0);
   });
 });

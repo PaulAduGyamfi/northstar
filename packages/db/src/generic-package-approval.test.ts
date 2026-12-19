@@ -13,6 +13,7 @@ import {
   PACKAGE_TENANT_KEY_PATTERN,
   type PackageFacts,
   PROFILE_SEND_SWITCH,
+  PROFILE_SITE_DAILY_LIMIT,
   UNDO_WINDOW_MS,
 } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
@@ -2410,6 +2411,41 @@ describe("the built-in rule on a site with no switch row (NS-552, ADR-0093)", ()
     if (!filed.ok) throw new Error(filed.error.kind);
     expect(filed.value.decision).toBeNull();
     await expect(forgeProfileDecision(filed.value.requestId)).rejects.toThrow();
+  });
+
+  it("approves Ashby's daily limit of packages once Paul turned Ashby on, then keeps the next waiting (NS-564)", async () => {
+    await scoreJob(40);
+    const ashbyPosting = "00000000-0000-4000-8000-000000000012";
+    const ashbyUrl = `https://jobs.ashbyhq.com/globex/${ashbyPosting}`;
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: ashbyUrl,
+      method: "ats_api",
+      ats: "ashby",
+      atsPostingId: ashbyPosting,
+    });
+    await admitProfileSites(db, candidateId, ["ashby"]);
+    const onAshby = () =>
+      genericPkg(undefined, {
+        applyUrl: `${ashbyUrl}/application`,
+        firstPage: {
+          page: { ...PAGE, actionHost: "jobs.ashbyhq.com" },
+          fields: [NAME, AUTHORIZED, CV],
+        },
+      });
+    const outcomes: unknown[] = [];
+    for (let i = 0; i <= PROFILE_SITE_DAILY_LIMIT.ashby; i++) {
+      const filed = await request(onAshby());
+      outcomes.push(filed.ok ? filed.value.outcome : filed.error);
+    }
+    expect(outcomes).toEqual([
+      ...Array.from({ length: PROFILE_SITE_DAILY_LIMIT.ashby }, () => ({
+        auto: true,
+        rule: "Your profile only",
+      })),
+      { auto: false, why: "no_policies" },
+    ]);
   });
 });
 

@@ -51,6 +51,7 @@ export function GitHubProjects({ projects }: { projects: GitHubProject[] }) {
                         View change {commit.sha.slice(0, 7)}
                       </a>
                       {commit.languages.length > 0 && ` · ${commit.languages.join(", ")}`}
+                      {commit.tools?.length ? ` · ${commit.tools.join(", ")}` : null}
                     </li>
                   ))}
                 </ul>

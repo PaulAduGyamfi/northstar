@@ -866,40 +866,147 @@ details:is(.job-fit-evidence, .job-list-why):not(.fold) > summary::before {
   margin: 0 0 var(--space-3);
 }
 
-/* Structured job description typography: readable measure, clear headings, proper lists. */
+/* About the job. Keep the employer's copy in one reading column. */
+.job-reader {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.job-reader > h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+.job-reader > h2 svg {
+  color: var(--iris);
+  flex: none;
+}
+.job-reader nav,
+.job-reader-back {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.job-reader nav a,
+.job-reader-back {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding-block: var(--space-2);
+  color: var(--iris);
+  text-decoration: none;
+  line-height: 1.4;
+}
+.job-reader nav a {
+  padding-inline: var(--space-3);
+  color: var(--muted);
+  outline-offset: -2px;
+}
+.job-reader nav a:is(:hover, :focus-visible) {
+  background: var(--hover);
+  color: var(--iris);
+}
+.job-reader details {
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  color: var(--iris);
+}
+.job-reader details:not(.fold) > summary::before {
+  content: none;
+}
+.job-reader summary svg:last-child {
+  margin-left: auto;
+}
+.job-reader [open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.job-outline {
+  display: none;
+}
+@media (min-width: 860px) {
+  .job-reader:has(nav) {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    column-gap: var(--space-8);
+  }
+  .job-reader nav {
+    grid-area: 1 / 2 / 3;
+    align-self: start;
+    position: sticky;
+    top: 104px;
+    max-height: calc(100dvh - 128px);
+    overflow: auto;
+  }
+  .job-reader details {
+    display: none;
+  }
+  .job-outline {
+    display: grid;
+    border-left: 1px solid var(--hairline);
+    padding-left: var(--space-2);
+  }
+  .job-outline strong {
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-md);
+  }
+  .job-outline a {
+    border-radius: var(--radius-tile);
+  }
+}
 .job-description {
   max-width: 68ch;
-  color: var(--ink);
+  min-width: 0;
+  color: color-mix(in srgb, var(--ink) 84%, var(--muted));
   font-size: var(--text-md);
-  line-height: 1.65;
+  line-height: 1.7;
 }
-.job-desc-heading {
-  margin: var(--space-5) 0 var(--space-2);
+.job-description > * {
+  margin: 0;
+}
+.job-description > * + * {
+  margin-top: var(--space-3);
+}
+.job-description h3 {
+  font: 700 var(--text-lg) / 1.35 var(--font-display);
+  letter-spacing: -0.015em;
   color: var(--ink);
-  font-size: var(--text-md);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
-.job-description > .job-desc-heading:first-child {
-  margin-top: 0;
+.job-description h3:not(:first-child) {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--hairline);
 }
-.job-desc-p {
-  margin: 0 0 var(--space-3);
-  overflow-wrap: anywhere;
+.job-description h3:target {
+  color: var(--iris);
 }
-.job-desc-list,
-.job-desc-ol {
-  margin: 0 0 var(--space-4);
-  padding-left: var(--space-5);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  overflow-wrap: anywhere;
+.job-description strong {
+  color: var(--ink);
+  font-weight: 650;
 }
-.job-desc-list li::marker,
-.job-desc-ol li::marker {
-  color: var(--muted);
+.job-description :is(ul, ol) {
+  padding-inline-start: 1.35em;
+}
+.job-description li {
+  padding-inline-start: var(--space-1);
+}
+.job-description li + li {
+  margin-top: var(--space-2);
+}
+.job-description li::marker {
+  color: var(--iris);
+  font-weight: 650;
+}
+.job-reader-back {
+  width: fit-content;
+  margin-top: var(--space-5);
+}
+.job-reader-back:hover {
+  text-decoration: underline;
 }
 
 /* One set of columns for every source. Keep the score and next action in

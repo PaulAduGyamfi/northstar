@@ -1380,6 +1380,13 @@
       "when": 1797706906788,
       "tag": "0196_profile_footprint",
       "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "7",
+      "when": 1797709808936,
+      "tag": "0197_restore_project_sync",
+      "breakpoints": true
     }
   ]
 }

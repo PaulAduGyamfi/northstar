@@ -56,6 +56,7 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
         attribution: GitHubSnapshot.shape.attribution,
         commits: z.number().int(),
         languages: z.array(z.string()),
+        tools: z.array(z.string()).max(20).optional(),
         cached: z.boolean(),
         careerDnaLater: z.boolean(),
       }),
@@ -105,6 +106,9 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
               status: saved.reason === "removed" ? 409 : 400,
               error: saved.reason,
             };
+          const tools = [...new Set(read.snapshot.commits.flatMap((c) => c.tools ?? []))]
+            .sort()
+            .slice(0, 20);
           const refreshed = await ports.refresh().catch(() => false);
           return {
             ok: true,
@@ -114,7 +118,10 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
               projectId: saved.projectId,
               attribution: read.snapshot.attribution,
               commits: read.snapshot.commits.length,
-              languages: [...new Set(read.snapshot.commits.flatMap((c) => c.languages))].sort(),
+              languages: [...new Set(read.snapshot.commits.flatMap((c) => c.languages))]
+                .sort()
+                .slice(0, 20),
+              ...(tools.length ? { tools } : {}),
               cached: read.cached,
               careerDnaLater: !refreshed,
             },

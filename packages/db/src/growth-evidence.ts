@@ -33,6 +33,12 @@ export async function readGrowthEvidence(
   db: Db,
   candidateId: CandidateId,
 ): Promise<GrowthEvidenceAtom[]> {
+  return (await readGrowthSources(db, candidateId)).atoms;
+}
+
+// Keep the source rows beside their atoms for the private skills view. A title
+// or a citation URL alone cannot tell us which skills belong to a project.
+export async function readGrowthSources(db: Db, candidateId: CandidateId) {
   return guarded("growth.evidence_read", async () => {
     const [addedSkills, completedSections, projects, [latestSet], github, samples] =
       await Promise.all([
@@ -104,6 +110,7 @@ export async function readGrowthEvidence(
       ]);
 
     const out: GrowthEvidenceAtom[] = [];
+    const finishedSkills: string[] = [];
 
     for (const s of addedSkills) {
       out.push({
@@ -223,6 +230,7 @@ export async function readGrowthEvidence(
       }
 
       for (const t of doneTracks) {
+        if (t.type === "skill") finishedSkills.push(t.name);
         if (tracksWithDoneMilestones.has(t.id)) continue;
         out.push({
           id: t.id,
@@ -234,6 +242,6 @@ export async function readGrowthEvidence(
       }
     }
 
-    return out;
+    return { atoms: out, projects, github, samples, finishedSkills };
   });
 }

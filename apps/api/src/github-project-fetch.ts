@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import {
   changedLanguage,
+  changedTools,
   GitHubSnapshot,
   GitHubUsername,
   githubRepository,
@@ -30,7 +31,13 @@ const Commit = z.object({ sha: z.string().regex(/^[a-f\d]{40}$/), author: Author
 const Details = Commit.extend({
   parents: z.array(z.object({ sha: z.string() })).max(20),
   files: z
-    .array(z.object({ filename: z.string().max(1024), additions: z.number().int().nonnegative() }))
+    .array(
+      z.object({
+        filename: z.string().max(1024),
+        additions: z.number().int().nonnegative(),
+        status: z.string().optional(),
+      }),
+    )
     .max(300),
 });
 
@@ -144,16 +151,22 @@ export function createGitHubReader(
               detail.parents.length > 1
             )
               continue;
-            const used = [
-              ...new Set(
-                detail.files.flatMap((f) => {
-                  const name = changedLanguage(f.filename, f.additions);
-                  return name ? [name] : [];
-                }),
-              ),
-            ].sort();
-            if (kind === "pull" && !used.length) continue;
-            commits.push({ sha: commit.sha, languages: used });
+            const files = detail.files.filter(
+              (f) =>
+                f.status === undefined ||
+                ["added", "modified", "renamed", "changed"].includes(f.status),
+            );
+            const used = files.flatMap((f) => {
+              const name = changedLanguage(f.filename, f.additions);
+              return name ? [name] : [];
+            });
+            const tools = files.flatMap((f) => changedTools(f.filename, f.additions));
+            if (kind === "pull" && !used.length && !tools.length) continue;
+            commits.push({
+              sha: commit.sha,
+              languages: [...new Set(used)].sort().slice(0, 20),
+              ...(tools.length ? { tools: [...new Set(tools)].sort().slice(0, 20) } : {}),
+            });
           }
           attribution = commits.length > 0 ? "matched" : "none";
         } catch {

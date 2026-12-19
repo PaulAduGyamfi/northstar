@@ -422,6 +422,30 @@ describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
     ]);
   });
 
+  it.each([
+    [
+      { checkAsked: 2, checkAnswered: true },
+      "; Lever's own check answered, and the form still didn't go out",
+    ],
+    [
+      { checkAsked: 2, checkAnswered: true, sendRefused: 1 },
+      "; Northstar's own guard refused the page's send",
+    ],
+    [{ checkAsked: 2, checkAnswered: false }, "; Lever's own check was asked and didn't answer"],
+    [{ checkAsked: 0, checkAnswered: false }, "; Lever's own check was never asked"],
+    [{ checkAsked: 1, checkAnswered: "unread" }, ""],
+  ])("says why a Lever form stayed, from fixed values alone: %o (NS-569)", (seen, why) => {
+    const line = JSON.stringify({ msg: "Lever post-click form", posted: false, ...seen });
+    expect(shownLine("worker", line)).toBe(
+      `[worker] Lever: Northstar didn't see the form go out${why} (not proof: look for a receipt or email before applying again)`,
+    );
+    // A form that went out says nothing about the check.
+    const sent = JSON.stringify({ msg: "Lever post-click form", posted: true, ...seen });
+    expect(shownLine("worker", sent)).toBe(
+      "[worker] Lever: Northstar let the form go out (not proof: look for a receipt or email before applying again)",
+    );
+  });
+
   it("says in one line that the server didn't answer the web app (NS-534)", () => {
     const show = serviceLines("app", () => 0);
     const dump = ["    at ignore-listed frames {", "  errno: -111,", "  code: 'ECONNREFUSED'", "}"];

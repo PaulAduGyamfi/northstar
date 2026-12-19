@@ -25,7 +25,9 @@ I like it and keep it in the queue".
   - its application's status in `STATUS_WORDS`, linked to that application;
   - "Prepare an application" when the job is ready and has no application;
   - the posting's link (https only, a new tab);
-  - the posting's description as plain text lines.
+  - the posting's description as plain text, grouped under its own headings with bullets and
+    numbered steps. With three or more populated sections, readers can jump to one from an
+    outline beside the text on desktop or from a compact menu on phones.
 - **The API.** `GET /jobs/detail?id=` (session only) reads `readJobDetail` (`packages/db`,
   read-only: the candidate's own job, its newest fit score, whether its posting is known closed,
   and its one application).
@@ -97,6 +99,9 @@ Each row is numbered and opens the job's own page, and has "Star it" (while bein
   drops a link that isn't https (`apps/api`, `jobs.test.ts`).
 - [x] The page words pay, state and application, and Jobs, the peek drawer and the page agree on
   the job's address (`apps/web`, `job-page.test.ts`).
+- [x] About the job keeps the employer's wording, treats markup as text and supports keyboard
+  navigation even if a section title appears twice (`apps/web`, `job-description.test.ts`
+  and `phone-browser.test.tsx`).
 - [x] The plain-words and readability tests pass on the new page's words.
 - [x] Slice 2 (`packages/db`, `queue-actions.test.ts`):
   - `removeFromQueue` withdraws as Paul's removal from queued and from being prepared;

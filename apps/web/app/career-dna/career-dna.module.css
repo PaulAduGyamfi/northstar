@@ -143,6 +143,35 @@
   margin-top: 5px;
   color: var(--muted);
 }
+.skillGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 12px 24px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.skillGrid li {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--edge);
+}
+.skillGrid span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.moreSkills summary {
+  cursor: pointer;
+  width: fit-content;
+  margin-top: 8px;
+  line-height: var(--tap);
+  color: var(--iris);
+  font-weight: 600;
+}
 .roles,
 .list {
   padding: 0;
@@ -762,4 +791,8 @@
 }
 .sampleWide {
   grid-column: 1 / -1;
+}
+.moreSkills[open] summary span:first-child,
+.moreSkills:not([open]) summary span:last-child {
+  display: none;
 }

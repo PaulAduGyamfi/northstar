@@ -1,7 +1,17 @@
 import { ProgressBar } from "@web/app/progress-bar";
+import { rowPill } from "@web/src/activity-feed";
 import { ApplicationProgress } from "@web/src/application-progress";
 import { ApplicationRow } from "@web/src/application-row";
+import {
+  liveLegend,
+  liveMarks,
+  liveRows,
+  liveTone,
+  MARKS_LINE,
+  workingCount,
+} from "@web/src/applications";
 import { JobGrade } from "@web/src/job-grade";
+import { MotionSurface } from "@web/src/motion-surface";
 import { stepLabel } from "@web/src/progress";
 import { Monogram } from "@web/src/ui";
 import { Star } from "lucide-react";
@@ -11,7 +21,7 @@ import Link from "./navigation";
 import { Materials } from "./review";
 import { act } from "./state";
 
-function application(item) {
+export function application(item) {
   const step = {
     tailor: "tailoring",
     fill: "filling",
@@ -33,66 +43,92 @@ function application(item) {
   };
 }
 
+// Match the Live view linked from Activity without polling a real application account.
+function LiveProgress({ apps }) {
+  const marks = liveMarks(apps);
+  const legend = liveLegend(liveRows(apps));
+  return (
+    <MotionSurface as="div" className="live-stage sample-live">
+      <div className="live-cluster" data-count={marks.length}>
+        <div className="live-centre" aria-live="polite">
+          <strong className="live-total">{workingCount(apps)}</strong>
+          <span className="live-label">Active</span>
+        </div>
+        {marks.map(({ application: app, slot, tone }) => {
+          const label = `${app.company} · ${rowPill(app).words}`;
+          return (
+            <Link
+              key={app.applicationId}
+              href={`/pipeline/${app.applicationId}`}
+              className="live-mark"
+              data-slot={slot}
+              data-tone={tone}
+              title={label}
+              aria-label={label}
+            >
+              <span className="live-mark-letter" aria-hidden="true">
+                <Monogram name={app.company} />
+              </span>
+              <JobGrade compact score={app.fitScore} band={app.fitBand} />
+            </Link>
+          );
+        })}
+      </div>
+      <div className="live-summary">
+        <ul className="live-key" aria-label="Application counts by status">
+          {legend.map(({ tone, label, count }) => (
+            <li key={tone}>
+              <span className="live-dot-key" data-tone={tone} aria-hidden="true" />
+              <span className="live-status">{label}</span>
+              <strong>{count}</strong>
+            </li>
+          ))}
+        </ul>
+        {marks.length > 0 && <p>{MARKS_LINE}</p>}
+      </div>
+    </MotionSurface>
+  );
+}
+
 const filters = {
+  Live: (j) => liveTone(application(j)) !== null,
   All: () => true,
-  Preparing: (j) => j.stage === "tailor" || j.stage === "fill",
-  Review: (j) => j.stage === "review" || j.stage === "undo",
+  Preparing: (j) => ["tailor", "fill", "undo"].includes(j.stage),
+  Review: (j) => j.stage === "review",
   Sent: (j) => j.stage === "sent",
 };
 
-export function Pipeline({ items, now, activity = false }) {
-  const [filter, setFilter] = useState("All");
-  const unread = items.filter((i) => i.stage === "sent" && !i.read).length;
+export function Pipeline({ items, now, lane, live }) {
+  const [filter, setFilter] = useState(
+    live ? "Live" : lane === "sent" ? "Sent" : lane === "queue" ? "Preparing" : "All",
+  );
   const rows = items.filter(filters[filter]).sort((a, b) => Number(b.star) - Number(a.star));
   return (
     <>
       <div className="page-title">
-        <h1>{activity ? "Activity" : "Applications"}</h1>
-        {activity ? (
-          <Link href="/career-dna" className="secondary">
-            Career DNA
-          </Link>
-        ) : (
-          <Link href="/jobs" className="secondary">
-            Browse jobs
-          </Link>
-        )}
+        <h1>Applications</h1>
+        <Link href="/jobs" className="secondary">
+          Browse jobs
+        </Link>
       </div>
-      {activity && (
-        <section className="card profile-summary">
-          <h2>Welcome back, Alex</h2>
-          <p>
-            {items.filter((i) => i.stage === "review").length} waiting for review · {unread} unread
-            recruiter {unread === 1 ? "reply" : "replies"}
-          </p>
-          <div className="sample-actions">
-            <Link href="/approvals">Go to Review</Link>
-            <Link href="/inbox">Open Inbox</Link>
-            <Link href="/grow">Growth plan</Link>
-            <Link href="/settings/send-for-me">Sending rules</Link>
-          </div>
-        </section>
-      )}
+      {filter === "Live" && <LiveProgress apps={items.map(application)} />}
       <section className="card sample-list">
-        {activity ? (
-          <h2>Recent activity</h2>
-        ) : (
-          <div className="sample-filter">
-            {Object.keys(filters).map((option) => (
-              <button
-                type="button"
-                key={option}
-                aria-pressed={filter === option}
-                onClick={() => setFilter(option)}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="sample-filter">
+          {Object.keys(filters).map((option) => (
+            <button
+              type="button"
+              key={option}
+              aria-pressed={filter === option}
+              onClick={() => setFilter(option)}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
         {!rows.length ? (
           <p className="muted">
-            No applications here yet. <Link href="/jobs">Browse jobs</Link>
+            {filter === "Live" ? "No active or waiting applications." : "No applications here yet."}{" "}
+            <Link href="/jobs">Browse jobs</Link>
           </p>
         ) : (
           rows.map((item) => (
@@ -100,7 +136,7 @@ export function Pipeline({ items, now, activity = false }) {
               <Link href={"/pipeline/" + item.id}>
                 <ApplicationRow app={application(item)} now={now} />
               </Link>
-              {filters.Preparing(item) && (
+              {(item.stage === "tailor" || item.stage === "fill") && (
                 <button
                   type="button"
                   className="sample-star"

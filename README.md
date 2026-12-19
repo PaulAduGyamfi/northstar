@@ -127,7 +127,8 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 - **Projects and courses.** The [Chrome extension](#chrome-extension) can sync supported projects and Udemy progress. Removing a project link keeps past check-ins and stops updates. Paste the link again and choose **Track project** to restore it.
 - **Profile check.** On your own LinkedIn profile page, select **Check my profile** in the extension. It notes only whether your headline, About and Featured sections show, never their words, and stores what to improve. It sends nothing if the page isn't your own. **Account → My profile → Profile grade** turns every check into a score out of 100. Each part shows its weight, and every fix shows how many points it wins back. Run the GitHub, website, LinkedIn data, past jobs and target jobs checks from that page. The grade is plain arithmetic over what the checks found, with no AI.
 - **GitHub projects.** To attribute commits, open your public profile and select **Use this as my GitHub profile** in the extension. On a public repository, choose **Sync GitHub project**. Northstar checks up to two recent commits for evidence. To choose a milestone, sync a public commit or pull request page instead. For a pull request, Northstar inspects up to five of your commits from the first 100 and keeps up to two with code changes. Each sync updates the project snapshot. It skips private repositories and excludes stars, forks and language shares from skill ratings.
-- **Work samples.** Add a commit, pull request, portfolio piece, certification, writing sample or case study. Describe private work without a link. Northstar stores these self-reported contributions locally and never fetches the links.
+- **Skills from your sources.** Career DNA groups skills across your resume, imported LinkedIn and personal site, approved stories, work samples, tracked projects, completed skill tracks, courses you confirmed and GitHub changes tied to your selected account. Each skill shows its sources. The list updates when you replace an import or remove a project. GitHub tool names come from changed files such as Dockerfiles and workflow definitions. The report keeps its existing scoring rules.
+- **Work samples.** Add a commit, pull request, portfolio piece, certification, writing sample or case study. Describe private work without a link. Choose a PDF, DOCX, TXT or Markdown file up to 5 MiB, or use your note, to find skills locally. Select up to eight skills, edit the list and save the sample. Northstar discards the file and extracted text after suggesting skills. Northstar stores these self-reported contributions locally and never fetches the links.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/grow-dark.png">
@@ -350,3 +351,7 @@ CI also runs repository scans, boundary and parity tests, replay evaluations and
 <div align="center">
   <sub>Built with care under the <a href="LICENSE">Apache-2.0 License</a>. Public repository — all screenshots and fixtures use 100% synthetic data.</sub>
 </div>
+
+### Cross-industry evidence
+
+[ADR-0095](docs/adr/0095-unified-growth-evidence.md) describes the shared evidence format. A source proposes skills. You choose which ones count. The format is independent of locked résumé facts and permission to send applications.

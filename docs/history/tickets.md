@@ -305,6 +305,13 @@ check refuses stops the send with nothing a headless run can see. On Lever's sha
 asks that check right before the press (`form-validity.ts`). A form it refuses is not pressed, and
 the stop says each field's kind and the check's reason as fixed codes, nothing else.
 
+## NS-569 Lever's check: asked and answered, after the press
+
+A Lever press that sends nothing now says two more things on its "Lever post-click form" line: how
+many times the page asked its invisible check after the press, and whether the check's answer field
+holds anything (`lever-check.ts`). `pnpm start` turns them into words. They are fixed values for
+finding a cause, never proof of a send and never a reason to press again.
+
 ## NS-543 A puzzle click its answer removes
 
 The last click on a live puzzle often makes the page remove the puzzle's frame. On a loaded machine
@@ -488,3 +495,15 @@ the page's forms run the five checks through the `/profile/scan/*` session endpo
 each last ran. The LinkedIn data files are read in the browser and sent once, held to the API's
 limit by a parity test (`profile-grade-parity.test.ts`, which also holds the page's words to the domain's finding codes). The extension's profile check points to the page. Follow-ups: #1417
 NS-555 (GRD-003, drafted replacements), #1418 NS-556 (GRD-004, history), #1419 NS-557 (VIS-*).
+
+## NS-564 a per-site daily limit for the built-in rule (ADR-0095, NS-551 slice 2)
+
+The built-in "Your profile only" rule now also stops at each job site's own daily limit, under its 25
+across sites: Greenhouse 5, Lever 5 and Ashby 2 for its canary (Paul, 2026-12-19).
+- `PROFILE_SITE_DAILY_LIMIT` (`packages/domain`) holds the limits.
+- The Gate counts today's rule approvals on the package's site (`policyApprovalsToday` with a site,
+  from the stored `site` fact) under the candidate's lock.
+- A package over the limit waits for Paul, and Status says `site_daily_limit`.
+
+There is no migration. Paul's own approvals and saved rules are neither counted nor limited.
+ADR-0095 replaces the plan branch's ADR-0091 draft. Paul accepted it with Ashby at 2.
