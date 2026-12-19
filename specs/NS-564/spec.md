@@ -68,8 +68,8 @@ by every site.
 - Missing facts or a missing site already fail `site_not_admitted` (NS-552).
 
 ## Observability
-- The Gate's feed line for a waiting package names the failed condition through the existing
-  `why`, as it does for `daily_limit`.
+- The Gate records a package the limit holds as waiting for Paul, with no rule decision, as it
+  does for the 25; Status (`site_daily_limit`) says which limit held it.
 - Status shows the reason. Codes only.
 
 ## Out of scope

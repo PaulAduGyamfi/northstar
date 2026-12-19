@@ -464,3 +464,15 @@ ADR-0092 draft was dropped.
 
 When this ships the rule approves nothing until Paul turns a site on. Paul accepted ADR-0093 as
 written.
+
+## NS-564 a per-site daily limit for the built-in rule (ADR-0095, NS-551 slice 2)
+
+The built-in "Your profile only" rule now also stops at each job site's own daily limit, under its 25
+across sites: Greenhouse 5, Lever 5 and Ashby 2 for its canary (Paul, 2026-12-19).
+- `PROFILE_SITE_DAILY_LIMIT` (`packages/domain`) holds the limits.
+- The Gate counts today's rule approvals on the package's site (`policyApprovalsToday` with a site,
+  from the stored `site` fact) under the candidate's lock.
+- A package over the limit waits for Paul, and Status says `site_daily_limit`.
+
+There is no migration. Paul's own approvals and saved rules are neither counted nor limited.
+ADR-0095 replaces the plan branch's ADR-0091 draft. Paul accepted it with Ashby at 2.

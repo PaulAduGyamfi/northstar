@@ -9,6 +9,7 @@ import {
   isPackageRule,
   type PackageFacts,
   type PolicyCondition,
+  PROFILE_RULE_NAME,
   PROFILE_RULE_SITES,
   PROFILE_SEND_SWITCH,
   type ProfileSite,
@@ -60,6 +61,8 @@ export const AUTO_SUBMIT_BLOCKER_CODES = [
   "profile_send_paused",
   // NS-552 (ADR-0093): the built-in rule isn't switched on for this job site.
   "site_not_admitted",
+  // NS-564 (ADR-0095): the built-in rule made its daily limit on this job site today.
+  "site_daily_limit",
   "auto_send_off",
   "new_site",
   "new_form",
@@ -435,6 +438,7 @@ async function fillPendingBlockers(
     byHandResult,
     rewordedResult,
     sitesOn,
+    siteTodayResult,
   ] = await Promise.all([
     db
       .select({ rules: approvalPolicySet.rules })
@@ -504,12 +508,26 @@ async function fillPendingBlockers(
         (await isSubsystemOn(db, candidateId, profileSiteSwitch(site))) ? site : null,
       ),
     ).then((sites) => sites.filter((site): site is ProfileSite => site !== null)),
+    // ADR-0095: the built-in rule's approvals today per job site, as the Gate counts them.
+    db.execute(sql`
+        select r.facts ->> 'site' as site, count(*)::int as n
+        from ${approvalDecision} d
+        join approval_request r on r.id = d.request_id
+        where d.candidate_id = ${candidateId}
+          and r.kind = 'application_package'
+          and d.decided_by = 'policy'
+          and d.rule_name = ${PROFILE_RULE_NAME}
+          and (d.decided_at at time zone 'UTC')::date = (northstar_gate_now() at time zone 'UTC')::date
+          and not exists (select 1 from ${approvalUndo} u where u.decision_id = d.id)
+        group by r.facts ->> 'site'
+      `) as unknown as Promise<{ rows: { site: string | null; n: number }[] }>,
   ]);
 
   const parsedPolicy = policyRow[0] ? parsePolicySet(policyRow[0].rules) : null;
   const rules = parsedPolicy?.ok ? parsedPolicy.value : [];
   const hasPackageRules = rules.some(isPackageRule);
   const approvedToday = Number(approvedTodayResult.rows[0]?.n ?? 0);
+  const siteToday = new Map(siteTodayResult.rows.map((r) => [r.site, Number(r.n)]));
   const declinedSet = new Set(declinedResult.rows.map((r) => r.applicationId));
   const sentBackSet = new Set(sentBackResult.rows.map((r) => r.applicationId));
   const byHandSet = new Set(byHandResult.rows.map((r) => r.aggregate.slice("application:".length)));
@@ -538,7 +556,12 @@ async function fillPendingBlockers(
       addUnique(reasons, "facts_missing");
     } else {
       // Built-in "Your profile only" auto-send check (ADR-0050):
-      const profileCheck = evaluateProfileRule(s.facts, approvedToday, sitesOn);
+      const profileCheck = evaluateProfileRule(
+        s.facts,
+        approvedToday,
+        sitesOn,
+        siteToday.get(s.facts.site ?? null) ?? 0,
+      );
       if (profileCheck.auto && !profileSendOn) {
         addUnique(reasons, "profile_send_paused");
       } else if (!profileCheck.auto && Array.isArray(profileCheck.why)) {
@@ -549,6 +572,10 @@ async function fillPendingBlockers(
         // Built only from Paul's details, but its site isn't one he switched on (ADR-0093).
         if (failed.includes("site_not_admitted") && !failed.includes("profile_only")) {
           addUnique(reasons, "site_not_admitted");
+        }
+        // Its site reached the rule's daily limit there today (ADR-0095).
+        if (failed.includes("site_daily_limit") && !failed.includes("profile_only")) {
+          addUnique(reasons, "site_daily_limit");
         }
       }
 
@@ -607,5 +634,7 @@ function conditionToCode(cond: PolicyCondition): AutoSubmitBlockerCode | null {
       return "new_answers";
     case "site_not_admitted":
       return "site_not_admitted";
+    case "site_daily_limit":
+      return "site_daily_limit";
   }
 }
