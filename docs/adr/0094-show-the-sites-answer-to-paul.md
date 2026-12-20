@@ -1,6 +1,6 @@
 # ADR-0094 — Show Paul what the job site answered, always marked as not proof
 
-**Status:** Proposed · **Date:** 2026-12-19 ·
+**Status:** Accepted (Paul, 2026-12-20, with NS-562's plan) · **Date:** 2026-12-19 ·
 **Amends:** ADR-0088 item 5 ("The network is a span signal only") · **Builds on:** ADR-0059
 
 ## Context
@@ -10,7 +10,8 @@ knows whether it let a hosted Lever form go out, but ADR-0088 item 5 keeps that 
 
 On 2026-12-19 Paul was asked whether the answer may be shown to them, in the terminal and on the
 application's page, always marked as not proof. They answered "whatever makes my application #1".
-The agent read that as a yes. This record stays Proposed until Paul accepts it.
+The agent read that as a yes. Paul accepted this record on 2026-12-20, when approving NS-562's plan
+("Approve plan and ADR").
 
 ## Decision
 1. **The answer may be shown to Paul** in the `pnpm start` terminal and on the application's page.

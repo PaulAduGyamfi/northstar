@@ -1,10 +1,9 @@
 # NS-562: Show the job site's answer on the application's page
 
-Status: draft (waiting for Paul's approval of the plan, and of ADR-0094)
+Status: approved by Paul (2026-12-20), with ADR-0094 accepted
 Issue: #1427 (`agent-filed`, Parent: #794)
 Requirements: APPLY-006, APPLY-008, OBS-001
-Rules that apply: ADR-0059, ADR-0088 (`verdictFor`), ADR-0094 (Proposed: an agent can't accept it;
-Paul does), `.claude/rules/gateways.md` (NS-529, NS-549, NS-553, NS-569, NS-575)
+Rules that apply: ADR-0059, ADR-0088 (`verdictFor`), ADR-0094 (Accepted by Paul, 2026-12-20), `.claude/rules/gateways.md` (NS-529, NS-549, NS-553, NS-569, NS-575)
 
 ## Why
 After an unclear send on Ashby or hosted Lever, the application's page looks the same whether the
@@ -63,4 +62,4 @@ unchanged. No new span or log.
 Acting on the answer, any new retry, changing the terminal line, Greenhouse's deterministic path.
 
 ## Open questions
-- ADR-0094 is Proposed. Paul's acceptance is needed before merge (ADR-0016 item 6).
+- None. ADR-0094 was accepted by Paul with the plan (2026-12-20).
