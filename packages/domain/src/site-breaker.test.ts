@@ -4,6 +4,7 @@ import {
   type SiteAttempt,
   sendVerdict,
   shouldTripSite,
+  siteTripReason,
 } from "./site-breaker.js";
 
 const stop = (
@@ -54,38 +55,31 @@ describe("what an attempt says about a site's sends (NS-572)", () => {
   });
 });
 
-describe("when a site is switched off (NS-572)", () => {
-  it("trips after two unverified sends in a row, Paul's threshold", () => {
-    expect([
-      PROFILE_SITE_TRIP_AFTER,
-      shouldTripSite([stop("no_confirmation"), stop("driver_error")]),
-    ]).toEqual([2, true]);
+describe("when a site is switched off (NS-572, NS-587)", () => {
+  it("trips after one unverified send, the canary's threshold", () => {
+    expect([PROFILE_SITE_TRIP_AFTER, shouldTripSite([stop("no_confirmation")])]).toEqual([1, true]);
   });
 
-  it("never trips on one unverified send", () => {
-    expect(shouldTripSite([stop("no_confirmation")])).toBe(false);
+  it("says why in the pause line, from the threshold", () => {
+    expect([siteTripReason(), siteTripReason(2)]).toEqual([
+      "Paused after 1 unverified send",
+      "Paused after 2 unverified sends in a row",
+    ]);
   });
 
-  it("never trips when the newer of the two was verified", () => {
+  it("never trips when the newest send was verified", () => {
     expect(shouldTripSite([sent, stop("no_confirmation"), stop("no_confirmation")])).toBe(false);
   });
 
-  it("never trips when a verified send sits between two unverified ones", () => {
-    expect(shouldTripSite([stop("no_confirmation"), sent, stop("no_confirmation")])).toBe(false);
+  it("never trips on a site with no sends yet", () => {
+    expect(shouldTripSite([])).toBe(false);
   });
 
   it("skips stops before a press: they neither count nor reset the run", () => {
     expect([
-      shouldTripSite([
-        stop("no_confirmation"),
-        stop("form_changed", false),
-        stop("outcome_unknown"),
-      ]),
-      shouldTripSite([
-        stop("form_changed", false),
-        stop("form_changed", false),
-        stop("no_confirmation"),
-      ]),
-    ]).toEqual([true, false]);
+      shouldTripSite([stop("form_changed", false), stop("outcome_unknown")]),
+      shouldTripSite([stop("form_changed", false), stop("form_changed", false), sent]),
+      shouldTripSite([stop("form_changed", false)]),
+    ]).toEqual([true, false, false]);
   });
 });

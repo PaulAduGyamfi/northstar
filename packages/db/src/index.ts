@@ -753,6 +753,7 @@ export * as livenessSchema from "./liveness-schema.js";
 export {
   CHECKABLE_ATS,
   type CheckableAts,
+  type CheckSource,
   isJobPostingClosed,
   isPostingClosed,
   type JobToCheck,

@@ -14,7 +14,7 @@ import {
   OPEN_POSTING,
   SEE_APPLICATION,
 } from "../../../src/job-page";
-import { fitNote } from "../../../src/jobs";
+import { fitNote, OPEN_UNVERIFIED } from "../../../src/jobs";
 import { WarmPaths } from "../../../src/network";
 import { PickupTime } from "../../../src/pickup-time";
 import { TimelineBody, watchPickup } from "../../../src/pipeline";
@@ -183,6 +183,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             {job.sameCompany === null ? null : <p className="muted">{job.sameCompany}</p>}
             {job.notQueued === null ? null : <p className="muted">{job.notQueued}</p>}
             {job.pressSubmit === null ? null : <p className="muted">{job.pressSubmit}</p>}
+            {/* NS-592: neutral words that never name the job site. */}
+            {job.openUnverified === null ? null : (
+              <p className="muted">
+                <span className="badge" data-tone="quiet">
+                  {OPEN_UNVERIFIED}
+                </span>{" "}
+                {job.openUnverified}
+              </p>
+            )}
             {/* NS-531: who Paul knows at this company. */}
             <WarmPathsCard view={warm.kind === "ok" ? warm.body : null} company={jobCompany} />
             {/* NS-413: the resume this job sends now, where each line came from, and Paul's choices. */}

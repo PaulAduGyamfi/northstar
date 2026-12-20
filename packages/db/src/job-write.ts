@@ -5,6 +5,7 @@ import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
 import { notRemovedFromSaved } from "./job-added-write.js";
 import { linkedInSources, postingUrl } from "./job-posting-link.js";
+import { type CheckSource, readCheckSources } from "./liveness-write.js";
 import {
   type ATS_KINDS,
   alertLead,
@@ -490,6 +491,9 @@ export type JobListItem = {
   // Display link. A merged employer posting can supersede the original LinkedIn link.
   url: string;
   linkedin?: true;
+  // The source the liveness pass would check (readCheckSources), or null when it never checks this
+  // job (NS-592). Never shown; `url` is the link Paul opens.
+  checkSource: CheckSource | null;
   sources: number;
   missingFields: string[];
   // The latest fit score (NS-116), or null before the job is scored.
@@ -532,9 +536,11 @@ export async function listJobs(db: Db, candidateId: CandidateId): Promise<JobLis
     .leftJoin(company, eq(company.id, job.companyId))
     .where(eq(job.candidateId, candidateId))
     .orderBy(desc(sql`coalesce(${job.postedAt}, ${job.firstSeenAt})`));
+  const checked = await readCheckSources(db, candidateId);
   return rows.map(({ linkedInSources: links, linkedin, ...r }) => ({
     ...r,
     ...(linkedin || links !== null ? { linkedin: true as const } : {}),
+    checkSource: checked.get(r.id) ?? null,
     url: postingUrl(r.url, links),
     status: r.status as "draft" | "ready",
   }));

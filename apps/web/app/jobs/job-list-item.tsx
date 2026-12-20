@@ -8,6 +8,7 @@ import {
   type JobView,
   jobLocation,
   jobRow,
+  OPEN_UNVERIFIED,
   type ScoreBlock,
   SEE_IN_PIPELINE,
 } from "../../src/jobs";
@@ -53,6 +54,12 @@ export function JobListItem({
             </span>
           )}
           {job.alert && <span className="job-alert">From an alert</span>}
+          {/* NS-592: neutral, and it never names the job site. */}
+          {row.openUnverified ? (
+            <span className="badge" data-tone="quiet" title={row.openUnverified}>
+              {OPEN_UNVERIFIED}
+            </span>
+          ) : null}
         </div>
         {row.page === null ? (
           <span className="job-list-title">{row.title}</span>

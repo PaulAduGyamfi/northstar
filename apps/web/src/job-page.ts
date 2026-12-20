@@ -5,6 +5,7 @@ import {
   fitWords,
   jobPage,
   notQueuedLine,
+  openUnverifiedLine,
   postedWords,
   pressSubmitLine,
   safeLink,
@@ -74,6 +75,8 @@ export const JobDetailBody = z.object({
   notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable().optional(),
   // NS-477. Optional: an API served before it sends none.
   pressSubmit: z.literal(true).optional(),
+  // NS-592: Northstar can't check whether this posting is still open. Only present when true.
+  openUnverified: z.literal(true).optional(),
 });
 export type JobDetailView = z.infer<typeof JobDetailBody>;
 
@@ -142,6 +145,8 @@ export type JobPageView = {
   notQueued: string | null;
   // NS-477: Paul presses Submit on the job's own site; the extension fills the form.
   pressSubmit: string | null;
+  // NS-592: Northstar can't check whether the posting is still open.
+  openUnverified: string | null;
 };
 
 const isStatus = (s: string): s is keyof typeof STATUS_WORDS => Object.hasOwn(STATUS_WORDS, s);
@@ -186,5 +191,6 @@ export function jobPageView(j: JobDetailView): JobPageView {
     duplicate: j.state === "ready" ? duplicateLine(j) : null,
     notQueued: j.state === "ready" ? notQueuedLine(j) : null,
     pressSubmit: pressSubmitLine(j),
+    openUnverified: j.state === "ready" ? openUnverifiedLine(j) : null,
   };
 }
