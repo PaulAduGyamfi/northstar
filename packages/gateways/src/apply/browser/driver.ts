@@ -280,11 +280,16 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   // Only reads and waits: never a click, key or navigation. A read that meets the page mid-change
   // counts as "not yet"; a closed or stopped driver ends it through `guard`.
   async function watchReceipt(wordsBefore: string, limitMs: number): Promise<void> {
-    // A look now, then one after each wait, the last at `limitMs`.
+    // A look now, then one after each wait, the last at `limitMs`. The clock bounds it too: a page
+    // that slows every read can't stretch the watch past `limitMs` of real time.
+    const deadline = Date.now() + limitMs;
     for (let waited = 0; ; waited += RECEIPT_WATCH_POLL_MS) {
       guard();
+      // A failed read is "not yet". That swallows `guard`'s own refusal inside `receiptDrawn`, so
+      // the `guard()` calls around it must stay: a closed or stopped driver takes no further step.
       if (await receiptDrawn(wordsBefore).catch(() => false)) return;
       if (waited + RECEIPT_WATCH_POLL_MS > limitMs) return;
+      if (Date.now() + RECEIPT_WATCH_POLL_MS > deadline) return;
       guard();
       await page.waitForTimeout(RECEIPT_WATCH_POLL_MS);
     }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ashby } from "../adapters/ashby.js";
 import { greenhouse } from "../adapters/greenhouse.js";
 import { lever } from "../adapters/lever.js";
@@ -328,6 +328,27 @@ describe("fillAndSubmit", () => {
 
   it("never counts a page whose receipt wasn't drawn within the watch (NS-600)", async () => {
     expect(await watched()).toBe(false);
+  });
+
+  it("stops watching once five seconds of real time pass, however slow the page's reads are (NS-600)", async () => {
+    const page = fakePage({
+      pages: { [URL_GH]: GREENHOUSE_PAGE },
+      afterSubmit: { url: DONE, page: GREENHOUSE_PAGE },
+    });
+    const driver = createPlaywrightDriver({ page, hosts: greenhouse.hosts });
+    await driver.open(URL_GH);
+    // Each wait the page makes costs two seconds of the clock, as a page slowing every read would.
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    page.before.set("waitForTimeout", () => {
+      now += 2_000;
+    });
+    try {
+      await driver.fillAndSubmit([], []);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(page.actions.filter((a) => a.action === "waitForTimeout")).toHaveLength(3);
   });
 
   it("doesn't watch a page that is still on the form's address (NS-600)", async () => {
