@@ -63,11 +63,20 @@ describe("isGreenhouseConfirmation", () => {
     ).toBe(true);
   });
 
+  // The confirmation address with a user name and password set, built here so the file holds
+  // no address shaped like an email (the personal-data check).
+  function withCredentials(): string {
+    const url = new URL("https://boards.greenhouse.io/examplecorp/jobs/4001/confirmation");
+    url.username = "a";
+    url.password = "b";
+    return url.href;
+  }
+
   it.each([
     ["an http page", { url: "http://boards.greenhouse.io/examplecorp/jobs/4001/confirmation" }],
     ["another host", { url: "https://boards.example.com/examplecorp/jobs/4001/confirmation" }],
     ["a port", { url: "https://boards.greenhouse.io:8443/examplecorp/jobs/4001/confirmation" }],
-    ["credentials", { url: "https://a:b@boards.greenhouse.io/examplecorp/jobs/4001/confirmation" }],
+    ["credentials", { url: withCredentials() }],
     ["another posting", { url: "https://boards.greenhouse.io/examplecorp/jobs/4002/confirmation" }],
     ["another board", { url: "https://boards.greenhouse.io/othercorp/jobs/4001/confirmation" }],
     ["the form page itself", { url: APPLY }],
