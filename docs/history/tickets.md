@@ -681,6 +681,17 @@ Everything else is NS-572's:
 Steady state may set the constant back to 2; only the constant and the tests that expect one change
 (the pause line follows it).
 
+## NS-594 a site with no link preview image (PRF-003)
+
+- `auditSiteHtml` reads `og:image` from the home page it already has, through the same `meta()`
+  reader. A page with preview text but no image (or an empty one) gets `site_no_og_image`; a page
+  with no preview text gets only `site_no_open_graph`, never both.
+- The image's address is checked for presence only, never fetched: the home page stays the one
+  read.
+- The 2 discoverability points for link previews are split, 1 for the text and 1 for the image,
+  so the part still adds up to 25. A page with no preview text rules the image out (`RULES_OUT`),
+  so its one fix still costs both points and never grades above a half-done preview.
+
 ## NS-589 atom-text terms count in tailoring and the pre-send score (TLR-001, TLR-004)
 
 A bullet that names a job's technology in its own text ("Built the Kafka consumer") now ranks for

@@ -46,7 +46,9 @@ export const FINDING_COSTS: Record<ProfileFindingCode, Cost> = {
   site_not_https: once("discoverability", 2),
   site_no_title: once("discoverability", 2),
   site_no_description: once("discoverability", 2),
-  site_no_open_graph: once("discoverability", 2),
+  // A link preview's text and its image (NS-594) share the 2 points it was worth alone.
+  site_no_open_graph: once("discoverability", 1),
+  site_no_og_image: once("discoverability", 1),
   site_no_person_schema: once("discoverability", 2),
   site_no_profile_links: once("discoverability", 2),
   site_no_contact: once("discoverability", 2),
@@ -83,6 +85,9 @@ const RULES_OUT: Partial<Record<ProfileFindingCode, readonly ProfileFindingCode[
     "github_repo_no_topics",
     "github_repo_stale",
   ],
+  // A page with no link preview text can't be judged on its image (NS-594), so adding the text
+  // and image together is one fix worth both points: no preview never grades above a half-done one.
+  site_no_open_graph: ["site_no_og_image"],
 };
 
 // What the grade reads: a source's newest scan, as `readLatestProfileScans` gives it.

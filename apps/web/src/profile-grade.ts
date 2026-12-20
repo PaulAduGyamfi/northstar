@@ -98,6 +98,8 @@ const FINDING_WORDS: Record<string, (f: Finding) => string> = {
   site_no_description: () => "Add the short summary that search sites show for your website.",
   site_no_open_graph: () =>
     "Add a link preview title and summary, so shared links show who you are.",
+  site_no_og_image: () =>
+    "Add a link preview image, so shared links show a picture of you or your work.",
   site_no_person_schema: () => "Add a short hidden note that tells search sites who you are.",
   site_no_profile_links: () =>
     "Add your GitHub and LinkedIn links to the hidden note that tells search sites who you are.",

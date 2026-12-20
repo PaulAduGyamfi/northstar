@@ -178,6 +178,19 @@ describe("gradeProfile", () => {
     expect(empty.dimensions.find((d) => d.dimension === "freshness")?.points).toBe(0);
   });
 
+  it("charges a page with no link preview both points, and one with only the text one (NS-594)", () => {
+    const site = (code: string) =>
+      gradeProfile(allOk.map((s) => (s.source === "site" ? ok("site", [finding(code)]) : s)));
+    const none = site("site_no_open_graph");
+    const half = site("site_no_og_image");
+    expect(
+      [none.fixes, half.fixes].map((f) =>
+        f.map((x) => [x.kind === "finding" ? x.code : x.kind, x.impact]),
+      ),
+    ).toEqual([[["site_no_open_graph", 2]], [["site_no_og_image", 1]]]);
+    expect([none.score, half.score]).toEqual([98, 99]);
+  });
+
   it("names the profiles a keyword or consistency finding is about, in a fixed order", () => {
     const keywords = ok("keywords", [
       { code: "missing_keyword", subject: "Kubernetes", profile: "site" },
