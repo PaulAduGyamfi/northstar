@@ -613,6 +613,14 @@ form's POST left and the site answered with a new page that is not the receipt p
 after it (unread counts as a check). Never widen it to a receipt, to Ashby, to a form that didn't go
 out, to the page that was pressed, or to a page showing a check.
 
+NS-596 (ADR-0098, Proposed; Paul, 2026-12-20): the general filler's browser opens a real window
+only when `visibleFor` says so: `WORKER_VISIBLE_CHECK_BROWSER` on, a launch bound to one
+application (a send) and a `LIVE_CHECKS` host. Only `launchGenericDriver` sets `visible`, and only
+the worker's send path passes `visibleCheck` (never the page read or `fill-only`). The proxy, the
+arguments, the context and the WebRTC check are the same in a window. Never add a flag, script or
+setting that hides automation, never click inside a check, and never fall back to headless when
+the window can't open.
+
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one
 over more than one control, or one the field's own label contradicts), and leaves out, never fills,

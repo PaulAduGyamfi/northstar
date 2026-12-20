@@ -710,3 +710,13 @@ resume, and such a term covers a requirement only when an atom the page's lines 
 a dropped line, or the job's word elsewhere in the render, proves nothing. A layout-preserving
 upload is scored on the lines it sends, not the one-page selection. No new skill, no change
 to the validator or lines, no schema, no ADR.
+
+## NS-596 A visible browser for a send on a site with a live check (APPLY-004, ADR-0098)
+
+Two live Lever sends were refused with status 400 after a person passed the puzzle through the
+app's relay in a headless browser. Paul chose (2026-12-20) to try a real window: with
+`WORKER_VISIBLE_CHECK_BROWSER=on`, a send on a `LIVE_CHECKS` host (hosted Lever, Ashby) starts
+the same Chromium with a window (`visibleFor`, `launchGenericDriver`), and Paul answers the check
+there. The proxy, arguments, context, WebRTC check and guard are unchanged; page reads, fill-only
+and every other site stay headless. ADR-0098 is Proposed. If sends are still refused the fallback
+is the extension filling in Paul's own browser.

@@ -232,6 +232,10 @@ export type GenericBrowserOptions = {
   // A test's stand-ins for the proxy's name lookup and outgoing connection. The proxy itself is
   // always the checking proxy: no caller can hand the browser another one.
   proxyPorts?: Pick<CheckingProxyOptions, "lookup" | "connect">;
+  // A real window instead of headless (NS-596, ADR-0098). Only `launchGenericDriver` sets it, for
+  // a send on a site whose check a person answers. The proxy, the arguments, the context and the
+  // WebRTC check are the same either way: nothing about the browser is hidden or changed.
+  visible?: boolean;
   // Told when the browser was left running (it didn't close within BROWSER_CLOSE_MS, or its close
   // failed), with the error's class only (NS-346, #678): the worker makes it a "Needs your
   // attention" item, since a worker restart is what clears it. It runs after the proxy closed, so
@@ -260,7 +264,7 @@ export function launchGenericBrowser(
 // the order of every step. Not exported from the package: outside it, the proxy is always the
 // checking proxy.
 export async function launchSession(
-  options: Pick<GenericBrowserOptions, "executablePath" | "onLeftRunning">,
+  options: Pick<GenericBrowserOptions, "executablePath" | "onLeftRunning" | "visible">,
   launcher: GenericBrowserLauncher,
   startProxy: () => Promise<CheckingProxy>,
   checkWebRtc: (page: DriverPage) => Promise<boolean> = webRtcHeld,
@@ -271,7 +275,7 @@ export async function launchSession(
   let browser: Awaited<ReturnType<GenericBrowserLauncher["launch"]>> | null = null;
   try {
     browser = await launcher.launch({
-      headless: true,
+      headless: options.visible !== true,
       ...(options.executablePath === undefined ? {} : { executablePath: options.executablePath }),
       proxy: { server: proxy.url, bypass: GENERIC_PROXY_BYPASS },
       args: [...GENERIC_BROWSER_ARGS],
@@ -355,8 +359,11 @@ async function closeSession(
   });
 }
 
-export type GenericLaunchOptions = Omit<GenericBrowserOptions, "isPublicAddress"> & {
+export type GenericLaunchOptions = Omit<GenericBrowserOptions, "isPublicAddress" | "visible"> & {
   verification?: { candidateId: string; applicationId: string };
+  // Paul's setting (NS-596, ADR-0098): open a real window where a person may have to answer the
+  // site's check. It asks only; `visibleFor` decides.
+  visibleCheck?: boolean;
   // The apply URL's host: the only one the page may navigate to.
   host: string;
   // The driver's own guard and, through `isPublicAddress`, the proxy's rule: one source for both.
@@ -619,12 +626,26 @@ export async function waitForAshbyAttachment(page: Page, timeout: number): Promi
   }
 }
 
+// Whether this launch opens a real window (NS-596, ADR-0098): only when Paul's setting asks, the
+// launch is bound to one application (a send, never a page read) and the host is one whose check a
+// person answers (`LIVE_CHECKS`). Everything else stays headless.
+export function visibleFor(
+  options: Pick<GenericLaunchOptions, "visibleCheck" | "verification" | "host">,
+): boolean {
+  return (
+    options.visibleCheck === true &&
+    options.verification !== undefined &&
+    Object.hasOwn(LIVE_CHECKS, options.host)
+  );
+}
+
 export async function launchGenericDriver(
   options: GenericLaunchOptions,
   launcher: GenericBrowserLauncher = chromium,
 ): Promise<GenericFormDriver> {
   const session = await launchGenericBrowser(
     {
+      ...(visibleFor(options) && { visible: true }),
       ...(options.executablePath === undefined ? {} : { executablePath: options.executablePath }),
       ...(options.proxyPorts === undefined ? {} : { proxyPorts: options.proxyPorts }),
       ...(options.onLeftRunning === undefined ? {} : { onLeftRunning: options.onLeftRunning }),
