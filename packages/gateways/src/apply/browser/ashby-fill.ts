@@ -229,13 +229,15 @@ export function sameWords(a: string, b: string): boolean {
 
 // The location box's one exact suggestion (NS-401): `wait` while the list the box names has no
 // option yet; `match` with the list's id and the row's place among its options when exactly one
-// option's shown words equal `value` (spacing and case aside, never containment); else why not:
+// option's shown words equal `value` (spacing and case aside, never containment), or, when none
+// does, exactly one equals the closest of `forms` any option has (NS-599: other spellings of the
+// same place, `placeSpellings`); else why not:
 // `none`, `several`, or `bad` (the box or its list isn't one plain element where the approved page
 // had it, or the row sits in or holds something else that could be pressed). It clicks nothing:
 // the driver presses that one row with a real pointer, never the first or highlighted row on its
 // own, and never a key.
 export function ashbyPickPlace(
-  arg: { path: string; value: string },
+  arg: { path: string; value: string; forms?: string[] },
   d?: AshbyDoc,
 ):
   | { state: "wait" | "none" | "several" | "bad" }
@@ -277,7 +279,13 @@ export function ashbyPickPlace(
   if (options.length === 0) return { state: "wait" };
   // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees are what must equal the place; textContent keeps hidden text.
   const words = (o: AshbyNode) => norm(o.innerText ?? o.textContent ?? "");
-  const same = options.filter((o) => words(o) === norm(arg.value));
+  let same = options.filter((o) => words(o) === norm(arg.value));
+  // None with the approved words: the closest spelling of the same place any option has. Two
+  // options with that one spelling are still two choices.
+  for (const spelling of arg.forms ?? []) {
+    if (same.length > 0) break;
+    same = options.filter((o) => words(o) === spelling);
+  }
   if (same.length === 0) return { state: "none" };
   if (same.length > 1) return { state: "several" };
   const pick = same[0] as AshbyNode;
@@ -289,11 +297,11 @@ export function ashbyPickPlace(
   return { state: "match", listId, index: options.indexOf(pick) };
 }
 
-// Whether the place took (NS-401): the box still holds the place's words and its list has closed,
-// as it does once a suggestion is chosen. The typed words alone leave the list open, so they
-// never pass for a pick.
+// Whether the place took (NS-401): the box still holds the place's words (or, NS-599, one of its
+// `forms`) and its list has closed, as it does once a suggestion is chosen. The typed words alone
+// leave the list open, so they never pass for a pick.
 export function ashbyPlaceSettled(
-  arg: { path: string; value: string; listId: string },
+  arg: { path: string; value: string; listId: string; forms?: string[] },
   d?: AshbyDoc,
 ): boolean {
   const doc = d ?? (globalThis as unknown as { document: AshbyDoc }).document;
@@ -307,7 +315,8 @@ export function ashbyPlaceSettled(
   const boxes = all(entries[0], "input").filter((e) => e.getAttribute("role") === "combobox");
   const box = boxes[0];
   if (boxes.length !== 1 || !box || typeof box.value !== "string") return false;
-  if (norm(box.value) !== norm(arg.value)) return false;
+  const held = norm(box.value);
+  if (held !== norm(arg.value) && !(arg.forms ?? []).includes(held)) return false;
   // Closed: the list is gone, or holds no row any more. A box saying it is collapsed isn't
   // enough on its own, since a page can say so while its list still shows.
   const lists = all(doc, "[id]").filter((e) => e.getAttribute("id") === arg.listId);

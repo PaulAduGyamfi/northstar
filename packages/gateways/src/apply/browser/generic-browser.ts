@@ -79,8 +79,9 @@ import {
 import {
   leverPickPlace,
   leverPlaceBox,
-  leverPlaceForms,
   leverPlaceSettled,
+  leverSpellings,
+  placeSpellings,
 } from "./lever-place.js";
 import { openPosting, settle } from "./navigation.js";
 import {
@@ -434,6 +435,11 @@ export function genericChoose(
 
 // How often the location box's suggestions are read again while the site looks the place up.
 const PLACE_POLL_MS = 250;
+// NS-599: a list showing rows, none (or more than one) of them the place, may still be changing
+// while the site looks the words up. It is read again this many times (about 2 s), then the place
+// is typed once more, before the pick stops as before. Bounded and within the step's time limit.
+const PLACE_SETTLE_POLLS = 8;
+const PLACE_RETYPES = 1;
 // Lever's place lookup asks for suggestions from key presses, not from a pasted value (NS-494):
 // the place is typed a key at a time, about as fast as a person types.
 const LEVER_TYPE_DELAY_MS = 60;
@@ -755,9 +761,49 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   function holds(fill: GenericFill, now: GenericValue): boolean {
     if (fill.kind === "text" || fill.kind === "textarea") return now.text === fill.value;
     // The location box holds the place it shows, as Ashby wrote it from the picked suggestion.
-    if (fill.kind === "combobox") return now.text !== null && sameWords(now.text, fill.value);
+    // NS-599: or one of the same place's other spellings, as Ashby wrote it from the picked row.
+    if (fill.kind === "combobox") {
+      if (now.text === null) return false;
+      const held = now.text.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+      return sameWords(now.text, fill.value) || placeSpellings(fill.value).includes(held);
+    }
     const approved = fill.optionIndexes ?? [fill.optionIndex];
     return now.chosen.length === approved.length && now.chosen.every((c, i) => c === approved[i]);
+  }
+
+  // The wait for a place box's one suggestion (NS-401, NS-494, NS-599): `read` is the site's own
+  // pick helper, whose answer alone decides; this only asks it again. A list with no row yet is
+  // waited for; one whose rows don't hold the place exactly once is read again a few times, then
+  // the place is typed once more (`retype`); a row that isn't the recorded shape stops at once.
+  async function pickPlace<A extends { state: string }>(
+    where: string,
+    until: number,
+    read: () => Promise<A>,
+    retype: () => Promise<void>,
+  ): Promise<A> {
+    let unsettled = 0;
+    let retyped = 0;
+    for (;;) {
+      guard();
+      const answer = await read();
+      if (answer.state === "match") return answer;
+      if (answer.state === "bad") throw new DriverError(`${where} offered no single match (bad)`);
+      const late = Date.now() >= until;
+      if (answer.state !== "wait") {
+        unsettled += 1;
+        if (unsettled > PLACE_SETTLE_POLLS || late) {
+          if (retyped >= PLACE_RETYPES || late) {
+            throw new DriverError(`${where} offered no single match (${answer.state})`);
+          }
+          retyped += 1;
+          unsettled = 0;
+          await retype();
+          continue;
+        }
+      } else if (late) throw new DriverError(`${where} offered no places`);
+      // The suggestions come from the site's own lookup: ask again shortly.
+      await page.waitForTimeout(PLACE_POLL_MS);
+    }
   }
 
   // Ashby's location box (NS-401): type the approved place, wait for the site's own suggestions,
@@ -776,21 +822,24 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     await box.fill(value);
     const until = Date.now() + timeout;
     const where = shown(ASHBY_LOCATION_LOCATOR);
-    let match: { listId: string; index: number };
-    for (;;) {
-      guard();
-      const answer = await page.evaluate(ashbyPickPlace, { path: ASHBY.locationPath, value });
-      if (answer.state === "match") {
-        match = answer;
-        break;
-      }
-      if (answer.state !== "wait") {
-        throw new DriverError(`${where} offered no single match (${answer.state})`);
-      }
-      if (Date.now() >= until) throw new DriverError(`${where} offered no places`);
-      // The suggestions come from the site's own lookup: ask again shortly.
-      await page.waitForTimeout(PLACE_POLL_MS);
-    }
+    // Other spellings of the same place, as Ashby writes places ("City, State, Country", NS-599).
+    const forms = placeSpellings(value);
+    const answer = await pickPlace(
+      where,
+      until,
+      () => page.evaluate(ashbyPickPlace, { path: ASHBY.locationPath, value, forms }),
+      async () => {
+        // Cleared first, and given a moment, so the site closes the old list before the new one:
+        // two lists at once read as no single list (`bad`).
+        guard();
+        await box.fill("");
+        await page.waitForTimeout(PLACE_POLL_MS);
+        guard();
+        await box.fill(value);
+      },
+    );
+    if (answer.state !== "match") throw new DriverError(`${where} offered no single match`);
+    const match = answer;
     // A real pointer press on that one row, as a person's would be (a site may choose on
     // mousedown), found again by the browser's own count: one list, and the row at that place.
     const list = page.locator(`[id="${match.listId}"]`);
@@ -806,6 +855,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         path: ASHBY.locationPath,
         value,
         listId: match.listId,
+        forms,
       });
       if (settled) return;
       if (Date.now() >= until) throw new DriverError(`${where} didn't take the picked place`);
@@ -827,28 +877,30 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     if (/\p{Cc}/u.test(value)) throw new DriverError(`${where} has a value it can't type`);
     const box = await targetOf(index, locator);
     if (!box.pressSequentially) throw new DriverError(`${where} can't be typed a key at a time`);
+    // Kept as checked, so the retype below types the place or throws, never types nothing.
+    const typeKeys = box.pressSequentially.bind(box);
     guard();
     await box.fill("");
     guard();
     await box.pressSequentially(value, { delay: LEVER_TYPE_DELAY_MS });
-    // Lever names places by codes ("Bronx, NY, USA"): its spellings of a "City, Region" place.
-    const forms = leverPlaceForms(value);
+    // Lever names places by codes ("Bronx, NY, USA"): its spellings of a "City, Region" place
+    // first (NS-495), then the same place's other spellings (NS-599).
+    const forms = leverSpellings(value);
     const until = Date.now() + timeout;
-    let match: { index: number; count: number };
-    for (;;) {
-      guard();
-      const answer = await page.evaluate(leverPickPlace, { index, value, forms });
-      if (answer.state === "match") {
-        match = answer;
-        break;
-      }
-      if (answer.state !== "wait") {
-        throw new DriverError(`${where} offered no single match (${answer.state})`);
-      }
-      if (Date.now() >= until) throw new DriverError(`${where} offered no places`);
-      // The suggestions come from the site's own lookup: ask again shortly.
-      await page.waitForTimeout(PLACE_POLL_MS);
-    }
+    const answer = await pickPlace(
+      where,
+      until,
+      () => page.evaluate(leverPickPlace, { index, value, forms }),
+      async () => {
+        guard();
+        await box.fill("");
+        await page.waitForTimeout(PLACE_POLL_MS);
+        guard();
+        await typeKeys(value, { delay: LEVER_TYPE_DELAY_MS });
+      },
+    );
+    if (answer.state !== "match") throw new DriverError(`${where} offered no single match`);
+    const match = answer;
     // The page's answer is checked here before it names anything: whole numbers, the row inside
     // the list (it builds the click's selector).
     const { index: at, count } = match;
@@ -1310,7 +1362,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
               ? (await page.evaluate(leverPlaceSettled, {
                   index: opened.index,
                   value: fill.value,
-                  forms: leverPlaceForms(fill.value),
+                  forms: leverSpellings(fill.value),
                 })) !== null
               : holds(fill, await currentValue(opened.index, fill.locator));
             if (!held) {
