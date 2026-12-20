@@ -375,7 +375,7 @@ Rules:
   starts. The Gate's checks and the `auto_apply` switch stay the immediate stop. A pool gets only
   its own activities (`workerActivities`).
 
-NS-596 (ADR-0098): `WORKER_VISIBLE_CHECK_BROWSER` (`config.visibleCheckBrowser`, on or off,
+NS-597 (ADR-0098): `WORKER_VISIBLE_CHECK_BROWSER` (`config.visibleCheckBrowser`, on or off,
 default off) lets the gateway open a real window for a send on hosted Lever. Only the submit
 path's `browserPorts` in `wiring.ts` passes `visibleCheck`; never the page read before approval
 or `fill-only.ts`, which nothing else keeps headless.

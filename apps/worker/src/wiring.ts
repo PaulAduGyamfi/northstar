@@ -460,7 +460,7 @@ export function workerActivities(
             launch,
             launchGeneric,
             checks: genericAddressChecks(caresResolve),
-            // Only a send asks for a window (NS-596); the page read below never does.
+            // Only a send asks for a window (NS-597); the page read below never does.
             visibleCheck: config.visibleCheckBrowser === true,
             onLeftRunning: leftRunning,
           }),
@@ -702,7 +702,7 @@ export function browserPorts(
     launch: typeof launchFormDriver;
     launchGeneric: typeof launchGenericDriver;
     checks: AddressChecks;
-    // Paul's WORKER_VISIBLE_CHECK_BROWSER (NS-596, ADR-0098), given only by the send path: the
+    // Paul's WORKER_VISIBLE_CHECK_BROWSER (NS-597, ADR-0098), given only by the send path: the
     // gateway opens a window only for a send on a site whose check a person answers.
     visibleCheck?: boolean;
     // A browser that wouldn't close (NS-346; the Greenhouse driver's too since the robustness

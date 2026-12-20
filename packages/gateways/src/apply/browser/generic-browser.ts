@@ -204,7 +204,7 @@ export type GenericDriverOptions = {
   host: string;
   checks: AddressChecks;
   stepTimeoutMs?: number;
-  // The browser has a window a person can type in (NS-596, ADR-0098): the typed values are read
+  // The browser has a window a person can type in (NS-597, ADR-0098): the typed values are read
   // back once more right before the press, so a stray keystroke never goes out as approved.
   visible?: boolean;
   onClose?: () => Promise<void>;
@@ -1410,7 +1410,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             return changed;
           }
         }
-        // NS-596: in a window a person can type into the form while the checks above run. The
+        // NS-597: in a window a person can type into the form while the checks above run. The
         // values are read once more, last of all, and one that changed presses nothing.
         if (options.visible === true) {
           stage = "readback_before_press";

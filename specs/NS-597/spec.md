@@ -1,6 +1,6 @@
-# NS-596: Open a visible browser for a send on a site with a live check
+# NS-597: Open a visible browser for a send on a site with a live check
 
-Parent: #794. Issue: #1520. Requirements: APPLY-004, NFR-SEC-004.
+Parent: #794. Issue: #1521. Requirements: APPLY-004, NFR-SEC-004.
 Rules: `.claude/rules/gateways.md` (NS-533, NS-563, NS-575, NS-595), ADR-0003, ADR-0042, ADR-0098.
 
 ## Problem

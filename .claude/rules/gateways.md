@@ -613,7 +613,7 @@ form's POST left and the site answered with a new page that is not the receipt p
 after it (unread counts as a check). Never widen it to a receipt, to Ashby, to a form that didn't go
 out, to the page that was pressed, or to a page showing a check.
 
-NS-596 (ADR-0098, Proposed; Paul, 2026-12-20): the general filler's browser opens a real window
+NS-597 (ADR-0098, Proposed; Paul, 2026-12-20): the general filler's browser opens a real window
 only when `visibleFor` says so: `WORKER_VISIBLE_CHECK_BROWSER` on, a launch bound to one
 application (never a page read) and hosted Lever alone, where the guard's one form POST holds
 whoever presses. Ashby's form is sent by the page's own requests, so never open a window there

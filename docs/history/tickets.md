@@ -711,7 +711,7 @@ a dropped line, or the job's word elsewhere in the render, proves nothing. A lay
 upload is scored on the lines it sends, not the one-page selection. No new skill, no change
 to the validator or lines, no schema, no ADR.
 
-## NS-596 A visible browser for a send on a site with a live check (APPLY-004, ADR-0098)
+## NS-597 A visible browser for a send on a site with a live check (APPLY-004, ADR-0098)
 
 Two live Lever sends were refused with status 400 after a person passed the puzzle through the
 app's relay in a headless browser. Paul chose (2026-12-20) to try a real window: with

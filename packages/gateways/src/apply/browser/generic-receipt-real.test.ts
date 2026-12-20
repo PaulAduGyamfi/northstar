@@ -1144,7 +1144,7 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     30_000,
   );
 
-  // NS-596: in a window a person can type into the form while the last checks run.
+  // NS-597: in a window a person can type into the form while the last checks run.
   it.each([
     { typed: "", pressed: 1 },
     { typed: "x", pressed: 0 },
