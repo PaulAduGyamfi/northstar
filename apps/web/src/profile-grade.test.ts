@@ -20,6 +20,7 @@ const CODES = [
   "site_no_title",
   "site_no_description",
   "site_no_open_graph",
+  "site_no_og_image",
   "site_no_person_schema",
   "site_no_profile_links",
   "site_no_resume_link",

@@ -19,17 +19,19 @@ link card. Today the scan calls that page clean, so the grade misses a real, eas
   for pages with no OG text are unchanged.
 - The grade: the 2 discoverability points for link previews are split, 1 for the text
   (`site_no_open_graph`) and 1 for the image (`site_no_og_image`). Discoverability's caps still
-  add up to exactly 25, and the site's total stays 16. A page with neither still loses only 1 now
-  (it shows the text finding alone); once the text is added the image finding appears.
+  add up to exactly 25, and the site's total stays 16. A page with no preview text rules the image
+  finding out (`RULES_OUT`, as no public repos does for repo findings), so its one fix costs both
+  points: no preview never grades above a page with the text and no image (1 point).
 - Web words: "Add a link preview image, so shared links show a picture of you or your work."
 
 ## Acceptance criteria
-- [ ] A page with OG text but no `og:image` gives `site_no_og_image` (failing test first).
-- [ ] A page with `og:image` gives no such finding; an empty `content` counts as missing.
-- [ ] A page with no OG text gives `site_no_open_graph` only, never both.
-- [ ] The API's site scan asks the site reader exactly once for such a page (no second fetch).
-- [ ] Discoverability caps still sum to 25 (existing test).
-- [ ] The web has words for the new code (existing "a new code fails until it has words" test).
+- [x] A page with OG text but no `og:image` gives `site_no_og_image` (failing test first).
+- [x] A page with `og:image` gives no such finding; an empty `content` counts as missing.
+- [x] A page with no OG text gives `site_no_open_graph` only, never both.
+- [x] The API's site scan asks the site reader exactly once for such a page (no second fetch).
+- [x] A page with no preview text loses 2 points, one with only the text 1 (domain test).
+- [x] Discoverability caps still sum to 25 (existing test).
+- [x] The web has words for the new code (existing "a new code fails until it has words" test).
 
 ## Failure modes
 None new: one more read of a string already parsed. A huge or malformed page is cut at

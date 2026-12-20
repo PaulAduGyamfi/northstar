@@ -136,6 +136,10 @@ export function auditSiteHtml(url: string, html: string): ProfileFinding[] {
   if (meta(metas, "description") === "") add("site_no_description");
   if (meta(metas, "og:title") === "" || meta(metas, "og:description") === "") {
     add("site_no_open_graph");
+  } else if (meta(metas, "og:image") === "") {
+    // Only once the preview text is there (NS-594): with no text, adding it is the first fix. A
+    // presence check only: the image's address is never fetched (the home page is the one read).
+    add("site_no_og_image");
   }
 
   const person = personOf(page);

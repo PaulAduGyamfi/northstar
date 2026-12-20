@@ -228,6 +228,28 @@ describe("POST /profile/scan/site", () => {
     expect(res.body).not.toContain("secret paragraph");
   });
 
+  it("reads the home page once and flags preview text with no og:image, fetching nothing else", async () => {
+    siteAnswer = {
+      ok: true,
+      url: "https://alex.example.com/",
+      html: '<head><meta property="og:title" content="Alex"><meta property="og:description" content="Builds things."></head>',
+    };
+    const res = await scanSite({ url: "https://alex.example.com/" });
+    const found = JSON.parse(res.body).findings.map((f: { code: string }) => f.code);
+    expect([res.status, found, asked]).toEqual([
+      200,
+      [
+        "site_no_title",
+        "site_no_description",
+        "site_no_og_image",
+        "site_no_person_schema",
+        "site_no_resume_link",
+        "site_no_contact",
+      ],
+      ["https://alex.example.com/"],
+    ]);
+  });
+
   it("stores an http address as one site_not_https finding", async () => {
     siteAnswer = { ok: false, reason: "not_https" };
     const res = await scanSite({ url: "http://alex.example.com/" });
