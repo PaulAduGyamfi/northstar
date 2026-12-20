@@ -22,8 +22,9 @@ const PAGES = pagesUnder(APP).map((file) => {
   const dir = relative(APP, join(file, "..")).split(sep).join("/");
   return { file, route: dir === "" ? "/" : `/${dir}` };
 });
-// Pages a signed-out visitor sees, with no nav.
-const NO_NAV = ["/sign-in"];
+// Pages a signed-out visitor sees, with no nav: sign-in, and (NS-540, ADR-0086 item 8) the public
+// Career DNA preview.
+const NO_NAV = ["/sign-in", "/try/career-dna"];
 
 // The `current` each AppShell on a page passes to the nav.
 function currents(file: string): string[] {

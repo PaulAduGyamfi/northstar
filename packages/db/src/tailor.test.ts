@@ -9,6 +9,7 @@ import { writeProfileImport } from "./profile-write.js";
 import { domainEvent, job } from "./schema.js";
 import { tailoredResume } from "./tailor-schema.js";
 import {
+  readSkillEvidence,
   readTailoredResumes,
   readTailorInput,
   type SaveTailoredInput,
@@ -26,6 +27,53 @@ let db: Db;
 let close: () => Promise<void>;
 let candidateId: CandidateId;
 let jobId: string;
+
+// A synthetic LinkedIn or personal-site import (NS-567) whose one atom names `how`.
+async function importEvidence(
+  owner: CandidateId,
+  kind: "linkedin" | "site",
+  how: string,
+): Promise<void> {
+  await writeProfileImport(db, {
+    candidateId: owner,
+    kind,
+    fileName: kind === "site" ? "site.html" : "linkedin.zip",
+    textSha256: createHash("sha256").update(`${kind} ${how}`).digest("hex"),
+    promptVersion: 1,
+    model: "claude-opus-5-5",
+    traceId: null,
+    call: {},
+    extract: {
+      roles: [
+        {
+          key: "r1",
+          employer: "Example Corp",
+          title: "Engineer",
+          startMonth: "2020-01",
+          endMonth: null,
+          current: true,
+        },
+      ],
+      education: [],
+      atoms: [
+        {
+          roleKey: "r1",
+          what: `Ran ${how} in production`,
+          how: [how],
+          impact: null,
+          scope: null,
+          startMonth: null,
+          endMonth: null,
+          sourceQuote: `Ran ${how} in production at Example Corp.`,
+          evidenceLink: null,
+        },
+      ],
+      skills: [],
+      certifications: [],
+      links: [],
+    },
+  });
+}
 
 async function importProfile(owner: CandidateId): Promise<void> {
   await writeProfileImport(db, {
@@ -158,6 +206,39 @@ describe("readTailorInput", () => {
       skills: ["Go"],
       job: [jobId, "Backend Engineer"],
     });
+  });
+});
+
+describe("readSkillEvidence (NS-567)", () => {
+  it("reads only the candidate's current LinkedIn and site atoms, with no role", async () => {
+    const other = await seedApplication(db, "discovered");
+    await importProfile(candidateId);
+    await importEvidence(candidateId, "linkedin", "Terraform");
+    // A newer LinkedIn export supersedes the first; its atoms are the current ones.
+    await importEvidence(candidateId, "linkedin", "Kubernetes");
+    await importEvidence(candidateId, "site", "Rust");
+    await importEvidence(CandidateId.parse(other.candidateId), "linkedin", "Elixir");
+    const evidence = await readSkillEvidence(db, candidateId);
+    expect(evidence.map((a) => [a.how, a.roleId, a.sourceQuote])).toEqual([
+      [["Kubernetes"], null, "Ran Kubernetes in production at Example Corp."],
+      [["Rust"], null, "Ran Rust in production at Example Corp."],
+    ]);
+  });
+
+  it("gives the tailor's master the LinkedIn and site atoms apart from the resume's", async () => {
+    await importProfile(candidateId);
+    await importEvidence(candidateId, "site", "Rust");
+    const r = await readTailorInput(db, candidateId, jobId);
+    if (!r.ok) throw new Error(r.error.kind);
+    expect([
+      r.value.master.atoms.map((a) => a.how),
+      r.value.master.skillEvidence?.map((a) => a.how),
+    ]).toEqual([[["Go"], ["Go"]], [["Rust"]]]);
+  });
+
+  it("reads no evidence for a candidate with no LinkedIn or site import", async () => {
+    await importProfile(candidateId);
+    expect(await readSkillEvidence(db, candidateId)).toEqual([]);
   });
 });
 

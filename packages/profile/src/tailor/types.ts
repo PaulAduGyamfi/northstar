@@ -51,6 +51,9 @@ export type MasterResume = {
   education: MasterEducation[];
   atoms: MasterAtom[];
   skills: string[];
+  // Atoms of Paul's current LinkedIn and personal-site imports (NS-567, ADR-0096). They may back
+  // an added skill only, never a line: the validator looks them up for skills alone.
+  skillEvidence?: MasterAtom[];
   independentWork?: MasterWork | null;
   contact?: ResumeContact | null;
 };

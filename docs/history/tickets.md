@@ -412,6 +412,22 @@ for, never in a batch, and Account → Career DNA card (choices, ask, publish on
 Career DNA page itself keeps no share (Paul, 2026-12-02). `share_card` stays off with no switch
 on any page until a hosting ADR (ADR-0081 item 12), and Next never proxies `/p/`.
 
+## NS-540 the public Career DNA preview, off by default (ADR-0086)
+
+Eight PRs. Part 0 (#1365): ADR-0086, accepted by Paul with "share my key" and both checks before
+switch-on. Part 1a (#1373): the route opt-outs (`thinking: "off"`, no fallbacks, no retries), the
+strict `PreviewView` with its own footer, `previewFromExtract` and the 8,000-byte cap. Part 1b
+(#1414, #1426): the `career-dna-preview` route on prompt v2 (at most ten quotes), its eval set and
+Paul's live run (6/6, about $0.0065 a report). Part 2a (#1451): `POST /try/career-dna`, the one
+public POST, admitted by peer address before its body is read, with deadlines and fixed codes.
+Part 2b-i (#1460): each upload parsed in its own process under `prlimit` (512 MiB data, jitless,
+no core dump, an empty environment), after a 1 MB PDF reached 2.2 GB in a worker thread and a text
+pre-scan was bypassed (NS-579, #1475: Paul's call on Node 24's wasm warning). Part 2b-ii (#1482):
+the preview's own breaker and route-cap budget, Paul's sums without it, `PUBLIC_CAREER_DNA` (the
+API won't start on without a cap and a real key) and the wiring. Part 3: the `/try/career-dna`
+page, outside AppShell, with consent, the upload, the report in words and the waitlist link.
+It stays off until Paul turns it on after reading Anthropic's retention terms.
+
 ## NS-530 profile scanners: GitHub, LinkedIn, personal site, consistency and keywords
 
 Eleven slice PRs (#1330 to #1387) plus #1369, which made the site checks' timing test steadier. Plain-code checks in `packages/sources/src/profile-scan/` (GitHub,
@@ -581,6 +597,17 @@ Slice 2:
 Nothing is stored or sent. A GitHub pull request for the README is left out: it needs the Gate
 and its own ADR.
 
+## NS-588 the strongest people to ask come first (OUT-003)
+
+One PR. `readPeopleAtJob` and `readPeopleAtCompanies` (packages/db, read-only) used to give the
+alphabetically first people, which could hide a recruiter or hiring manager. They now order by
+hiring influence from the title, then how recently Paul connected (undated last), then name.
+Influence comes from `CONTACT_ROLE_TIERS` (packages/domain), a fixed, reviewed keyword list on
+whole words with no model: recruiting, hiring and leadership titles, then managers, leads,
+principal and staff, then senior. The database's `CASE` is built from the same list, each tier one
+bound parameter, and a parity test holds the two together. Only the order changed: the matches,
+limit and total are the same, and nothing is stored, looked up or sent.
+
 ## NS-570 warm paths in the queue (OUT-003)
 
 One PR. The API's `GET /network/queue` (session, read-only, `networkReads(...).atQueue`) counts
@@ -622,6 +649,16 @@ How it is built:
 
 Times, codes and counts only: no id, name or URL leaves the reader. Sending and approval are
 unchanged.
+
+## NS-567: tailored skills may cite LinkedIn and site evidence (ADR-0096)
+
+Paul chose option 1 on 2026-12-20. `readTailorInput` also reads `skillEvidence`
+(`readSkillEvidence`): the atoms of the candidate's current LinkedIn and personal-site imports,
+with no role. `tailorSkills` adds a skill one of those atoms names in its `how` only when the
+job asks for it and no resume atom proves it, citing the evidence atoms, `added: true`, so Paul
+can still toggle it off. `validateTailoredResume` looks evidence atoms up for skills only: a
+line citing one fails as an unknown atom, and a skill citing evidence that doesn't name it fails.
+Resume lines, the audit's master and locked facts are unchanged. No schema change.
 
 ## NS-587 a site switches itself off after one unverified send (canary hardening, NS-572)
 

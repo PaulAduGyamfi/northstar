@@ -1,4 +1,4 @@
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, contactRoleWeight } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setCompanyDomain } from "./company-domain-write.js";
@@ -271,5 +271,140 @@ describe("readPeopleAtCompanies (NS-531)", () => {
         kind: "linkedin",
       }),
     ]);
+  });
+});
+
+// NS-588: the strongest people to ask come first: hiring influence by title, then how recently
+// Paul connected, then name. Invented people only.
+describe("ranking the people Paul knows (NS-588)", () => {
+  it("puts a recent hiring manager above an older generic contact at the job's company", async () => {
+    await importLinkedin([
+      person({ firstName: "Ada", title: "Engineer", connectedOn: "2019-01-10" }),
+      person({ firstName: "Zed", title: "Hiring Manager", connectedOn: "2025-06-01" }),
+    ]);
+    const found = await readPeopleAtJob(db, {
+      candidateId,
+      jobId,
+      companyKey: "example",
+      limit: 10,
+    });
+    expect(found.people.map((p) => p.firstName)).toEqual(["Zed", "Ada"]);
+  });
+
+  it("puts a recruiter connected long ago above a recent peer", async () => {
+    await importLinkedin([
+      person({ firstName: "Ada", title: "Software Engineer", connectedOn: "2025-06-01" }),
+      person({ firstName: "Zed", title: "Technical Recruiter", connectedOn: "2015-02-01" }),
+    ]);
+    const found = await readPeopleAtJob(db, {
+      candidateId,
+      jobId,
+      companyKey: "example",
+      limit: 10,
+    });
+    expect(found.people.map((p) => p.firstName)).toEqual(["Zed", "Ada"]);
+  });
+
+  it("puts the more recent of two contacts with the same kind of title first, undated last", async () => {
+    await importLinkedin([
+      person({ firstName: "Ada", title: "Engineer", connectedOn: null }),
+      person({ firstName: "Bo", title: "Engineer", connectedOn: "2020-01-01" }),
+      person({ firstName: "Cy", title: "Engineer", connectedOn: "2024-01-01" }),
+    ]);
+    const found = await readPeopleAtJob(db, {
+      candidateId,
+      jobId,
+      companyKey: "example",
+      limit: 10,
+    });
+    expect(found.people.map((p) => p.firstName)).toEqual(["Cy", "Bo", "Ada"]);
+  });
+
+  it("falls back to name when the kind of title and the date are the same", async () => {
+    await importLinkedin([
+      person({ firstName: "Bo", lastName: "Young", title: "Senior Engineer" }),
+      person({ firstName: "Ada", lastName: "Young", title: "Sr. Engineer" }),
+    ]);
+    const found = await readPeopleAtJob(db, {
+      candidateId,
+      jobId,
+      companyKey: "example",
+      limit: 10,
+    });
+    expect(found.people.map((p) => p.firstName)).toEqual(["Ada", "Bo"]);
+  });
+
+  it("applies the limit to the ranked list and keeps the total", async () => {
+    await importLinkedin([
+      person({ firstName: "Ada", title: "Engineer" }),
+      person({ firstName: "Bo", title: "Engineer" }),
+      person({ firstName: "Zed", title: "Recruiter" }),
+    ]);
+    const found = await readPeopleAtJob(db, {
+      candidateId,
+      jobId,
+      companyKey: "example",
+      limit: 1,
+    });
+    expect([found.people.map((p) => p.firstName), found.total]).toEqual([["Zed"], 3]);
+  });
+
+  it("ranks people at Paul's past companies the same way", async () => {
+    await importLinkedin([
+      person({
+        firstName: "Ada",
+        companyKey: "initech",
+        title: "Engineer",
+        connectedOn: "2024-01-01",
+      }),
+      person({
+        firstName: "Bo",
+        companyKey: "initech",
+        title: "Staff Engineer",
+        connectedOn: "2018-01-01",
+      }),
+      person({
+        firstName: "Cy",
+        companyKey: "initech",
+        title: "Director of Engineering",
+        connectedOn: "2016-01-01",
+      }),
+    ]);
+    const found = await readPeopleAtCompanies(db, { candidateId, keys: ["initech"], limit: 10 });
+    expect(found.people.map((p) => p.firstName)).toEqual(["Cy", "Bo", "Ada"]);
+  });
+
+  it("orders by the same kind of title the plain-code list gives", async () => {
+    const titles = [
+      "Talent Partner",
+      "VP Engineering",
+      "Team Lead",
+      "Thought Leader",
+      "Staffing Coordinator",
+      "Principal Engineer",
+      "Sr. Developer",
+      "Engineer",
+      "Co-Founder & CTO",
+      "RECRUITER",
+      "Lead, Platform",
+      "SVP, Engineering",
+      "Staffing Lead",
+    ];
+    await importLinkedin(
+      titles.map((title, i) =>
+        person({ firstName: `P${String(i).padStart(2, "0")}`, title, connectedOn: "2021-03-15" }),
+      ),
+    );
+    const found = await readPeopleAtJob(db, {
+      candidateId,
+      jobId,
+      companyKey: "example",
+      limit: 20,
+    });
+    const weights = found.people.map((p) => contactRoleWeight(p.title));
+    expect(weights).toEqual([...weights].sort((a, b) => b - a));
+    expect(weights).toEqual([3, 3, 3, 3, 3, 2, 2, 2, 2, 1, 0, 0, 0]);
+    // Each person's tier in the database's order is the plain-code tier of their own title.
+    expect(found.people.length).toBe(titles.length);
   });
 });

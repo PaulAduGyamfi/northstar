@@ -13,6 +13,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   current source.
   Every reader that means "Paul's resume" filters `kind = 'resume'` as well as "not superseded";
   a new reader must too, or LinkedIn or site rows leak into scoring, stories and the thesis.
+  The one exception is `readSkillEvidence` (NS-567, ADR-0096): the current LinkedIn
+  and site atoms, with no role, which `readTailorInput` passes as `skillEvidence` to back added
+  skills only, never a resume line.
 - Locked facts (CPG-004): `role` employer/title/dates/is_current and `education` school/degree/field/dates
   are guarded by a trigger. Change them only through `editLockedFact` (Paul's own edits); never
   set `northstar.locked_edit` anywhere else.
@@ -379,7 +382,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   field name. It is Paul's data: `profile.address_set` carries the row id only, never a place.
 - Tailored resumes (NS-146) are `tailored_resume`, one row per version per job, append-only (a
   trigger), written only through `tailor-write.ts`; `readTailorInput` reads the current resume
-  import (`kind = 'resume'`) and a ready job. The stored resume, validation and score hold Paul's
+  import (`kind = 'resume'`), a ready job and (NS-567) `skillEvidence`. The stored resume, validation and score hold Paul's
   lines and the job's requirements: `resume.tailored` carries ids, counts and flags only.
   Since NS-403 a reader that sends a job's resume asks `readUsableTailoredResume`
   (`tailor-usable.ts`): the current import's newest version whose stored `validation.ok` is true,
@@ -1102,6 +1105,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   LinkedIn's connected date and a work email's domain only; never an address, URL or phone.
   `network.imported` and `network.forgotten` carry the kind, scope and counts, never a name,
   company, title or domain, and nothing about these people goes in a span or log.
+  Since NS-588 `readPeopleAtJob` and `readPeopleAtCompanies` order the strongest people to ask
+  first (`byUsefulness`): hiring influence by title (`contactRoleSql`, built from the domain's
+  `CONTACT_ROLE_TIERS`, each tier one bound whole-word regex; a parity test holds it, for plain
+  ASCII titles, to
+  `contactRoleWeight`), then `connected_on` newest first (undated last), then name. Ordering only:
+  the matches, limit and total are unchanged, and no model or lookup outside the database ranks.
 - Outreach (NS-538, ADR-0085, migration 0193) is `outreach_target` (a person Paul picked to write
   to about one of his applications: name, role, how he knows them, a plain lower-case email address
   (`normalizeAddress`) with its status, `verified` or `pattern_guess`, and its source, a CHECK tying

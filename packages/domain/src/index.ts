@@ -39,6 +39,8 @@ export * from "./company-snapshot.js";
 export * from "./consent.js";
 // NS-407 (ADR-0050): label readers the Gate shares with the producers.
 export { contactFieldOf } from "./contact-label.js";
+// Ranking the people Paul knows for a referral (NS-588).
+export * from "./contact-rank.js";
 export { countryKey, countryQuestion, isWorkCountry } from "./country-eligibility.js";
 export * from "./domain-event.js";
 export * from "./employer-url.js";

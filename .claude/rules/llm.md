@@ -31,6 +31,8 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   through `tailorWithModel`, which checks the output and falls back to the deterministic resume.
   It is off by default (`enabled: true` turns it on). Since NS-268 its prompt is v2 (lines open
   with a word their atoms contain, no titles) and its fixtures are real recordings (5/5).
+  Since NS-567 (ADR-0096) the master's `skillEvidence` (current LinkedIn and site
+  atoms) may back an added skill, never a line: keep those atoms out of the validator's line map.
 - The `answer-draft` route (NS-135) lives in `packages/profile/src/answer/`. Every sentence
   cites a story or atom with a verbatim quote, checked by `validateAnswerDraft`. It is off by
   default (`draftAnswer` returns `off` unless the caller passes `enabled: true`). Since NS-263
@@ -121,6 +123,9 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   bullets and their tools. It runs for strangers, so it opts out of thinking, fallbacks and
   retries (`thinking: "off"` maps per model in `request.ts`). It has no caller yet; part 2's public
   endpoint is its one. Its fixtures are Paul's real recordings (6/6, about $0.0065 a report).
+  Its gateway (NS-540 part 2b-ii-b) must be its own: `createLlmGateway`'s `dependency`, a breaker
+  key other than `anthropic`, and a budget of the route cap alone (`dailyUsd` and `monthlyUsd`
+  null), never Paul's `llmBudget`, so strangers never open his breaker or touch his caps.
 - A new route with no real recordings gets hand-written fixtures (ADR-0016 item 8). Write the
   expected outputs to `evals/<route>/handwritten.jsonl` and run
   `node evals/dist/handwrite-bin.js <route>` (after building `evals`). Each fixture is marked

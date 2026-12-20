@@ -324,3 +324,11 @@ Where the two disagree, AGENTS.md and the code win.
   admits `title` and `location`); no title, no request. `providerPass` (`jobdata/pass.ts`) saves
   each posting through `storeProviderPosting` (dedupe against stored jobs and the batch, never
   discovery) with only the posting's own fields, and answers counts and codes.
+- Qualifier headings in descriptions (NS-590): when a job has no structured requirements,
+  `descriptionRequirements` (`fit/score.ts`) also reads "Minimum", "Basic", "Required" and
+  "Preferred" qualification or requirement headings. Any line between a heading and its first
+  bullet ends that section unread (fail closed), so a later Benefits, About or Responsibilities
+  list is never read, and only another requirements heading opens a new section, so an earlier
+  list never hides a later one; skipping an intro sentence is Paul's call in NS-591 (#1507). A "Preferred"
+  list counts as nice to have, only beside must-haves the reader found, at most 20 bullets of each
+  kind. `jobFingerprint` moved to `resume-evidence-v4`, so stored scores are refreshed.
