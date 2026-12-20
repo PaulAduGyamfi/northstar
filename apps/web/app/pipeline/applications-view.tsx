@@ -35,6 +35,7 @@ import type { ApplicationView } from "../../src/pipeline";
 import { inQueue, mayStar } from "../../src/queue-actions";
 import { Monogram } from "../../src/ui";
 import { pollWhileVisible } from "../../src/visible-refresh";
+import { ASK_FIRST, askFirstHref, warmWords } from "../../src/warm-queue";
 import { applicationsPoller } from "../../src/working-now-poll";
 import { PeekDrawer } from "../peek-drawer";
 import { PutBack, QueueActions } from "../queue-actions";
@@ -52,6 +53,8 @@ export function ApplicationsView({
   initialChip,
   pollPath,
   filtered = false,
+  warm = {},
+  askFirst = false,
   children,
 }: {
   // The list's own path with the page's filters, so a poll never drops them (NS-207).
@@ -61,6 +64,10 @@ export function ApplicationsView({
   initialChip: ChipKey;
   // The page's filters narrow the list (NS-207), so the Queue view's places aren't the real line.
   filtered?: boolean;
+  // How many people Paul knows at each application's company (NS-570), by application id.
+  warm?: Readonly<Record<string, number>>;
+  // Whether "Ask them first" may link to the application's people (outreach drafting is on).
+  askFirst?: boolean;
   // The page's review link and View options, drawn under the view.
   children?: React.ReactNode;
 }) {
@@ -121,7 +128,7 @@ export function ApplicationsView({
       {view === "live" ? (
         <LiveView apps={apps} now={now} open={open} />
       ) : view === "queue" ? (
-        <QueueView apps={apps} filtered={filtered} now={now} />
+        <QueueView apps={apps} filtered={filtered} now={now} warm={warm} askFirst={askFirst} />
       ) : (
         <ListView
           apps={apps}
@@ -329,10 +336,14 @@ function QueueView({
   apps,
   filtered,
   now,
+  warm,
+  askFirst,
 }: {
   apps: ApplicationView[];
   filtered: boolean;
   now: number | null;
+  warm: Readonly<Record<string, number>>;
+  askFirst: boolean;
 }) {
   // What the last action said (NS-431): a removal's words with its "Put it back", or Put it back's
   // own answer in their place, so the two never stand together.
@@ -401,6 +412,22 @@ function QueueView({
                           position={filtered || part.key !== "queue" ? undefined : i + 1}
                         />
                       </Link>
+                      {/* Warm paths (NS-570): how many people Paul knows there, and, while drafting
+                          is on, a link to the application's people to pick one. Nothing drafts or
+                          sends from here. */}
+                      {warm[app.applicationId] !== undefined ? (
+                        <p className="muted m-0">
+                          {warmWords(warm[app.applicationId] ?? 0)}
+                          {askFirst ? (
+                            <>
+                              {" "}
+                              <Link href={askFirstHref(app.applicationId)} className="link-arrow">
+                                {ASK_FIRST}
+                              </Link>
+                            </>
+                          ) : null}
+                        </p>
+                      ) : null}
                       {/* A stop on the job site isn't in the queue: its card is under
                           Finish it yourself, so it gets no Star or Remove here. */}
                       {inQueue(app.status) ? (
