@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ashby } from "../adapters/ashby.js";
 import { greenhouse } from "../adapters/greenhouse.js";
 import { lever } from "../adapters/lever.js";
+import { isGreenhouseConfirmation } from "../greenhouse-confirmation.js";
 import { APPLY_URLS, CONFIRMATIONS, FORMS, RESUME } from "../test/fixtures.js";
 import { createPlaywrightDriver, DriverError, onHosts } from "./driver.js";
 import { ASHBY_PAGE, doc, el, GREENHOUSE_PAGE, LEVER_PAGE } from "./test/dom.js";
@@ -202,6 +203,13 @@ describe("fillAndSubmit", () => {
       // #794 item 8: the page may still be idle when its own script sends the form.
       { action: "waitForURL" },
       { action: "waitForLoadState", value: "networkidle" },
+      // NS-600: the page moved, so one look whether its receipt is drawn (it is: no wait).
+      { action: "evaluate", value: "collectPage" },
+      {
+        action: "count",
+        selector: `button[type="submit"], input[type="submit"], button:not([type])`,
+      },
+      { action: "evaluate", value: "readShownWords" },
       { action: "evaluate", value: "collectPage" },
       { action: "content" },
       // NS-395: the words the browser shows, which the confirmation markers read.
@@ -236,6 +244,165 @@ describe("fillAndSubmit", () => {
     await driver.open(URL_GH);
     const after = await driver.fillAndSubmit([], []);
     expect(after.kind === "page" ? after.shown?.formGone : "not a page").toBe(false);
+  });
+
+  // NS-600: a receipt the page's own script draws after the network went quiet.
+  const ACTS = new Set([
+    "evaluate",
+    "count",
+    "waitForTimeout",
+    "waitForURL",
+    "waitForLoadState",
+    "content",
+    "screenshot",
+  ]);
+  const afterClick = (actions: { action: string }[]) =>
+    actions.slice(actions.findIndex((a) => a.action === "click") + 1);
+
+  it("waits for a receipt the page draws a beat after the press, then reads it (NS-600)", async () => {
+    const page = fakePage({
+      pages: { [URL_GH]: GREENHOUSE_PAGE },
+      afterSubmit: { url: DONE, page: GREENHOUSE_PAGE },
+      drawnLate: { waits: 3, page: confirmation },
+    });
+    const driver = createPlaywrightDriver({ page, hosts: greenhouse.hosts });
+    await driver.open(URL_GH);
+    const after = await driver.fillAndSubmit([], []);
+    expect([
+      after.kind,
+      after.kind === "page" ? after.shown?.formGone : null,
+      after.kind === "page" ? after.visibleText.toLowerCase().includes("thank you") : null,
+      page.actions.filter((a) => a.action === "waitForTimeout").map((a) => a.value),
+    ]).toEqual(["page", true, true, [250, 250, 250]]);
+  });
+
+  it("only reads and waits while it watches for the receipt (NS-600)", async () => {
+    const page = fakePage({
+      pages: { [URL_GH]: GREENHOUSE_PAGE },
+      afterSubmit: { url: DONE, page: GREENHOUSE_PAGE },
+      drawnLate: { waits: 3, page: confirmation },
+    });
+    const driver = createPlaywrightDriver({ page, hosts: greenhouse.hosts });
+    await driver.open(URL_GH);
+    await driver.fillAndSubmit([], []);
+    expect(afterClick(page.actions).filter((a) => !ACTS.has(a.action))).toEqual([]);
+  });
+
+  it("stops watching after five seconds when no receipt is drawn, and reports the form still there (NS-600)", async () => {
+    const page = fakePage({
+      pages: { [URL_GH]: GREENHOUSE_PAGE },
+      afterSubmit: { url: DONE, page: GREENHOUSE_PAGE },
+    });
+    const driver = createPlaywrightDriver({ page, hosts: greenhouse.hosts });
+    await driver.open(URL_GH);
+    const after = await driver.fillAndSubmit([], []);
+    const waits = page.actions.filter((a) => a.action === "waitForTimeout").map((a) => a.value);
+    expect([
+      waits.length,
+      new Set(waits),
+      after.kind === "page" ? after.shown?.formGone : null,
+    ]).toEqual([20, new Set([250]), false]);
+  });
+
+  // NS-600: the watch only waits. The strict marker (NS-596) still decides on what it returns.
+  const watched = async (late?: () => ReturnType<typeof confirmation>) => {
+    const page = fakePage({
+      pages: { [URL_GH]: GREENHOUSE_PAGE },
+      afterSubmit: { url: DONE, page: GREENHOUSE_PAGE },
+      ...(late ? { drawnLate: { waits: 2, page: late } } : {}),
+    });
+    const driver = createPlaywrightDriver({ page, hosts: greenhouse.hosts });
+    await driver.open(URL_GH);
+    const counted = isGreenhouseConfirmation(URL_GH, await driver.fillAndSubmit([], []));
+    return { counted, waits: page.actions.filter((a) => a.action === "waitForTimeout").length };
+  };
+
+  it("lets the strict marker count a receipt drawn late (NS-600)", async () => {
+    expect((await watched(confirmation)).counted).toBe(true);
+  });
+
+  it("never counts a page that dropped the form but shows no receipt, though the watch ends on it (NS-600)", async () => {
+    expect(
+      await watched(() => doc([], { text: "We could not process your application." })),
+    ).toEqual({ counted: false, waits: 2 });
+  });
+
+  it("never counts a page whose receipt wasn't drawn within the watch (NS-600)", async () => {
+    expect((await watched()).counted).toBe(false);
+  });
+
+  it("stops watching once five seconds of real time pass, however slow the page's reads are (NS-600)", async () => {
+    const page = fakePage({
+      pages: { [URL_GH]: GREENHOUSE_PAGE },
+      afterSubmit: { url: DONE, page: GREENHOUSE_PAGE },
+    });
+    const driver = createPlaywrightDriver({ page, hosts: greenhouse.hosts });
+    await driver.open(URL_GH);
+    // Each wait the page makes costs two seconds of the clock, as a page slowing every read would.
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    page.before.set("waitForTimeout", () => {
+      now += 2_000;
+    });
+    try {
+      await driver.fillAndSubmit([], []);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(page.actions.filter((a) => a.action === "waitForTimeout")).toHaveLength(3);
+  });
+
+  it("never watches longer than the step's own limit (NS-600)", async () => {
+    const page = fakePage({
+      pages: { [URL_GH]: GREENHOUSE_PAGE },
+      afterSubmit: { url: DONE, page: GREENHOUSE_PAGE },
+    });
+    const driver = createPlaywrightDriver({ page, hosts: greenhouse.hosts, stepTimeoutMs: 1_000 });
+    await driver.open(URL_GH);
+    await driver.fillAndSubmit([], []);
+    expect(page.actions.filter((a) => a.action === "waitForTimeout")).toHaveLength(4);
+  });
+
+  it("takes no step once a picture stops the driver during the watch (NS-600)", async () => {
+    const page = fakePage({
+      pages: { [URL_GH]: GREENHOUSE_PAGE },
+      afterSubmit: { url: DONE, page: GREENHOUSE_PAGE },
+    });
+    const driver = createPlaywrightDriver({ page, hosts: greenhouse.hosts });
+    await driver.open(URL_GH);
+    page.before.set("waitForTimeout", () => {
+      page.before.delete("waitForTimeout");
+      void driver.screenshot?.();
+    });
+    await expect(driver.fillAndSubmit([], [])).rejects.toThrow(DriverError);
+    // The picture is taken as the first wait starts; nothing follows that wait.
+    const first = page.actions.findIndex((a) => a.action === "waitForTimeout");
+    expect([page.actions[first - 1]?.action, page.actions.slice(first + 1)]).toEqual([
+      "screenshot",
+      [],
+    ]);
+  });
+
+  it("doesn't watch a page that is still on the form's address (NS-600)", async () => {
+    const { page, driver } = greenhouseDriver({
+      pages: {},
+      afterSubmit: { url: URL_GH, page: GREENHOUSE_PAGE },
+    });
+    await driver.open(URL_GH);
+    await driver.fillAndSubmit([], []);
+    expect(page.actions.filter((a) => a.action === "waitForTimeout")).toEqual([]);
+  });
+
+  it("takes no step once the driver is closed during the watch (NS-600)", async () => {
+    const page = fakePage({
+      pages: { [URL_GH]: GREENHOUSE_PAGE },
+      afterSubmit: { url: DONE, page: GREENHOUSE_PAGE },
+    });
+    const driver = createPlaywrightDriver({ page, hosts: greenhouse.hosts });
+    await driver.open(URL_GH);
+    page.before.set("waitForTimeout", () => driver.close());
+    await expect(driver.fillAndSubmit([], [])).rejects.toThrow();
+    expect(page.actions.at(-1)).toEqual({ action: "close" });
   });
 
   it("checks a radio and a checkbox group by label in the page", async () => {

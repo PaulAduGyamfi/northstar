@@ -1,4 +1,4 @@
-# ADR-0099 — Greenhouse sends unattended only behind a strict, recorded confirmation
+# ADR-0100 — Greenhouse sends unattended only behind a strict, recorded confirmation
 
 **Status:** Proposed (agent-drafted under NS-596, #1519). Needs Paul's acceptance; an agent can't
 accept it (ADR-0016 item 6). · **Date:** 2026-12-20 · **Amends:** ADR-0090 (names Greenhouse as an
