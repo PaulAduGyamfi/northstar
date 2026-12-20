@@ -40,6 +40,7 @@ const job = (id: string, over: Partial<Row> = {}): Row => ({
   postedAt: hoursAgo(1),
   firstSeenAt: hoursAgo(1),
   url: `https://boards.greenhouse.io/initech/jobs/${id}`,
+  checkSource: { ats: "greenhouse", url: `https://boards.greenhouse.io/initech/jobs/${id}` },
   fit: { score: 80, band: "queue", reason: "ok", stretch: false },
   ...over,
 });
@@ -1678,6 +1679,8 @@ const detailOf = (over: Partial<JobDetail> = {}): JobDetail => ({
   salary: { min: 150_000, max: 180_000, currency: "USD", period: "year" },
   description: "About us\n\nYou build\u202e things.\r\n- Go",
   url: `https://boards.greenhouse.io/initech/jobs/${JOB}`,
+  // The source the liveness pass checks: a Greenhouse posting id is a number.
+  checkSource: { ats: "greenhouse", url: "https://boards.greenhouse.io/initech/jobs/4001" },
   postedAt: hoursAgo(5),
   firstSeenAt: hoursAgo(5),
   closed: false,
@@ -1691,6 +1694,58 @@ const detail = (query = `?id=${JOB}`, withCookie = true) =>
     path: `/jobs/detail${query}`,
     headers: withCookie ? { cookie } : {},
   });
+
+describe("postings Northstar can't check are still open (NS-592)", () => {
+  // A Lever link on its EU host: the liveness pass has no API it may ask for it.
+  const EU = "https://jobs.eu.lever.co/initech/0a0a0a0a-0000-4000-8000-000000000002";
+
+  it("flags a ready job the pass never checks or can't read, on Jobs", async () => {
+    jobs = [
+      job("1"),
+      // Read from its page: a Greenhouse link, but no source the pass checks.
+      job("2", { checkSource: null }),
+      job("3", { checkSource: { ats: "lever", url: EU } }),
+    ];
+    open = [
+      { id: "1", remote: null },
+      { id: "2", remote: null },
+      { id: "3", remote: null },
+    ];
+    const listed = (await body()).jobs as { id: string; openUnverified?: true }[];
+    expect(listed.map((j) => [j.id, j.openUnverified ?? false])).toEqual([
+      ["1", false],
+      ["2", true],
+      ["3", true],
+    ]);
+  });
+
+  it("never sends the checked source's link or site type, only the flag", async () => {
+    jobs = [job("1", { checkSource: { ats: "lever", url: EU } })];
+    open = [{ id: "1", remote: null }];
+    detailRow = detailOf({ checkSource: { ats: "lever", url: EU } });
+    const answers = [(await get()).body, (await detail()).body];
+    expect(
+      answers.map((a) => [a.includes(EU), a.includes('"checkSource"'), a.includes('"lever"')]),
+    ).toEqual([
+      [false, false, false],
+      [false, false, false],
+    ]);
+  });
+
+  it("flags such a job on its own page, and never a checked, closed or draft one", async () => {
+    const pages = [];
+    for (const over of [
+      {},
+      { checkSource: null },
+      { checkSource: null, closed: true },
+      { checkSource: null, status: "draft" as const },
+    ]) {
+      detailRow = detailOf(over);
+      pages.push(JSON.parse((await detail()).body).openUnverified ?? false);
+    }
+    expect(pages).toEqual([false, true, false, false]);
+  });
+});
 
 describe("GET /jobs/detail (the job queue, slice 1)", () => {
   it("refuses no session with 401, reading nothing", async () => {

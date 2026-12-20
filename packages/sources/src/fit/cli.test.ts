@@ -304,6 +304,7 @@ describe("jobs list with fit (SRC-013)", () => {
     postedAt: ago(hoursAgo),
     firstSeenAt: ago(hoursAgo),
     url: "https://jobs.example.com/1",
+    checkSource: null,
     sources: 1,
     missingFields: [],
     fit: { score, band: score >= 80 ? "queue" : "suggest", reason: "ok", stretch: false },

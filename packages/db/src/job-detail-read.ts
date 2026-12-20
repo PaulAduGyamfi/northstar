@@ -3,7 +3,7 @@ import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
 import { linkedInSources, postingUrl } from "./job-posting-link.js";
-import { isJobPostingClosed } from "./liveness-write.js";
+import { type CheckSource, isJobPostingClosed, readCheckSources } from "./liveness-write.js";
 import { inSpan } from "./resilience-event.js";
 import { application, company, job } from "./schema.js";
 
@@ -27,6 +27,9 @@ export type JobDetail = {
   };
   description: string | null;
   url: string;
+  // The source the liveness pass would check (readCheckSources), or null when it never checks this
+  // job (NS-592). Never shown; `url` is the link Paul opens.
+  checkSource: CheckSource | null;
   postedAt: Date | null;
   firstSeenAt: Date;
   // Two closed answers in a row (posting liveness, NS-173).
@@ -101,6 +104,7 @@ export async function readJobDetail(
       },
       description: row.description,
       url: postingUrl(row.url, row.linkedInSources),
+      checkSource: (await readCheckSources(db, candidateId, [jobId])).get(jobId) ?? null,
       postedAt: row.postedAt,
       firstSeenAt: row.firstSeenAt,
       closed: await isJobPostingClosed(db, candidateId, jobId),

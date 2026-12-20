@@ -11,6 +11,7 @@ import {
   saveIngestedJob,
   setJobField,
 } from "./job-write.js";
+import { readCheckSources } from "./liveness-write.js";
 import { candidate, domainEvent, job, jobSource } from "./schema.js";
 import { createTestDb, sqlState } from "./test/pglite.js";
 
@@ -442,6 +443,58 @@ describe("reads", () => {
     expect(old).toMatchObject({ jobId, description: null, sources: [{ url: source.url }] });
     const [recent] = await readDedupeCandidates(db, candidateId);
     expect(recent?.description).toBe("Build payment APIs.");
+  });
+
+  // NS-592: the source the liveness pass would check (readJobsToCheck's own choice), never the job's
+  // own `ats` and link, which a page read or a merge leaves different from what the pass checks.
+  it("gives no source to check for a job read from its page, though its link is an ATS's", async () => {
+    const page = { ...source, method: "jsonld" as const, atsPostingId: null };
+    const { jobId } = await saveIngestedJob(db, {
+      candidateId,
+      fields,
+      source: page,
+      mergeInto: null,
+    });
+    const [row] = await listJobs(db, candidateId);
+    const detail = await readJobDetail(db, candidateId, jobId);
+    expect([row?.checkSource, detail?.checkSource]).toEqual([null, null]);
+  });
+
+  it("gives a job the first ATS source the pass would check, even one merged in later", async () => {
+    const careers = {
+      url: "https://globex.example.com/careers/backend",
+      method: "jsonld" as const,
+      ats: null,
+      atsPostingId: null,
+    };
+    const first = await saveIngestedJob(db, {
+      candidateId,
+      fields: { ...fields, ats: null },
+      source: careers,
+      mergeInto: null,
+    });
+    await saveIngestedJob(db, { candidateId, fields, source, mergeInto: first.jobId });
+    const [row] = await listJobs(db, candidateId);
+    const detail = await readJobDetail(db, candidateId, first.jobId);
+    const checked = { ats: "greenhouse", url: source.url };
+    expect([row?.checkSource, detail?.checkSource]).toEqual([checked, checked]);
+  });
+
+  it("reads only the candidate's own sources to check", async () => {
+    const [other] = await db
+      .insert(candidate)
+      .values({ displayName: "Other Candidate" })
+      .returning();
+    if (!other) throw new Error("no candidate");
+    const theirs = await saveIngestedJob(db, {
+      candidateId: CandidateId.parse(other.id),
+      fields,
+      source,
+      mergeInto: null,
+    });
+    const mine = await saveIngestedJob(db, { candidateId, fields, source, mergeInto: null });
+    expect([...(await readCheckSources(db, candidateId)).keys()]).toEqual([mine.jobId]);
+    expect(theirs.jobId).not.toBe(mine.jobId);
   });
 
   it("listJobs puts the newest posting first", async () => {
