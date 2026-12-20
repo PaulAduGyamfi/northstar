@@ -1,4 +1,4 @@
-import type { MasterResume, TailorJob } from "../types.js";
+import type { MasterAtom, MasterResume, TailorJob } from "../types.js";
 
 // A synthetic master resume (the same invented person as ../../test/sample.ts). Public repo:
 // never put a real resume here.
@@ -80,5 +80,16 @@ export function sampleJob(): TailorJob {
     title: "Senior Platform Engineer",
     requirements: ["Terraform", "Kubernetes", "Production Postgres experience"],
     niceToHaves: ["Python"],
+  };
+}
+
+// A synthetic atom from a LinkedIn or personal-site import (NS-567): it may back a skill only.
+export function evidenceAtom(id: string, how: string[]): MasterAtom {
+  return {
+    id,
+    roleId: null,
+    what: `Ran ${how.join(" and ")} in production`,
+    how,
+    sourceQuote: `Ran ${how.join(" and ")} in production for an example.com side project.`,
   };
 }

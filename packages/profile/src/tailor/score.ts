@@ -39,12 +39,18 @@ function namesTerm(text: string, term: string): boolean {
   return group !== null && namesSpellingOf(normalize(text), group);
 }
 
-// A requirement is covered when a term the profile knows (a master skill or an atom's `how`)
+// A requirement is covered when a term the profile knows (a master skill, an atom's `how`, or a
+// LinkedIn or site atom's `how`)
 // appears both in the requirement and in the rendered resume, in any of its spellings (a resume's
 // "Postgres" covers a requirement's "PostgreSQL"). Requirements, not single words, are counted
 // (spec, open questions).
 function keywordCoverage(master: MasterResume, job: TailorJob, rendered: string): KeywordCoverage {
-  const vocabulary = [...master.skills, ...master.atoms.flatMap((a) => a.how)];
+  const vocabulary = [
+    ...master.skills,
+    ...master.atoms.flatMap((a) => a.how),
+    // Skills added from LinkedIn or site evidence (NS-567) cover a requirement once rendered.
+    ...(master.skillEvidence ?? []).flatMap((a) => a.how),
+  ];
   const all = [...job.requirements, ...job.niceToHaves];
   const missing = all.filter(
     (r) => !vocabulary.some((t) => namesTerm(r, t) && namesTerm(rendered, t)),
