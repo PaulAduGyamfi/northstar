@@ -563,11 +563,11 @@ describe("launchGenericDriver", () => {
       visible: true,
     },
     {
-      name: "a send on Ashby with the setting on",
+      name: "a send on Ashby, whose form the guard's one POST doesn't cover",
       visibleCheck: true,
       verification: BOUND,
       host: "jobs.ashbyhq.com",
-      visible: true,
+      visible: false,
     },
     {
       name: "the setting off",
@@ -611,7 +611,27 @@ describe("launchGenericDriver", () => {
     "starts the browser with headless $headless on $host, everything else the same (NS-596)",
     async ({ host, headless }) => {
       const log: string[] = [];
-      const { launcher, options } = fakeGenericLauncher(log);
+      const { launcher: plain, options } = fakeGenericLauncher(log);
+      // The same fake, with a page that says which events were listened for.
+      const listened: string[] = [];
+      const launcher: GenericBrowserLauncher = {
+        launch: async (o) => {
+          const browser = await plain.launch(o);
+          return {
+            ...browser,
+            newContext: async (c) => {
+              const context = await browser.newContext(c);
+              return {
+                ...context,
+                newPage: async () =>
+                  Object.assign(await context.newPage(), {
+                    on: (event: string) => void listened.push(event),
+                  }),
+              };
+            },
+          };
+        },
+      };
       const driver = await launchGenericDriver(
         { host, checks: CHECKS, visibleCheck: true, verification: BOUND },
         launcher,
@@ -626,8 +646,20 @@ describe("launchGenericDriver", () => {
         },
         { acceptDownloads: false, serviceWorkers: "block" },
       ]);
+      // Only a window keeps the machine's own file picker from showing.
+      expect(listened).toEqual(headless ? [] : ["filechooser"]);
     },
   );
+
+  it("never falls back to headless when the window can't open: one launch, and the proxy closed", async () => {
+    const log: string[] = [];
+    const { launcher, options } = fakeGenericLauncher(log, "launch");
+    await expect(launchSession({ visible: true }, launcher, startProxyInto(log))).rejects.toThrow(
+      "no browser",
+    );
+    expect([log.filter((l) => l === "launch").length, log.at(-1)]).toEqual([1, "proxy.close"]);
+    expect((options[0] as { headless: boolean }).headless).toBe(false);
+  });
 });
 
 describe("webRtcHeld", () => {

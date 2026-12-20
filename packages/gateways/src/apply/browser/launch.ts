@@ -233,8 +233,9 @@ export type GenericBrowserOptions = {
   // always the checking proxy: no caller can hand the browser another one.
   proxyPorts?: Pick<CheckingProxyOptions, "lookup" | "connect">;
   // A real window instead of headless (NS-596, ADR-0098). Only `launchGenericDriver` sets it, for
-  // a send on a site whose check a person answers. The proxy, the arguments, the context and the
-  // WebRTC check are the same either way: nothing about the browser is hidden or changed.
+  // a send on hosted Lever. The proxy, the arguments, the context and the WebRTC check are the
+  // same either way: Northstar adds no flag, script or user agent of its own. A browser with a
+  // window reports itself as one, and still as automated.
   visible?: boolean;
   // Told when the browser was left running (it didn't close within BROWSER_CLOSE_MS, or its close
   // failed), with the error's class only (NS-346, #678): the worker makes it a "Needs your
@@ -627,15 +628,18 @@ export async function waitForAshbyAttachment(page: Page, timeout: number): Promi
 }
 
 // Whether this launch opens a real window (NS-596, ADR-0098): only when Paul's setting asks, the
-// launch is bound to one application (a send, never a page read) and the host is one whose check a
-// person answers (`LIVE_CHECKS`). Everything else stays headless.
+// launch is bound to one application (so never a page read) and the host is hosted Lever, where
+// the driver's guard lets one form POST out and no more, whoever presses. Ashby has a check a person
+// answers too, but its form is sent by the page's own requests, which that guard doesn't count:
+// it stays headless. `fill-only` binds an application too; it stays headless because the worker
+// never passes it `visibleCheck`. Everything else stays headless.
 export function visibleFor(
   options: Pick<GenericLaunchOptions, "visibleCheck" | "verification" | "host">,
 ): boolean {
   return (
     options.visibleCheck === true &&
     options.verification !== undefined &&
-    Object.hasOwn(LIVE_CHECKS, options.host)
+    options.host === LEVER_HOST
   );
 }
 
@@ -643,9 +647,10 @@ export async function launchGenericDriver(
   options: GenericLaunchOptions,
   launcher: GenericBrowserLauncher = chromium,
 ): Promise<GenericFormDriver> {
+  const visible = visibleFor(options);
   const session = await launchGenericBrowser(
     {
-      ...(visibleFor(options) && { visible: true }),
+      ...(visible && { visible: true }),
       ...(options.executablePath === undefined ? {} : { executablePath: options.executablePath }),
       ...(options.proxyPorts === undefined ? {} : { proxyPorts: options.proxyPorts }),
       ...(options.onLeftRunning === undefined ? {} : { onLeftRunning: options.onLeftRunning }),
@@ -654,6 +659,10 @@ export async function launchGenericDriver(
     launcher,
   );
   try {
+    // In a window a person's click could open the machine's own file picker (NS-596). A listener
+    // keeps it from showing; the driver uploads from memory and never needs it.
+    if (visible)
+      (session.page as unknown as Partial<Pick<Page, "on">>).on?.("filechooser", () => {});
     // A routed real Chromium still exposes the event API. Lightweight unit-test pages do not.
     // Launcher identity would silently omit attachment/submit evidence in browser regressions.
     const eventPage = session.page as unknown as Partial<Pick<Page, "on" | "off" | "waitForEvent">>;
@@ -667,6 +676,7 @@ export async function launchGenericDriver(
       host: options.host,
       checks: options.checks,
       ...(options.stepTimeoutMs === undefined ? {} : { stepTimeoutMs: options.stepTimeoutMs }),
+      ...(visible && { visible: true }),
       onClose: () => session.close(),
       accountPage: session.page,
       oraclePage: session.page as unknown as OraclePage,

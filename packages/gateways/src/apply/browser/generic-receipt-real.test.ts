@@ -1144,6 +1144,82 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     30_000,
   );
 
+  // NS-596: in a window a person can type into the form while the last checks run.
+  it.each([
+    { typed: "", pressed: 1 },
+    { typed: "x", pressed: 0 },
+  ])(
+    "reads the typed values once more right before the press in a visible window (typed '$typed')",
+    async (c) => {
+      const host = "jobs.lever.co";
+      const path = "/globex/00000000-0000-4000-8000-000000000015";
+      const apply = `https://${host}${path}/apply`;
+      const lever = `<!doctype html><html><body><form id="application" method="post">
+      <label for="first">First name</label><input id="first" name="first" required>
+      <button type="button" id="btn-submit">Submit application</button>
+      <button type="submit" id="hidden" class="h-captcha" style="display:none" data-sitekey="x">Send</button>
+      </form><iframe src="https://newassets.hcaptcha.com/captcha" style="display:none"></iframe>
+      <script>
+      document.getElementById("btn-submit").onclick = () => document.getElementById("hidden").click();
+      </script></body></html>`;
+      const context = await browser.newContext();
+      let posts = 0;
+      try {
+        await context.route("**/*", (route) => {
+          const request = route.request();
+          if (request.url() !== apply) return route.abort();
+          const post = request.method() === "POST";
+          if (post) posts++;
+          const body = post
+            ? `<script>history.replaceState({}, "", "${path}/thanks")</script><h3>Application submitted!</h3>`
+            : lever;
+          return route.fulfill({ contentType: "text/html", body });
+        });
+        const page = await context.newPage();
+        const driver = createGenericDriver({
+          page: page as unknown as DriverPage,
+          context: context as unknown as GuardContext,
+          host,
+          checks: {
+            isPublicAddress: () => true,
+            resolvesPublic: async () => true,
+            prohibited: () => false,
+          },
+          stepTimeoutMs: 8000,
+          visible: true,
+          onClose: async () => {},
+        });
+        expect((await driver.open(apply)).kind).toBe("form");
+        const lines: string[] = [];
+        const log = vi.spyOn(console, "log").mockImplementation((line) => {
+          lines.push(String(line));
+        });
+        const after = await driver
+          // The gate's last step stands in for the person: a key lands in the focused field.
+          .fillAndSubmit(submitted, [], async () => {
+            if (c.typed) await page.locator("#first").pressSequentially(c.typed);
+          })
+          .catch((error: unknown) => error)
+          .finally(() => log.mockRestore());
+        expect(posts).toBe(c.pressed);
+        if (c.pressed === 1) return;
+        expect(after).toBeInstanceOf(Error);
+        expect(lines.map((line) => JSON.parse(line))).toEqual([
+          {
+            msg: "Generic pre-click stop",
+            hostKind: "generic",
+            stage: "readback_before_press",
+            detail: "text",
+            errorClass: "DriverError",
+          },
+        ]);
+      } finally {
+        await context.close();
+      }
+    },
+    30_000,
+  );
+
   it("doesn't count a required box that Lever's script clears at the click", async () => {
     const context = await browser.newContext();
     try {

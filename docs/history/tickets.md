@@ -715,8 +715,9 @@ to the validator or lines, no schema, no ADR.
 
 Two live Lever sends were refused with status 400 after a person passed the puzzle through the
 app's relay in a headless browser. Paul chose (2026-12-20) to try a real window: with
-`WORKER_VISIBLE_CHECK_BROWSER=on`, a send on a `LIVE_CHECKS` host (hosted Lever, Ashby) starts
-the same Chromium with a window (`visibleFor`, `launchGenericDriver`), and Paul answers the check
-there. The proxy, arguments, context, WebRTC check and guard are unchanged; page reads, fill-only
-and every other site stay headless. ADR-0098 is Proposed. If sends are still refused the fallback
+`WORKER_VISIBLE_CHECK_BROWSER=on`, a send on hosted Lever starts the same Chromium with a window
+(`visibleFor`, `launchGenericDriver`), and Paul answers the check there. The proxy, arguments,
+context, WebRTC check and guard are unchanged; in a window the typed values are read back once
+more right before the press and the file picker never shows. Page reads, fill-only, Ashby and
+every other site stay headless. ADR-0098 is Proposed. If sends are still refused the fallback
 is the extension filling in Paul's own browser.
