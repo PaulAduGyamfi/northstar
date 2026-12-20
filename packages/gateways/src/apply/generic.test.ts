@@ -6,6 +6,8 @@ import {
   genericPackageSha256,
   ORACLE_EMAIL_LOCATOR,
   oracleEmailPage,
+  SITE_ANSWERS,
+  type SiteAnswer,
 } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import {
@@ -555,6 +557,41 @@ describe("submitApplication with a general filler package", () => {
       });
       return { world, result, p };
     };
+
+    // NS-562 (ADR-0094): the site's answer is kept for the page and decides nothing.
+    const answered = async (after: () => Promise<GenericPageState>, answer: SiteAnswer | null) => {
+      const world = fakeWorld({
+        genericOpen: ashbyForm,
+        genericSubmit: after,
+        genericSiteAnswer: async () => answer,
+      });
+      const p = ashbyPkg();
+      const result = await submitApplication(world.ports, {
+        candidateId,
+        decisionId: world.approveGeneric(p),
+        package: p,
+      });
+      return {
+        outcome: [reasonOf(result), world.status(), world.proofs.length, world.driverCalls.submit],
+        recorded: world.siteAnswers,
+      };
+    };
+
+    it.each([...SITE_ANSWERS, null])(
+      "hands off a page without Ashby's receipt the same way when the site answered %s",
+      async (answer) => {
+        const { outcome, recorded } = await answered(shownAfter({ formGone: false }), answer);
+        expect([outcome, recorded]).toEqual([["no_confirmation", "needs_human", 0, 1], [answer]]);
+      },
+    );
+
+    it.each(["ashby_refused", "ashby_error", "ashby_no_answer_seen"] as const)(
+      "still records Ashby's own receipt as sent when the site answered %s",
+      async (answer) => {
+        const { outcome } = await answered(shownAfter(), answer);
+        expect(outcome).toEqual([null, "submitted", 1, 1]);
+      },
+    );
 
     it("keeps an expired Ashby challenge in the handoff queue without a screenshot", async () => {
       const { world } = await run(async () => ({ kind: "challenge", challenge: "captcha" }));

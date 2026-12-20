@@ -1,5 +1,5 @@
 import { createSocket } from "node:dgram";
-import type { NetworkSignal } from "@northstar/domain";
+import type { NetworkSignal, SiteAnswer } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import {
   chromium,
@@ -27,6 +27,7 @@ import {
   isHcaptchaService,
   LEVER_HOST,
 } from "./generic-browser.js";
+import { ashbySiteAnswer } from "./site-answer.js";
 
 // Starts one browser for one submission (NS-142, ADR-0028): headless Chromium through
 // playwright-core, which downloads no browser of its own, so the worker gives it the installed
@@ -445,7 +446,8 @@ export function observeAshbyPosts(page: Pick<Page, "on" | "off">) {
   page.on("response", onResponse);
   page.on("requestfailed", onFailure);
   return {
-    async finish() {
+    // Ends the watch and answers Ashby's answer as one fixed code (NS-562), for the page.
+    async finish(): Promise<SiteAnswer> {
       page.off("request", onRequest);
       page.off("response", onResponse);
       page.off("requestfailed", onFailure);
@@ -484,6 +486,11 @@ export function observeAshbyPosts(page: Pick<Page, "on" | "off">) {
           operations: Object.fromEntries(operations),
         }),
       );
+      return ashbySiteAnswer({
+        submitRequests,
+        answered: submitStatuses.size > 0,
+        results: [...results],
+      });
     },
   };
 }

@@ -62,7 +62,8 @@ it("records only correlated Ashby POST counts, failures and status codes", async
     page.emit("response", { request: () => post, status: () => 422 });
     page.emit("response", { request: () => unrelated, status: () => 200 });
     page.emit("requestfailed", failed);
-    await finish();
+    // NS-562: no application request went out, as one fixed code for the page.
+    expect(await finish()).toBe("ashby_no_application_seen");
     expect(log).toHaveBeenCalledExactlyOnceWith(
       JSON.stringify({
         msg: "Ashby post-click network",
@@ -187,7 +188,8 @@ it("reports a hosted submission error hidden inside HTTP 200 without logging its
       }),
       body: async () => body,
     });
-    await finish();
+    // NS-562: Ashby's error as one fixed code, never its text.
+    expect(await finish()).toBe("ashby_error");
     expect(log).toHaveBeenCalledExactlyOnceWith(
       JSON.stringify({
         msg: "Ashby post-click network",
@@ -234,7 +236,8 @@ it("classifies a compressed chunked Ashby submission response without logging it
       }),
       body: async () => body,
     });
-    await finish();
+    // NS-562: a reported success is a code for the page, never proof.
+    expect(await finish()).toBe("ashby_success_reported");
     expect(log).toHaveBeenCalledExactlyOnceWith(
       JSON.stringify({
         msg: "Ashby post-click network",
