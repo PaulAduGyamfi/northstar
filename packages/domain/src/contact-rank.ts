@@ -1,7 +1,8 @@
 // Which people Paul knows are most worth asking for a referral (NS-588, OUT-003): a fixed,
 // reviewed keyword list over the title he imported, matched on whole words, case-insensitive.
-// Plain code, no model. packages/db builds its ORDER BY from the same list (`contactRoleSql`),
-// and a parity test there holds the two equal.
+// Plain code, no model. packages/db builds its ORDER BY from the same list (`contactRoleSql`), and
+// a parity test there holds the two to the same tiers for plain ASCII titles. Next to an accented
+// letter the two word-boundary rules can differ; that only changes an order, never what is shown.
 
 export type ContactRoleTier = { weight: number; words: readonly string[] };
 
@@ -13,6 +14,7 @@ export const CONTACT_ROLE_TIERS: readonly ContactRoleTier[] = [
     words: [
       "recruiter",
       "recruiting",
+      "recruitment",
       "talent acquisition",
       "talent partner",
       "sourcer",
@@ -21,9 +23,15 @@ export const CONTACT_ROLE_TIERS: readonly ContactRoleTier[] = [
       "head of",
       "director",
       "vp",
+      "svp",
+      "evp",
       "vice president",
+      "chief",
+      "ceo",
       "cto",
+      "coo",
       "founder",
+      "cofounder",
     ],
   },
   { weight: 2, words: ["manager", "lead", "principal", "staff"] },

@@ -13,8 +13,13 @@ describe("contactRoleWeight", () => {
         "Director of Product",
         "VP Engineering",
         "Co-Founder & CTO",
+        "SVP, Engineering",
+        "Chief Technology Officer",
+        "CEO",
+        "Recruitment Consultant",
+        "Cofounder",
       ].map(contactRoleWeight),
-    ).toEqual([3, 3, 3, 3, 3, 3, 3, 3]);
+    ).toEqual([3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]);
   });
 
   it("ranks managers, leads, principals and staff next", () => {

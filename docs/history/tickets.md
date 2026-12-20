@@ -581,6 +581,17 @@ Slice 2:
 Nothing is stored or sent. A GitHub pull request for the README is left out: it needs the Gate
 and its own ADR.
 
+## NS-588 the strongest people to ask come first (OUT-003)
+
+One PR. `readPeopleAtJob` and `readPeopleAtCompanies` (packages/db, read-only) used to give the
+alphabetically first people, which could hide a recruiter or hiring manager. They now order by
+hiring influence from the title, then how recently Paul connected (undated last), then name.
+Influence comes from `CONTACT_ROLE_TIERS` (packages/domain), a fixed, reviewed keyword list on
+whole words with no model: recruiting, hiring and leadership titles, then managers, leads,
+principal and staff, then senior. The database's `CASE` is built from the same list, each tier one
+bound parameter, and a parity test holds the two together. Only the order changed: the matches,
+limit and total are the same, and nothing is stored, looked up or sent.
+
 ## NS-570 warm paths in the queue (OUT-003)
 
 One PR. The API's `GET /network/queue` (session, read-only, `networkReads(...).atQueue`) counts

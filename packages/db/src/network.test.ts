@@ -384,6 +384,11 @@ describe("ranking the people Paul knows (NS-588)", () => {
       "Principal Engineer",
       "Sr. Developer",
       "Engineer",
+      "Co-Founder & CTO",
+      "RECRUITER",
+      "Lead, Platform",
+      "SVP, Engineering",
+      "Staffing Lead",
     ];
     await importLinkedin(
       titles.map((title, i) =>
@@ -398,6 +403,8 @@ describe("ranking the people Paul knows (NS-588)", () => {
     });
     const weights = found.people.map((p) => contactRoleWeight(p.title));
     expect(weights).toEqual([...weights].sort((a, b) => b - a));
-    expect(weights).toEqual([3, 3, 2, 2, 1, 0, 0, 0]);
+    expect(weights).toEqual([3, 3, 3, 3, 3, 2, 2, 2, 2, 1, 0, 0, 0]);
+    // Each person's tier in the database's order is the plain-code tier of their own title.
+    expect(found.people.length).toBe(titles.length);
   });
 });

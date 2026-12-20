@@ -1103,7 +1103,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   company, title or domain, and nothing about these people goes in a span or log.
   Since NS-588 `readPeopleAtJob` and `readPeopleAtCompanies` order the strongest people to ask
   first (`byUsefulness`): hiring influence by title (`contactRoleSql`, built from the domain's
-  `CONTACT_ROLE_TIERS`, each tier one bound whole-word regex; a parity test holds it to
+  `CONTACT_ROLE_TIERS`, each tier one bound whole-word regex; a parity test holds it, for plain
+  ASCII titles, to
   `contactRoleWeight`), then `connected_on` newest first (undated last), then name. Ordering only:
   the matches, limit and total are unchanged, and no model or lookup outside the database ranks.
 - Outreach (NS-538, ADR-0085, migration 0193) is `outreach_target` (a person Paul picked to write
