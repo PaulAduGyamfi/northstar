@@ -270,7 +270,7 @@ export async function tailorForJob(
     };
   }
   const score = selected
-    ? preSendScore({ master, job, rendered: selected.expected, reparsed: selected.text })
+    ? preSendScore({ master, job, resume, rendered: selected.expected, reparsed: selected.text })
     : await preSendScoreFromPdf({ master, job, resume, pdf: pdf.bytes });
   // A page that would reach an employer broken (NS-424): never stored either, so no package, by
   // Paul or a rule, can send it. He can change its lines in "Change what goes on it" (NS-413).
@@ -393,7 +393,7 @@ async function saveOriginal(
   }
   // The digest proves the fresh parse recovered the exact import text, including
   // any sections outside the structured view. Score the whole document.
-  const score = preSendScore({ master, job, rendered: text, reparsed: text });
+  const score = preSendScore({ master, job, resume, rendered: text, reparsed: text });
   const broken = renderFailures({ bytes, pages: 0, lost: 0 }, score);
   if (broken.length) return invalid(broken);
   const pages = format === "pdf" ? ((await pdfPageCount(bytes)) ?? 0) : 0;

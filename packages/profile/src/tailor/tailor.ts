@@ -1,6 +1,6 @@
 import { ordered } from "../independent-work.js";
 import { normalize } from "../validate.js";
-import { atomTerms, mentions } from "./terms.js";
+import { atomTerms, jobTerms, mentions } from "./terms.js";
 import type {
   Line,
   MasterAtom,
@@ -54,7 +54,9 @@ export function tailorResume(
 ): TailoredResume {
   const maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
   const reqs = requirementsOf(job);
-  const terms = new Map(master.atoms.map((a) => [a.id, atomTerms(a, master.skills)]));
+  // The job's own technology words (NS-589): an atom whose text names one ranks for it.
+  const jobWords = jobTerms(reqs.map((r) => r.text));
+  const terms = new Map(master.atoms.map((a) => [a.id, atomTerms(a, master.skills, jobWords)]));
   const relevance = new Map(
     master.atoms.map((a) => {
       const own = terms.get(a.id) ?? [];

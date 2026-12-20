@@ -6,20 +6,38 @@ import type { MasterAtom } from "./types.js";
 // package can't import (sources doesn't depend on profile, nor profile on sources).
 const NAME_CHAR = "A-Za-z0-9+#";
 
-// True when `text` names `term` as a whole name, ignoring case and typography.
-export function mentions(text: string, term: string): boolean {
+// True when `text` names `term` as a whole name, ignoring case (unless `exactCase`) and
+// typography.
+export function mentions(text: string, term: string, exactCase = false): boolean {
   const t = normalize(term);
   if (t === "") return false;
   const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![${NAME_CHAR}])${escaped}(?![${NAME_CHAR}])`, "i").test(normalize(text));
+  const flags = exactCase ? "" : "i";
+  return new RegExp(`(?<![${NAME_CHAR}])${escaped}(?![${NAME_CHAR}])`, flags).test(normalize(text));
+}
+
+// True when the atom stands for a word taken from a job posting (NS-589): one of its `how` items,
+// or a whole name in its own text with the job's capitals. Case matters here, unlike for Paul's
+// own skills: a job's "Swift" or "Go" must not match "a swift fix" or "the go-live".
+export function atomNamesJobWord(atom: MasterAtom, word: string): boolean {
+  return (
+    atom.how.some((h) => h.toLowerCase() === word.toLowerCase()) ||
+    mentions(`${atom.what}\n${atom.sourceQuote}`, word, true)
+  );
 }
 
 // The terms an atom stands for: its `how` items, plus every master skill its own text names
-// ("Built the billing service in Go" stands for Go when Go is a listed skill). Distinct, ignoring
-// case, `how` first.
-export function atomTerms(atom: MasterAtom, skills: string[]): string[] {
+// ("Built the billing service in Go" stands for Go when Go is a listed skill), plus (NS-589)
+// every job term its own text names ("Built the Kafka consumer" stands for a job's Kafka even
+// when Kafka is in neither its `how` nor the skills). Never the job's word alone:
+// `atomNamesJobWord` requires the atom's own text, in the job's capitals. Distinct, ignoring case, `how` first.
+export function atomTerms(atom: MasterAtom, skills: string[], jobWords: string[] = []): string[] {
   const own = `${atom.what}\n${atom.sourceQuote}`;
-  const all = [...atom.how, ...skills.filter((s) => mentions(own, s))];
+  const all = [
+    ...atom.how,
+    ...skills.filter((s) => mentions(own, s)),
+    ...jobWords.filter((w) => atomNamesJobWord(atom, w)),
+  ];
   const seen = new Set<string>();
   return all.filter((t) => {
     const key = t.toLowerCase();

@@ -29,12 +29,12 @@ validator already lets it stand.
 - Unchanged: `tailorSkills` (no new skill), `validate.ts`, lines, the send path. No schema, no ADR.
 
 ## Acceptance criteria
-- [ ] An atom whose text names a job term (not in its `how` or the skills) ranks for that
+- [x] An atom whose text names a job term (not in its `how` or the skills) ranks for that
   requirement and survives a one-page trim.
-- [ ] That requirement counts as covered in the pre-send score when the atom is on the page.
-- [ ] A requirement term no atom names still reads missing, and so does one only a dropped
+- [x] That requirement counts as covered in the pre-send score when the atom is on the page.
+- [x] A requirement term no atom names still reads missing, and so does one only a dropped
   atom names.
-- [ ] No new skill is added from atom text.
+- [x] No new skill is added from atom text.
 - [ ] Reviewer and security-reviewer on the PR.
 
 ## Out of scope

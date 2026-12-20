@@ -78,6 +78,7 @@ export async function preSendScoreFromPdf(input: {
   const scored = preSendScore({
     master: input.master,
     job: input.job,
+    resume: input.resume,
     rendered: renderResumeText(input.resume, { ...input.master, contact: null }),
     reparsed,
   });

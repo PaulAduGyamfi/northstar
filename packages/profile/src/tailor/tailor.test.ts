@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tailorResume } from "./tailor.js";
-import { evidenceAtom, sampleJob, sampleMaster } from "./test/master.js";
+import { evidenceAtom, redisMaster, sampleJob, sampleMaster } from "./test/master.js";
 
 const ids = (r: ReturnType<typeof tailorResume>) =>
   r.sections.map((s) => [s.roleId, s.lines.map((l) => l.atomIds.join("+"))]);
@@ -168,6 +168,50 @@ describe("tailorResume", () => {
     const resume = tailorResume(master, sampleJob());
     const lineIds = resume.sections.flatMap((s) => s.lines.flatMap((l) => l.atomIds));
     expect(lineIds.includes("ev-1")).toBe(false);
+  });
+
+  it("ranks a line for a requirement its own text names when its tools list doesn't", () => {
+    const job = { title: null, requirements: ["Redis"], niceToHaves: [] };
+    expect(ids(tailorResume(redisMaster(), job))[0]).toEqual([
+      "role-1",
+      ["atom-2", "atom-1", "atom-3"],
+    ]);
+  });
+
+  it("keeps a line its own text makes relevant when the page is trimmed", () => {
+    const job = { title: null, requirements: ["Redis"], niceToHaves: [] };
+    // Two lines: each role keeps its best one, so role-1's must be the Redis line.
+    const resume = tailorResume(redisMaster(), job, { maxLines: 2 });
+    expect(ids(resume)).toEqual([
+      ["role-1", ["atom-2"]],
+      ["role-2", ["atom-4"]],
+      [null, []],
+    ]);
+  });
+
+  it("doesn't rank a line for a job word its text uses only as an ordinary lower-case word", () => {
+    // "Swift" is a job word only (not a skill, not in any `how`); "swift" in the line is English.
+    const master = sampleMaster();
+    const atoms = master.atoms.map((a) =>
+      a.id === "atom-3" ? { ...a, sourceQuote: "• Wrote a swift on-call runbook." } : a,
+    );
+    const job = { title: null, requirements: ["Experience with Swift"], niceToHaves: [] };
+    expect(ids(tailorResume({ ...master, atoms }, job))[0]).toEqual([
+      "role-1",
+      ["atom-1", "atom-2", "atom-3"],
+    ]);
+  });
+
+  it("adds no skill for a term only a line's text names", () => {
+    const job = { title: null, requirements: ["Redis"], niceToHaves: [] };
+    expect(tailorResume(redisMaster(), job).skills.some((s) => s.name === "Redis")).toBe(false);
+  });
+
+  it("still notes a requirement no line's text names as not claimed", () => {
+    const job = { title: null, requirements: ["Redis", "Cassandra"], niceToHaves: [] };
+    expect(tailorResume(redisMaster(), job).notClaimed).toEqual([
+      "not claimed: Cassandra (no evidence)",
+    ]);
   });
 
   it("writes no summary line", () => {

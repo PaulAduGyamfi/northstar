@@ -659,3 +659,13 @@ job asks for it and no resume atom proves it, citing the evidence atoms, `added:
 can still toggle it off. `validateTailoredResume` looks evidence atoms up for skills only: a
 line citing one fails as an unknown atom, and a skill citing evidence that doesn't name it fails.
 Resume lines, the audit's master and locked facts are unchanged. No schema change.
+
+## NS-589 atom-text terms count in tailoring and the pre-send score (TLR-001, TLR-004)
+
+A bullet that names a job's technology in its own text ("Built the Kafka consumer") now ranks for
+that requirement even when the term is in neither the atom's `how` nor the skills line:
+`atomTerms` also returns each `jobTerms` word the atom's own text names (`atomNames`), so the line
+survives a one-page trim and the requirement isn't noted as not claimed. `preSendScore` takes the
+resume, and such a term covers a requirement only when an atom the page's lines cite names it;
+a dropped line, or the job's word elsewhere in the render, proves nothing. No new skill, no change
+to the validator or lines, no schema, no ADR.
