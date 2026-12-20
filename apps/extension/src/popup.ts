@@ -21,6 +21,7 @@ import {
   readJobCards,
   SAVING_WORDS,
 } from "./cards.js";
+import { courseTarget, readModules } from "./course-progress.js";
 import { currentPage } from "./current-page.js";
 import { githubProjectRequest, githubProjectResult } from "./github-project.js";
 import { extensionKeys, readSettings as readSavedSettings } from "./key-store.js";
@@ -386,8 +387,59 @@ listButton.addEventListener("click", () => {
     });
 });
 
+const courseButton = document.getElementById("sync-course") as HTMLButtonElement;
+const courseStatus = document.getElementById("course-status") as HTMLParagraphElement;
+courseButton.addEventListener("click", async () => {
+  courseButton.disabled = true;
+  courseStatus.textContent = "Reading completed lessons…";
+  try {
+    const checked = await readSettings();
+    if (!checked.ok) {
+      courseStatus.textContent = checked.message;
+      return;
+    }
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const target = courseTarget(tab?.url);
+    if (!target || tab?.id === undefined) throw Error();
+    const [read] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, frameIds: [0] },
+      func: readModules,
+      args: [target],
+    });
+    const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (current?.id !== tab.id || current.url !== tab.url) throw Error();
+    if (!read?.result) {
+      courseStatus.textContent =
+        "Open a course outline with completed lessons and try again. For a long course, add it in Grow.";
+      return;
+    }
+    const { apiOrigin, token } = checked.settings;
+    const response = await fetch(apiOrigin + "/growth/course-sync", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + token },
+      body: JSON.stringify(read.result),
+      credentials: "omit",
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) throw Error();
+    const result = await response.json();
+    courseStatus.textContent =
+      result.changed === true ? "Saved. Review the skills in Grow." : "Already up to date.";
+  } catch {
+    courseStatus.textContent = "Could not sync. Check Northstar and keep this course open.";
+  } finally {
+    courseButton.disabled = false;
+  }
+});
+
 // Self-contained DOM reader injected on manual "Sync Udemy course" click.
 function readUdemyPage(): UdemySnapshot | null {
+  if (
+    document.visibilityState !== "visible" ||
+    !["https://www.udemy.com", "https://udemy.com"].includes(location.origin)
+  )
+    return null;
   const pathMatch = /^\/course\/([a-z0-9][a-z0-9-]{0,140})(?:\/|$)/i.exec(location.pathname);
   const slug = pathMatch?.[1]?.toLowerCase();
   if (!slug) return null;
@@ -485,7 +537,7 @@ function readUdemyPage(): UdemySnapshot | null {
       const completed = Boolean(
         checkbox?.checked ||
           toggle?.getAttribute("aria-checked") === "true" ||
-          /completed/i.test(toggle?.getAttribute("aria-label") ?? ""),
+          /^completed$/i.test(toggle?.getAttribute("aria-label") ?? ""),
       );
       lectures.push({ title: itemTitle, completed });
     }
@@ -529,7 +581,7 @@ function readUdemyPage(): UdemySnapshot | null {
 
   return {
     courseSlug: slug,
-    courseUrl: location.href.slice(0, 500),
+    courseUrl: "https://www.udemy.com/course/" + slug + "/",
     title,
     completedLectures,
     totalLectures,
@@ -567,6 +619,11 @@ async function syncUdemy(): Promise<void> {
   if (!snapshot) {
     udemyStatus.textContent =
       "Couldn't read course progress yet. Open Course content and try again.";
+    return;
+  }
+  const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (current?.id !== tab.id || current.url !== tab.url) {
+    udemyStatus.textContent = "Keep this course open and try again.";
     return;
   }
   const { url, init } = udemySyncRequest(checked.settings, snapshot);
@@ -837,7 +894,7 @@ async function showPage() {
   }
   symbol?.setAttribute(
     "d",
-    page.kind === "udemy"
+    page.kind === "udemy" || page.kind === "course"
       ? "M2 8l10-5 10 5-10 5zM6 10v7q6 5 12 0v-7M22 8v9"
       : page.kind === "project"
         ? "M12 2q1 9 10 10-9 1-10 10Q11 13 2 12 11 11 12 2Z"

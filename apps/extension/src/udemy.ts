@@ -36,7 +36,8 @@ export function udemySlugFromUrl(rawUrl: string | undefined): string | null {
   if (!rawUrl) return null;
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "https:") return null;
+    if (parsed.protocol !== "https:" || parsed.port || parsed.username || parsed.password)
+      return null;
     if (parsed.hostname !== "www.udemy.com" && parsed.hostname !== "udemy.com") return null;
     const match = COURSE_PATH_RE.exec(parsed.pathname);
     return match?.[1] ? match[1].toLowerCase() : null;
@@ -173,7 +174,7 @@ export function readUdemyCourseFromDom(doc: Document, pageUrl: string): UdemySna
       const completed = Boolean(
         checkbox?.checked ||
           toggle?.getAttribute("aria-checked") === "true" ||
-          /completed/i.test(toggle?.getAttribute("aria-label") ?? ""),
+          /^completed$/i.test(toggle?.getAttribute("aria-label") ?? ""),
       );
       lectures.push({ title: itemTitle, completed });
     }
@@ -251,6 +252,8 @@ export function udemySyncRequest(
     url: `${settings.apiOrigin}/growth/udemy-sync`,
     init: {
       method: "POST",
+      redirect: "error",
+      credentials: "omit",
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${settings.token}`,

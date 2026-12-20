@@ -353,15 +353,26 @@ CI also runs repository scans, boundary and parity tests, replay evaluations and
 | [AGENTS.md](AGENTS.md) | Coding-agent rules, repo layout and the main commands |
 | [docs/history/](docs/history/) | What each ticket built, by area, and the full command table |
 
+### Cross-industry evidence
+
+[ADR-0096](docs/adr/0096-unified-growth-evidence.md) describes the shared evidence format. A source proposes skills. You choose which ones count. The format is independent of locked résumé facts and permission to send applications.
+
+Migration 0199 keeps course, credential and project reviews in one local history per candidate.
+A changed item needs review again. Importing an unchanged file preserves earlier decisions.
+
+In **Grow** or **Career DNA**, open **Courses and credentials** or **Learning and applied skills**.
+Add a course or capstone, select a course from a PDF, check a public badge, or import one
+LinkedIn export file (Courses.csv, Certifications.csv, Projects.csv or Publications.csv).
+Review the checked skills and confirm the ones you want. You can remove an item later.
+Local history retains prior decisions. Optional AI suggestions use only the topic you enter.
+
+A badge needs public JSON. Verification at import requires a matching recipient from
+an optional check against your connected Gmail account. If a badge is revoked, remove
+it here. A public link alone counts as learning. Job gaps show related skills separately
+from work experience. These entries never authorize an application.
+
 ---
 
 <div align="center">
   <sub>Built with care under the <a href="LICENSE">Apache-2.0 License</a>. Public repository — all screenshots and fixtures use 100% synthetic data.</sub>
 </div>
-
-### Cross-industry evidence
-
-[ADR-0095](docs/adr/0095-unified-growth-evidence.md) describes the shared evidence format. A source proposes skills. You choose which ones count. The format is independent of locked résumé facts and permission to send applications.
-
-Migration 0199 keeps course, credential and project reviews in one local history per candidate.
-A changed item needs review again. Importing an unchanged file preserves earlier decisions.
