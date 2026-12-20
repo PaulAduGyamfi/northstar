@@ -1,7 +1,7 @@
 # NS-540: Public Career DNA preview from an uploaded resume, off by default
 
-Status: ADR-0086 accepted by Paul (2026-12-18); parts 0, 1a, 1b, 2a (#1451) and 2b-i (#1460)
-merged; part 2b-ii in progress
+Status: ADR-0086 accepted by Paul (2026-12-18); parts 0 to 2b-ii merged (#1365 to #1482);
+part 3 in progress
 Requirements: DNA-010, NFR-SEC-004, NFR-SEC-005
 Rules that apply: ADR-0086 (Accepted), ADR-0081, ADR-0044, ADR-0076, ADR-0065, `.claude/rules/api.md`,
 `.claude/rules/web.md`
@@ -95,6 +95,16 @@ without amending ADR-0081. So this ticket starts with that record.
   the route's spend today reaches the cap.
 - [x] The endpoint is registered only while `PUBLIC_CAREER_DNA` is on, with one parser for the
   process and an exact copy of each upload's bytes; the new breaker has a plain name on Health.
+
+## Acceptance criteria (part 3)
+- [x] `/try/career-dna` is outside AppShell and reads no session; `NO_NAV` names it.
+- [x] It says, before the upload, that the text goes to Claude once, that nothing is kept, that
+  the report is words only, and that the resume should be the visitor's own; the box must be
+  ticked.
+- [x] The file is checked in the browser (PDF or Word, 2 MB), sent once, and the answer parsed
+  strictly; every refusal reads in plain words, never a code; nothing goes to browser storage.
+- [x] "Save it to a Northstar profile" links to the landing site's waitlist only when
+  `NORTHSTAR_WAITLIST_URL` is an https origin.
 
 ## Out of scope
 Accounts for other people (Q-02), a public origin (Q-10), a market-gap job store, GitHub by
