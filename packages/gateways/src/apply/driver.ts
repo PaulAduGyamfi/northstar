@@ -36,7 +36,17 @@ export type PageState =
   | { kind: "challenge"; challenge: Challenge }
   // Any other page, captured as proof material. `visibleText` is what the browser showed
   // (`innerText`, NS-395): the confirmation markers read it, never the HTML.
-  | { kind: "page"; url: string; html: string; visibleText: string; screenshotPng: Uint8Array };
+  | {
+      kind: "page";
+      url: string;
+      html: string;
+      visibleText: string;
+      screenshotPng: Uint8Array;
+      // After a press only (NS-596): the words the browser showed right before the click, and
+      // whether the application form and its submit button are gone now. Greenhouse's strict
+      // confirmation needs both; a page with no reading around a click is never one.
+      shown?: { wordsBefore: string; formGone: boolean };
+    };
 
 export type Fill = { field: string; value: string | readonly string[]; selectionId?: string };
 export type Upload = { field: string; fileName: string; bytes: Uint8Array };

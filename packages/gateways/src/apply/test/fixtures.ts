@@ -76,11 +76,21 @@ export const POSTING_IDS: Record<ApplyAts, string> = {
   smartrecruiters: "7440001234567",
 };
 
-export const CONFIRMATIONS: Record<ApplyAts, { url: string; html: string; visibleText: string }> = {
+export const CONFIRMATIONS: Record<
+  ApplyAts,
+  {
+    url: string;
+    html: string;
+    visibleText: string;
+    // The reading around the press (NS-596): Greenhouse's strict confirmation needs it.
+    shown?: { wordsBefore: string; formGone: boolean };
+  }
+> = {
   greenhouse: {
     url: "https://boards.greenhouse.io/examplecorp/jobs/4001/confirmation",
     html: "<html><body><div id='application_confirmation'><h1>Thank you for applying.</h1></div></body></html>",
     visibleText: "Thank you for applying.",
+    shown: { wordsBefore: "Apply for this job. Submit application.", formGone: true },
   },
   lever: {
     url: "https://jobs.lever.co/examplecorp/0a0a0a0a-0000-4000-8000-000000000002/thanks",

@@ -534,6 +534,20 @@ NS-572: every `needs_human` ending, the gateways' and the stale sweep's alike, g
 off holds the next approved send back at `admit()` (`profileRuleSwitches`, NS-552). Never record a
 needs_human ending another way, or the breaker never sees it.
 
+NS-596 (ADR-0099, Proposed): a Greenhouse send's one `dom` signal is `isGreenhouseConfirmation`
+(`greenhouse-confirmation.ts`), as strict as Ashby's. It holds only when all of these are true:
+- both addresses are https on the adapter's own hosts, with no port or credentials;
+- the page after is the approved posting's own confirmation (`/<board>/jobs/<id>/confirmation`, or
+  the embed's own confirmation address for a board Greenhouse embeds);
+- the form and every submit control are gone (`shown.formGone`);
+- the words appear in `innerText` after the click and not in the words read right before it
+  (`shown.wordsBefore`).
+
+The deterministic driver records that reading for every press. Its path and words are still
+hand-written (#794 item 8): correct them only from Paul's recording of a real page, never by
+loosening a rule. Greenhouse's switch stays Paul's to turn on, after that recording and his
+acceptance of ADR-0099.
+
 NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a visible invalid
 control. The gateway records `validation_failed` or `unconfirmed`, retaining `no_confirmation`
 and the press ledger. These diagnostics never authorize a second click or prove rejection.

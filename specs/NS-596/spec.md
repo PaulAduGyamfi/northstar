@@ -1,6 +1,6 @@
 # NS-596: A strict Greenhouse confirmation marker, ready for Paul's go-live
 
-Status: draft (plan in the chat, waiting for Paul)
+Status: approved by Paul (2026-12-20)
 Requirements: APPLY-* auto-submit safety, RES-* fail small, SRC-012 freshness (volume)
 Rules that apply: ADR-0002, ADR-0003, ADR-0004, ADR-0078, ADR-0088 (NS-549 verdict), ADR-0090,
 ADR-0093 (item 6: Greenhouse last), ADR-0095, ADR-0097, `.claude/rules/gateways.md` (markers:
@@ -38,7 +38,7 @@ wrong. Paul wants it ready to switch on once he has seen a real confirmation pag
    `ashby-confirmation.ts`. `isGreenhouseConfirmation(applyUrl, after)` is true only when all of
    these hold:
    - Both URLs parse, are https, have no port or credentials, and sit on one of the adapter's two
-     hosts. The page after must be on the same host as the approved page.
+     hosts (either one: Greenhouse moves boards between them).
    - The page after is the approved posting's own confirmation: the same `/<board>/jobs/<id>` with
      `/confirmation` added. That path shape is hand-written and unrecorded (see Open questions).
    - The form and its one submit button are gone.
@@ -52,7 +52,7 @@ wrong. Paul wants it ready to switch on once he has seen a real confirmation pag
    retry.
 3. **`submit.ts` uses the strict check for Greenhouse** as the `dom` input to `verdictFor`. Every
    other adapter keeps its marker.
-4. **New ADR, Proposed.** It amends ADR-0090 and ADR-0078 and names Greenhouse as a per-site
+4. **New ADR, Proposed (ADR-0099).** It amends ADR-0090 and ADR-0078 and names Greenhouse as a per-site
    unattended-send site behind this marker. Its go-live needs all three of:
    - (a) Paul records a real Greenhouse confirmation page, and the marker is checked against it.
      Any mismatch is fixed only from that recording.
