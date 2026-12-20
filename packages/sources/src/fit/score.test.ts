@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { PREFERENCE_DEFAULTS } from "@northstar/db";
 import { describe, expect, it } from "vitest";
 import { matchRequirements, namesTerm } from "./match.js";
-import { jobFingerprint, scoreJob } from "./score.js";
+import { jobFingerprint, REQUIREMENT_BULLET, scoreJob } from "./score.js";
 import { JOB, PREFS, PROFILE } from "./test/sample.js";
 
 describe("namesTerm", () => {
@@ -492,5 +492,58 @@ describe("scoreJob with model matches (NS-138)", () => {
       withModel.components.mustHave,
       withModel.evidence.matched.find((m) => m.requirement === "Experience with Rust")?.stamp,
     ]).toEqual([0.75, 1, "job-match/v1 claude-opus-5-5"]);
+  });
+});
+
+// NS-593: the requirement bullet pattern, read against untrusted description lines.
+describe("the requirement bullet pattern (NS-593)", () => {
+  // The pattern before NS-593, kept here only to show the new one answers the same.
+  const OLD = /^[-*\u2022]\s+(.+)$/;
+  const read = (re: RegExp, line: string) => re.exec(line)?.[1] ?? null;
+
+  it("reads a crafted 100,000-character bullet line quickly, and reads nothing from it", () => {
+    const line = `- ${" ".repeat(100_000)}a\rb`;
+    const description = `Requirements:\n${line}`;
+    const started = performance.now();
+    const fit = scoreJob(
+      { ...JOB, requirements: [], niceToHaves: [], description },
+      PREFS,
+      PROFILE,
+    );
+    const took = performance.now() - started;
+    expect([took < 1000, fit.reason]).toEqual([true, "no_resume_match"]);
+  });
+
+  it("answers exactly as the old pattern on every generated line, trimmed as the reader trims", () => {
+    // A fixed-seed generator over the characters that matter: bullets, spaces of each kind,
+    // line-break characters the split leaves in a line, and plain letters.
+    const pieces = [
+      "-",
+      "*",
+      "\u2022",
+      " ",
+      "\t",
+      "\u00a0",
+      "\r",
+      "\u2028",
+      "\u2029",
+      "a",
+      "Go",
+      "x y",
+    ];
+    let seed = 593;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed;
+    };
+    const differ: string[] = [];
+    for (let i = 0; i < 20_000; i++) {
+      let raw = "";
+      const length = 1 + (next() % 12);
+      for (let j = 0; j < length; j++) raw += pieces[next() % pieces.length];
+      const line = raw.trim();
+      if (read(OLD, line) !== read(REQUIREMENT_BULLET, line)) differ.push(JSON.stringify(line));
+    }
+    expect(differ).toEqual([]);
   });
 });

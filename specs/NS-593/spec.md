@@ -21,11 +21,11 @@ NS-590's security review). Job descriptions are untrusted, so one posting could 
   20-bullet cap stay as NS-590 left them.
 
 ## Acceptance criteria
-- [ ] A 100,000-character crafted bullet line is read within a small fixed time (well under the
+- [x] A 100,000-character crafted bullet line is read within a small fixed time (well under the
   old ~4 s) and reads nothing.
-- [ ] The old and new patterns give the same answer (match or not, and the same captured text) on
+- [x] The old and new patterns give the same answer (match or not, and the same captured text) on
   a large fixed-seed set of generated lines, and on NS-590's existing descriptions.
-- [ ] Every existing fit test passes unchanged.
+- [x] Every existing fit test passes unchanged.
 
 ## Failure modes
 None new: plain code over stored text.
