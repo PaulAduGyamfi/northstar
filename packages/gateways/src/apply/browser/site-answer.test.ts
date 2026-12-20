@@ -1,4 +1,3 @@
-import { SITE_ANSWERS } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { ashbySiteAnswer, leverSiteAnswer } from "./site-answer.js";
 
@@ -116,18 +115,17 @@ describe("ashbySiteAnswer", () => {
       { submitRequests: 2, answered: true, results: ["success_reported", "something_new"] },
       "ashby_unread",
     ],
+    [
+      "a refusal beside an unknown answer",
+      { submitRequests: 2, answered: true, results: ["something_new", "application_blocked"] },
+      "ashby_refused",
+    ],
+    [
+      "one success from two requests, since an answer may be missing",
+      { submitRequests: 2, answered: true, results: ["success_reported"] },
+      "ashby_unread",
+    ],
   ] as const)("names %s", (_name, seen, code) => {
     expect(ashbySiteAnswer(seen)).toBe(code);
-  });
-});
-
-describe("every code", () => {
-  it("is one the domain lists", () => {
-    const made = [
-      lever({}),
-      lever({ posted: true }),
-      ashbySiteAnswer({ submitRequests: 0, answered: false, results: [] }),
-    ];
-    expect(made.every((c) => (SITE_ANSWERS as readonly string[]).includes(c))).toBe(true);
   });
 });

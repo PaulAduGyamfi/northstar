@@ -22,7 +22,7 @@ describe("siteAnswerLines", () => {
 
   it("never says nothing was sent, only what Northstar saw", () => {
     const all = Object.values(SITE_ANSWER_WORDS).join(" ");
-    expect(all).not.toMatch(/nothing was sent|wasn't sent|was not sent|didn't go out\b(?! )/i);
+    expect(all).not.toMatch(/nothing was sent|wasn't sent|was not sent|didn't go out/i);
   });
 
   it("words every code the domain lists and nothing more", () => {

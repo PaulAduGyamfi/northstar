@@ -23,7 +23,7 @@ export const SITE_ANSWER_WORDS: Record<string, string> = {
   lever_check_unanswered: `${DIDNT_SEE} The site's own check was asked and didn't answer.`,
   lever_check_never_asked: `${DIDNT_SEE} The site's own check was never asked.`,
   lever_not_sent_unread: DIDNT_SEE,
-  ashby_refused: "The job site said it turned the application down.",
+  ashby_refused: "The job site said it wouldn't take the application.",
   ashby_error: "The job site answered with an error.",
   ashby_form_returned: "The job site sent the form back.",
   ashby_success_reported: "The job site said the application went through.",

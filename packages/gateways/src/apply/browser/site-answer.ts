@@ -30,16 +30,13 @@ export function leverSiteAnswer(seen: {
   return "lever_not_sent_unread";
 }
 
-// Ashby's answer codes (`ashbySubmitResult`) to the page's, the most cautious first: one refusal
-// or error among several answers is the one shown, never a success beside it.
-const ASHBY_ORDER: readonly (readonly [string, SiteAnswer])[] = [
+// Ashby's answer codes (`ashbySubmitResult`) that say it didn't take the application, the most
+// cautious first: one of these among several answers is the one shown, never a success beside it.
+const ASHBY_STOPS: readonly (readonly [string, SiteAnswer])[] = [
   ["application_blocked", "ashby_refused"],
   ["graphql_error", "ashby_error"],
   ["api_error", "ashby_error"],
   ["form_returned", "ashby_form_returned"],
-  ["body_unavailable", "ashby_unread"],
-  ["body_unclassified", "ashby_unread"],
-  ["success_reported", "ashby_success_reported"],
 ];
 
 // Ashby: how many application requests went out, whether any answered, and the answers read.
@@ -50,8 +47,10 @@ export function ashbySiteAnswer(seen: {
 }): SiteAnswer {
   if (seen.submitRequests === 0) return "ashby_no_application_seen";
   if (seen.results.length === 0) return seen.answered ? "ashby_unread" : "ashby_no_answer_seen";
-  // An answer code this list doesn't know reads as unread.
-  if (seen.results.some((r) => !ASHBY_ORDER.some(([code]) => code === r))) return "ashby_unread";
-  for (const [code, answer] of ASHBY_ORDER) if (seen.results.includes(code)) return answer;
+  for (const [code, answer] of ASHBY_STOPS) if (seen.results.includes(code)) return answer;
+  // A success counts only when it is every answer read and one request went out: equal answers
+  // are kept once and one can be missing, so with several requests it can't be told (NS-553).
+  if (seen.submitRequests === 1 && seen.results.every((r) => r === "success_reported"))
+    return "ashby_success_reported";
   return "ashby_unread";
 }
