@@ -691,3 +691,16 @@ Steady state may set the constant back to 2; only the constant and the tests tha
 - The 2 discoverability points for link previews are split, 1 for the text and 1 for the image,
   so the part still adds up to 25. A page with no preview text rules the image out (`RULES_OUT`),
   so its one fix still costs both points and never grades above a half-done preview.
+
+## NS-589 atom-text terms count in tailoring and the pre-send score (TLR-001, TLR-004)
+
+A bullet that names a job's technology in its own text ("Built the Kafka consumer") now ranks for
+that requirement even when the term is in neither the atom's `how` nor the skills line:
+`atomTerms` also returns each `jobTerms` word the atom's own text names (`atomNamesJobWord`: its
+`how`, or its text with the job's capitals; a line's capitalised first word counts only when
+written like a name, so "Swift turnaround" or "Go-live" never stand for Swift or Go), so the line
+survives a one-page trim and the requirement isn't noted as not claimed. `preSendScore` takes the
+resume, and such a term covers a requirement only when an atom the page's lines cite names it;
+a dropped line, or the job's word elsewhere in the render, proves nothing. A layout-preserving
+upload is scored on the lines it sends, not the one-page selection. No new skill, no change
+to the validator or lines, no schema, no ADR.

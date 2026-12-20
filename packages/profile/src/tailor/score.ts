@@ -1,8 +1,8 @@
 import { namesSpellingOf, sameStackTerm } from "../stack-aliases.js";
 import { normalize } from "../validate.js";
 import { headersIn } from "./render.js";
-import { mentions } from "./terms.js";
-import type { MasterResume, TailorJob } from "./types.js";
+import { atomNamesJobWord, jobTerms, mentions } from "./terms.js";
+import type { MasterResume, TailoredResume, TailorJob } from "./types.js";
 
 // The pre-send score (NS-117, TLR-004): plain code over the rendered resume, shown before
 // anything goes out.
@@ -44,18 +44,39 @@ function namesTerm(text: string, term: string): boolean {
 // appears both in the requirement and in the rendered resume, in any of its spellings (a resume's
 // "Postgres" covers a requirement's "PostgreSQL"). Requirements, not single words, are counted
 // (spec, open questions).
-function keywordCoverage(master: MasterResume, job: TailorJob, rendered: string): KeywordCoverage {
+function keywordCoverage(
+  master: MasterResume,
+  job: TailorJob,
+  rendered: string,
+  resume?: TailoredResume,
+): KeywordCoverage {
   const vocabulary = [
     ...master.skills,
     ...master.atoms.flatMap((a) => a.how),
     // Skills added from LinkedIn or site evidence (NS-567) cover a requirement once rendered.
     ...(master.skillEvidence ?? []).flatMap((a) => a.how),
+    ...citedAtomWords(master, job, resume),
   ];
   const all = [...job.requirements, ...job.niceToHaves];
   const missing = all.filter(
     (r) => !vocabulary.some((t) => namesTerm(r, t) && namesTerm(rendered, t)),
   );
   return { covered: all.length - missing.length, total: all.length, missing };
+}
+
+// The job's terms that an atom the resume's lines cite names in its own text (NS-589): "Built the
+// Kafka consumer" on the page covers a requirement for Kafka. Only atoms on the page count, so a
+// dropped line, or the job's word appearing elsewhere in the render, proves nothing. Without the
+// resume, none.
+function citedAtomWords(master: MasterResume, job: TailorJob, resume?: TailoredResume): string[] {
+  if (!resume) return [];
+  const cited = new Set(
+    [...resume.summary, ...resume.sections.flatMap((s) => s.lines)].flatMap((l) => l.atomIds),
+  );
+  const words = jobTerms([...job.requirements, ...job.niceToHaves]);
+  return master.atoms
+    .filter((a) => cited.has(a.id))
+    .flatMap((a) => words.filter((w) => atomNamesJobWord(a, w)));
 }
 
 // Words as a multiset, ignoring case and typography.
@@ -94,12 +115,15 @@ export function atsParseCheck(rendered: string, reparsed: string): AtsCheck {
 export function preSendScore(input: {
   master: MasterResume;
   job: TailorJob;
+  // The page's lines, so a term its cited atoms name counts (NS-589). Optional: without it only
+  // skills and `how` terms count.
+  resume?: TailoredResume;
   rendered: string;
   reparsed: string;
 }): PreSendScore {
   return {
     title: titleMatch(input.job.title, input.rendered),
-    keywords: keywordCoverage(input.master, input.job, input.rendered),
+    keywords: keywordCoverage(input.master, input.job, input.rendered, input.resume),
     ats: atsParseCheck(input.rendered, input.reparsed),
   };
 }

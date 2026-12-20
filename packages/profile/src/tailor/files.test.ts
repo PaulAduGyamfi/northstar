@@ -8,7 +8,7 @@ import { preSendScoreFromPdf, tailorToPages } from "./fit.js";
 import { pageCounter, renderResumePdf } from "./pdf.js";
 import { HEADERS, resumeTitle } from "./render.js";
 import { tailorResume } from "./tailor.js";
-import { sampleJob, sampleMaster } from "./test/master.js";
+import { redisMaster, sampleJob, sampleMaster } from "./test/master.js";
 import type { MasterResume, TailoredResume } from "./types.js";
 
 const master = sampleMaster();
@@ -37,6 +37,19 @@ describe("renderResumePdf", () => {
     const score = await preSendScoreFromPdf({ master, job, resume, pdf: pdf.bytes });
     expect([pdf.pages, score.ats.pass, score.ats.missingHeaders]).toEqual([1, true, []]);
     expect(score.ats.recovered).toBeGreaterThanOrEqual(0.95);
+  });
+
+  it("covers a requirement a printed line's own text names in the PDF's score (NS-589)", async () => {
+    const redisJob = { title: null, requirements: ["Redis"], niceToHaves: [] };
+    const resume = tailorResume(redisMaster(), redisJob);
+    const pdf = await renderResumePdf(resume, redisMaster());
+    const score = await preSendScoreFromPdf({
+      master: redisMaster(),
+      job: redisJob,
+      resume,
+      pdf: pdf.bytes,
+    });
+    expect(score.keywords).toEqual({ covered: 1, total: 1, missing: [] });
   });
 
   it("prints a name outside Helvetica's set as written and loses nothing (NS-424)", async () => {

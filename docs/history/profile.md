@@ -549,3 +549,6 @@ Where the two disagree, AGENTS.md and the code win.
 - NS-567 let a tailored resume add a skill the job asks for when only Paul's current LinkedIn or
   site import names it (ADR-0096): skills only, never a line; see
   `docs/history/tickets.md`.
+- NS-589 let a resume line's own text (not only its tools list) make it relevant to a job and
+  cover a requirement in the pre-send score, only for lines on the page; no new claim. See
+  `docs/history/tickets.md`.

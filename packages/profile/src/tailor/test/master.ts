@@ -93,3 +93,22 @@ export function evidenceAtom(id: string, how: string[]): MasterAtom {
     sourceQuote: `Ran ${how.join(" and ")} in production for an example.com side project.`,
   };
 }
+
+// The sample master with atom-2's line naming Redis in its text only (NS-589): not in its `how`
+// and not a listed skill.
+export function redisMaster(): MasterResume {
+  const master = sampleMaster();
+  return {
+    ...master,
+    atoms: master.atoms.map((a) =>
+      a.id === "atom-2"
+        ? {
+            ...a,
+            what: "Built the Redis cache for the ledger",
+            how: [],
+            sourceQuote: "• Built the Redis cache for the ledger, serving 4 regions.",
+          }
+        : a,
+    ),
+  };
+}

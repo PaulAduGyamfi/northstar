@@ -6,7 +6,7 @@ import { fileToText } from "../text.js";
 import { renderResumeText } from "./render.js";
 import { atsParseCheck, preSendScore } from "./score.js";
 import { tailorResume } from "./tailor.js";
-import { evidenceAtom, sampleJob, sampleMaster } from "./test/master.js";
+import { evidenceAtom, redisMaster, sampleJob, sampleMaster } from "./test/master.js";
 
 const master = sampleMaster();
 const job = sampleJob();
@@ -37,6 +37,27 @@ describe("preSendScore", () => {
     expect(
       preSendScore({ master: withEvidence, job, rendered: text, reparsed: text }).keywords,
     ).toEqual({ covered: 4, total: 4, missing: [] });
+  });
+
+  it("counts a requirement a cited line's own text names as covered", () => {
+    const job = { title: null, requirements: ["Redis", "Cassandra"], niceToHaves: [] };
+    const page = tailorResume(redisMaster(), job);
+    const text = renderResumeText(page, redisMaster());
+    expect(
+      preSendScore({ master: redisMaster(), job, resume: page, rendered: text, reparsed: text })
+        .keywords,
+    ).toEqual({ covered: 1, total: 2, missing: ["Cassandra"] });
+  });
+
+  it("doesn't count a term only a line left off the page names", () => {
+    const job = { title: null, requirements: ["Redis"], niceToHaves: [] };
+    const page = tailorResume(redisMaster(), job, { leaveOut: new Set(["atom-2"]) });
+    // The job's word in the rendered text alone (here, a stray mention) is no evidence.
+    const text = `${renderResumeText(page, redisMaster())}\nRedis`;
+    expect(
+      preSendScore({ master: redisMaster(), job, resume: page, rendered: text, reparsed: text })
+        .keywords,
+    ).toEqual({ covered: 0, total: 1, missing: ["Redis"] });
   });
 
   it("reports an exact title match when the resume names the job title", () => {
