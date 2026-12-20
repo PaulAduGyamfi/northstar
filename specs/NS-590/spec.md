@@ -23,13 +23,13 @@ whatever its real fit, so Paul is pointed at the wrong jobs.
 - Nothing outside a requirements heading is ever read: marketing or "about" copy never counts.
 
 ## Acceptance criteria
-- [ ] A description with "Minimum Qualifications:", an intro sentence, then bullets scores the
+- [x] A description with "Minimum Qualifications:", an intro sentence, then bullets scores the
   bullets (matched terms and band), where today it scores `no_resume_match`.
-- [ ] "Preferred qualifications:" and "Basic requirements" headings read their bullets.
-- [ ] A heading whose next section is another heading with bullets ("Benefits:") reads nothing.
-- [ ] A heading followed by more than three lines of prose before any bullet reads nothing.
-- [ ] A description with no requirements heading still reads nothing (unchanged test).
-- [ ] A line that only mentions qualifications inside a sentence is not a heading.
+- [x] "Preferred qualifications:" and "Basic requirements" headings read their bullets.
+- [x] A heading whose next section is another heading with bullets ("Benefits:") reads nothing.
+- [x] A heading followed by more than three lines of prose before any bullet reads nothing.
+- [x] A description with no requirements heading still reads nothing (unchanged test).
+- [x] A line that only mentions qualifications inside a sentence is not a heading.
 
 ## Failure modes
 Plain code over text the job already stored: no dependency, nothing slow or down. A posting this
@@ -43,5 +43,7 @@ Reading requirements from free prose, markdown `#` headings, or tables; changing
 a model in the path (code decides, ADR-0004).
 
 ## Open questions
+A lead-in of four words or fewer ending with ":" ("You have:") reads as another heading, so its
+list is missed; missing a list is the safe side.
 "Preferred qualifications" bullets count as requirements here, as the issue asks; that can only
 lower a score (more unmatched musts), never raise one without matching evidence.

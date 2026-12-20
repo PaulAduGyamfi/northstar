@@ -246,6 +246,49 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
     ]);
   });
 
+  // NS-590: the bullets a plain description holds, scored like structured requirements.
+  const fromDescription = (description: string) =>
+    scoreJob({ ...JOB, requirements: [], niceToHaves: [], description }, PREFS, PROFILE);
+
+  it("reads bullets under a qualifier heading after an intro sentence", () => {
+    const fit = fromDescription(
+      "Minimum Qualifications:\nWe are looking for someone who has:\n- Experience with TypeScript\n- PostgreSQL at scale",
+    );
+    expect([fit.band, fit.evidence.matched.map((m) => m.term)]).toEqual([
+      "queue",
+      ["TypeScript", "PostgreSQL"],
+    ]);
+  });
+
+  it("reads preferred and basic headings the same way", () => {
+    const terms = [
+      "Preferred qualifications:\n- Experience with TypeScript",
+      "Basic requirements\n- Experience with TypeScript",
+    ].map((d) => fromDescription(d).evidence.matched.map((m) => m.term));
+    expect(terms).toEqual([["TypeScript"], ["TypeScript"]]);
+  });
+
+  it("never reads the bullets of a later section when a heading has no list of its own", () => {
+    const fit = fromDescription(
+      "Qualifications:\nWe value curiosity.\nBenefits:\n- TypeScript training budget\n- PostgreSQL meetups",
+    );
+    expect([fit.band, fit.reason]).toEqual(["suggest", "no_resume_match"]);
+  });
+
+  it("stops looking after three lines of prose before any bullet", () => {
+    const fit = fromDescription(
+      "Requirements:\nOne.\nTwo.\nThree.\nFour.\n- Experience with TypeScript",
+    );
+    expect([fit.band, fit.reason]).toEqual(["suggest", "no_resume_match"]);
+  });
+
+  it("never treats a sentence that mentions qualifications as a heading", () => {
+    const fit = fromDescription(
+      "Our minimum qualifications are flexible for great people.\n- Experience with TypeScript",
+    );
+    expect([fit.band, fit.reason]).toEqual(["suggest", "no_resume_match"]);
+  });
+
   it("ignores skill words outside a labeled requirement list", () => {
     const fit = scoreJob(
       { ...JOB, requirements: [], niceToHaves: [], description: "We build TypeScript services." },

@@ -170,23 +170,47 @@ const mean = (xs: number[]) => (xs.length === 0 ? null : xs.reduce((a, b) => a +
 
 // Some boards supply only plain description text. Count bullets under an explicit requirements
 // heading as job evidence, never a skill mentioned in company marketing copy elsewhere.
+// A heading is a whole line, optionally led by one qualifier ("Minimum Qualifications:", NS-590).
+const REQUIREMENTS_HEADING =
+  /^(?:(?:minimum|basic|preferred|required)\s+)?(?:requirements|qualifications|what you bring|what we.re looking for):?$/i;
+// Prose a heading may have before its first bullet ("We're looking for someone who has:"). More
+// than this, or another heading, ends the search: a later section's bullets are never read.
+const MAX_INTRO_LINES = 3;
+
 function descriptionRequirements(description: string | null): string[] {
   if (!description) return [];
   const found: string[] = [];
   let inRequirements = false;
+  let introLines = 0;
   for (const raw of description.split(/\r?\n/)) {
     const line = raw.trim();
-    if (/^(requirements|qualifications|what you bring|what we.re looking for):?$/i.test(line)) {
+    if (REQUIREMENTS_HEADING.test(line)) {
       inRequirements = true;
+      introLines = 0;
       continue;
     }
     if (!inRequirements || line === "") continue;
     const bullet = /^[-*•]\s+(.+)$/.exec(line);
-    if (!bullet?.[1]) break;
-    found.push(bullet[1]);
-    if (found.length === 20) break;
+    if (bullet?.[1]) {
+      found.push(bullet[1]);
+      if (found.length === 20) break;
+      continue;
+    }
+    // After the first bullet, the list ends at the first line that isn't one.
+    if (found.length > 0) break;
+    // Before it, an intro sentence is skipped; another heading or too much prose ends the search.
+    introLines += 1;
+    if (introLines > MAX_INTRO_LINES || isOtherHeading(line)) inRequirements = false;
   }
   return found;
+}
+
+// A line that names another section ("Benefits:", "About us:"): a few words ending with ":".
+// A lead-in sentence ending with ":" ("We are looking for someone who has:") is longer. A very
+// short lead-in ("You have:") reads as a heading too, so its list is missed: missing a list is
+// the safe side, since reading another section's bullets would raise a fit without evidence.
+function isOtherHeading(line: string): boolean {
+  return /:$/.test(line) && line.split(/\s+/).length <= 4;
 }
 
 // `assisted`: model matches that passed checkJobMatches (NS-138). Each moves its requirement
