@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { CandidateId } from "@northstar/domain";
-import { and, asc, count, eq, inArray, or, sql } from "drizzle-orm";
+import { type CandidateId, CONTACT_ROLE_TIERS, tierPattern } from "@northstar/domain";
+import { and, asc, count, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { networkContact, networkImport } from "./network-schema.js";
 import { forgetTargetsOfContacts } from "./outreach-write.js";
@@ -169,6 +169,31 @@ const personFields = {
   kind: networkImport.kind,
 };
 
+// Hiring influence by title (NS-588): CONTACT_ROLE_TIERS as one CASE, each tier's words one bound
+// regex parameter on whole words (`\m…\M`), case-insensitive, highest tier first. A title the list
+// doesn't know, or no title, is 0. The plain-code twin is `contactRoleWeight` (a parity test).
+const contactRoleSql = sql.join(
+  [
+    sql`CASE`,
+    ...CONTACT_ROLE_TIERS.map(
+      (tier) =>
+        sql`WHEN ${networkContact.title} ~* ${`\\m(?:${tierPattern(tier)})\\M`} THEN ${tier.weight}`,
+    ),
+    sql`ELSE 0 END`,
+  ],
+  sql` `,
+);
+
+// The strongest people to ask first: hiring influence, then how recently Paul connected (undated
+// last), then name, so the limit keeps the best and the order is stable.
+const byUsefulness = [
+  desc(contactRoleSql),
+  sql`${networkContact.connectedOn} DESC NULLS LAST`,
+  asc(networkContact.lastName),
+  asc(networkContact.firstName),
+  asc(networkContact.id),
+];
+
 const toPerson = (r: {
   id: string;
   firstName: string;
@@ -181,7 +206,7 @@ const toPerson = (r: {
 
 // People at the job's company: their company key is the caller's `companyKey` (worked out from the
 // company's name by packages/profile's rule), or their work email domain is one Paul saved for the
-// job's company. At most `limit`, by name, with the total.
+// job's company. At most `limit`, the strongest to ask first (`byUsefulness`), with the total.
 export async function readPeopleAtJob(
   db: Pick<Db, "select">,
   input: { candidateId: CandidateId; jobId: string; companyKey: string | null; limit: number },
@@ -209,15 +234,15 @@ export async function readPeopleAtJob(
       .from(networkContact)
       .innerJoin(networkImport, eq(networkImport.id, networkContact.importId))
       .where(where)
-      .orderBy(asc(networkContact.lastName), asc(networkContact.firstName), asc(networkContact.id))
+      .orderBy(...byUsefulness)
       .limit(input.limit),
     db.select({ n: count() }).from(networkContact).where(where),
   ]);
   return { people: rows.map(toPerson), total: total?.n ?? 0 };
 }
 
-// People whose company key is one of `keys` (Paul's past employers), at most `limit`, with the
-// total.
+// People whose company key is one of `keys` (Paul's past employers), at most `limit`, the
+// strongest to ask first (`byUsefulness`), with the total.
 export async function readPeopleAtCompanies(
   db: Pick<Db, "select">,
   input: { candidateId: CandidateId; keys: string[]; limit: number },
@@ -233,7 +258,7 @@ export async function readPeopleAtCompanies(
       .from(networkContact)
       .innerJoin(networkImport, eq(networkImport.id, networkContact.importId))
       .where(where)
-      .orderBy(asc(networkContact.lastName), asc(networkContact.firstName), asc(networkContact.id))
+      .orderBy(...byUsefulness)
       .limit(input.limit),
     db.select({ n: count() }).from(networkContact).where(where),
   ]);
