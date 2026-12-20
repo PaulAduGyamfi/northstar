@@ -24,6 +24,8 @@ export const TIER_PINS: Readonly<Record<string, string>> = {
   "resume-tailor": "claude-sonnet-5-5",
   "story-draft": "claude-opus-5-5",
   // NS-513: Haiku passed every case Opus passed (4/6 against 3/6).
+  "coursework-skills": "claude-haiku-5-5",
+  "course-section-skills": "claude-haiku-5-5",
   "udemy-section-skills": "claude-haiku-5-5",
   "verification-extract": "claude-haiku-5-5",
 };

@@ -1,0 +1,10 @@
+{
+  "passed": 6,
+  "total": 6,
+  "model": "claude-haiku-5-5",
+  "promptVersion": 1,
+  "date": "2026-12-19",
+  "inputTokens": 405,
+  "outputTokens": 91,
+  "costUsd": 0.00017788
+}

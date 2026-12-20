@@ -1213,6 +1213,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   profile address: `profile.footprint_set` and its span carry the site and status only, and
   nothing ever fetches a stored link.
 
+- "Search yourself" (NS-561, VIS-005) has no table: each "I looked" is one
+  `profile.self_search_checked` event by `user` on `candidate:<id>` with an empty payload,
+  written only through `self-search-write.ts` (`recordSelfSearch`, `readLastSelfSearch`, the
+  newest of the candidate's own). Never the name searched for or anything the search showed.
+
 ## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
 
 Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.

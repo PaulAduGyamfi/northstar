@@ -130,6 +130,7 @@ import {
   readJobsAtAppliedCompanies,
   readKept,
   readLastBoardScan,
+  readLastSelfSearch,
   readLatestProfileScans,
   readLinkTargets,
   readLlmSpend,
@@ -205,6 +206,7 @@ import {
   recordOutreachOutcome,
   recordPasskeyUse,
   recordRescore,
+  recordSelfSearch,
   recordTailorRefused,
   regradeThread,
   rememberStoryFacts,
@@ -481,6 +483,7 @@ import {
 } from "./resume-upload.js";
 import { runEndpoints } from "./run.js";
 import { pollBoards, scanAlerts } from "./scan-processes.js";
+import { selfSearchEndpoints } from "./self-search.js";
 import { sendForMeEndpoints } from "./send-for-me.js";
 import { sentEndpoints } from "./sent.js";
 import { createApi } from "./server.js";
@@ -1127,6 +1130,13 @@ try {
     profile: async () => readThesisProfile(db, await candidateId()),
     current: async () => readCurrentThesis(db, await candidateId()),
     positions: async () => readEmploymentFacts(db, await candidateId()),
+  });
+  // "Search yourself" (NS-561): the candidate's last "I looked" and the reminder. Northstar never
+  // runs the search itself.
+  const selfSearch = selfSearchEndpoints({
+    last: async () => readLastSelfSearch(db, await candidateId()),
+    record: async () => recordSelfSearch(db, { candidateId: await candidateId() }),
+    now: () => new Date(),
   });
   // "Your cover letter" on Settings (NS-390 slice 2a): Paul's own PDF, stored through
   // `setCoverLetter`. No package uses it until slice 2b.
@@ -2233,6 +2243,7 @@ try {
       ...address,
       ...footprint,
       ...profileKit,
+      ...selfSearch,
       ...coverLetter,
       ...applicationFiles,
       ...jobPreferences,
