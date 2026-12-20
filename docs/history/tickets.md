@@ -722,7 +722,7 @@ more right before the press and the file picker never shows. Page reads, fill-on
 every other site stay headless. ADR-0098 is Proposed. If sends are still refused the fallback
 is the extension filling in Paul's own browser.
 
-## NS-596 a strict Greenhouse confirmation, ready for Paul's go-live (ADR-0099, Proposed)
+## NS-596 a strict Greenhouse confirmation, ready for Paul's go-live (ADR-0100, Proposed)
 
 Greenhouse sends now decide "sent" only through `isGreenhouseConfirmation`, which is as strict as
 Ashby's check. All of these must hold:
@@ -740,7 +740,7 @@ synthetic pages only.
 Going live is Paul's, in order:
 
 1. record a real Greenhouse confirmation page;
-2. accept ADR-0099;
+2. accept ADR-0100;
 3. turn on `agent:profile-send.greenhouse`.
 
 Until then a missed page is a handoff, never a false "submitted".

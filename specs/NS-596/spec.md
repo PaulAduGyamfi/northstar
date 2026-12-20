@@ -52,7 +52,7 @@ wrong. Paul wants it ready to switch on once he has seen a real confirmation pag
    retry.
 3. **`submit.ts` uses the strict check for Greenhouse** as the `dom` input to `verdictFor`. Every
    other adapter keeps its marker.
-4. **New ADR, Proposed (ADR-0099).** It amends ADR-0090 and ADR-0078 and names Greenhouse as a per-site
+4. **New ADR, Proposed (ADR-0100).** It amends ADR-0090 and ADR-0078 and names Greenhouse as a per-site
    unattended-send site behind this marker. Its go-live needs all three of:
    - (a) Paul records a real Greenhouse confirmation page, and the marker is checked against it.
      Any mismatch is fixed only from that recording.
