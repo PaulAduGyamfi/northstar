@@ -430,7 +430,16 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     // later on the same page (a made-up page: Lever's own answer is a new page).
     // `nested` (NS-563): the live page's shape. hCaptcha keeps its frames in two "enclave" frames
     // of its own, each holding a puzzle frame, and shows a puzzle by showing one enclave.
-    { stays = 0, again = false, quiet = false, slow = false, nested = false } = {},
+    // `refused` (NS-595): the site answers the form with status 400 and an error page, with no
+    // puzzle on it ("plain") or with a puzzle shown again ("puzzle").
+    {
+      stays = 0,
+      again = false,
+      quiet = false,
+      slow = false,
+      nested = false,
+      refused = "" as "" | "plain" | "puzzle" | "enclave",
+    } = {},
   ) {
     const host = "jobs.lever.co";
     const path = "/globex/00000000-0000-4000-8000-000000000012";
@@ -497,6 +506,18 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
         const post = request.method() === "POST";
         if (post) posts++;
         if (post && (again || slow)) return route.fulfill({ status: 204 });
+        if (post && refused)
+          return route.fulfill({
+            status: 400,
+            contentType: "text/html",
+            body: `<h3>There was a problem with your application</h3>${
+              refused === "puzzle"
+                ? `<iframe src="${puzzle}#frame=challenge" style="width:400px;height:500px"></iframe>`
+                : refused === "enclave"
+                  ? `<iframe src="${enclave}#frame=enclave" style="width:500px;height:600px"></iframe>`
+                  : ""
+            }`,
+          });
         const body = post
           ? `<script>history.replaceState({}, "", "${path}/thanks")</script><h3>Application submitted!</h3><p>Private words</p>`
           : lever;
@@ -543,7 +564,8 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
       if (posts === 1) {
         expect(["form", "receipt"]).toContain(endedOn);
         expect(["new_page", "same_page", "waiting"]).toContain(answer);
-        expect([null, 200]).toContain(status);
+        // A refused send (NS-595) is answered with its own status.
+        expect(refused ? [400] : [null, 200]).toContain(status);
       } else expect([endedOn, answer, status]).toEqual([undefined, undefined, undefined]);
       check(after, {
         posts,
@@ -801,6 +823,35 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
       { again: true },
     );
   }, 30_000);
+
+  // NS-595: after a person's check no picture is kept, so a puzzle is never saved. A form that
+  // went out and was refused is the one case where the site's page is the only clue: its picture
+  // is kept, but never while that page shows a check.
+  it.each([
+    { refused: "plain" as const, kept: true },
+    { refused: "puzzle" as const, kept: false },
+    // The live shape (NS-563): the puzzle sits in hCaptcha's own enclave frame.
+    { refused: "enclave" as const, kept: false },
+  ])(
+    "keeps a picture of the page that refused a sent form only when no check is on it ($refused)",
+    async ({ refused, kept }) => {
+      await leverPuzzle(
+        1,
+        (page) => async () => {
+          await clickPuzzle(page);
+        },
+        (_after, seen) => {
+          const { picture, ...rest } = seen;
+          expect(rest).toEqual({ posts: 1, presses: 1, receipt: false });
+          if (kept) expect(picture).toBeInstanceOf(Uint8Array);
+          else expect(picture).toBeNull();
+        },
+        undefined,
+        { refused },
+      );
+    },
+    30_000,
+  );
 
   it("keeps no picture of a puzzle first shown after the form went out", async () => {
     const verify = vi.fn(async () => {});

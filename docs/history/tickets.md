@@ -319,6 +319,12 @@ line: where the page ended (the form, the receipt or elsewhere), and whether it 
 document since the press, with its status (`lever-check.ts`). `pnpm start` says it in words. A
 person reads it to choose the next step; it is never proof of a send.
 
+## NS-595 A picture of the page that refused a sent Lever form
+
+After a person's check no picture is kept. One exception (Paul, 2026-12-20): a Lever form that
+went out and got no receipt page keeps the last picture when the page shows no check at that
+moment, so Paul can see what Lever answered. A puzzle image is still never saved.
+
 ## NS-543 A puzzle click its answer removes
 
 The last click on a live puzzle often makes the page remove the puzzle's frame. On a loaded machine
