@@ -899,3 +899,9 @@ Install Chromium with `pnpm --filter @northstar/gateways exec playwright-core in
 
 Detect pages with no text and image pages with fewer than 40 non-space text characters. Read up to four such pages with bounded local tools and present an editable review before profile extraction. Preserve the original attachment. Reject missing, protected, oversized and unreadable input without updating the profile. A searchable copy is still required for independent attachment checks before sending.
 Use optional Linux prlimit, Poppler pdftoppm and English Tesseract via pipes. Limit each process to 512 MiB, eight CPU seconds and ten elapsed seconds, with a 25-second scan budget. Keep only hashes and review tickets in memory for 30 minutes. Reviewed text follows the existing profile extraction route. No OCR service or new network access.
+
+- "What the job site answered" (NS-562, ADR-0094, words in `src/site-answer.ts`) shows on a stopped
+  application's page only when the API's `stop.siteAnswer` is there: the code's fixed words
+  (`siteAnswerLines`; an unknown code reads `UNREADABLE_ANSWER`) and always `NOT_PROOF` after them.
+  The words say what Northstar saw, never that nothing was sent, and never name the job site's
+  software. `SITE_ANSWER_WORDS` is held to the domain's codes by `site-answer.test.ts`.

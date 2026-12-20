@@ -1255,3 +1255,8 @@ worker's fill-only command, which hands it to the browser only.
 NS-581 (ADR-0095). Write growth_evidence_history only through changeLearning.
 Serialize on the owning candidate, select the latest revision per source and external ID,
 and bind each review to its row UUID. A changed import always starts pending.
+
+NS-562 (ADR-0094): the site's answer has no table or column: `recordNeedsHuman` writes a listed
+`SITE_ANSWERS` code (only one `readSiteAnswer` accepts) as `siteAnswer` in the existing
+`apply_submission.needs_human` payload, and `readApplicationStops` reads it back by that event's own
+idempotency key, a value off the list as `unreadable`. Codes only: never a URL, status or page text.

@@ -669,3 +669,11 @@ driver's `pickPlace` reads it again (`PLACE_SETTLE_POLLS`), then types the place
 (`PLACE_RETYPES`) before it stops as before; the pick helpers' own answer still decides, and `bad`
 stops at once. Never widen a spelling to containment, a prefix, a place without its country or a
 first row, and never retry more than that bound.
+
+NS-562 (ADR-0094, accepted by Paul 2026-12-20): after a press the general filler's driver names the
+site's answer as one fixed code (`SITE_ANSWERS`, `packages/domain`) through `siteAnswer()`, from
+`leverSiteAnswer` and `ashbySiteAnswer` (`browser/site-answer.ts`) over the readings it already
+takes (NS-553, NS-569, NS-575). The code stays out of `GenericPageState` and `verdictFor`:
+`driveGeneric` puts it beside the trace on its handoff, and the gateway passes it to
+`recordNeedsHuman` for the page only. Never let anything decide, retry or press on it, and never
+widen it to a status number, URL or page text.

@@ -40,14 +40,14 @@ terminal; this puts the same answer, in fixed words, on the application's page.
 6. **It decides nothing.** The verdict, the handoff, Status and retries never read the code.
 
 ## Acceptance criteria
-- [ ] Each code has its words on the page, and an unknown code reads "couldn't be read" (web test).
-- [ ] The observations map to the right code, each case (gateways test of the pure function).
-- [ ] No URL, status, body or page text reaches the event: a send whose page holds such text
+- [x] Each code has its words on the page, and an unknown code reads "couldn't be read" (web test).
+- [x] The observations map to the right code, each case (gateways test of the pure function).
+- [x] No URL, status, body or page text reaches the event: a send whose page holds such text
       writes only a listed code (db/gateways test).
-- [ ] The verdict, the handoff, Status and retries are the same for every code (gateways test
+- [x] The verdict, the handoff, Status and retries are the same for every code (gateways test
       over all codes, and none).
-- [ ] The API returns a listed code, `unreadable` for anything else, nothing when absent (api test).
-- [ ] `/verify` green in domain, db, gateways, api, web and worker.
+- [x] The API returns a listed code, `unreadable` for anything else, nothing when absent (api test).
+- [x] `/verify` green in domain, db, gateways, api, web and worker.
 
 ## Failure modes
 - The driver can't read the answer: the code is the matching `*_unread`, never a guess.
