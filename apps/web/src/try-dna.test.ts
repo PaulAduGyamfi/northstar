@@ -4,8 +4,11 @@ import {
   answerOf,
   fileProblem,
   MAX_FILE_BYTES,
+  previewRequest,
   reportRows,
+  TIMED_OUT_LINE,
   toBase64,
+  UPLOAD_TIMEOUT_MS,
   waitlistHref,
 } from "./try-dna";
 
@@ -34,7 +37,7 @@ describe("the preview page's file check", () => {
       fileProblem({ name: "resume.pdf", size: 0 }),
       fileProblem({ name: "resume.pdf", size: MAX_FILE_BYTES + 1 }),
     ]).toEqual([
-      "Use a PDF or a Word file.",
+      "Use a PDF or a .docx Word file.",
       "That file is empty.",
       "That file is over 2 MB. Try a smaller copy.",
     ]);
@@ -76,18 +79,20 @@ describe("the preview page's answers", () => {
       answerOf(404, { error: "not_found" }),
       answerOf(404, null),
       answerOf(500, { error: "internal" }),
+      answerOf(400, { error: "constructor" }),
       answerOf(null, null),
     ].map((a) => (a.ok ? "shown" : a.line));
     expect(lines).toEqual([
-      "Use a PDF or a Word file under 2 MB.",
+      "Use a PDF or a .docx Word file under 2 MB.",
       "Tick the box first.",
-      "Use a PDF or a Word file under 2 MB.",
+      "Use a PDF or a .docx Word file under 2 MB.",
       "We couldn't read that file. Try a PDF with real text, not a scan.",
       "That resume is too long for a quick look. Try a shorter version.",
       "Many people are trying this right now. Try again in a little while.",
       "The preview is resting for today. Try again tomorrow.",
       "This preview isn't open right now.",
       "This preview isn't open right now.",
+      "Something went wrong on our side. Nothing was kept.",
       "Something went wrong on our side. Nothing was kept.",
       REACH_FAILED,
     ]);
@@ -106,6 +111,30 @@ describe("the waitlist link", () => {
       "https://northstar.example.com/#waitlist",
       null,
       null,
+    ]);
+  });
+});
+
+describe("the preview page's one request", () => {
+  it("sends the file's name and bytes and the ticked box only, with a longer time limit", () => {
+    const request = previewRequest("resume.pdf", "JVBERi0=");
+    expect([
+      request.path,
+      request.init.method,
+      JSON.parse(String(request.init.body)),
+      request.timeoutMs,
+    ]).toEqual([
+      "/api/try/career-dna",
+      "POST",
+      { fileName: "resume.pdf", contentBase64: "JVBERi0=", consent: true },
+      UPLOAD_TIMEOUT_MS,
+    ]);
+  });
+
+  it("waits longer than the server's own 60 seconds, and never says a timed-out upload did nothing", () => {
+    expect([UPLOAD_TIMEOUT_MS > 60_000, TIMED_OUT_LINE.includes("Nothing was kept")]).toEqual([
+      true,
+      true,
     ]);
   });
 });

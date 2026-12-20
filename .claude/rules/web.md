@@ -533,7 +533,10 @@ are CSS variables in `apps/web/app/globals.css`.
   the answer strictly (`PreviewBody`: names and bands only) and words every refusal by its code
   (`answerOf`), never the code. The file stays in that component only: never storage, a cookie or
   the URL. "Save it" links only to the landing site's waitlist (`waitlistHref`, https only, from
-  `NORTHSTAR_WAITLIST_URL`; no link when unset); nothing carries over.
+  `NORTHSTAR_WAITLIST_URL`; no link when unset), in a new tab so the report isn't lost; nothing
+  carries over. Its upload waits `UPLOAD_TIMEOUT_MS`, and a timeout says `TIMED_OUT_LINE`, not
+  `TIMED_OUT_MESSAGE`: nothing is kept, so "reload to see where things stand" would mislead. Its
+  files never read a session or use browser storage (`try-page.test.tsx`).
 - "Help with applications that stopped" on Status (NS-550 slice 2, ADR-0089,
   `app/health/failure-evidence.tsx`, words and checks in `src/failure-evidence.ts`) is a folded
   card with one button (never `.primary`) that posts only to `POST /evidence/export` on Paul's

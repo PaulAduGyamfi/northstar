@@ -1,7 +1,6 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { apiFetch, isTimeout } from "../../../src/client-fetch";
 import { REACH_FAILED } from "../../../src/plain-words";
 import {
@@ -9,15 +8,12 @@ import {
   CONSENT_LABEL,
   fileProblem,
   type PreviewReport,
+  previewRequest,
   reportRows,
+  TIMED_OUT_LINE,
   toBase64,
 } from "../../../src/try-dna";
 import styles from "./try.module.css";
-
-// The API waits for the parse and the model (ADR-0086: 5 s and 30 s), so the browser waits longer
-// than apiFetch's usual 15 s.
-const UPLOAD_TIMEOUT_MS = 75_000;
-const TIMED_OUT_LINE = "No answer in time. Nothing was kept. Try again in a few minutes.";
 
 // The upload and its answer. The file lives in this component only while it is sent: never
 // storage, a cookie or the URL.
@@ -25,6 +21,13 @@ export function TryForm({ waitlist }: { waitlist: string | null }) {
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<string | null>(null);
   const [report, setReport] = useState<PreviewReport | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  // The form, and the button that had focus, give way to the report: move focus to its heading
+  // so a keyboard and a screen reader land on it.
+  useEffect(() => {
+    if (report) heading.current?.focus();
+  }, [report]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,24 +38,17 @@ export function TryForm({ waitlist }: { waitlist: string | null }) {
     const problem = fileProblem(file);
     if (problem) return setLine(problem);
     setBusy(true);
-    setLine(null);
+    setLine("Reading your resume…");
     setReport(null);
     try {
-      const contentBase64 = toBase64(new Uint8Array(await file.arrayBuffer()));
-      const response = await apiFetch(
-        "/api/try/career-dna",
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ fileName: file.name, contentBase64, consent: true }),
-        },
-        fetch,
-        UPLOAD_TIMEOUT_MS,
-      );
+      const request = previewRequest(file.name, toBase64(new Uint8Array(await file.arrayBuffer())));
+      const response = await apiFetch(request.path, request.init, fetch, request.timeoutMs);
       const body: unknown = await response.json().catch(() => null);
       const answer = answerOf(response.status, body);
-      if (answer.ok) setReport(answer.view);
-      else setLine(answer.line);
+      if (answer.ok) {
+        setLine(null);
+        setReport(answer.view);
+      } else setLine(answer.line);
     } catch (error) {
       // Nothing is kept either way, so a reload shows nothing: say so plainly, never that the
       // upload did nothing (the model may have read it).
@@ -65,7 +61,7 @@ export function TryForm({ waitlist }: { waitlist: string | null }) {
   if (report) {
     return (
       <section aria-labelledby="dna-result">
-        <h2 id="dna-result" className={styles.resultTitle}>
+        <h2 id="dna-result" ref={heading} tabIndex={-1} className={styles.resultTitle}>
           {report.archetype ?? "Your strengths"}
         </h2>
         <ul className={styles.rows}>
@@ -78,8 +74,9 @@ export function TryForm({ waitlist }: { waitlist: string | null }) {
         </ul>
         <p className="muted">{report.footer}</p>
         {waitlist ? (
-          <a className="link-arrow" href={waitlist} rel="noopener noreferrer">
-            Save it to a Northstar profile <ArrowRight size={16} aria-hidden="true" />
+          // A new tab, so leaving never costs the report: nothing is kept to come back to.
+          <a className="link-arrow" href={waitlist} target="_blank" rel="noopener noreferrer">
+            Save it to a Northstar profile
           </a>
         ) : null}
       </section>
@@ -88,7 +85,7 @@ export function TryForm({ waitlist }: { waitlist: string | null }) {
 
   return (
     <form onSubmit={submit}>
-      <label htmlFor="resume">Your resume (PDF or Word, up to 2 MB)</label>
+      <label htmlFor="resume">Your resume (a PDF or a .docx Word file, up to 2 MB)</label>
       <input
         id="resume"
         name="resume"

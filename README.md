@@ -124,9 +124,10 @@ Open **Career DNA** or **Grow** from the top of **Account** or the shortcuts on 
 
 Under **Next steps**, review strengths missing from your resume or turn a suggestion into a growth track. **Career DNA → Growth plan** brings tracks, weekly plans and check-ins together.
 
-- **A public preview.** Off unless you set `PUBLIC_CAREER_DNA=on` with a daily cap for it: a
-  visitor to `/try/career-dna` uploads a resume and sees a one-time Career DNA in words. The
-  resume goes to Claude once with your key, and nothing is kept.
+- **A public preview.** Built and off. With `PUBLIC_CAREER_DNA=on` and a daily cap for it, a
+  visitor to `/try/career-dna` uploads a resume and sees a one-time Career DNA in words; the
+  resume goes to Claude once with your key, and Northstar keeps nothing. Read Anthropic's data
+  retention terms before turning it on (ADR-0086); hosting it publicly needs its own decision.
 - **Projects and courses.** The [Chrome extension](#chrome-extension) can sync supported projects and Udemy progress. Removing a project link keeps past check-ins and stops updates. Paste the link again and choose **Track project** to restore it.
 - **Profile check.** On your own LinkedIn profile page, select **Check my profile** in the extension. It notes only whether your headline, About and Featured sections show, never their words, and stores what to improve. It sends nothing if the page isn't your own. **Account → My profile → Profile grade** turns every check into a score out of 100. Each part shows its weight, and every fix shows how many points it wins back. Run the GitHub, website, LinkedIn data, past jobs and target jobs checks from that page. The grade is plain arithmetic over what the checks found, with no AI. Once you have checked twice, a chart under it shows how the grade changed. For your LinkedIn About section and GitHub profile README, "Draft it" writes a replacement whose every sentence comes from your own stories and resume lines, for you to paste yourself (off until `PROFILE_COPY_DRAFT=on`).
 - **GitHub projects.** On a public repository, choose **Sync GitHub project** in the extension. In **Career DNA → GitHub projects**, see which skills appear in files, dependencies, language stats, the README, the description, topics and release tags. Large projects can show a partial scan. Sync an older project again to get the new sources.

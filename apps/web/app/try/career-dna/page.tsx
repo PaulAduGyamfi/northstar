@@ -1,4 +1,5 @@
 import { ShieldCheck } from "lucide-react";
+import type { Metadata } from "next";
 import { webConfig } from "../../../src/config";
 import { ThemeSwitch } from "../../../src/theme-switch";
 import { CONSENT_LINES, waitlistHref } from "../../../src/try-dna";
@@ -8,6 +9,13 @@ import { TryForm } from "./try-form";
 // The public Career DNA preview (NS-540, ADR-0086 items 2, 8 and 10): the web app's one page for
 // a visitor who isn't signed in, apart from sign-in. Outside AppShell, it reads no session and
 // shows nothing of Paul's. While the preview is off, the upload answers that it isn't open.
+// Its own words for a stranger's browser, never the app's own description, and kept out of search.
+export const metadata: Metadata = {
+  title: "See your Career DNA",
+  description: "Upload a resume and see your strengths in words. Northstar keeps nothing.",
+  robots: { index: false, follow: false },
+};
+
 export default function TryCareerDnaPage() {
   return (
     <main className="welcome">
@@ -29,7 +37,7 @@ export default function TryCareerDnaPage() {
           <TryForm waitlist={waitlistHref(webConfig().waitlistUrl)} />
           <small>
             <ShieldCheck size={17} aria-hidden="true" />
-            Nothing you upload is saved.
+            Northstar saves nothing you upload.
           </small>
         </section>
       </div>
