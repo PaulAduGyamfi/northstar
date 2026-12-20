@@ -9,7 +9,8 @@ paths:
 no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
 
 - `manifest.test.ts` pins `activeTab`, `scripting`, `storage` and the local API, with no
-  LinkedIn host (NS-476). Keep Udemy and Claude progress sync in their own content scripts.
+  LinkedIn host (NS-476). Course sync runs only on an explicit popup click on the active tab.
+  Keep the registered Udemy script inert. Claude project sync has its own content script.
   Justify any new permission in the plan.
 - Nothing loads a LinkedIn page the user isn't viewing (ADR-0077, superseding ADR-0068). No
   background request, no lookup started from a Northstar page, no host permission for it.

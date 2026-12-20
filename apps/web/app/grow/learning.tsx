@@ -188,6 +188,12 @@ export function Learning({ dna = false, jobs = [] }: { dna?: boolean; jobs?: Job
           Courses show learning, even when a job still needs hands-on experience.
         </p>
       </div>
+      {!dna && (
+        <p className="muted">
+          Open your course outline in Chrome. Choose Sync course progress in the extension. Reload
+          here to review.
+        </p>
+      )}
       {dna && selected && (
         <div>
           <label>

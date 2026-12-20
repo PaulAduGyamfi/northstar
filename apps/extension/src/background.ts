@@ -6,17 +6,8 @@ import {
   saveProjectSnapshot,
 } from "./ai-project.js";
 import { extensionKeys, moveOldKey, readSettings } from "./key-store.js";
-import {
-  isUdemyCourseUrl,
-  type UdemySnapshot,
-  udemyFingerprint,
-  udemySyncRequest,
-} from "./udemy.js";
 
-// MV3 module service worker: receives progress snapshots from Udemy and Claude Artifact content
-// scripts and posts them to the local Northstar server using the extension's saved key.
-
-const lastSentByCourse = new Map<string, string>();
+// Claude Artifact snapshots only. Course reads belong to the popup.
 const lastSentByProject = new Map<string, string>();
 const framesByTab = new Map<
   number,
@@ -25,7 +16,6 @@ const framesByTab = new Map<
 
 type BackgroundMessage = {
   type?: unknown;
-  snapshot?: unknown;
   frame?: unknown;
 };
 
@@ -41,20 +31,6 @@ const moveNow = () => {
 };
 chrome.runtime.onInstalled.addListener(moveNow);
 chrome.runtime.onStartup.addListener(moveNow);
-
-async function handleUdemyProgress(snapshot: UdemySnapshot): Promise<void> {
-  const fp = udemyFingerprint(snapshot);
-  if (lastSentByCourse.get(snapshot.courseSlug) === fp) return;
-  const checked = await readSavedSettings();
-  if (!checked.ok) return;
-  const { url, init } = udemySyncRequest(checked.settings, snapshot);
-  try {
-    const res = await fetch(url, init);
-    if (res.ok) lastSentByCourse.set(snapshot.courseSlug, fp);
-  } catch {
-    // Local server not running; next progress update will retry.
-  }
-}
 
 async function handleAiProjectFrame(
   tabId: number,
@@ -86,13 +62,6 @@ async function handleAiProjectFrame(
 
 chrome.runtime.onMessage.addListener((raw, sender, reply) => {
   const msg = raw as BackgroundMessage | null;
-  if (msg?.type === "udemy_progress") {
-    if (!isUdemyCourseUrl(sender.tab?.url)) return undefined;
-    const snapshot = msg.snapshot as UdemySnapshot | undefined;
-    if (!snapshot || typeof snapshot.courseSlug !== "string") return undefined;
-    void handleUdemyProgress(snapshot);
-    return undefined;
-  }
   if (msg?.type === "ai_project_frame") {
     const tabId = sender.tab?.id;
     const tabUrl = sender.tab?.url;

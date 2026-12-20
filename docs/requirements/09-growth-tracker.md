@@ -4,7 +4,11 @@ Covers user ask **#15**: a separate section to track project / skill growth and 
 **More → Grow** holds tracks, weekly plans and check-ins. Use **Plan my week** after
 setting available hours. A Career DNA suggestion becomes a track only on request.
 
-The extension can sync Udemy lessons and supported Claude artifact pages automatically.
+On the active course tab, choose **Sync Udemy course** or **Sync course progress**.
+For Coursera, edX, LinkedIn Learning, DataCamp, Pluralsight and Trailhead, open the
+outline with completed topics first. Review and confirm skills in Grow. If the page
+does not expose clear completion marks, add the course in Grow.
+The extension can sync supported Claude artifact pages automatically.
 Use **Sync AI project** for other HTTPS project pages. Removing a project keeps past
 check-ins and blocks automatic restoration. To start a new track for the same link,
 paste it into Grow and choose **Track project** ([ADR-0055](../adr/0055-removed-project-sync.md)).
