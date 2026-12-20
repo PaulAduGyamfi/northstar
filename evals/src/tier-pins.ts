@@ -13,6 +13,8 @@ export const TIER_PINS: Readonly<Record<string, string>> = {
   "mail-classify": "claude-opus-5-5",
   "outreach-draft": "claude-opus-5-5",
   "positioning-thesis": "claude-sonnet-5-5",
+  // NS-558: top, on hand-written fixtures until Paul records it (ADR-0016 item 8).
+  "profile-copy-draft": "claude-opus-5-5",
   "profile-extract": "claude-sonnet-5-5",
   // NS-540 (ADR-0086): mid, thinking off, recorded by its own live run.
   "career-dna-preview": "claude-sonnet-5-5",
@@ -22,6 +24,8 @@ export const TIER_PINS: Readonly<Record<string, string>> = {
   "resume-tailor": "claude-sonnet-5-5",
   "story-draft": "claude-opus-5-5",
   // NS-513: Haiku passed every case Opus passed (4/6 against 3/6).
+  "coursework-skills": "claude-haiku-5-5",
+  "course-section-skills": "claude-haiku-5-5",
   "udemy-section-skills": "claude-haiku-5-5",
   "verification-extract": "claude-haiku-5-5",
 };

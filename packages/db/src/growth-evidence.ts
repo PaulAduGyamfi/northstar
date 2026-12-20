@@ -1,9 +1,11 @@
 import type { CandidateId } from "@northstar/domain";
+import { strongest, type Tier, weights } from "@northstar/evidence";
 import { and, asc, desc, eq, gt, isNotNull, or } from "drizzle-orm";
 import { growthAiProject } from "./ai-project-schema.js";
 import type { Db } from "./db.js";
 import { githubProjectEvidence, readGitHubProjects } from "./github-project-write.js";
 import { growthMilestone, growthTrack, growthTrackSet } from "./growth-schema.js";
+import { learningHistory } from "./learning-history.js";
 import { growthCourse, growthCourseSection, growthLearnedSkill } from "./udemy-schema.js";
 import { readWorkSamples } from "./work-samples.js";
 
@@ -34,6 +36,59 @@ export async function readGrowthEvidence(
   candidateId: CandidateId,
 ): Promise<GrowthEvidenceAtom[]> {
   return (await readGrowthSources(db, candidateId)).atoms;
+}
+
+// Only the private rubric consumes this projection. A completed section is
+// progress, never approval of the words in its title.
+export async function readCareerGrowth(db: Db, candidateId: CandidateId) {
+  const [{ atoms, github }, rows] = await Promise.all([
+    readGrowthSources(db, candidateId),
+    learningHistory(db, candidateId),
+  ]);
+  const shipped = new Map(
+    github.flatMap((p) => {
+      const proof = githubProjectEvidence(p);
+      return proof ? [[p.projectId, proof.how] as const] : [];
+    }),
+  );
+  const out: (GrowthEvidenceAtom & { evidenceTier: Tier })[] = [];
+  for (const a of atoms) {
+    if (a.kind === "course_section") continue;
+    const languages = shipped.get(a.id);
+    if (languages) {
+      const text = languages.join(", ");
+      out.push({ ...a, what: text, how: languages, quote: text, evidenceTier: "production" });
+      continue;
+    }
+    const evidenceTier =
+      a.kind === "project" ? "applied_project" : a.kind === "skill" ? "coursework" : "learning";
+    out.push({ ...a, evidenceTier });
+  }
+  const byHash = new Map(rows.map((r) => [r.body.contentHash, r]));
+  const grouped = new Map<string, string[]>();
+  for (const s of strongest(
+    rows.map((r) => r.body),
+    candidateId,
+    new Date().toISOString().slice(0, 10),
+  )) {
+    const list = grouped.get(s.contentHash) ?? [];
+    list.push(s.skill);
+    grouped.set(s.contentHash, list);
+  }
+  for (const [hash, how] of grouped) {
+    const row = byHash.get(hash);
+    if (row)
+      out.push({
+        id: row.id,
+        kind: "skill",
+        what: how.join(", "),
+        how,
+        quote: how.join(", "),
+        evidenceTier: row.body.evidenceTier,
+      });
+  }
+  // When two lines are identical the store keeps the first.
+  return out.sort((a, b) => weights[b.evidenceTier] - weights[a.evidenceTier]);
 }
 
 // Keep the source rows beside their atoms for the private skills view. A title

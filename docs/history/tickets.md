@@ -559,3 +559,35 @@ the skill, so a resume's "Postgres" covers a posting's "PostgreSQL".
 
 Left out on purpose: "TS" (also a clearance, "TS/SCI"), "Node" and "AngularJS". Java is never
 JavaScript. Scoring only: no resume or profile text changes, and no claim is added (ADR-0004).
+
+## NS-558 drafted replacements for the grade's text fixes (GRD-003)
+
+Two PRs. Slice 1 (#1480): the `profile-copy-draft` route (`packages/profile/src/profile-copy/`),
+modelled on `outreach-draft`.
+- It drafts a LinkedIn About section or a GitHub profile README from Paul's approved stories and
+  current resume atoms, his saved roles (which only order the evidence) and his voice guide. No
+  scanned page text goes in.
+- `validateProfileCopy` holds every sentence to the answer-draft rules and `claimWordFailures`. It
+  also refuses hidden spaces and enforces each kind's sentence and word limits.
+- Its eval runs on five hand-written synthetic cases (ADR-0016 item 8).
+
+Slice 2:
+- The API's `GET /profile/grade/drafting` and `POST /profile/grade/draft` (session, behind
+  `PROFILE_COPY_DRAFT`). They answer the copy and a count of cited items only.
+- The grade page's "Draft it" with Copy.
+- The headline fix links to "Your one-line summary", which already shows the saved summary as the
+  headline (NS-231).
+
+Nothing is stored or sent. A GitHub pull request for the README is left out: it needs the Gate
+and its own ADR.
+
+## NS-570 warm paths in the queue (OUT-003)
+
+One PR. The API's `GET /network/queue` (session, read-only, `networkReads(...).atQueue`) counts
+the people Paul knows at each open application's company. It reads once per company through
+`readPeopleAtJob` with a limit of 0, and answers application ids and counts only. Applications'
+Queue view shows "You know N people there" on such a row. While outreach drafting is on, the row
+also links "Ask them first" to the application's "People to write to" section, where Paul picks
+the person and the address. Imported contacts store no address (ADR-0082), so a one-press draft
+from the queue isn't possible; the link opens the existing NS-538 flow. No column, no migration,
+and nothing drafts or sends from the queue.

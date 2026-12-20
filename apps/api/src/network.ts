@@ -32,11 +32,21 @@ export type NetworkReadDeps = {
   peopleAtCompanies: (keys: string[], limit: number) => Promise<PeopleFound>;
   // Paul's past employers from his official record (not his current job).
   employers: () => Promise<string[]>;
-  // His applications, with their job, company and status.
+  // His applications, with their id, job, company and status.
   applications: () => Promise<
-    { jobId: string; company: string | null; status: ApplicationStatus }[]
+    { applicationId: string; jobId: string; company: string | null; status: ApplicationStatus }[]
   >;
 };
+
+// The statuses Applications' Queue view lists (NS-570): being prepared, waiting for Paul's OK, or
+// stopped for him. Only these are counted, so sent applications never crowd a queued one out of
+// COMPANIES_LOOKED_AT.
+const IN_QUEUE_VIEW = new Set<ApplicationStatus>([
+  "queued",
+  "package_ready",
+  "awaiting_approval",
+  "needs_human",
+]);
 
 // Applications Northstar hasn't started on yet, or that have ended, have no one to ask.
 const NOT_STARTED = new Set<ApplicationStatus>(["discovered", "scored"]);
@@ -76,6 +86,33 @@ export function networkReads(deps: NetworkReadDeps) {
         })),
       );
       return found.filter((c) => c.total > 0);
+    },
+    // How many people Paul knows at each queued application's company (NS-570): one read per
+    // company key, with the first application's job (as atApplications reads), counts only, and
+    // only applications with anyone there. Never names: the queue shows a count. Two jobs whose
+    // company rows share a key but not their saved email domains share the first one's count.
+    atQueue: async (): Promise<{ applicationId: string; people: number }[]> => {
+      const byKey = new Map<string, { jobId: string; applications: string[] }>();
+      for (const a of await deps.applications()) {
+        if (!IN_QUEUE_VIEW.has(a.status)) continue;
+        const key = networkCompanyKey(a.company);
+        if (key === null) continue;
+        const known = byKey.get(key);
+        if (known !== undefined) known.applications.push(a.applicationId);
+        else if (byKey.size < COMPANIES_LOOKED_AT) {
+          byKey.set(key, { jobId: a.jobId, applications: [a.applicationId] });
+        }
+      }
+      const found = await Promise.all(
+        [...byKey].map(async ([key, c]) => ({
+          c,
+          // A limit of 0: the total only, no rows.
+          total: (await deps.peopleAtJob(c.jobId, key, 0)).total,
+        })),
+      );
+      return found.flatMap(({ c, total }) =>
+        total > 0 ? c.applications.map((applicationId) => ({ applicationId, people: total })) : [],
+      );
     },
     // People who now work at one of Paul's employers: likely former colleagues.
     formerColleagues: async (): Promise<PeopleFound> =>
@@ -187,6 +224,26 @@ export function networkEndpoints(ports: NetworkPorts): AnyEndpoint[] {
             former: { people: former.people.map(shown), total: former.total },
           },
         };
+      } catch {
+        return unavailable;
+      }
+    },
+  });
+
+  // "You know N people there" on the queue (NS-570, OUT-003): ids and counts only.
+  const atQueue = endpoint({
+    method: "GET",
+    path: "/network/queue",
+    auth: "session",
+    input: z.object({}),
+    output: z.object({
+      warm: z.array(z.object({ applicationId: z.string(), people: z.number().int().positive() })),
+    }),
+    handler: async (_input, { span }) => {
+      try {
+        const warm = await ports.atQueue();
+        span.setAttribute("northstar.network.queue_warm", warm.length);
+        return { ok: true, body: { warm } };
       } catch {
         return unavailable;
       }
@@ -306,5 +363,5 @@ export function networkEndpoints(ports: NetworkPorts): AnyEndpoint[] {
     },
   });
 
-  return [view, atJob, save, forget];
+  return [view, atQueue, atJob, save, forget];
 }

@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./preview-text": {
+      "types": "./dist/career-dna/preview-text.d.ts",
+      "default": "./dist/career-dna/preview-text.js"
     }
   },
   "scripts": {
@@ -19,6 +23,7 @@
   "dependencies": {
     "@northstar/db": "workspace:*",
     "@northstar/domain": "workspace:*",
+    "@northstar/evidence": "workspace:*",
     "@northstar/llm": "workspace:*",
     "@northstar/prompts": "workspace:*",
     "@opentelemetry/api": "1.10.0",

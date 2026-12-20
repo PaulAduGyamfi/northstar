@@ -126,3 +126,12 @@ it("confirms tools-only activity and rejects invalid tool evidence", () => {
     "Could not confirm",
   );
 });
+
+it("shows the number of project skills separately from personal attribution", () => {
+  const summary = { ...response, repositorySkillCount: 6, statsOnly: true, attribution: "none" };
+  expect(githubProjectResult(200, summary)).toContain("6 project skills");
+  expect(githubProjectResult(200, summary)).toContain("choose your GitHub profile");
+  expect(githubProjectResult(200, { ...summary, repositorySkillCount: "untrusted" })).toContain(
+    "Could not confirm",
+  );
+});

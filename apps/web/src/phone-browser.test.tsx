@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { JobDescription } from "../app/jobs/[id]/job-description";
 import { JobListItem } from "../app/jobs/job-list-item";
+import { OutreachPeople } from "../app/pipeline/[id]/outreach-people";
 import { ApplicationsView } from "../app/pipeline/applications-view";
 import { NO_DESCRIPTION } from "./job-page";
 import { deadProxy } from "./test/dead-proxy.js";
@@ -56,6 +57,68 @@ it("keeps every Applications switch inside the phone without sideways scrolling"
         expect(sizes.total).toBeLessThanOrEqual(width);
         expect(sizes.end).toBeLessThanOrEqual(width);
         expect(sizes.switchWidth).toBeLessThanOrEqual(sizes.available);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+}, 30000);
+
+it("keeps contact fields aligned and the longest role readable on narrow and wide screens", async () => {
+  const styles = await webStyles();
+  const html = renderToStaticMarkup(
+    <OutreachPeople
+      applicationId="example"
+      targets={[]}
+      ended={false}
+      canDraft={false}
+      outcomes={{}}
+    />,
+  );
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
+  try {
+    const page = await browser.newPage({ offline: true });
+    await page.setContent(
+      `<!doctype html><style>${styles}</style><header class="top-bar"></header><main class="page"><div class="card application-page">${html}</div></main>`,
+    );
+    await page.getByRole("combobox").selectOption("connection");
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 860 });
+      const { first, last, role, email, add, overflow, fits } = await page
+        .locator("form")
+        .evaluate((form) => {
+          const [first, last, role, email, add] = form.querySelectorAll("input, select, button");
+          if (!first || !last || !(role instanceof HTMLSelectElement) || !email || !add)
+            throw new Error("Missing contact field");
+          const style = getComputedStyle(role);
+          const context = document.createElement("canvas").getContext("2d");
+          if (!context) throw new Error("Cannot measure role");
+          context.font = style.font;
+          const labelWidth = context.measureText(role.selectedOptions[0]?.text ?? "").width;
+          const available =
+            role.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return {
+            first: first.getBoundingClientRect(),
+            last: last.getBoundingClientRect(),
+            role: role.getBoundingClientRect(),
+            email: email.getBoundingClientRect(),
+            add: add.getBoundingClientRect(),
+            overflow: form.scrollWidth - form.clientWidth,
+            fits: labelWidth <= available,
+          };
+        });
+      expect(overflow).toBeLessThanOrEqual(0);
+      expect(first.left).toBe(email.left);
+      expect(add.right).toBe(role.right);
+      expect(fits).toBe(true);
+      expect(add.height).toBeGreaterThanOrEqual(44);
+      if (width >= 768) {
+        expect(email.right).toBe(last.right);
+        expect(add.top).toBe(email.top);
+        expect(add.left).toBe(role.left);
+      } else {
+        expect(add.left).toBe(email.left);
+        expect(add.top).toBeGreaterThan(email.bottom);
       }
     }
   } finally {
@@ -189,7 +252,9 @@ it("opens options for one job and requires a separate decision before retrying a
     await page.getByRole("button", { name: /Other options: Writer/ }).press("Space");
     expect(await editor.getAttribute("aria-expanded")).toBe("false");
     expect(await page.locator("#finish-options-b").isVisible()).toBe(true);
-    const retry = page.getByRole("button", { name: /didn't go through/ });
+    const retry = page.getByRole("button", { name: /Prepare again: Writer/ });
+    expect(await retry.getAttribute("aria-describedby")).toBe("finish-warning-b");
+    expect(await page.locator("#finish-warning-b").innerText()).toContain("avoid applying twice");
     await retry.press("Enter");
     await page.locator('[role="alert"]:focus').waitFor();
     expect(await page.locator("#finish-options-b").isVisible()).toBe(false);

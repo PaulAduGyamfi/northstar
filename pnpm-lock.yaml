@@ -41,6 +41,9 @@ importers:
       '@northstar/gateways':
         specifier: workspace:*
         version: link:../../packages/gateways
+      '@northstar/inbox':
+        specifier: workspace:*
+        version: link:../../packages/inbox
       '@northstar/llm':
         specifier: workspace:*
         version: link:../../packages/llm
@@ -209,6 +212,9 @@ importers:
       '@northstar/domain':
         specifier: workspace:*
         version: link:../domain
+      '@northstar/evidence':
+        specifier: workspace:*
+        version: link:../evidence
       '@opentelemetry/api':
         specifier: 1.10.0
         version: 1.10.0
@@ -366,6 +372,9 @@ importers:
       '@northstar/domain':
         specifier: workspace:*
         version: link:../domain
+      '@northstar/evidence':
+        specifier: workspace:*
+        version: link:../evidence
       '@northstar/llm':
         specifier: workspace:*
         version: link:../llm

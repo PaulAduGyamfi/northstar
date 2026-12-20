@@ -13,6 +13,7 @@ import {
   PREVIEW_MAX_BODY_BYTES,
   PREVIEW_MAX_FILE_BYTES,
   PREVIEWS_PER_UTC_DAY,
+  type PreviewMeta,
   type PreviewRefusal,
   type PublicDnaPorts,
   previewAdmission,
@@ -40,7 +41,8 @@ const DOCX = b64("PK\u0003\u0004synthetic test file");
 
 let server: Server;
 let paused: boolean;
-let answer: { ok: true; view: NonNullable<typeof VIEW> } | { ok: false; code: PreviewRefusal };
+let answer: ({ ok: true; view: NonNullable<typeof VIEW> } | { ok: false; code: PreviewRefusal }) &
+  PreviewMeta;
 let seen: { kind: string; text: string }[];
 let clock: number;
 let throwing: boolean;
@@ -213,7 +215,14 @@ describe("the public preview endpoint (NS-540)", () => {
   });
 
   it("answers each of the preview's refusals with its fixed code", async () => {
-    const codes: PreviewRefusal[] = ["unreadable", "no_evidence", "too_long", "busy", "paused"];
+    const codes: PreviewRefusal[] = [
+      "unreadable",
+      "no_evidence",
+      "too_long",
+      "busy",
+      "paused",
+      "off",
+    ];
     const answers = [];
     for (const code of codes) {
       answer = { ok: false, code };
@@ -227,6 +236,7 @@ describe("the public preview endpoint (NS-540)", () => {
       { status: 422, body: { error: "too_long" } },
       { status: 429, body: { error: "busy" } },
       { status: 503, body: { error: "paused" } },
+      { status: 404, body: { error: "not_found" } },
     ]);
   });
 
@@ -336,6 +346,18 @@ describe("the public preview endpoint (NS-540)", () => {
       text.includes("synthetic test file"),
       text.includes("127.0.0.1"),
     ]).toEqual([PATH, "shown", false, false, false]);
+  });
+  it("adds the page count and the cost to the span when the preview gives them", async () => {
+    answer = { ok: false, code: "too_long", pages: 3, costUsd: 0.02 };
+    await upload();
+    const attributes = Object.fromEntries(
+      exporter.getFinishedSpans().flatMap((s) => Object.entries(s.attributes)),
+    );
+    expect([
+      attributes["northstar.preview.pages"],
+      attributes["northstar.preview.cost_usd"],
+      attributes["northstar.preview.outcome"],
+    ]).toEqual([3, 0.02, "too_long"]);
   });
 });
 

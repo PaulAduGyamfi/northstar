@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { badgeRows, badgeTarget } from "@northstar/evidence";
 import { type FetchDeps, safeFetch } from "@northstar/sources";
 
@@ -9,7 +10,9 @@ export function publicBadges(deps: FetchDeps, now: () => number = Date.now) {
   return async (raw: string, owner: string, email: string) => {
     const target = badgeTarget(raw);
     if (!target) return [];
-    const key = JSON.stringify([owner, email, target.url]);
+    const key = createHash("sha256")
+      .update(JSON.stringify([owner, email, target.url]))
+      .digest("hex");
     const start = now();
     for (const [k, entry] of cache) if (entry.until <= start) cache.delete(k);
     const hit = cache.get(key);

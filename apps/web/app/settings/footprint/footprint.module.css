@@ -27,3 +27,37 @@
   margin: var(--space-2) 0 0;
   overflow-wrap: anywhere;
 }
+
+/* One piece of the profile kit (NS-559): its words keep their line breaks and wrap on a phone. */
+.piece {
+  margin-top: var(--space-4);
+  min-width: 0;
+}
+
+.piece h3 {
+  margin: 0;
+}
+
+.kitText {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* The sameAs snippet (NS-560): kept as typed, wrapped inside its card on a phone. */
+.snippet {
+  margin: var(--space-2) 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The "search yourself" links (NS-561): side by side, wrapping on a phone. */
+.searchLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}

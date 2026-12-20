@@ -98,6 +98,17 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   exactly one of the fixed `ASKS`. It is off by default (`enabled: true` turns it on) and has no
   caller yet. It runs on `top` with hand-written fixtures (ADR-0016 item 8); a move to `mid`, which
   the issue asks for, follows ADR-0076 item 6 once Paul records it. Nothing it drafts is ever sent.
+- The `profile-copy-draft` route (NS-558, GRD-003) lives in `packages/profile/src/profile-copy/`.
+  It drafts a LinkedIn About section or a GitHub profile README. Call it only through
+  `draftProfileCopy`, and use only a draft `validateProfileCopy` passed: every sentence cites
+  stories or atoms verbatim (the answer-draft rules plus `claimWordFailures`), within its kind's
+  sentence and word limits. Only Paul's own evidence, his saved roles (`focus`, which only orders
+  the evidence) and his voice guide go in, never scanned page text. It is off by default
+  (`enabled: true` turns it on). Its one caller is the API's `POST /profile/grade/draft`
+  (`profile-copy.ts`, slice 2), bound only while `PROFILE_COPY_DRAFT=on` with a real Claude key,
+  on Paul's press only; it answers the copy and a count of cited items, never the call's record,
+  the evidence or the check's failures. It runs on `top` with hand-written fixtures (ADR-0016
+  item 8). Nothing it drafts is stored or sent: Paul pastes it himself.
 - The `form-map` route (NS-162 item 3, ADR-0034 item 3) lives in `packages/pipeline/src/form-map.ts`.
   Call it only through `modelPicks`. It answers menu indexes only (`formMenu`: descriptions,
   never a value), and its picks go through `mapPicks` (code's pick first) and then `checkFieldMap`,
@@ -181,3 +192,5 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   new private measure the same way. The duplicate threshold's report, `eval dupes` (NS-284),
   embeds only its synthetic pair set (`evals/job-embed/`), so its recorded vectors are public;
   never add a real job to that set.
+
+NS-582. coursework-skills and course-section-skills v1 use the small tier. Both replay 6/6 on Haiku and Opus. Keep learner identity, course names and document text out of prompts. No model use for CSV parsing or credential reads.

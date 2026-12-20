@@ -53,6 +53,23 @@ describe("llm gateway with a guard", () => {
     ]);
   });
 
+  it("asks and tells its own breaker when given one, never the anthropic breaker", async () => {
+    const client = fakeClient([okMessage()]);
+    const guard = fakeGuard();
+    const gateway = createLlmGateway({
+      client,
+      now: () => 0,
+      guard,
+      dependency: "anthropic-preview",
+    });
+    await gateway.call(testRoute, INPUT);
+    expect(guard.log).toEqual([
+      "isOn agent:test-classify",
+      "acquire anthropic-preview",
+      "report anthropic-preview",
+    ]);
+  });
+
   it("holds a route back without calling the model while its switch is off", async () => {
     const { client, guard, gateway } = setup(
       okMessage(),

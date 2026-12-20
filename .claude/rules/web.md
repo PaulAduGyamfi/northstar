@@ -821,6 +821,39 @@ are CSS variables in `apps/web/app/globals.css`.
   `POST /profile/footprint`, worded by `saveWords`, never `.primary`. `SITE_WORDS` is held to the
   domain's sites by `footprint-parity.test.ts`; an unknown site is left out. It is apart from the
   profile grade's page (NS-554).
+  Since NS-559 (VIS-003) "Your profile kit" sits above the list (`app/settings/footprint/profile-kit.tsx`,
+  words in `src/profile-kit.ts`), read apart from `GET /profile/kit`: the approved summary as the
+  headline with which sites it fits (`fitLines`, never a cut-down headline), a short and a longer
+  bio, and the links block built in the browser from the checklist's rows (`linksBlock`, https
+  only), each with a Copy button (never `.primary`). With no summary, or a stale one, it links to
+  "Your one-line summary". Nothing is posted anywhere.
+  Since NS-560 (VIS-004) "Link your profiles together" (`app/settings/footprint/same-as-card.tsx`,
+  `src/same-as.ts`) builds, on the page's server render, a schema.org Person snippet for the candidate's own
+  website: `url` the saved website link, `sameAs` every other set-up site's https link in order,
+  `name` from `GET /settings/contact` only when both parts are plain text (else left out, never
+  guessed). Its JSON escapes `<`, `>`, `&`, U+2028 and U+2029 so a saved link can't close the
+  script tag. With no website or no other profile it says what to save first. A Copy button only
+  (never `.primary`); nothing is written to the website.
+  Since NS-561 (VIS-005) "Search yourself" (`app/settings/footprint/self-search-card.tsx`, words in
+  `src/self-search.ts`) offers a Google search and a LinkedIn people search for the candidate's
+  quoted name and first saved job title (`searchLinks`, encoded), as plain links opened in a new
+  tab on their own click (`safeHref`, `noopener noreferrer`): Northstar never runs a search or
+  reads a result (ADR-0003, ADR-0077). With no saved name it links to Contact details instead.
+  "I looked" (never `.primary`) posts only to `POST /profile/self-search`, and `lastLine` words
+  the API's `lastCheckedAt` and `due` (30 days, the server's clock), never guilt copy.
+- Warm paths in the queue (NS-570, OUT-003, words in `src/warm-queue.ts`): Applications' Queue
+  view reads `GET /network/queue` apart (counts by application, never names; a failed read flags
+  nothing) and shows "You know N people there" on a row with anyone. While `GET /outreach/drafting`
+  says on, the row adds "Ask them first", a link to that application's "People to write to"
+  (`askFirstHref`, `#outreach-people`), where Paul picks a person and an address. Nothing drafts,
+  files or sends from the queue: imported people have no address (ADR-0082).
+- The Profile grade's text fixes (NS-558, GRD-003, words in `src/profile-copy.ts`): the About and
+  README fixes offer "Draft it" (`DraftFix`, never `.primary`) only while
+  `GET /profile/grade/drafting` says on (a failed read offers nothing). It posts only `{ kind }` to
+  `POST /profile/grade/draft` on Paul's press, shows the copy as text with Copy and how many items
+  it cites (`citesLine`), and words each refusal with `draftProblem`. The copy lives in that
+  component only: never storage, the URL or a log. The headline fix links to the saved summary's
+  page (`HEADLINE_HREF`), never a second copy of the headline.
 
 ## NS-451 preference choices
 

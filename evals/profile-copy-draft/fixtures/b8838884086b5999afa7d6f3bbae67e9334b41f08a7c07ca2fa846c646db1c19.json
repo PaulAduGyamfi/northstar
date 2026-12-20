@@ -1,0 +1,27 @@
+{
+  "requestSha256": "b8838884086b5999afa7d6f3bbae67e9334b41f08a7c07ca2fa846c646db1c19",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval profile-copy-draft --record.",
+  "response": {
+    "id": "msg_handwritten_0",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"I built the card payments flow at Globex for 12 merchants.\",\"cites\":[{\"id\":\"a-payments\",\"quote\":\"card payments flow at Globex for 12 merchants\"}]},{\"text\":\"I designed the public billing API used by 3 partner teams.\",\"cites\":[{\"id\":\"a-api\",\"quote\":\"Designed the public billing API used by 3 partner teams\"}]},{\"text\":\"I wrote the on-call runbook for the payments team.\",\"cites\":[{\"id\":\"a-runbook\",\"quote\":\"on-call runbook for the payments team\"}]},{\"text\":\"I led the incident review after a billing outage and cut repeat pages in half.\",\"cites\":[{\"id\":\"s-outage\",\"quote\":\"Led the incident review after a billing outage and cut repeat pages in half\"}]}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

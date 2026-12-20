@@ -77,7 +77,9 @@ describe("Finish it yourself", () => {
     const { visible, html } = render({ reason: "no_confirmation", pressed: true });
     expect(visible).toContain(FORWARD_WORDS.notSentWarning);
     expect(visible).toContain(FORWARD_WORDS.wentThrough);
-    expect(visible).toContain("prepare it again");
+    expect(visible).toContain("Prepare again");
+    expect(visible).toContain("Mark as sent");
+    expect(visible).toContain('aria-describedby="finish-warning-stop-1"');
     expect(visible).toContain("See what the browser saw");
     expect(visible).toContain('href="https://careers.example.com/jobs/1"');
     expect(html).not.toContain(FORWARD_WORDS.confirm);
@@ -114,6 +116,23 @@ describe("Finish it yourself", () => {
     expect(visible?.match(/site or your email/gi)).toHaveLength(1);
     expect(visible).toContain('href="/pipeline/app-1#browser-saw"');
     expect(visible).toContain(FORWARD_WORDS.notSentWarning);
+  });
+
+  it("groups the live preview with the site before either decision on the application page", () => {
+    const cards = handoffCards([{ ...item, reason: "no_confirmation", pressed: true }], true);
+    const html = renderToStaticMarkup(
+      <NeedsYourHands
+        cards={cards}
+        onApplicationPage
+        browserEvidence={<BrowserSaw applicationId={item.applicationId} />}
+      />,
+    );
+    const visible = html.split('id="finish-options-stop-1"')[0] ?? "";
+    expect(visible.match(/No receipt yet/g)).toHaveLength(1);
+    expect(visible).not.toContain("Finish it yourself");
+    expect(visible.match(/avoid applying twice/g)).toHaveLength(1);
+    expect(visible.match(/aria-haspopup="dialog"/g)).toHaveLength(1);
+    expect(visible).toMatch(/Open site.*aria-haspopup="dialog".*Mark as sent.*Prepare again/s);
   });
 
   it("keeps the site, password link and unsent status with the account step", () => {
