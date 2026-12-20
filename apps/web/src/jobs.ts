@@ -81,6 +81,8 @@ const Job = z.object({
   notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable().optional(),
   // NS-477: Paul presses Submit on this job's own site and the extension fills the form.
   pressSubmit: z.literal(true).optional(),
+  // NS-592: Northstar can't check whether this posting is still open. Only present when true.
+  openUnverified: z.literal(true).optional(),
 });
 export type JobView = z.infer<typeof Job>;
 
@@ -319,6 +321,8 @@ export type JobRow = {
   notQueued: string | null;
   // NS-477: how this job is sent, when Paul presses Submit himself.
   pressSubmit?: string | null;
+  // NS-592: Northstar can't check whether the posting is still open.
+  openUnverified?: string | null;
 };
 
 // "You already applied to this company" (NS-354): Northstar won't prepare the job by itself, and
@@ -419,6 +423,13 @@ export const NEEDS_GOOGLE =
 export const PRESS_SUBMIT = "You'll press Submit; the extension fills it.";
 export const pressSubmitLine = (j: { pressSubmit?: true }): string | null =>
   j.pressSubmit === true ? PRESS_SUBMIT : null;
+// NS-592: no checker can read this posting's link, so Northstar can't tell whether it is still open.
+// The words never name the job site or how Northstar found the job (NS-484, no-sources.test.ts).
+export const OPEN_UNVERIFIED = "Can't confirm it's still open";
+export const OPEN_UNVERIFIED_LINE =
+  "Northstar can't check whether this posting is still open. Look at it before you apply.";
+export const openUnverifiedLine = (j: { openUnverified?: true }): string | null =>
+  j.openUnverified === true ? OPEN_UNVERIFIED_LINE : null;
 export const notQueuedLine = (j: {
   notQueued?: "cant_prepare" | "too_old" | "needs_google" | null;
   application?: unknown;
@@ -473,6 +484,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null, checkingDetails = f
     duplicate: duplicateLine(j),
     notQueued: notQueuedLine(j),
     pressSubmit: pressSubmitLine(j),
+    openUnverified: openUnverifiedLine(j),
   };
 }
 
@@ -713,6 +725,7 @@ export function addedRow(a: AddedJobView, block: ScoreBlock = null): AddedRow {
     sameCompany: a.state === "ready" ? sameCompanyLine(a) : null,
     duplicate: a.state === "ready" ? duplicateLine(a) : null,
     notQueued: a.state === "ready" ? notQueuedLine(a) : null,
+    openUnverified: a.state === "ready" ? openUnverifiedLine(a) : null,
     fill:
       a.state === "draft" ? { jobId: a.id, title: a.title ?? "", company: a.company ?? "" } : null,
   };

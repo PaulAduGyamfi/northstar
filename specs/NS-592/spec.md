@@ -1,6 +1,6 @@
 # NS-592: Flag postings whose open-ness cannot be verified, source-agnostic
 
-Status: in progress (issue #1510, Parent #1257, agent-filed)
+Status: built, in review (issue #1510, Parent #1257, agent-filed)
 Requirements: SRC-010 (posting liveness), SRC-013 (fit drives the queue)
 Rules that apply: ADR-0003 (no evasion: no new host to make a posting checkable), NS-484/NS-486
 (no-sources: the UI never names how Northstar finds jobs), `.claude/rules/gateways.md`,
@@ -28,12 +28,12 @@ hint that Northstar never could tell.
 - A checkable posting shows exactly what it does today (open, or "The job posting has closed.").
 
 ## Acceptance criteria
-- [ ] `postingUncheckable` is true for a link with no checker, a link whose ATS differs from the
+- [x] `postingUncheckable` is true for a link with no checker, a link whose ATS differs from the
   stored one, and a link no ATS reads; false for each checkable ATS's own link.
-- [ ] The liveness pass's `unchecked` count is unchanged (existing tests stay green).
-- [ ] Jobs and the job page answer `openUnverified: true` only for a ready, not-closed,
+- [x] The liveness pass's `unchecked` count is unchanged (existing tests stay green).
+- [x] Jobs and the job page answer `openUnverified: true` only for a ready, not-closed,
   uncheckable job; never for a checkable, closed or draft one.
-- [ ] The web shows the badge only for `openUnverified`, and its words pass `namesSource` and name
+- [x] The web shows the badge only for `openUnverified`, and its words pass `namesSource` and name
   no ATS (extended `no-sources.test.ts`).
 
 ## Failure modes

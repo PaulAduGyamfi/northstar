@@ -10,7 +10,13 @@ import type {
 import { employerJobUrl, siteName } from "@northstar/domain";
 import { MAX_QUEUE_AGE_DAYS } from "@northstar/pipeline";
 import { INVISIBLE_IN_WORK } from "@northstar/profile";
-import { ageHours, freshness, queueScore, roleFamily } from "@northstar/sources";
+import {
+  ageHours,
+  freshness,
+  postingUncheckable,
+  queueScore,
+  roleFamily,
+} from "@northstar/sources";
 import { z } from "zod";
 import { POSTING_TEXT_MAX, postingText, unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -53,6 +59,8 @@ export type JobsPorts = {
       | "backlog"
       | "firstSeenAt"
       | "url"
+      | "ats"
+      | "checkUrl"
       | "linkedin"
       | "fit"
     >[]
@@ -184,6 +192,9 @@ const Job = z.object({
   // NS-477: Paul presses Submit himself on this job's site; the extension fills the form. Only
   // present when true.
   pressSubmit: z.literal(true).optional(),
+  // NS-592: a ready posting not known closed whose link no liveness checker can read, so Northstar
+  // can't tell whether it is still open. Only present when true; it never names the site.
+  openUnverified: z.literal(true).optional(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   location: z.string().nullable(),
@@ -385,6 +396,9 @@ const Detail = z.object({
   // NS-477: Paul presses Submit himself on this job's site; the extension fills the form. Only
   // present when true.
   pressSubmit: z.literal(true).optional(),
+  // NS-592: a ready posting not known closed whose link no liveness checker can read, so Northstar
+  // can't tell whether it is still open. Only present when true; it never names the site.
+  openUnverified: z.literal(true).optional(),
 });
 
 type DuplicateOf = z.infer<typeof Job.shape.duplicateOf>;
@@ -870,6 +884,12 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         duplicateOf: duplicateOf(j.id, applied.has(j.id), twins, named),
         notQueued: notQueued.get(j.id) ?? null,
         ...(pressSubmit.has(j.id) ? { pressSubmit: true as const } : {}),
+        // Ready and not known closed (`remoteOf` holds only open jobs), but uncheckable (NS-592).
+        ...(j.status === "ready" &&
+        remoteOf.has(j.id) &&
+        postingUncheckable({ ats: j.ats, url: j.checkUrl })
+          ? { openUnverified: true as const }
+          : {}),
         title: text(j.title),
         company: text(j.company),
         location: text(j.location),
@@ -1131,6 +1151,11 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         body: {
           id: job.id,
           state: job.status === "draft" ? "draft" : job.closed ? "closed" : "ready",
+          ...(job.status === "ready" &&
+          !job.closed &&
+          postingUncheckable({ ats: job.ats, url: job.checkUrl })
+            ? { openUnverified: true as const }
+            : {}),
           title: text(job.title),
           company: text(job.company),
           location: text(job.location),

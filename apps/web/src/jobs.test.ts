@@ -18,6 +18,9 @@ import {
   matchesView,
   NEEDS_GOOGLE,
   NO_JOBS,
+  OPEN_UNVERIFIED,
+  OPEN_UNVERIFIED_LINE,
+  openUnverifiedLine,
   postedWords,
   pressSubmitLine,
   queueResultWords,
@@ -196,6 +199,7 @@ describe("jobRow", () => {
       duplicate: null,
       notQueued: null,
       pressSubmit: null,
+      openUnverified: null,
     });
   });
 
@@ -728,6 +732,36 @@ describe("job browsing", () => {
         "suggested",
       ),
     ).toBe(false);
+  });
+});
+
+describe("a posting Northstar can't check is still open (NS-592)", () => {
+  it("says so only when the API says so, and the row carries it", () => {
+    expect([
+      openUnverifiedLine({ openUnverified: true }),
+      openUnverifiedLine({}),
+      jobRow(
+        {
+          rank: 1,
+          title: "Backend Engineer",
+          company: "Initech",
+          location: null,
+          remote: null,
+          ageHours: 5,
+          fit: null,
+          url: "https://www.example.com/careers/1",
+          openUnverified: true,
+        },
+        null,
+      ).openUnverified,
+    ]).toEqual([OPEN_UNVERIFIED_LINE, null, OPEN_UNVERIFIED_LINE]);
+  });
+
+  it("says it in short words that name no job site", () => {
+    expect([OPEN_UNVERIFIED, OPEN_UNVERIFIED_LINE]).toEqual([
+      "Can't confirm it's still open",
+      "Northstar can't check whether this posting is still open. Look at it before you apply.",
+    ]);
   });
 });
 

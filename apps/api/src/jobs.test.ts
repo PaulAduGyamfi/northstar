@@ -40,6 +40,8 @@ const job = (id: string, over: Partial<Row> = {}): Row => ({
   postedAt: hoursAgo(1),
   firstSeenAt: hoursAgo(1),
   url: `https://boards.greenhouse.io/initech/jobs/${id}`,
+  ats: "greenhouse",
+  checkUrl: `https://boards.greenhouse.io/initech/jobs/${id}`,
   fit: { score: 80, band: "queue", reason: "ok", stretch: false },
   ...over,
 });
@@ -1678,6 +1680,9 @@ const detailOf = (over: Partial<JobDetail> = {}): JobDetail => ({
   salary: { min: 150_000, max: 180_000, currency: "USD", period: "year" },
   description: "About us\n\nYou build\u202e things.\r\n- Go",
   url: `https://boards.greenhouse.io/initech/jobs/${JOB}`,
+  ats: "greenhouse",
+  // The stored link the liveness rule reads: a Greenhouse posting id is a number.
+  checkUrl: "https://boards.greenhouse.io/initech/jobs/4001",
   postedAt: hoursAgo(5),
   firstSeenAt: hoursAgo(5),
   closed: false,
@@ -1691,6 +1696,47 @@ const detail = (query = `?id=${JOB}`, withCookie = true) =>
     path: `/jobs/detail${query}`,
     headers: withCookie ? { cookie } : {},
   });
+
+describe("postings Northstar can't check are still open (NS-592)", () => {
+  const WORKDAY = "https://initech.wd5.myworkdayjobs.com/External/job/Remote/Engineer_R1";
+
+  it("flags only a ready job whose link no checker reads, on Jobs", async () => {
+    jobs = [
+      job("1"),
+      job("2", { ats: "workday", url: WORKDAY, checkUrl: WORKDAY }),
+      job("3", {
+        ats: null,
+        url: "https://www.example.com/careers/3",
+        checkUrl: "https://www.example.com/careers/3",
+      }),
+    ];
+    open = [
+      { id: "1", remote: null },
+      { id: "2", remote: null },
+      { id: "3", remote: null },
+    ];
+    const listed = (await body()).jobs as { id: string; openUnverified?: true }[];
+    expect(listed.map((j) => [j.id, j.openUnverified ?? false])).toEqual([
+      ["1", false],
+      ["2", true],
+      ["3", true],
+    ]);
+  });
+
+  it("flags such a job on its own page, and never a closed or draft one", async () => {
+    const pages = [];
+    for (const over of [
+      {},
+      { ats: "workday", checkUrl: WORKDAY },
+      { ats: "workday", checkUrl: WORKDAY, closed: true },
+      { ats: "workday", checkUrl: WORKDAY, status: "draft" as const },
+    ]) {
+      detailRow = detailOf(over);
+      pages.push(JSON.parse((await detail()).body).openUnverified ?? false);
+    }
+    expect(pages).toEqual([false, true, false, false]);
+  });
+});
 
 describe("GET /jobs/detail (the job queue, slice 1)", () => {
   it("refuses no session with 401, reading nothing", async () => {

@@ -27,6 +27,10 @@ export type JobDetail = {
   };
   description: string | null;
   url: string;
+  // The stored ATS and link exactly as saved (NS-592): what the liveness rule reads to tell
+  // whether this posting can be re-checked. Never shown; `url` is the link Paul opens.
+  ats: string | null;
+  checkUrl: string;
   postedAt: Date | null;
   firstSeenAt: Date;
   // Two closed answers in a row (posting liveness, NS-173).
@@ -62,6 +66,7 @@ export async function readJobDetail(
         salaryPeriod: job.salaryPeriod,
         description: job.description,
         url: job.url,
+        ats: job.ats,
         linkedInSources,
         postedAt: job.postedAt,
         firstSeenAt: job.firstSeenAt,
@@ -101,6 +106,8 @@ export async function readJobDetail(
       },
       description: row.description,
       url: postingUrl(row.url, row.linkedInSources),
+      ats: row.ats,
+      checkUrl: row.url,
       postedAt: row.postedAt,
       firstSeenAt: row.firstSeenAt,
       closed: await isJobPostingClosed(db, candidateId, jobId),

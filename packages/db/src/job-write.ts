@@ -490,6 +490,10 @@ export type JobListItem = {
   // Display link. A merged employer posting can supersede the original LinkedIn link.
   url: string;
   linkedin?: true;
+  // The stored ATS and link exactly as saved (NS-592): what the liveness rule reads to tell
+  // whether this posting can be re-checked. Never shown; `url` is the link Paul opens.
+  ats: string | null;
+  checkUrl: string;
   sources: number;
   missingFields: string[];
   // The latest fit score (NS-116), or null before the job is scored.
@@ -514,6 +518,7 @@ export async function listJobs(db: Db, candidateId: CandidateId): Promise<JobLis
       postedAt: job.postedAt,
       firstSeenAt: job.firstSeenAt,
       url: job.url,
+      ats: job.ats,
       linkedInSources,
       // Captures can precede email or outlive the 30-day alert window. Use
       // owner-scoped job IDs, never tracking parameters on a company URL.
@@ -535,6 +540,7 @@ export async function listJobs(db: Db, candidateId: CandidateId): Promise<JobLis
   return rows.map(({ linkedInSources: links, linkedin, ...r }) => ({
     ...r,
     ...(linkedin || links !== null ? { linkedin: true as const } : {}),
+    checkUrl: r.url,
     url: postingUrl(r.url, links),
     status: r.status as "draft" | "ready",
   }));

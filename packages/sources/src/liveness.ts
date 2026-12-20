@@ -41,6 +41,18 @@ export function checkTarget(url: string): AtsTarget | null {
   return ["greenhouse", "lever", "ashby", "smartrecruiters"].includes(t.ats) ? t : null;
 }
 
+// Whether a stored job's posting can't be re-checked (NS-592): no public API we may ask for its
+// link, or the link names another ATS than the one stored. The liveness pass skips such a job, and
+// Jobs says Northstar can't confirm it is open. Plain code over stored fields: never a request, and
+// never a reason to ask a host we don't already check (ADR-0003). An unreadable link is uncheckable.
+export function postingUncheckable(job: { ats: string | null; url: string }): boolean {
+  try {
+    return job.ats === null || checkTarget(job.url)?.ats !== job.ats;
+  } catch {
+    return true;
+  }
+}
+
 // One Ashby board's posting ids per org, shared by a pass so a board is read once.
 export type BoardCache = Map<string, Promise<{ ids: Set<string> | null; failed: boolean }>>;
 
@@ -186,7 +198,7 @@ export async function checkPass(deps: CheckPassDeps, now: Date): Promise<CheckPa
   for (const job of await deps.store.due(now)) {
     // A link we can't ask about (or whose ATS doesn't match the stored one) makes no request and
     // touches no breaker: it stays as it is.
-    if (checkTarget(job.url)?.ats !== job.ats) {
+    if (postingUncheckable(job)) {
       summary.unchecked++;
       // An attempt, so it drops back in line rather than taking the front of every pass.
       try {

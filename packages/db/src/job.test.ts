@@ -444,6 +444,18 @@ describe("reads", () => {
     expect(recent?.description).toBe("Build payment APIs.");
   });
 
+  it("gives the list and the job's page its stored ATS and link, for the liveness rule (NS-592)", async () => {
+    const { jobId } = await saveIngestedJob(db, { candidateId, fields, source, mergeInto: null });
+    const [row] = await listJobs(db, candidateId);
+    const detail = await readJobDetail(db, candidateId, jobId);
+    expect([row?.ats, row?.checkUrl, detail?.ats, detail?.checkUrl]).toEqual([
+      "greenhouse",
+      source.url,
+      "greenhouse",
+      source.url,
+    ]);
+  });
+
   it("listJobs puts the newest posting first", async () => {
     await saveIngestedJob(db, { candidateId, fields, source, mergeInto: null });
     const newer = { ...source, url: "https://boards.example.com/globex/jobs/2", atsPostingId: "2" };
