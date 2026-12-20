@@ -8,6 +8,8 @@ import {
   ok,
   parseDomainEvent,
   type Result,
+  readSiteAnswer,
+  type SiteAnswer,
   type SubmissionAts,
   SubmissionTrace,
 } from "@northstar/domain";
@@ -299,6 +301,9 @@ export type ApplicationStopView = {
   reason: NeedsHumanReason;
   pressed: boolean;
   steps: SubmissionTrace["steps"] | null;
+  // What the job site answered (NS-562): a listed code, `unreadable` for anything else on the
+  // stop's event, absent when it has none (an older stop, or a site with no answer to read).
+  siteAnswer?: SiteAnswer | "unreadable";
 };
 
 const STOP_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -330,6 +335,13 @@ export async function readApplicationStops(
           pressed: sql<boolean>`exists (select 1 from ${applySubmissionPress}
           where ${applySubmissionPress.submissionId} = ${applySubmission.id})`,
           steps: submissionDiagnostic.steps,
+          // The stop event's code (NS-562), found by its own idempotency key: only that one key.
+          siteAnswer: sql<unknown>`(
+            select e.payload -> 'siteAnswer' from ${domainEvent} e
+              where e.candidate_id = ${applySubmission.candidateId}
+                and e.idempotency_key = 'apply_submission:' || ${applySubmission.id}::text || ':needs_human'
+              limit 1
+          )`,
           relatedThreadId: sql<string | null>`(
             select l.gmail_thread_id
               from mail_link l
@@ -374,11 +386,18 @@ export async function readApplicationStops(
           pressed: r.pressed === true,
           ...(r.relatedThreadId ? { relatedThreadId: r.relatedThreadId } : {}),
           steps: parseDiagnosticSteps(r.steps),
+          ...siteAnswerOf(r.siteAnswer),
         });
       }
       return out;
     },
   );
+}
+
+// The stop's code as the view keeps it: nothing when the event has none.
+function siteAnswerOf(value: unknown): { siteAnswer?: SiteAnswer | "unreadable" } {
+  const read = readSiteAnswer(value);
+  return read === null ? {} : { siteAnswer: read };
 }
 
 export type Resolved = { applicationId: string; outcome: HandoffOutcome; replayed: boolean };
