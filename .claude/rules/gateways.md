@@ -615,11 +615,15 @@ out, to the page that was pressed, or to a page showing a check.
 
 NS-596 (ADR-0098, Proposed; Paul, 2026-12-20): the general filler's browser opens a real window
 only when `visibleFor` says so: `WORKER_VISIBLE_CHECK_BROWSER` on, a launch bound to one
-application (a send) and a `LIVE_CHECKS` host. Only `launchGenericDriver` sets `visible`, and only
-the worker's send path passes `visibleCheck` (never the page read or `fill-only`). The proxy, the
-arguments, the context and the WebRTC check are the same in a window. Never add a flag, script or
-setting that hides automation, never click inside a check, and never fall back to headless when
-the window can't open.
+application (never a page read) and hosted Lever alone, where the guard's one form POST holds
+whoever presses. Ashby's form is sent by the page's own requests, so never open a window there
+without a rule that stops a send before the driver's press. Only `launchGenericDriver` sets
+`visible`, and only the worker's send path passes `visibleCheck`: never the page read, and never
+`fill-only`, which binds an application too. The proxy, the arguments, the context and the WebRTC
+check are the same in a window. In one, the typed values are read back once more right before the
+press (`readback_before_press`) and a `filechooser` listener keeps the machine's file picker
+closed: keep both. Never add a flag, script or setting that hides automation, never click inside a
+check, and never fall back to headless when the window can't open.
 
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one
