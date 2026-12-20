@@ -10,7 +10,7 @@ Minimize clicks for routine applications and explain each request for review. Ad
 The goal is **answers that don't read as AI-written** (meaning 1 below). "AI detection" has two meanings; we treat them differently on purpose:
 
 1. **Content that reads as AI-written** — *in scope.* Solved by grounding every answer in the user's real stories and their measured writing style (04, VOICE-*), reusing human-approved answers, and learning from the user's edits. Authentic content is the durable fix; a "humanizer" that rewrites text to fool detectors is not, and recruiters increasingly screen for generic content anyway.
-2. **Anti-bot / anti-automation controls** (CAPTCHAs, bot fingerprinting, rate limits) — *we do not evade these.* We submit through paths that don't need evasion (ATS-native forms at human pace, the user's own browser session) and hand off to the user when a challenge appears. Rationale and risk in ADR-0003. This keeps the user's accounts and candidacy safe; getting flagged as a bot by an employer's ATS is worse than a slower apply.
+2. **Anti-bot / anti-automation controls** (CAPTCHAs, bot fingerprinting, rate limits) — today we submit through ATS-native forms at human pace or the user's own browser session, and hand off to the user when a challenge appears. The rule that forbade evading these controls (ADR-0003) was removed by Paul on 2026-12-20 (ADR-0099); nothing evades them until a ticket builds it. Getting flagged as a bot by an employer's ATS is still worse than a slower apply.
 
 ## Requirements
 

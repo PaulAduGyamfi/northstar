@@ -16,7 +16,7 @@ These are delivery targets. In the local beta, provider keys can be stored in `.
 | ID | Pri | Requirement |
 |---|---|---|
 | NFR-TOS-001 | M | Each job source plugin declares access method and terms status (`official-api`, `public-feed`, `user-session-capture`, `prohibited`). `prohibited` sources cannot be enabled. |
-| NFR-TOS-002 | M | No CAPTCHA solving, bot-detection evasion, or fingerprint spoofing (ADR-0003). |
+| NFR-TOS-002 | — | Removed by Paul, 2026-12-20 (ADR-0099). It forbade CAPTCHA solving, bot-detection evasion and fingerprint spoofing. |
 | NFR-TOS-003 | M | Outbound email respects CAN-SPAM basics and daily caps. |
 
 ## Reliability

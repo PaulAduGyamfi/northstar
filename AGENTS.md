@@ -126,9 +126,9 @@ version on a release at least 14 days old (cooldown against hijacked releases) a
 - **Credentials stay in the vault.** Tenant passwords (Workday etc.) are decrypted only inside the
   Apply Gateway. Verification codes and links are never logged, stored or put in the feed
   (ADR-0010, requirements 15).
-- **No evasion.** No CAPTCHA solving, stealth plugins, fingerprint spoofing or scheduled crawling
-  of sites whose terms forbid it. Nothing loads LinkedIn posting pages in the
-  background (NS-476). Stop on a challenge (ADR-0003). See the live Ashby handoff below.
+- **LinkedIn stays in the foreground.** Nothing loads LinkedIn posting pages in the background
+  (NS-476, ADR-0077). Paul removed ADR-0003's wider "no evasion" rule on 2026-12-20 (ADR-0099);
+  nothing in the code solves a check or changes what the browser reports until a ticket builds it.
 - **Freshness first.** Sourcing and queue order favor newly posted jobs (SRC-012…016).
 - **Safe to repeat.** Every external side effect carries an idempotency key. Retries never
   double-submit or double-send (RES-006).
