@@ -269,25 +269,6 @@ export async function tailorForJob(
       ],
     };
   }
-  const score = selected
-    ? preSendScore({ master, job, resume, rendered: selected.expected, reparsed: selected.text })
-    : await preSendScoreFromPdf({ master, job, resume, pdf: pdf.bytes });
-  // A page that would reach an employer broken (NS-424): never stored either, so no package, by
-  // Paul or a rule, can send it. He can change its lines in "Change what goes on it" (NS-413).
-  // The one-page budget applies only to generated documents. Reparse the
-  // selected document against its expected text, including the substitutions.
-  const broken = renderFailures(
-    selected ? { bytes: selected.bytes, pages: 0, lost: 0 } : pdf,
-    score,
-  );
-  if (broken.length > 0) {
-    await deps.refused?.({
-      profileSourceId: input.value.profileSourceId,
-      page: resume,
-      failures: broken.length,
-    });
-    return { kind: "invalid", failures: broken };
-  }
   // A template keeps all of its own lines, skills and sections. Do not report
   // the intermediate one-page selection as the document the employer sees.
   const actual: TailoredResume = selected
@@ -309,6 +290,32 @@ export async function tailorForJob(
         notClaimed: [],
       }
     : resume;
+  // The page that is sent is scored (NS-589): a template's own lines, not the one-page selection.
+  const score = selected
+    ? preSendScore({
+        master,
+        job,
+        resume: actual,
+        rendered: selected.expected,
+        reparsed: selected.text,
+      })
+    : await preSendScoreFromPdf({ master, job, resume, pdf: pdf.bytes });
+  // A page that would reach an employer broken (NS-424): never stored either, so no package, by
+  // Paul or a rule, can send it. He can change its lines in "Change what goes on it" (NS-413).
+  // The one-page budget applies only to generated documents. Reparse the
+  // selected document against its expected text, including the substitutions.
+  const broken = renderFailures(
+    selected ? { bytes: selected.bytes, pages: 0, lost: 0 } : pdf,
+    score,
+  );
+  if (broken.length > 0) {
+    await deps.refused?.({
+      profileSourceId: input.value.profileSourceId,
+      page: resume,
+      failures: broken.length,
+    });
+    return { kind: "invalid", failures: broken };
+  }
   const diff = diffResume(master, actual);
   const reworded = selected
     ? selected.edits.length > 0

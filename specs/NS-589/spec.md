@@ -21,7 +21,8 @@ validator already lets it stand.
 
 ## Behavior
 - `atomTerms(atom, skills, jobWords)` also returns each job term (`jobTerms` of the job's
-  requirements and nice-to-haves) that the atom's own `what` or line names (`atomNames`).
+  requirements and nice-to-haves) that the atom's own `what` or line names
+  (`atomNamesJobWord`: case-sensitive, and a line's first word only when written like a name).
   Relevance and `notClaimed` use it.
 - `preSendScore` takes the resume. A job term counts toward coverage only when an atom the
   resume's lines cite names it in its own text and the rendered resume names it. Without the

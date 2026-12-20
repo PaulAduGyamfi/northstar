@@ -664,8 +664,11 @@ Resume lines, the audit's master and locked facts are unchanged. No schema chang
 
 A bullet that names a job's technology in its own text ("Built the Kafka consumer") now ranks for
 that requirement even when the term is in neither the atom's `how` nor the skills line:
-`atomTerms` also returns each `jobTerms` word the atom's own text names (`atomNames`), so the line
+`atomTerms` also returns each `jobTerms` word the atom's own text names (`atomNamesJobWord`: its
+`how`, or its text with the job's capitals; a line's capitalised first word counts only when
+written like a name, so "Swift turnaround" or "Go-live" never stand for Swift or Go), so the line
 survives a one-page trim and the requirement isn't noted as not claimed. `preSendScore` takes the
 resume, and such a term covers a requirement only when an atom the page's lines cite names it;
-a dropped line, or the job's word elsewhere in the render, proves nothing. No new skill, no change
+a dropped line, or the job's word elsewhere in the render, proves nothing. A layout-preserving
+upload is scored on the lines it sends, not the one-page selection. No new skill, no change
 to the validator or lines, no schema, no ADR.

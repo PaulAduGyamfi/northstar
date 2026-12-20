@@ -202,6 +202,31 @@ describe("tailorResume", () => {
     ]);
   });
 
+  it("doesn't rank a line for a job word that only opens its sentence", () => {
+    // "Swift" opens the line as an ordinary capitalised word, not the language.
+    const master = sampleMaster();
+    const atoms = master.atoms.map((a) =>
+      a.id === "atom-3" ? { ...a, sourceQuote: "• Swift turnaround on the on-call runbook." } : a,
+    );
+    const job = { title: null, requirements: ["Experience with Swift"], niceToHaves: [] };
+    expect(ids(tailorResume({ ...master, atoms }, job))[0]).toEqual([
+      "role-1",
+      ["atom-1", "atom-2", "atom-3"],
+    ]);
+  });
+
+  it("ranks a line that opens with a job word written like a name", () => {
+    const master = sampleMaster();
+    const atoms = master.atoms.map((a) =>
+      a.id === "atom-3" ? { ...a, sourceQuote: "• GraphQL gateway for the on-call runbook." } : a,
+    );
+    const job = { title: null, requirements: ["Experience with GraphQL"], niceToHaves: [] };
+    expect(ids(tailorResume({ ...master, atoms }, job))[0]).toEqual([
+      "role-1",
+      ["atom-3", "atom-1", "atom-2"],
+    ]);
+  });
+
   it("adds no skill for a term only a line's text names", () => {
     const job = { title: null, requirements: ["Redis"], niceToHaves: [] };
     expect(tailorResume(redisMaster(), job).skills.some((s) => s.name === "Redis")).toBe(false);

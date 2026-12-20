@@ -16,21 +16,30 @@ export function mentions(text: string, term: string, exactCase = false): boolean
   return new RegExp(`(?<![${NAME_CHAR}])${escaped}(?![${NAME_CHAR}])`, flags).test(normalize(text));
 }
 
+// A word written like a name: a capital after its first letter (GraphQL), or a digit, + or # (S3,
+// C++). Only such a word can count where every sentence starts with a capital anyway.
+const NAME_SHAPED = /^.+\p{Lu}|[\p{N}+#]/u;
+
 // True when the atom stands for a word taken from a job posting (NS-589): one of its `how` items,
 // or a whole name in its own text with the job's capitals. Case matters here, unlike for Paul's
-// own skills: a job's "Swift" or "Go" must not match "a swift fix" or "the go-live".
+// own skills: a job's "Swift" or "Go" must not match "a swift fix" or "the go-live". A line's
+// first word is capitalised whatever it is ("Swift turnaround…", "Go-live of…"), so there it
+// counts only when written like a name ("GraphQL gateway…").
 export function atomNamesJobWord(atom: MasterAtom, word: string): boolean {
-  return (
-    atom.how.some((h) => h.toLowerCase() === word.toLowerCase()) ||
-    mentions(`${atom.what}\n${atom.sourceQuote}`, word, true)
-  );
+  if (atom.how.some((h) => h.toLowerCase() === word.toLowerCase())) return true;
+  return [atom.what, atom.sourceQuote].some((text) => {
+    const body = normalize(text).replace(/^[^\p{L}\p{N}]+/u, "");
+    const rest = NAME_SHAPED.test(word) ? body : body.replace(/^\S+/, "");
+    return mentions(rest, word, true);
+  });
 }
 
 // The terms an atom stands for: its `how` items, plus every master skill its own text names
 // ("Built the billing service in Go" stands for Go when Go is a listed skill), plus (NS-589)
 // every job term its own text names ("Built the Kafka consumer" stands for a job's Kafka even
 // when Kafka is in neither its `how` nor the skills). Never the job's word alone:
-// `atomNamesJobWord` requires the atom's own text, in the job's capitals. Distinct, ignoring case, `how` first.
+// `atomNamesJobWord` requires the atom's own text, in the job's capitals. Distinct, ignoring
+// case, `how` first.
 export function atomTerms(atom: MasterAtom, skills: string[], jobWords: string[] = []): string[] {
   const own = `${atom.what}\n${atom.sourceQuote}`;
   const all = [

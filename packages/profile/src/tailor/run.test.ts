@@ -123,6 +123,39 @@ describe("original file only", () => {
     },
   );
 
+  it("counts a requirement the upload's own line names in its score (NS-589)", async () => {
+    // The same upload, its one line naming Billing, a job word that is no listed skill.
+    const billing = "- Managed scheduling and Billing for 4 clinics.";
+    const doc = new Document({
+      sections: [
+        {
+          children: [
+            new Paragraph({ children: [new TextRun({ text: title, bold: true })] }),
+            new Paragraph(billing),
+          ],
+        },
+      ],
+    });
+    const bytes = new Uint8Array(await Packer.toBuffer(doc));
+    const text = await resumeBytesToText("resume.docx", bytes);
+    const atoms = [
+      { id: "one", roleId: null, what: "Managed scheduling", how: [], sourceQuote: billing },
+    ];
+    const { deps } = fake({
+      ok: true,
+      value: {
+        ...input,
+        master: { ...input.master, atoms },
+        original: { bytes, format: "docx" },
+        originalTextSha256: createHash("sha256").update(text).digest("hex"),
+      },
+    });
+    expect(await tailorForJob(deps, JOB_ID, [])).toMatchObject({
+      kind: "tailored",
+      score: { keywords: { covered: 2, total: 2 } },
+    });
+  });
+
   it("never substitutes a generated page for a missing upload", async () => {
     const { deps, saved } = fake({ ok: true, value: input });
     expect(await tailorForJob(deps, JOB_ID, [])).toEqual({ kind: "refused", reason: "NoProfile" });
