@@ -265,7 +265,7 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
     const matches = [
       "Basic requirements\n- Experience with TypeScript",
       "Required qualifications:\n- Experience with TypeScript",
-      "Preferred qualifications:\n- Experience with TypeScript",
+      "Minimum qualifications:\n- Mainframe COBOL\nPreferred qualifications:\n- Experience with TypeScript",
     ].map((d) => fromDescription(d).evidence.matched.map((m) => [m.term, m.kind]));
     expect(matches).toEqual([
       [["TypeScript", "must"]],
@@ -299,6 +299,25 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
       "Qualifications\nSee below.\nResponsibilities\n- Build TypeScript services",
     ].map((d) => fromDescription(d).reason);
     expect(reasons).toEqual(Array(7).fill("no_resume_match"));
+  });
+
+  it("never takes another section's long heading for a lead-in under an empty requirements heading", () => {
+    const reasons = [
+      "Requirements:\nWhat you will do in this role:\n- Build TypeScript services",
+      "Qualifications\nA little bit about Example Corp:\n- We use TypeScript and PostgreSQL",
+      "Requirements\nHere are the perks and benefits:\n- TypeScript training budget",
+      "Qualifications:\nWhy you'll love working here:\n- TypeScript budget",
+      "Requirements:\nThe team you will join is small:\n- TypeScript and PostgreSQL",
+    ].map((d) => fromDescription(d).reason);
+    expect(reasons).toEqual(Array(5).fill("no_resume_match"));
+  });
+
+  it("never lets a preferred list stand in for must-haves it could not read", () => {
+    const reasons = [
+      "Preferred qualifications:\n- Experience with TypeScript",
+      "Minimum Qualifications:\nYou have:\n- 10 years Rust\n\nPreferred qualifications:\n- Experience with TypeScript",
+    ].map((d) => fromDescription(d).reason);
+    expect(reasons).toEqual(["no_resume_match", "no_resume_match"]);
   });
 
   it("counts a preferred list as nice to have, never as must-haves", () => {

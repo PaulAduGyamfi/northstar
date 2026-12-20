@@ -16,10 +16,14 @@ whatever its real fit, so Paul is pointed at the wrong jobs.
 - A requirements heading may start with one qualifier: minimum, basic, preferred or required
   ("Minimum Qualifications:", "Basic requirements", "Preferred qualifications:"). The heading is
   still the whole line, so a sentence that merely mentions qualifications is never one.
-- A "Preferred ..." heading reads its bullets as nice to have, never as must-haves, so a preferred
-  list can neither lower the must-have share nor stand in for missing must-haves.
+- A "Preferred ..." heading reads its bullets as nice to have, never as must-haves. They count
+  only when the description's must-have bullets were read too: a preferred list alone never
+  stands in for a minimum list the reader missed.
 - Between the heading and its first bullet, exactly one lead-in sentence may be skipped: a line
-  of more than four words ending with ":" ("The ideal candidate will have the following:"). Any
+  of more than four words ending with ":" that says it introduces requirements ("following",
+  "ideal candidate", "looking for", "you have/bring") and names no other section (about, benefits,
+  perks, responsibilities, role, team, company, offer, love, do, day), e.g. "The ideal candidate
+  will have the following:". Any
   other line before the first bullet (a second sentence, a colon-less, markdown, bold or long
   heading, "About us", "Responsibilities") ends the section with nothing read. The parser fails
   closed: bullets under a later section are never read as requirements (security review).
@@ -41,6 +45,10 @@ whatever its real fit, so Paul is pointed at the wrong jobs.
 - [x] A description with no requirements heading still reads nothing (unchanged test).
 - [x] A line that only mentions qualifications inside a sentence is not a heading.
 - [x] The job fingerprint differs from the v3 one, so stored scores are refreshed.
+- [x] Another section's long colon heading straight under an empty requirements heading ("What
+  you will do in this role:", "Why you'll love working here:") is never a lead-in.
+- [x] A preferred list alone, or beside a minimum list the reader could not read, scores
+  `no_resume_match`.
 
 ## Failure modes
 Plain code over text the job already stored: no dependency, nothing slow or down. A posting this

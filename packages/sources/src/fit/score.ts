@@ -177,6 +177,12 @@ const REQUIREMENTS_HEADING =
 // has:"), longer than a heading. Only one is allowed; any other line ends the section (fail closed:
 // a later section's heading in any form, and its bullets, are never read).
 const LEAD_IN = /^\S+(?:\s+\S+){4,}:$/;
+// It must also say it introduces requirements, and never name another section: a heading such as
+// "A little bit about Example Corp:" or "What you will do in this role:" is not a lead-in.
+const LEAD_IN_WORDS =
+  /\b(?:following|ideal candidate|looking for|(?:you|candidates?)(?: will| should| must)? (?:have|has|bring|possess))\b/i;
+const OTHER_SECTION_WORDS =
+  /\b(?:about|benefits?|perks?|responsibilit\w*|role|team|company|offer\w*|love|do|day)\b/i;
 const MAX_BULLETS = 20;
 
 // The bullets under requirements headings: `must` under any but a "preferred" heading, whose
@@ -206,13 +212,20 @@ function descriptionRequirements(description: string | null): { must: string[]; 
     // After a section's first bullet, the first line that isn't one ends reading, as before.
     if (sectionBullets > 0) break;
     // Before it, one lead-in sentence is skipped; anything else ends this section unread.
-    if (!leadIn && LEAD_IN.test(line)) {
+    if (
+      !leadIn &&
+      LEAD_IN.test(line) &&
+      LEAD_IN_WORDS.test(line) &&
+      !OTHER_SECTION_WORDS.test(line)
+    ) {
       leadIn = true;
       continue;
     }
     into = null;
   }
-  return found;
+  // A preferred list is read only beside must-haves it read: alone it would stand in for a minimum
+  // list the reader missed and score as if every must-have were met.
+  return found.must.length > 0 ? found : { must: [], nice: [] };
 }
 
 // `assisted`: model matches that passed checkJobMatches (NS-138). Each moves its requirement
