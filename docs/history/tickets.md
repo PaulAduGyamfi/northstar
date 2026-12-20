@@ -592,7 +592,7 @@ the person and the address. Imported contacts store no address (ADR-0082), so a 
 from the queue isn't possible; the link opens the existing NS-538 flow. No column, no migration,
 and nothing drafts or sends from the queue.
 
-## NS-567: tailored skills may cite LinkedIn and site evidence (ADR-0096, Proposed)
+## NS-567: tailored skills may cite LinkedIn and site evidence (ADR-0096)
 
 Paul chose option 1 on 2026-12-20. `readTailorInput` also reads `skillEvidence`
 (`readSkillEvidence`): the atoms of the candidate's current LinkedIn and personal-site imports,

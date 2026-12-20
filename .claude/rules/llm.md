@@ -31,7 +31,7 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   through `tailorWithModel`, which checks the output and falls back to the deterministic resume.
   It is off by default (`enabled: true` turns it on). Since NS-268 its prompt is v2 (lines open
   with a word their atoms contain, no titles) and its fixtures are real recordings (5/5).
-  Since NS-567 (ADR-0096, Proposed) the master's `skillEvidence` (current LinkedIn and site
+  Since NS-567 (ADR-0096) the master's `skillEvidence` (current LinkedIn and site
   atoms) may back an added skill, never a line: keep those atoms out of the validator's line map.
 - The `answer-draft` route (NS-135) lives in `packages/profile/src/answer/`. Every sentence
   cites a story or atom with a verbatim quote, checked by `validateAnswerDraft`. It is off by

@@ -1,10 +1,10 @@
 # NS-567: Overlooked, evidenced strengths in resume tailoring
 
-Status: in progress (autonomous lane; Paul chose option 1 on 2026-12-20)
+Status: done (Paul chose option 1 and accepted ADR-0096 on 2026-12-20)
 Parent: #1415 (NS-554) → #1327 → #1257 · Issue: #1437
 Requirements: DNA-005 (overlooked strengths), TLR-001…004 (tailoring)
 Rules that apply:
-- ADR-0004 and its amendment, ADR-0096 (Proposed): what a tailored resume's skills may cite.
+- ADR-0004 and its amendment, ADR-0096: what a tailored resume's skills may cite.
 - `.claude/rules/db.md`: a resume reader filters `kind = 'resume'`; this adds a separate,
   named reader for skill evidence.
 
@@ -39,8 +39,8 @@ adding a claim nothing backs.
 - [x] A skill citing an evidence atom that doesn't name it fails.
 - [x] `readSkillEvidence` reads only the candidate's current LinkedIn and site imports, never the
   resume's or another candidate's.
-- [x] ADR-0096 records the decision (Proposed, for Paul to accept).
-- [ ] Reviewer and security-reviewer on the PR.
+- [x] ADR-0096 records the decision (Accepted by Paul).
+- [x] Reviewer and security-reviewer on the PR.
 
 ## Out of scope
 - Using these atoms in any resume line, summary, cover letter or answer.

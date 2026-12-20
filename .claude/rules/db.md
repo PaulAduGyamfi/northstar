@@ -13,7 +13,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   current source.
   Every reader that means "Paul's resume" filters `kind = 'resume'` as well as "not superseded";
   a new reader must too, or LinkedIn or site rows leak into scoring, stories and the thesis.
-  The one exception is `readSkillEvidence` (NS-567, ADR-0096, Proposed): the current LinkedIn
+  The one exception is `readSkillEvidence` (NS-567, ADR-0096): the current LinkedIn
   and site atoms, with no role, which `readTailorInput` passes as `skillEvidence` to back added
   skills only, never a resume line.
 - Locked facts (CPG-004): `role` employer/title/dates/is_current and `education` school/degree/field/dates

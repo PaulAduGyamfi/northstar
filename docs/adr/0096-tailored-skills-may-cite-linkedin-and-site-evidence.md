@@ -1,6 +1,6 @@
 # ADR-0096 — A tailored resume's skills may cite LinkedIn and site evidence
 
-**Status:** Proposed · **Date:** 2026-12-20
+**Status:** Accepted (Paul, in the NS-567 session, 2026-12-20) · **Date:** 2026-12-20
 
 Amends ADR-0004 (provenance-anchored generation). Paul chose this option on 2026-12-20, in
 session, on NS-567 (#1437); its status waits for his acceptance.
