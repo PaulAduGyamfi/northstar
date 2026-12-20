@@ -120,6 +120,9 @@ const SubmissionStop = z.object({
   reason: z.string(),
   pressed: z.boolean(),
   steps: z.array(z.object({ step: z.string(), outcome: z.string() })).optional(),
+  // What the job site answered (NS-562): a code read as text and worded by `siteAnswerLines`; an
+  // odd value is dropped, never shown.
+  siteAnswer: z.string().max(64).optional().catch(undefined),
 });
 export type SubmissionStopView = z.infer<typeof SubmissionStop>;
 
