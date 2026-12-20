@@ -622,3 +622,24 @@ How it is built:
 
 Times, codes and counts only: no id, name or URL leaves the reader. Sending and approval are
 unchanged.
+
+## NS-587 a site switches itself off after one unverified send (canary hardening, NS-572)
+
+For the Ashby canary, `PROFILE_SITE_TRIP_AFTER` is 1. Paul approved it in the session on 2026-12-20,
+answering "Should I set the pause threshold to 1 and update its tests to match?" with "I approve
+whatever makes my application #1". While receipts are unproven, a send that may have gone wrong costs a real
+application, so a single unverified send now turns the site's `agent:profile-send.<site>` off as
+`system`.
+
+The pause line comes from the threshold (`siteTripReason`) and reads "Paused after 1 unverified
+send".
+
+Everything else is NS-572's:
+- a stop before the press is skipped;
+- a confirmed or mail-proved send never trips;
+- Paul's own approvals and his saved rule's are not counted;
+- each site counts only its own sends;
+- turning a site back on starts over.
+
+Steady state may set the constant back to 2; only the constant and the tests that expect one change
+(the pause line follows it).

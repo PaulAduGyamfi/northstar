@@ -266,7 +266,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `checkProfileSiteBreaker` (`profile-site-breaker.ts`) after its own transaction commits, never
   inside it, so a failing check can't block an ending (its answer and a throw's class go on the
   span). For a "Your profile only" decision it reads the site's newest rule-approved attempts and,
-  after `PROFILE_SITE_TRIP_AFTER` (2) unverified sends in a row (`shouldTripSite`, `packages/domain`:
+  after `PROFILE_SITE_TRIP_AFTER` unverified sends in a row (1 for the Ashby canary since NS-587;
+  steady state may set it back to 2: the constant and the tests that expect one) (`shouldTripSite`, `packages/domain`:
   a press or `outcome_unknown` ending `needs_human`; `submitted`, or a handoff closed
   `mail_confirmed` or `submitted`, resets; a stop before any press is skipped), turns
   `agent:profile-send.<site>` off as `system`. Nothing turns a site back on but Paul, and only

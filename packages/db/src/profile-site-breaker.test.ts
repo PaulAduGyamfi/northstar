@@ -120,11 +120,10 @@ async function attempt(a: Attempt): Promise<string> {
 const greenhouseOn = () => currentState(db, candidateId, "agent:profile-send.greenhouse");
 const check = (submissionId: string) => checkProfileSiteBreaker(db, candidateId, submissionId);
 
-describe("the per-site breaker's check (NS-572)", () => {
-  it("switches Greenhouse off after two sends with no receipt, as system, with one feed line", async () => {
-    await attempt({ ending: "no_confirmation" });
-    const second = await attempt({ ending: "no_confirmation" });
-    const answer = await check(second);
+describe("the per-site breaker's check (NS-572, NS-587: trips after one)", () => {
+  it("switches Greenhouse off after one send with no receipt, as system, with one feed line", async () => {
+    const only = await attempt({ ending: "no_confirmation" });
+    const answer = await check(only);
     const events = await db
       .select({ actor: domainEvent.actor, payload: domainEvent.payload })
       .from(domainEvent)
@@ -143,73 +142,91 @@ describe("the per-site breaker's check (NS-572)", () => {
         {
           subsystem: "agent:profile-send.greenhouse",
           enabled: false,
-          reason: "Paused after 2 unverified sends in a row",
+          reason: "Paused after 1 unverified send",
         },
       ],
     ]);
   });
 
-  it("trips on two ambiguous runs, one of them with no press row (doubt counts)", async () => {
-    await attempt({ ending: "outcome_unknown", pressed: false });
-    const second = await attempt({ ending: "outcome_unknown" });
-    expect([await check(second), await greenhouseOn()]).toEqual(["tripped", false]);
+  it("trips on one ambiguous run with no press row (doubt counts)", async () => {
+    const only = await attempt({ ending: "outcome_unknown", pressed: false });
+    expect([await check(only), await greenhouseOn()]).toEqual(["tripped", false]);
   });
 
-  it("trips on two timeouts after the press", async () => {
-    await attempt({ ending: "driver_error" });
-    const second = await attempt({ ending: "driver_error" });
-    expect([await check(second), await greenhouseOn()]).toEqual(["tripped", false]);
+  it("trips on one timeout after the press", async () => {
+    const only = await attempt({ ending: "driver_error" });
+    expect([await check(only), await greenhouseOn()]).toEqual(["tripped", false]);
   });
 
-  it("never trips on one unverified send", async () => {
-    const only = await attempt({ ending: "no_confirmation" });
-    expect([await check(only), await greenhouseOn()]).toEqual(["ok", true]);
-  });
-
-  it("never trips when a confirmed send sits between two unverified ones", async () => {
+  it("never trips when the newest send was confirmed", async () => {
     await attempt({ ending: "no_confirmation" });
-    await attempt({ ending: "submitted" });
-    const third = await attempt({ ending: "no_confirmation" });
-    expect([await check(third), await greenhouseOn()]).toEqual(["ok", true]);
+    const confirmed = await attempt({ ending: "submitted" });
+    expect([await check(confirmed), await greenhouseOn()]).toEqual(["ok", true]);
   });
 
   it("counts a stop a receipt email later proved as verified", async () => {
-    await attempt({ ending: "no_confirmation", handoffOutcome: "mail_confirmed" });
-    const second = await attempt({ ending: "no_confirmation" });
-    expect([await check(second), await greenhouseOn()]).toEqual(["ok", true]);
+    const proved = await attempt({ ending: "no_confirmation", handoffOutcome: "mail_confirmed" });
+    expect([await check(proved), await greenhouseOn()]).toEqual(["ok", true]);
   });
 
-  it("skips stops before a press: they neither count nor reset the run", async () => {
-    await attempt({ ending: "no_confirmation" });
-    await attempt({ ending: "form_changed", pressed: false });
-    const third = await attempt({ ending: "no_confirmation" });
-    expect([await check(third), await greenhouseOn()]).toEqual(["tripped", false]);
+  it("skips stops before a press: they neither count nor clear a confirmed send", async () => {
+    await attempt({ ending: "submitted" });
+    const beforePress = await attempt({ ending: "form_changed", pressed: false });
+    expect([await check(beforePress), await greenhouseOn()]).toEqual(["ok", true]);
   });
 
   it("never reads Paul's own approvals or his saved rule's", async () => {
     await attempt({ ending: "no_confirmation", by: "paul" });
-    await attempt({ ending: "no_confirmation", by: "saved_rule" });
     const byPaul = await attempt({ ending: "no_confirmation", by: "paul" });
-    const rule = await attempt({ ending: "no_confirmation" });
-    expect([await check(byPaul), await check(rule), await greenhouseOn()]).toEqual([
+    const bySavedRule = await attempt({ ending: "no_confirmation", by: "saved_rule" });
+    expect([await check(byPaul), await check(bySavedRule), await greenhouseOn()]).toEqual([
       "not_rule",
-      "ok",
+      "not_rule",
       true,
     ]);
   });
 
-  it("never counts another site's sends toward this one", async () => {
-    await attempt({ ending: "no_confirmation", site: "lever" });
-    const greenhouse = await attempt({ ending: "no_confirmation" });
+  it("switches off only the site whose send went unverified", async () => {
+    const lever = await attempt({ ending: "no_confirmation", site: "lever" });
     expect([
-      await check(greenhouse),
-      await greenhouseOn(),
+      await check(lever),
       await currentState(db, candidateId, "agent:profile-send.lever"),
-    ]).toEqual(["ok", true, true]);
+      await greenhouseOn(),
+    ]).toEqual(["tripped", false, true]);
+  });
+
+  it("never lets a newer confirmed send on another site hide this site's unverified one", async () => {
+    const greenhouse = await attempt({ ending: "no_confirmation" });
+    await attempt({ ending: "submitted", site: "lever" });
+    expect([await check(greenhouse), await greenhouseOn()]).toEqual(["tripped", false]);
+  });
+
+  it("never lets a newer send Paul approved himself hide the rule's unverified one", async () => {
+    const rule = await attempt({ ending: "no_confirmation" });
+    await attempt({ ending: "submitted", by: "paul" });
+    expect([await check(rule), await greenhouseOn()]).toEqual(["tripped", false]);
+  });
+
+  it("keeps an unverified send counted after a later stop before the press", async () => {
+    await attempt({ ending: "no_confirmation" });
+    const beforePress = await attempt({ ending: "form_changed", pressed: false });
+    expect([await check(beforePress), await greenhouseOn()]).toEqual(["tripped", false]);
+  });
+
+  it("never counts another site's unverified send toward this one", async () => {
+    await attempt({ ending: "no_confirmation", site: "lever" });
+    const beforePress = await attempt({ ending: "form_changed", pressed: false });
+    expect([await check(beforePress), await greenhouseOn()]).toEqual(["ok", true]);
+  });
+
+  it("never counts a send Paul approved himself toward the rule's", async () => {
+    await attempt({ ending: "no_confirmation", by: "paul" });
+    await attempt({ ending: "no_confirmation", by: "saved_rule" });
+    const beforePress = await attempt({ ending: "form_changed", pressed: false });
+    expect([await check(beforePress), await greenhouseOn()]).toEqual(["ok", true]);
   });
 
   it("starts the run over when Paul turns the site back on", async () => {
-    await attempt({ ending: "no_confirmation" });
     const tripping = await attempt({ ending: "no_confirmation" });
     const tripped = await check(tripping);
     await setKillSwitch(db, {
@@ -219,14 +236,12 @@ describe("the per-site breaker's check (NS-572)", () => {
       actor: "user",
       reason: "Paul turned Greenhouse back on",
     });
-    // After his "on": a stop before any press, then one unverified send. Neither trips it again.
+    // After his "on": a stop before any press. The unverified send before his "on" doesn't count,
+    // so the site stays on.
     const later = (minutes: number) => new Date(Date.now() + minutes * 60_000);
     const beforePress = await attempt({ ending: "form_changed", pressed: false, at: later(1) });
-    const afterStop = await check(beforePress);
-    const oneBad = await attempt({ ending: "no_confirmation", at: later(2) });
-    expect([tripped, afterStop, await check(oneBad), await greenhouseOn()]).toEqual([
+    expect([tripped, await check(beforePress), await greenhouseOn()]).toEqual([
       "tripped",
-      "ok",
       "ok",
       true,
     ]);
@@ -240,21 +255,19 @@ describe("the per-site breaker's check (NS-572)", () => {
       actor: "user",
       reason: "Paul paused Greenhouse",
     });
-    await attempt({ ending: "no_confirmation" });
-    const second = await attempt({ ending: "no_confirmation" });
-    expect(await check(second)).toBe("already_off");
+    const only = await attempt({ ending: "no_confirmation" });
+    expect(await check(only)).toBe("already_off");
   });
 });
 
-describe("the breaker after each ending recordNeedsHuman records (NS-572)", () => {
+describe("the breaker after each ending recordNeedsHuman records (NS-572, NS-587)", () => {
   it.each([
     ["a missing receipt", "no_confirmation", true],
     ["an ambiguous run the stale sweep closes", "outcome_unknown", false],
     ["a timeout after the press", "driver_error", true],
   ] as const)(
-    "switches the site off after %s, the second in a row",
+    "switches the site off after %s, the first unverified send",
     async (_name, reason, pressed) => {
-      await attempt({ ending: reason });
       const running = await attempt({ ending: "in_progress", pressed });
       const ended = await recordNeedsHuman(db, candidateId, running, reason, APPLY_URL);
       expect([ended.ok, await greenhouseOn()]).toEqual([true, false]);
@@ -262,7 +275,7 @@ describe("the breaker after each ending recordNeedsHuman records (NS-572)", () =
   );
 
   it("leaves the site on after a stop before the press", async () => {
-    await attempt({ ending: "no_confirmation" });
+    await attempt({ ending: "submitted" });
     const running = await attempt({ ending: "in_progress", pressed: false });
     const ended = await recordNeedsHuman(db, candidateId, running, "form_changed", APPLY_URL);
     expect([ended.ok, await greenhouseOn()]).toEqual([true, true]);

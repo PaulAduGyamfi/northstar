@@ -1,20 +1,20 @@
 # NS-587: Trip the per-site send breaker after the first unverified send (canary hardening)
 
-Status: draft (plan in the chat, waiting for Paul)
+Status: approved by Paul (2026-12-20, in the session: the threshold of 1 and the test updates)
 Requirements: APPLY-* auto-submit safety, RES-* fail small; builds ADR-0093 item 5 (NS-572)
-Rules that apply: ADR-0093, ADR-0007, `.claude/rules/db.md` (NS-572 note),
+Rules that apply: ADR-0093, ADR-0097 (Proposed: amends ADR-0093 item 5's threshold), ADR-0007, `.claude/rules/db.md` (NS-572 note),
 `.claude/rules/gateways.md` (NS-572 note), `.claude/rules/tests.md`
 
 ## Why
 The receipt pipeline isn't proven yet. During the Ashby canary, a send that goes wrong uses up a
 real application, which can't be undone. One unverified send is enough reason to stop and look.
-At 2 sends a day, pausing one send early costs almost nothing. The issue says Paul approved
-tightening to one for the canary.
+At 2 sends a day, pausing one send early costs almost nothing. Paul approved the threshold of 1
+and the test updates in the session.
 
 ## Behavior
 - `PROFILE_SITE_TRIP_AFTER` (`packages/domain/src/site-breaker.ts`) becomes **1**. A comment says
   it is the canary's value and that steady state may set it back to 2. `shouldTripSite` keeps
-  reading the constant, so moving it back changes no logic.
+  reading the constant, so moving it back changes no logic, only the tests that expect one.
 - After one unverified send, a site's `agent:profile-send.<site>` switch turns off as `system`.
   These count as unverified:
   - a pressed `no_confirmation`;
@@ -32,12 +32,13 @@ tightening to one for the canary.
   unverified sends in a row"; the wording is built from the constant.
 
 ## Acceptance criteria
-- [ ] Domain: one unverified send trips. A newest send that was verified doesn't. A stop before a
+- [x] Domain: one unverified send trips. A newest send that was verified doesn't. A stop before a
       press neither counts nor resets.
-- [ ] DB: each of the three cases trips after ONE unverified send, with the `system` row and its
+- [x] DB: each of the three cases trips after ONE unverified send, with the `system` row and its
       reason. A confirmed send, or one a receipt email proved, doesn't trip. Re-enabling starts
-      over: a send before Paul's "on" doesn't count.
-- [ ] Gateways: the stale sweep's one ambiguous close switches the site off, and the gateway then
+      over: a send before Paul's "on" doesn't count. A newer confirmed send on another site, or one
+      Paul approved himself, never hides this site's unverified send.
+- [x] Gateways: the stale sweep's one ambiguous close switches the site off, and the gateway then
       holds the next send back.
 - [ ] `/verify` is green in domain, db and gateways.
 
