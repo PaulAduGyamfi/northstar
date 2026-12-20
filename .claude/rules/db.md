@@ -1056,6 +1056,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `submissionTimes` reads it; `submittedVia`, its newest attempt's ATS), capped at `MAX_TELEMETRY_ROWS`. Codes, booleans and times only; the rates
   are `runTelemetry`'s (`packages/funnel`), derived on read. Never store them: a snapshot table
   needs a new ADR.
+- Time to apply (NS-568, SRC-014) has no table: `readTimeToApplyRows` (`time-to-apply-read.ts`,
+  read-only, the candidate's own applications created since a time) gives each one's job
+  `posted_at` and `first_seen_at`, its `package_ready` and `submitted` moves, the `decided_at` and
+  approver (`paul` or `rule`) of its package approvals not undone (either package table), and
+  whether its newest package waits for a decision (at `awaiting_approval`, no live decision, no
+  withdrawal: the Queue's pending rule, so a rejected round never reads as waiting). Times, flags and the approver only, never an id, title or URL;
+  `timeToApplySummary` (`packages/domain`) derives the stages on read. Never store the chain
+  without a new decision.
 - The failure-evidence export (NS-550, ADR-0089, retention option A) has no table:
   `readFailureEvidenceRows` (`failure-evidence.ts`, read-only, the candidate's own `needs_human`
   attempts in the window, newest first, at most `MAX_EVIDENCE_ROWS`, with a count of every stop)

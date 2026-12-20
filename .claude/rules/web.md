@@ -525,6 +525,11 @@ are CSS variables in `apps/web/app/globals.css`.
   never named) with the usual time and nine in ten, in words (`durationWords`, never seconds). A
   group the API marks not `enough` reads "too few yet", the API tier reads `NO_PATH`, and an
   unknown code is left out.
+  Since NS-568 it also has "Time to apply" (`time-to-apply-section.tsx`, words in
+  `src/time-to-apply.ts`), read apart from `GET /pipeline/time-to-apply` so it fails alone: the
+  wait for Paul's OK first, under its own heading (`approvalRows`: all, his own, a rule's; and
+  `waitingLine`), then the other stages (`STAGE_WORDS`; an unknown stage is left out), times in
+  words (`hoursWords`, never hours as a number with "h"), "too few yet" below the minimum.
 - "Help with applications that stopped" on Status (NS-550 slice 2, ADR-0089,
   `app/health/failure-evidence.tsx`, words and checks in `src/failure-evidence.ts`) is a folded
   card with one button (never `.primary`) that posts only to `POST /evidence/export` on Paul's

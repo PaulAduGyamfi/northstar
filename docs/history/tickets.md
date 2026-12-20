@@ -580,3 +580,34 @@ Slice 2:
 
 Nothing is stored or sent. A GitHub pull request for the README is left out: it needs the Gate
 and its own ADR.
+
+## NS-568 time to apply, with the wait for Paul's OK on its own (SRC-014)
+
+The metrics page's "Time to apply" section shows how long each stage took, for applications
+started in the last 30 days:
+
+- posting to Northstar finding the job;
+- finding it to a ready package;
+- ready to approved (the wait for an OK);
+- approved to sent;
+- posting to sent.
+
+The wait for an OK comes first, under its own heading, so Paul can see when he is the bottleneck.
+It is split into his own approvals and a rule's, and says how many packages wait now and how long
+the oldest has waited.
+
+How it is built:
+
+- Nothing is stored. `readTimeToApplyRows` (packages/db, read-only) reads the job's `posted_at`
+  and `first_seen_at`, the application's `package_ready` and `submitted` moves, and the
+  `decided_at` of its package approvals that weren't undone (either package table). A package
+  waits when the newest round's request has no live decision and no withdrawal, as To approve
+  reads it.
+- `timeToApplySummary` (packages/domain) builds the chain and the medians.
+  - A round prepared again is measured from its own ready time.
+  - A stage whose end comes before its start is left out and counted.
+  - Below 20 a stage shows its count only (DX-003).
+- `GET /pipeline/time-to-apply` (session only) serves it. A failed read is a 503.
+
+Times, codes and counts only: no id, name or URL leaves the reader. Sending and approval are
+unchanged.
