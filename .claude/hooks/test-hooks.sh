@@ -341,7 +341,7 @@ if [[ -e "$root/.env.example" ]]; then run protect-files.sh pass "$(file .env.ex
 run protect-files.sh ask   "$(file .claude/settings.json)"
 run protect-files.sh ask   "$(file .github/workflows/ci.yml)"
 run protect-files.sh ask   "$(file evals/scorer/golden.jsonl)"
-run protect-files.sh ask   "$(file docs/adr/0003-sourcing-and-automation-boundaries.md)"   # Accepted
+run protect-files.sh ask   "$(file docs/adr/0002-approval-gate-and-action-gateways.md)"   # Accepted
 run protect-files.sh pass  "$(file docs/adr/0008-observability-stack.md)"                 # Proposed
 run protect-files.sh pass  "$(file docs/requirements/01-job-sourcing.md)"
 # A new top-level area asks. apps/ exists since NS-156, so use a name that never will.

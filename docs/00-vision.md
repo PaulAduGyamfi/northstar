@@ -37,6 +37,5 @@ These are product goals. See the [roadmap](roadmap.md) for the current beta.
 - **P4 — Growth & compounding:** outcome analytics, broader ATS coverage and potential public Career DNA access.
 
 ## Out of scope (for now)
-- Applying through LinkedIn Easy Apply via automation (account-ban risk; see ADR-0003).
-- CAPTCHA solving or anti-bot evasion.
+- Applying through LinkedIn Easy Apply via automation (account-ban risk; see ADR-0077).
 - Negotiation/offer management beyond tracking.

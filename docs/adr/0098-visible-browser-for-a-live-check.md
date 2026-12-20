@@ -1,7 +1,7 @@
 # ADR-0098 — A visible browser window for a send on a site with a live check
 
 **Status:** Proposed · **Date:** 2026-12-20 ·
-**Amends:** ADR-0042 (the general filler's browser was always headless) · **Builds on:** ADR-0003
+**Amends:** ADR-0042 (the general filler's browser was always headless)
 
 ## Context
 On a hosted Lever posting the site's check (hCaptcha) may show a puzzle after the one approved
@@ -26,7 +26,7 @@ wrote this record from that answer. It stays Proposed until Paul accepts it.
 2. **Northstar changes nothing else.** The same installed Chromium, the checking proxy first, the
    same arguments, a fresh context, service workers blocked, the WebRTC check, the request guard
    and the one form POST. No stealth plugin, and no flag, script, fingerprint or user agent of
-   Northstar's own (ADR-0003). A browser with a window reports itself as one (its user agent no
+   Northstar's own. A browser with a window reports itself as one (its user agent no
    longer says headless), which is what a window is; it still says it is automated.
 3. **Only Paul answers the check.** In the window, with their own mouse. Northstar never clicks
    inside a check's frame by itself. The app's relay (NS-533) stays as it is.
@@ -41,7 +41,7 @@ wrote this record from that answer. It stays Proposed until Paul accepts it.
 
 ## Alternatives considered
 - **Keep the relay only.** Two live sends were refused after a passed puzzle.
-- **Hide the automation** (stealth flags, a patched browser). Forbidden by ADR-0003.
+- **Hide the automation** (stealth flags, a patched browser). Forbidden by ADR-0003 when this was written; that rule was removed the same day (ADR-0099).
 - **The extension fills in Paul's own Chrome and Paul presses Submit.** Works wherever a person
   can apply, but is no longer hands-off. Kept as the fallback.
 

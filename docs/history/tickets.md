@@ -721,3 +721,11 @@ context, WebRTC check and guard are unchanged; in a window the typed values are 
 more right before the press and the file picker never shows. Page reads, fill-only, Ashby and
 every other site stay headless. ADR-0098 is Proposed. If sends are still refused the fallback
 is the extension filling in Paul's own browser.
+
+## NS-598 ADR-0003 removed (ADR-0099)
+
+Paul's instruction, 2026-12-20: "remove adr-003 and snything forbiding spoofing", and of three
+scopes offered, "Delete ADR-0003 entirely". The file is deleted and the bans on CAPTCHA solving,
+stealth plugins and fingerprint spoofing are out of AGENTS.md, the vision, NFR-TOS-002,
+requirements 03 and the gateway rules. Documents only: the code is unchanged, and the LinkedIn
+ADRs, the sources' terms status and the Gate still stand.
