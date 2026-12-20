@@ -324,7 +324,7 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
         page.url() !== capturedAt)
     )
       throw new DriverError("the embedded receipt changed");
-    // The application form and its one submit button are gone (NS-596): no form the reader can
+    // The application form and every submit control are gone (NS-596): no form the reader can
     // fill, and no submit control anywhere in the page. Read only after a press.
     let formGone = false;
     if (wordsBefore !== undefined) {

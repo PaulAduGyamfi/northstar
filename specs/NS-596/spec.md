@@ -44,7 +44,7 @@ wrong. Paul wants it ready to switch on once he has seen a real confirmation pag
    - The form and its one submit button are gone.
    - The browser shows the words (`innerText` through `shownText`, never the HTML), and they were
      not on the page before the click.
-2. **The deterministic driver reads two more things** at the press, for Greenhouse only:
+2. **The deterministic driver reads two more things** at every press (only the Greenhouse marker uses them; other adapters ignore them):
    - the page's shown words right before the click (as the embed path does today);
    - whether the form is gone after it.
 
