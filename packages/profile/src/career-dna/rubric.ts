@@ -1,4 +1,7 @@
 import type { Competency } from "@northstar/db";
+import { type Tier, weights } from "@northstar/evidence";
+export const evidenceRubric = { version: 2, weights };
+export type Tiered = { evidenceTier?: Tier };
 
 // The Career DNA rubric (NS-130, DNA-002): fixed and versioned, so the same profile always gets
 // the same scores and a change to the rubric is a new version, never a silent re-weighting. Code

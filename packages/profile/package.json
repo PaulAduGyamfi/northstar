@@ -23,6 +23,7 @@
   "dependencies": {
     "@northstar/db": "workspace:*",
     "@northstar/domain": "workspace:*",
+    "@northstar/evidence": "workspace:*",
     "@northstar/llm": "workspace:*",
     "@northstar/prompts": "workspace:*",
     "@opentelemetry/api": "1.10.0",

@@ -1,5 +1,5 @@
 import { type Archetype, archetypeOf } from "./archetype.js";
-import { CAREER_DNA_RUBRIC, type Rubric } from "./rubric.js";
+import { CAREER_DNA_RUBRIC, evidenceRubric, type Rubric } from "./rubric.js";
 import {
   type CareerDnaEvidence,
   type Cite,
@@ -57,7 +57,16 @@ export function buildCareerDna(
         : strengthLine({ ...d, points: d.points }),
     );
   }
-  return { rubricVersion: rubric.version, family: rubric.family, dimensions, archetype, lines };
+  return {
+    rubricVersion:
+      rubric === CAREER_DNA_RUBRIC && evidence.atoms.some((a) => a.evidenceTier)
+        ? evidenceRubric.version
+        : rubric.version,
+    family: rubric.family,
+    dimensions,
+    archetype,
+    lines,
+  };
 }
 
 export type CareerDnaFailure =

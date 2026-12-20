@@ -559,6 +559,7 @@ export {
 export {
   type GrowthEvidenceAtom,
   type GrowthEvidenceKind,
+  readCareerGrowth,
   readGrowthEvidence,
   readGrowthSources,
 } from "./growth-evidence.js";
