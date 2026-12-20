@@ -178,7 +178,7 @@ const MAX_BULLETS = 20;
 // words start at the first non-space after the bullet's spaces. `\s+` and `\S` never overlap, so a
 // crafted line (a bullet, thousands of spaces, a stray `\r`) fails in linear time; `(.+)` there
 // tried every split of the spaces first (about 4 s at 100,000 characters). It reads exactly what
-// the old `/^[-*•]\s+(.+)$/` read (a test holds the two equal).
+// the old `/^[-*•]\s+(.+)$/` read (a test holds the two equal). Exported only for that test.
 export const REQUIREMENT_BULLET = /^[-*•]\s+(\S.*)$/;
 
 // The bullets under requirements headings: `must` under any but a "preferred" heading, whose

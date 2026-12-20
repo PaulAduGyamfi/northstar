@@ -510,13 +510,15 @@ describe("the requirement bullet pattern (NS-593)", () => {
       PREFS,
       PROFILE,
     );
-    const took = performance.now() - started;
-    expect([took < 1000, fit.reason]).toEqual([true, "no_resume_match"]);
+    // The old pattern took about 4 s here; the new one takes a few milliseconds.
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(fit.reason).toBe("no_resume_match");
   });
 
   it("answers exactly as the old pattern on every generated line, trimmed as the reader trims", () => {
-    // A fixed-seed generator over the characters that matter: bullets, spaces of each kind,
-    // line-break characters the split leaves in a line, and plain letters.
+    // A fixed-seed generator over the characters that matter: bullets, spaces of each kind, the
+    // line-break characters the split leaves in a line, and plain text. Park-Miller: the product
+    // stays below 2^47, so the arithmetic is exact and every piece is reachable.
     const pieces = [
       "-",
       "*",
@@ -524,26 +526,45 @@ describe("the requirement bullet pattern (NS-593)", () => {
       " ",
       "\t",
       "\u00a0",
+      "\u1680",
+      "\u3000",
+      "\ufeff",
       "\r",
       "\u2028",
       "\u2029",
       "a",
+      ".",
       "Go",
       "x y",
     ];
     let seed = 593;
     const next = () => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
+      seed = (seed * 48271) % 2147483647;
       return seed;
     };
+    const used = new Set<number>();
     const differ: string[] = [];
+    let matched = 0;
     for (let i = 0; i < 20_000; i++) {
       let raw = "";
       const length = 1 + (next() % 12);
-      for (let j = 0; j < length; j++) raw += pieces[next() % pieces.length];
+      for (let j = 0; j < length; j++) {
+        const at = next() % pieces.length;
+        used.add(at);
+        raw += pieces[at];
+      }
       const line = raw.trim();
-      if (read(OLD, line) !== read(REQUIREMENT_BULLET, line)) differ.push(JSON.stringify(line));
+      const old = read(OLD, line);
+      if (old !== null) matched += 1;
+      if (old !== read(REQUIREMENT_BULLET, line)) differ.push(JSON.stringify(line));
     }
-    expect(differ).toEqual([]);
+    // The generator itself is checked, so a broken one can't pass quietly: every piece appears,
+    // and lines both match and don't.
+    expect([differ, used.size, matched > 0, matched < 20_000]).toEqual([
+      [],
+      pieces.length,
+      true,
+      true,
+    ]);
   });
 });
