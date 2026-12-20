@@ -26,6 +26,7 @@ import { BackfillSection } from "./backfill-section";
 import { DiagnosticsSection } from "./diagnostics-section";
 import { LatencySection } from "./latency-section";
 import styles from "./metrics.module.css";
+import { TimeToApplySection } from "./time-to-apply-section";
 import { TrackerSection } from "./tracker-section";
 
 // Asked for on every request: the numbers move as applications do, and it needs Paul's session.
@@ -74,6 +75,7 @@ export default async function MetricsPage() {
           </p>
         </div>
         <DiagnosticsSection />
+        <TimeToApplySection />
         <LatencySection />
         <TrackerSection />
         <BackfillSection />
@@ -160,6 +162,7 @@ export default async function MetricsPage() {
           ))}
         </section>
         <DiagnosticsSection />
+        <TimeToApplySection />
         <LatencySection />
         <TrackerSection />
         <BackfillSection />

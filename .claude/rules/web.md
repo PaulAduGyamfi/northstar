@@ -525,6 +525,23 @@ are CSS variables in `apps/web/app/globals.css`.
   never named) with the usual time and nine in ten, in words (`durationWords`, never seconds). A
   group the API marks not `enough` reads "too few yet", the API tier reads `NO_PATH`, and an
   unknown code is left out.
+  Since NS-568 it also has "Time to apply" (`time-to-apply-section.tsx`, words in
+  `src/time-to-apply.ts`), read apart from `GET /pipeline/time-to-apply` so it fails alone: the
+  wait for Paul's OK first, under its own heading (`approvalRows`: all, his own, a rule's; and
+  `waitingLine`), then the other stages (`STAGE_WORDS`; an unknown stage is left out), times in
+  words (`hoursWords`, never hours as a number with "h"), "too few yet" below the minimum.
+- The public Career DNA preview (NS-540, ADR-0086 items 8 and 10, `/try/career-dna`, words and
+  checks in `src/try-dna.ts`) is the one page besides sign-in a visitor sees signed out (`NO_NAV`):
+  outside AppShell, it reads no session and nothing of Paul's. It says what happens before the
+  upload (`CONSENT_LINES`) and needs the box ticked; it checks the file (`fileProblem`: PDF or
+  Word, 2 MB) before it sends it once to `POST /api/try/career-dna` on the visitor's press, parses
+  the answer strictly (`PreviewBody`: names and bands only) and words every refusal by its code
+  (`answerOf`), never the code. The file stays in that component only: never storage, a cookie or
+  the URL. "Save it" links only to the landing site's waitlist (`waitlistHref`, https only, from
+  `NORTHSTAR_WAITLIST_URL`; no link when unset), in a new tab so the report isn't lost; nothing
+  carries over. Its upload waits `UPLOAD_TIMEOUT_MS`, and a timeout says `TIMED_OUT_LINE`, not
+  `TIMED_OUT_MESSAGE`: nothing is kept, so "reload to see where things stand" would mislead. Its
+  files never read a session or use browser storage (`try-page.test.tsx`).
 - "Help with applications that stopped" on Status (NS-550 slice 2, ADR-0089,
   `app/health/failure-evidence.tsx`, words and checks in `src/failure-evidence.ts`) is a folded
   card with one button (never `.primary`) that posts only to `POST /evidence/export` on Paul's

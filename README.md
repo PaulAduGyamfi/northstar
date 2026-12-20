@@ -124,6 +124,10 @@ Open **Career DNA** or **Grow** from the top of **Account** or the shortcuts on 
 
 Under **Next steps**, review strengths missing from your resume or turn a suggestion into a growth track. **Career DNA → Growth plan** brings tracks, weekly plans and check-ins together.
 
+- **A public preview.** Built and off. With `PUBLIC_CAREER_DNA=on` and a daily cap for it, a
+  visitor to `/try/career-dna` uploads a resume and sees a one-time Career DNA in words; the
+  resume goes to Claude once with your key, and Northstar keeps nothing. Read Anthropic's data
+  retention terms before turning it on (ADR-0086); hosting it publicly needs its own decision.
 - **Projects and courses.** The [Chrome extension](#chrome-extension) can sync supported projects and Udemy progress. Removing a project link keeps past check-ins and stops updates. Paste the link again and choose **Track project** to restore it.
 - **Profile check.** On your own LinkedIn profile page, select **Check my profile** in the extension. It notes only whether your headline, About and Featured sections show, never their words, and stores what to improve. It sends nothing if the page isn't your own. **Account → My profile → Profile grade** turns every check into a score out of 100. Each part shows its weight, and every fix shows how many points it wins back. Run the GitHub, website, LinkedIn data, past jobs and target jobs checks from that page. The grade is plain arithmetic over what the checks found, with no AI. Once you have checked twice, a chart under it shows how the grade changed. For your LinkedIn About section and GitHub profile README, "Draft it" writes a replacement whose every sentence comes from your own stories and resume lines, for you to paste yourself (off until `PROFILE_COPY_DRAFT=on`).
 - **GitHub projects.** On a public repository, choose **Sync GitHub project** in the extension. In **Career DNA → GitHub projects**, see which skills appear in files, dependencies, language stats, the README, the description, topics and release tags. Large projects can show a partial scan. Sync an older project again to get the new sources.
@@ -349,15 +353,26 @@ CI also runs repository scans, boundary and parity tests, replay evaluations and
 | [AGENTS.md](AGENTS.md) | Coding-agent rules, repo layout and the main commands |
 | [docs/history/](docs/history/) | What each ticket built, by area, and the full command table |
 
+### Cross-industry evidence
+
+[ADR-0096](docs/adr/0096-unified-growth-evidence.md) describes the shared evidence format. A source proposes skills. You choose which ones count. The format is independent of locked résumé facts and permission to send applications.
+
+Migration 0199 keeps course, credential and project reviews in one local history per candidate.
+A changed item needs review again. Importing an unchanged file preserves earlier decisions.
+
+In **Grow** or **Career DNA**, open **Courses and credentials** or **Learning and applied skills**.
+Add a course or capstone, select a course from a PDF, check a public badge, or import one
+LinkedIn export file (Courses.csv, Certifications.csv, Projects.csv or Publications.csv).
+Review the checked skills and confirm the ones you want. You can remove an item later.
+Local history retains prior decisions. Optional AI suggestions use only the topic you enter.
+
+A badge needs public JSON. Verification at import requires a matching recipient from
+an optional check against your connected Gmail account. If a badge is revoked, remove
+it here. A public link alone counts as learning. Job gaps show related skills separately
+from work experience. These entries never authorize an application.
+
 ---
 
 <div align="center">
   <sub>Built with care under the <a href="LICENSE">Apache-2.0 License</a>. Public repository — all screenshots and fixtures use 100% synthetic data.</sub>
 </div>
-
-### Cross-industry evidence
-
-[ADR-0095](docs/adr/0095-unified-growth-evidence.md) describes the shared evidence format. A source proposes skills. You choose which ones count. The format is independent of locked résumé facts and permission to send applications.
-
-Migration 0199 keeps course, credential and project reviews in one local history per candidate.
-A changed item needs review again. Importing an unchanged file preserves earlier decisions.

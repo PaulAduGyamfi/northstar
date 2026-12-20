@@ -170,23 +170,39 @@ const mean = (xs: number[]) => (xs.length === 0 ? null : xs.reduce((a, b) => a +
 
 // Some boards supply only plain description text. Count bullets under an explicit requirements
 // heading as job evidence, never a skill mentioned in company marketing copy elsewhere.
-function descriptionRequirements(description: string | null): string[] {
-  if (!description) return [];
-  const found: string[] = [];
-  let inRequirements = false;
+// A heading is a whole line, optionally led by one qualifier ("Minimum Qualifications:", NS-590).
+const REQUIREMENTS_HEADING =
+  /^(?:(minimum|basic|preferred|required)\s+)?(?:requirements|qualifications|what you bring|what we.re looking for):?$/i;
+const MAX_BULLETS = 20;
+
+// The bullets under requirements headings: `must` under any but a "preferred" heading, whose
+// bullets are `nice` (they can't count as must-haves).
+function descriptionRequirements(description: string | null): { must: string[]; nice: string[] } {
+  const found = { must: [] as string[], nice: [] as string[] };
+  if (!description) return found;
+  let into: "must" | "nice" | null = null;
   for (const raw of description.split(/\r?\n/)) {
     const line = raw.trim();
-    if (/^(requirements|qualifications|what you bring|what we.re looking for):?$/i.test(line)) {
-      inRequirements = true;
+    const heading = REQUIREMENTS_HEADING.exec(line);
+    if (heading) {
+      into = heading[1]?.toLowerCase() === "preferred" ? "nice" : "must";
       continue;
     }
-    if (!inRequirements || line === "") continue;
+    if (into === null || line === "") continue;
     const bullet = /^[-*•]\s+(.+)$/.exec(line);
-    if (!bullet?.[1]) break;
-    found.push(bullet[1]);
-    if (found.length === 20) break;
+    if (bullet?.[1]) {
+      // The cap is per kind, so a long preferred list never crowds out the must-haves.
+      if (found[into].length < MAX_BULLETS) found[into].push(bullet[1]);
+      continue;
+    }
+    // Any other line ends this section: an intro sentence before its first bullet, or the next
+    // section after its list. Only another requirements heading opens a new one, so a later
+    // section's bullets are never read, and a later requirements list is never missed (NS-590).
+    into = null;
   }
-  return found;
+  // A preferred list is read only beside must-haves it read: alone it would stand in for a minimum
+  // list the reader missed and score as if every must-have were met.
+  return found.must.length > 0 ? found : { must: [], nice: [] };
 }
 
 // `assisted`: model matches that passed checkJobMatches (NS-138). Each moves its requirement
@@ -198,12 +214,15 @@ export function scoreJob(
   profile: ScoringProfile,
   assisted: readonly ModelMatch[] = [],
 ): FitResult {
-  const requirements =
-    job.requirements.length > 0 ? job.requirements : descriptionRequirements(job.description);
+  // A description's lists count only when the board gave no structured requirements.
+  const fromText =
+    job.requirements.length > 0
+      ? { must: job.requirements, nice: [] }
+      : descriptionRequirements(job.description);
   const { matched, unmatched: ruleUnmatched } = matchRequirements(
     [
-      ...requirements.map((text) => ({ text, kind: "must" as const })),
-      ...job.niceToHaves.map((text) => ({ text, kind: "nice" as const })),
+      ...fromText.must.map((text) => ({ text, kind: "must" as const })),
+      ...[...job.niceToHaves, ...fromText.nice].map((text) => ({ text, kind: "nice" as const })),
     ],
     profile,
   );
@@ -299,12 +318,13 @@ function bandFor(
 }
 
 // A job edit or scoring revision gives a new key, so stored scores are refreshed on the next pass.
+// v4 (NS-590): qualifier headings and preferred lists are read, so jobs scored before are rescored.
 export function jobFingerprint(job: ScorableJob): string {
   const { id: _id, ...fields } = job;
   const ordered = Object.keys(fields)
     .sort()
     .map((k) => [k, fields[k as keyof typeof fields]]);
   return createHash("sha256")
-    .update(JSON.stringify(["resume-evidence-v3", ordered]))
+    .update(JSON.stringify(["resume-evidence-v4", ordered]))
     .digest("hex");
 }

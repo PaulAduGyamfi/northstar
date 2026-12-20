@@ -412,6 +412,22 @@ for, never in a batch, and Account → Career DNA card (choices, ask, publish on
 Career DNA page itself keeps no share (Paul, 2026-12-02). `share_card` stays off with no switch
 on any page until a hosting ADR (ADR-0081 item 12), and Next never proxies `/p/`.
 
+## NS-540 the public Career DNA preview, off by default (ADR-0086)
+
+Eight PRs. Part 0 (#1365): ADR-0086, accepted by Paul with "share my key" and both checks before
+switch-on. Part 1a (#1373): the route opt-outs (`thinking: "off"`, no fallbacks, no retries), the
+strict `PreviewView` with its own footer, `previewFromExtract` and the 8,000-byte cap. Part 1b
+(#1414, #1426): the `career-dna-preview` route on prompt v2 (at most ten quotes), its eval set and
+Paul's live run (6/6, about $0.0065 a report). Part 2a (#1451): `POST /try/career-dna`, the one
+public POST, admitted by peer address before its body is read, with deadlines and fixed codes.
+Part 2b-i (#1460): each upload parsed in its own process under `prlimit` (512 MiB data, jitless,
+no core dump, an empty environment), after a 1 MB PDF reached 2.2 GB in a worker thread and a text
+pre-scan was bypassed (NS-579, #1475: Paul's call on Node 24's wasm warning). Part 2b-ii (#1482):
+the preview's own breaker and route-cap budget, Paul's sums without it, `PUBLIC_CAREER_DNA` (the
+API won't start on without a cap and a real key) and the wiring. Part 3: the `/try/career-dna`
+page, outside AppShell, with consent, the upload, the report in words and the waitlist link.
+It stays off until Paul turns it on after reading Anthropic's retention terms.
+
 ## NS-530 profile scanners: GitHub, LinkedIn, personal site, consistency and keywords
 
 Eleven slice PRs (#1330 to #1387) plus #1369, which made the site checks' timing test steadier. Plain-code checks in `packages/sources/src/profile-scan/` (GitHub,
@@ -591,6 +607,37 @@ also links "Ask them first" to the application's "People to write to" section, w
 the person and the address. Imported contacts store no address (ADR-0082), so a one-press draft
 from the queue isn't possible; the link opens the existing NS-538 flow. No column, no migration,
 and nothing drafts or sends from the queue.
+
+## NS-568 time to apply, with the wait for Paul's OK on its own (SRC-014)
+
+The metrics page's "Time to apply" section shows how long each stage took, for applications
+started in the last 30 days:
+
+- posting to Northstar finding the job;
+- finding it to a ready package;
+- ready to approved (the wait for an OK);
+- approved to sent;
+- posting to sent.
+
+The wait for an OK comes first, under its own heading, so Paul can see when he is the bottleneck.
+It is split into his own approvals and a rule's, and says how many packages wait now and how long
+the oldest has waited.
+
+How it is built:
+
+- Nothing is stored. `readTimeToApplyRows` (packages/db, read-only) reads the job's `posted_at`
+  and `first_seen_at`, the application's `package_ready` and `submitted` moves, and the
+  `decided_at` of its package approvals that weren't undone (either package table). A package
+  waits when the newest round's request has no live decision and no withdrawal, as To approve
+  reads it.
+- `timeToApplySummary` (packages/domain) builds the chain and the medians.
+  - A round prepared again is measured from its own ready time.
+  - A stage whose end comes before its start is left out and counted.
+  - Below 20 a stage shows its count only (DX-003).
+- `GET /pipeline/time-to-apply` (session only) serves it. A failed read is a 503.
+
+Times, codes and counts only: no id, name or URL leaves the reader. Sending and approval are
+unchanged.
 
 ## NS-567: tailored skills may cite LinkedIn and site evidence (ADR-0096)
 

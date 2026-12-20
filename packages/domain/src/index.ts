@@ -149,6 +149,7 @@ export * from "./submission-latency.js";
 export * from "./submission-proof.js";
 export * from "./tenant-account.js";
 export { normalize } from "./text-normalize.js";
+export * from "./time-to-apply.js";
 export * from "./udemy.js";
 export * from "./unbuilt-switches.js";
 export * from "./work-sample.js";

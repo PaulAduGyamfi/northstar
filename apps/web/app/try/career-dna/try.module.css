@@ -1,0 +1,57 @@
+/* The public Career DNA preview (NS-540): what the page says before an upload, the consent box,
+   and the report's rows. Tokens only, no inline styles. */
+.consent {
+  margin: 0 0 20px;
+  padding-left: 20px;
+  color: var(--ink);
+  font-size: 14px;
+  display: grid;
+  gap: 6px;
+}
+
+.consentBox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  margin-top: 8px;
+}
+
+.consentBox input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.line {
+  min-height: 20px;
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+.resultTitle {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+
+.rows {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.rows li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.rows li span {
+  min-width: 0;
+}

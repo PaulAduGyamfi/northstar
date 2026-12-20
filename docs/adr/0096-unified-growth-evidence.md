@@ -1,4 +1,4 @@
-# ADR-0095 — Unified Growth Evidence Tiers and Cross-Industry Connectors
+# ADR-0096 — Unified Growth Evidence Tiers and Cross-Industry Connectors
 
 Accepted by Paul on 2026-12-19. Extends ADR-0065 and ADR-0066.
 
