@@ -127,8 +127,10 @@ version on a release at least 14 days old (cooldown against hijacked releases) a
   Apply Gateway. Verification codes and links are never logged, stored or put in the feed
   (ADR-0010, requirements 15).
 - **LinkedIn stays in the foreground.** Nothing loads LinkedIn posting pages in the background
-  (NS-476, ADR-0077). Paul removed ADR-0003's wider "no evasion" rule on 2026-12-20 (ADR-0099);
-  nothing in the code solves a check or changes what the browser reports until a ticket builds it.
+  (NS-476, ADR-0077), and each job source's terms status still holds (NFR-TOS-001). Paul removed
+  ADR-0003's wider "no evasion" rule on 2026-12-20 (ADR-0099). Nothing in the code solves a check
+  or hides that the browser is automated; only a ticket Paul opens himself may build that, never
+  an agent-filed one.
 - **Freshness first.** Sourcing and queue order favor newly posted jobs (SRC-012…016).
 - **Safe to repeat.** Every external side effect carries an idempotency key. Retries never
   double-submit or double-send (RES-006).

@@ -21,7 +21,7 @@ We take the filters, skip rules and caps concept, and beat it on **freshness, tr
 | SRC-002 | M | P1 | **Extension capture.** Browser extension "Save to Northstar" button captures the JD from the page DOM the user is viewing (handles auth-walled pages like LinkedIn since it reads what the user already sees). |
 | SRC-003 | M | P1 | **ATS board polling.** Maintain a `CompanyWatchlist`; poll public job-board endpoints for Greenhouse, Lever, Ashby, SmartRecruiters, Workable on a schedule (default every 30 min; configurable per company tier). New postings are diffed and ingested. |
 | SRC-004 | M | P1 | **Company discovery.** Seed and grow the watchlist automatically: from target-company lists, from companies in the user's pipeline, from similar-company expansion (same stage/industry/stack), and from aggregator feeds. Each company records which ATS it uses. |
-| SRC-005 | S | P2 | **Aggregator & feed sources.** Ingest from sources with permissive access (public RSS/JSON feeds, HN "Who's Hiring" threads, YC Work at a Startup, remote job boards with APIs). Each source is a plugin with declared terms-of-use status (ADR-0003). |
+| SRC-005 | S | P2 | **Aggregator & feed sources.** Ingest from sources with permissive access (public RSS/JSON feeds, HN "Who's Hiring" threads, YC Work at a Startup, remote job boards with APIs). Each source is a plugin with declared terms-of-use status (NFR-TOS-001). |
 | SRC-006 | M | P1 | **Normalization and deduplication.** Resolve the same posting to one job using identifiers, URLs and text checks. Optional [embeddings](../adr/0033-openai-embeddings-for-job-dedupe.md) suggest possible duplicates for review. Similarity from embeddings alone cannot merge jobs. |
 | SRC-007 | M | P1 | **Search preferences.** Titles (with synonyms), seniority band, locations/remote, salary floor, job type, visa/sponsorship, company size/stage, industries to include/exclude, tech stack, hard requirements (dealbreakers). |
 | SRC-008 | M | P1 | **Skip rules.** Auto-skip with a recorded reason: closed, likely fraudulent (heuristics: no company domain, pay-to-apply, mismatched domains), hard-requirement mismatch (clearance, license, language), already applied in last N days, company on blocklist. Skipped jobs remain viewable with reason. |
@@ -57,7 +57,7 @@ Newly posted jobs are **the** priority. Every design trade-off in sourcing favor
 
 ## Open points
 - Which aggregators are acceptable under their terms → Q-05.
-- LinkedIn/Indeed: capture-only via extension (user's own session, user-initiated). No background scraping (ADR-0077).
+- LinkedIn/Indeed: capture-only via extension (user's own session, user-initiated). No background scraping: LinkedIn by ADR-0077, Indeed by its `prohibited` terms status (NFR-TOS-001).
 
 ### LinkedIn email alerts (SRC-004–006)
 

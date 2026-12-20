@@ -7,9 +7,9 @@ paths:
 
 # Action gateways, ATS adapters and job sources (ADR-0002, ADR-0007)
 
-Paul removed ADR-0003 on 2026-12-20 (ADR-0099, NS-598). Where a rule below cites it, the rule
-still describes what the code does and its tests hold; it is no longer a ban on changing that
-through a ticket of its own.
+Paul removed ADR-0003 on 2026-12-20 (ADR-0099, NS-598): its general ban on CAPTCHA solving,
+stealth plugins and fingerprint spoofing is gone. Every rule below still holds as written until a
+ticket Paul opens himself changes it.
 
 `packages/sources` exists since NS-114 (link ingest: `fetch.ts`, `ats/`, `jsonld.ts`,
 `terms.ts`). The Apply Gateway is `packages/gateways` (NS-120); its ATS adapters live in
@@ -110,7 +110,7 @@ and never hand its `gmail.modify` token to code that reads mail.
   Since slice 2 the API's `prefill.ts` is that one place: it consumes the grant before any read. Never hand a package to the browser
   from anywhere else, never trust a package the caller sends, and never put a field value in a
   span, log, event or error. The extension fills; it never submits or touches the challenge
-  (ADR-0003). Since slice 4 (ADR-0030) the grant reaches the extension only as a code Paul copies
+  (ADR-0029). Since slice 4 (ADR-0030) the grant reaches the extension only as a code Paul copies
   from the "Needs your hands" card and pastes into the popup: never a URL, cookie or storage.
 
 - The browser driver (NS-142, ADR-0028) lives in `src/apply/browser/`. Only `launch.ts`
@@ -255,7 +255,7 @@ and never hand its `gmail.modify` token to code that reads mail.
   shapes `detectBoard` and `detectAts` already accept, never a request, model or link it can't
   name as an ATS board. A discovered board is polled like any other: tier 3, behind its
   `source:<ats>` switch and breaker. Never widen it to other hosts without reading their terms
-  (ADR-0003).
+  (NFR-TOS-001).
   Common Crawl's index (NS-330) is read only through `newestCrawl` and `crawlBoards`: the fixed
   host patterns, `index.commoncrawl.org` only (an answer from another host is never parsed), behind
   `source:commoncrawl`. A crawled URL is a name for `boardOf`, never fetched. Seeding (`jobs
@@ -625,7 +625,8 @@ without a rule that stops a send before the driver's press. Only `launchGenericD
 `fill-only`, which binds an application too. The proxy, the arguments, the context and the WebRTC
 check are the same in a window. In one, the typed values are read back once more right before the
 press (`readback_before_press`) and a `filechooser` listener keeps the machine's file picker
-closed: keep both. Never fall back to headless when the window can't open.
+closed: keep both. Never click inside a check (ADR-0098), and never fall back to headless when
+the window can't open.
 
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one

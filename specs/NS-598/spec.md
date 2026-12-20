@@ -4,7 +4,7 @@ Parent: #794. Issue: #1523. Requirements: NFR-TOS-002 (removed). ADR-0099.
 
 ## Problem
 
-Paul's instruction (2026-12-20): "remove adr-003 and anything forbidding spoofing". Asked how
+Paul's instruction (2026-12-20): "remove adr-003 and snything forbiding spoofing". Asked how
 much of ADR-0003 to lift, Paul chose "Delete ADR-0003 entirely".
 
 ## Change (documents only)
@@ -27,3 +27,8 @@ much of ADR-0003 to lift, Paul chose "Delete ADR-0003 entirely".
 ## Tests
 
 None: documents only. The checks still run in CI.
+
+## Merge
+
+Not an autonomous-lane merge: it removes a product rule, and CI stays red until Paul changes the
+one line of `.claude/hooks/test-hooks.sh` that names the deleted file. Paul merges.
