@@ -721,3 +721,26 @@ context, WebRTC check and guard are unchanged; in a window the typed values are 
 more right before the press and the file picker never shows. Page reads, fill-only, Ashby and
 every other site stay headless. ADR-0098 is Proposed. If sends are still refused the fallback
 is the extension filling in Paul's own browser.
+
+## NS-596 a strict Greenhouse confirmation, ready for Paul's go-live (ADR-0099, Proposed)
+
+Greenhouse sends now decide "sent" only through `isGreenhouseConfirmation`, which is as strict as
+Ashby's check. All of these must hold:
+
+- both addresses are https on Greenhouse's hosts, with no port or credentials;
+- the page after the click is the approved posting's own confirmation (the hosted
+  `/<board>/jobs/<id>/confirmation`, or an embedded board's own embed address);
+- the form and every submit control are gone;
+- the words show in `innerText` after the click and were not there right before it.
+
+The deterministic driver now records the words before every press and whether the form is gone
+after it (`PageState.shown`). The path and words are still hand-written, and the tests use
+synthetic pages only.
+
+Going live is Paul's, in order:
+
+1. record a real Greenhouse confirmation page;
+2. accept ADR-0099;
+3. turn on `agent:profile-send.greenhouse`.
+
+Until then a missed page is a handoff, never a false "submitted".

@@ -480,6 +480,55 @@ describe("needs_human", () => {
       "no_confirmation",
     ],
     [
+      "Greenhouse's confirmation words with its form still there (NS-596)",
+      {
+        submit: async () => ({
+          kind: "page",
+          ...CONFIRMATIONS.greenhouse,
+          shown: { wordsBefore: "Apply for this job.", formGone: false },
+          screenshotPng: PNG,
+        }),
+      },
+      "no_confirmation",
+    ],
+    [
+      "Greenhouse's confirmation words already shown before the click (NS-596)",
+      {
+        submit: async () => ({
+          kind: "page",
+          ...CONFIRMATIONS.greenhouse,
+          shown: { wordsBefore: "Thank you for applying to Example Corp!", formGone: true },
+          screenshotPng: PNG,
+        }),
+      },
+      "no_confirmation",
+    ],
+    [
+      "a Greenhouse confirmation with no reading around the press (NS-596)",
+      {
+        submit: async () => ({
+          kind: "page",
+          url: CONFIRMATIONS.greenhouse.url,
+          html: CONFIRMATIONS.greenhouse.html,
+          visibleText: CONFIRMATIONS.greenhouse.visibleText,
+          screenshotPng: PNG,
+        }),
+      },
+      "no_confirmation",
+    ],
+    [
+      "another Greenhouse posting's confirmation (NS-596)",
+      {
+        submit: async () => ({
+          kind: "page",
+          ...CONFIRMATIONS.greenhouse,
+          url: "https://boards.greenhouse.io/examplecorp/jobs/4002/confirmation",
+          screenshotPng: PNG,
+        }),
+      },
+      "no_confirmation",
+    ],
+    [
       "a browser crash during submit",
       {
         submit: async () => {

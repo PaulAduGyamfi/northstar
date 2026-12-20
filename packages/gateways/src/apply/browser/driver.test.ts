@@ -193,6 +193,8 @@ describe("fillAndSubmit", () => {
         action: "count",
         selector: `${FORM} >> button[type="submit"], input[type="submit"], button:not([type])`,
       },
+      // NS-596: the words the browser shows right before the click.
+      { action: "evaluate", value: "readShownWords" },
       {
         action: "click",
         selector: `${FORM} >> button[type="submit"], input[type="submit"], button:not([type])`,
@@ -205,8 +207,35 @@ describe("fillAndSubmit", () => {
       // NS-395: the words the browser shows, which the confirmation markers read.
       { action: "evaluate", value: "readShownWords" },
       { action: "screenshot" },
+      // NS-596: after the press, whether any submit control is left in the page.
+      {
+        action: "count",
+        selector: `button[type="submit"], input[type="submit"], button:not([type])`,
+      },
     ]);
     expect(after).toMatchObject({ kind: "page", url: DONE });
+  });
+
+  it("keeps the words shown before the click, and that the form is gone, with the page after (NS-596)", async () => {
+    const { driver } = greenhouseDriver();
+    await driver.open(URL_GH);
+    const after = await driver.fillAndSubmit([], []);
+    const shown = after.kind === "page" ? after.shown : undefined;
+    expect([
+      shown?.formGone,
+      typeof shown?.wordsBefore,
+      shown?.wordsBefore.toLowerCase().includes("thank you for applying"),
+    ]).toEqual([true, "string", false]);
+  });
+
+  it("says the form isn't gone when the page after the press shows it again (NS-596)", async () => {
+    const { driver } = greenhouseDriver({
+      pages: {},
+      afterSubmit: { url: URL_GH, page: GREENHOUSE_PAGE },
+    });
+    await driver.open(URL_GH);
+    const after = await driver.fillAndSubmit([], []);
+    expect(after.kind === "page" ? after.shown?.formGone : "not a page").toBe(false);
   });
 
   it("checks a radio and a checkbox group by label in the page", async () => {
@@ -223,6 +252,8 @@ describe("fillAndSubmit", () => {
       "chooseOptions",
       // NS-256: the form is read again just before the submit (approved on #359).
       "collectPage",
+      // NS-596: the words shown right before the click, then after it.
+      "readShownWords",
       "collectPage",
       "readShownWords",
     ]);

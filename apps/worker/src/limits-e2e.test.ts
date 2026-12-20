@@ -104,6 +104,9 @@ function fakeBrowser() {
           html: "<html><body><h1>Thank you for applying.</h1></body></html>",
           visibleText: "Thank you for applying.",
           screenshotPng: new Uint8Array([137, 80, 78, 71]),
+          // As the real driver reads around a press (NS-596): the form page didn't show the
+          // words, and the confirmation has no form.
+          shown: { wordsBefore: "Apply for this job. Submit application.", formGone: true },
         };
       },
       async close() {},

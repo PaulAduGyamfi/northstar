@@ -26,6 +26,7 @@ import { type AtsAdapter, adapterFor, hostAllowed } from "./adapters/index.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import type { FormDriver, PageState, Upload } from "./driver.js";
 import { submitGeneric } from "./generic.js";
+import { isGreenhouseConfirmation } from "./greenhouse-confirmation.js";
 import { admit, atsDependency } from "./guard.js";
 import { mapPackage } from "./map.js";
 import type { ApplyPorts, ApplyStep } from "./ports.js";
@@ -517,10 +518,14 @@ export async function drive(
     if (after.kind === "page") pagePng = keptScreenshot(after.screenshotPng);
     // The one verdict (NS-549, ADR-0088): only the site's own confirmation, on its own host, proves
     // the send. The network never does; this path observes none, so it says `unknown`.
+    // Greenhouse's is the strict check (NS-596): its posting's own confirmation, the form gone,
+    // the words shown only after the click. The other adapters keep their own markers.
+    const confirmed =
+      adapter.ats === "greenhouse"
+        ? isGreenhouseConfirmation(pkg.applyUrl, after)
+        : after.kind === "page" && adapter.isConfirmation(after);
     const dom =
-      after.kind === "page" && hostAllowed(adapter, after.url) && adapter.isConfirmation(after)
-        ? "confirmed"
-        : "none";
+      after.kind === "page" && hostAllowed(adapter, after.url) && confirmed ? "confirmed" : "none";
     const proof = verdictFor({ dom, mail: false, network: "unknown" });
     if (proof.verdict !== "submitted" || after.kind !== "page") {
       return await handoff("no_confirmation", "done");

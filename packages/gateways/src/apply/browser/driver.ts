@@ -257,7 +257,9 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
 
   // The page as the gateway sees it. `formAllowed` is false after submit: whatever follows is
   // proof material or a challenge, never a form to fill again.
-  async function snapshot(formAllowed: boolean): Promise<PageState> {
+  // `wordsBefore` is given only for the page after a press (NS-596): the words the browser showed
+  // right before the click, kept with whether the form is gone now.
+  async function snapshot(formAllowed: boolean, wordsBefore?: string): Promise<PageState> {
     guard();
     // `page.route` doesn't see a server's redirect hops, and some navigations (about:blank, an
     // aborted load's error page) never make a request: so check where the page actually is.
@@ -322,12 +324,21 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
         page.url() !== capturedAt)
     )
       throw new DriverError("the embedded receipt changed");
+    // The application form and every submit control are gone (NS-596): no form the reader can
+    // fill, and no submit control anywhere in the page. Read only after a press.
+    let formGone = false;
+    if (wordsBefore !== undefined) {
+      guard();
+      formGone =
+        collected.forms.length === 0 && (await page.locator(SUBMIT_SELECTOR).count()) === 0;
+    }
     return {
       kind: "page",
       url: page.url(),
       html,
       visibleText,
       screenshotPng: new Uint8Array(screenshot),
+      ...(wordsBefore === undefined ? {} : { shown: { wordsBefore, formGone } }),
     };
   }
 
@@ -560,11 +571,13 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       // A get form's native submit would carry the answers in its URL: from here on, such a
       // navigation is aborted, so only the page's own script can send the form (NS-316).
       blockQueryNavigation = getMethod;
-      if (embed) {
-        const before = shownWords(await page.evaluate(readShownWords, null));
-        checkForm();
-        embed.arm(before);
-      }
+      // The words the browser shows right before the click (NS-596): a confirmation's words that
+      // were already there (a job description quoting them) never count as the receipt.
+      const before = shownWords(await page.evaluate(readShownWords, null));
+      checkForm();
+      // The read is one more round trip: the page must still be the form it read and checked.
+      if (page.url() !== formUrl) throw new DriverError("the page moved before the click");
+      if (embed) embed.arm(before);
       await submit.click();
       form = null;
       // A form its own script sends navigates only once its post answers, so the page may still
@@ -580,7 +593,7 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
         })
         .catch(() => {});
       await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
-      return snapshot(false);
+      return snapshot(false, before);
     },
 
     async screenshot() {
