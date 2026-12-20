@@ -172,45 +172,47 @@ const mean = (xs: number[]) => (xs.length === 0 ? null : xs.reduce((a, b) => a +
 // heading as job evidence, never a skill mentioned in company marketing copy elsewhere.
 // A heading is a whole line, optionally led by one qualifier ("Minimum Qualifications:", NS-590).
 const REQUIREMENTS_HEADING =
-  /^(?:(?:minimum|basic|preferred|required)\s+)?(?:requirements|qualifications|what you bring|what we.re looking for):?$/i;
-// Prose a heading may have before its first bullet ("We're looking for someone who has:"). More
-// than this, or another heading, ends the search: a later section's bullets are never read.
-const MAX_INTRO_LINES = 3;
+  /^(?:(minimum|basic|preferred|required)\s+)?(?:requirements|qualifications|what you bring|what we.re looking for):?$/i;
+// A lead-in before the first bullet: a sentence ending with ":" ("We are looking for someone who
+// has:"), longer than a heading. Only one is allowed; any other line ends the section (fail closed:
+// a later section's heading in any form, and its bullets, are never read).
+const LEAD_IN = /^\S+(?:\s+\S+){4,}:$/;
+const MAX_BULLETS = 20;
 
-function descriptionRequirements(description: string | null): string[] {
-  if (!description) return [];
-  const found: string[] = [];
-  let inRequirements = false;
-  let introLines = 0;
+// The bullets under requirements headings: `must` under any but a "preferred" heading, whose
+// bullets are `nice` (they can't count as must-haves).
+function descriptionRequirements(description: string | null): { must: string[]; nice: string[] } {
+  const found = { must: [] as string[], nice: [] as string[] };
+  if (!description) return found;
+  let into: "must" | "nice" | null = null;
+  let sectionBullets = 0;
+  let leadIn = false;
   for (const raw of description.split(/\r?\n/)) {
     const line = raw.trim();
-    if (REQUIREMENTS_HEADING.test(line)) {
-      inRequirements = true;
-      introLines = 0;
+    const heading = REQUIREMENTS_HEADING.exec(line);
+    if (heading) {
+      into = heading[1]?.toLowerCase() === "preferred" ? "nice" : "must";
+      sectionBullets = 0;
+      leadIn = false;
       continue;
     }
-    if (!inRequirements || line === "") continue;
+    if (into === null || line === "") continue;
     const bullet = /^[-*•]\s+(.+)$/.exec(line);
     if (bullet?.[1]) {
-      found.push(bullet[1]);
-      if (found.length === 20) break;
+      if (found[into].length < MAX_BULLETS) found[into].push(bullet[1]);
+      sectionBullets += 1;
       continue;
     }
-    // After the first bullet, the list ends at the first line that isn't one.
-    if (found.length > 0) break;
-    // Before it, an intro sentence is skipped; another heading or too much prose ends the search.
-    introLines += 1;
-    if (introLines > MAX_INTRO_LINES || isOtherHeading(line)) inRequirements = false;
+    // After a section's first bullet, the first line that isn't one ends reading, as before.
+    if (sectionBullets > 0) break;
+    // Before it, one lead-in sentence is skipped; anything else ends this section unread.
+    if (!leadIn && LEAD_IN.test(line)) {
+      leadIn = true;
+      continue;
+    }
+    into = null;
   }
   return found;
-}
-
-// A line that names another section ("Benefits:", "About us:"): a few words ending with ":".
-// A lead-in sentence ending with ":" ("We are looking for someone who has:") is longer. A very
-// short lead-in ("You have:") reads as a heading too, so its list is missed: missing a list is
-// the safe side, since reading another section's bullets would raise a fit without evidence.
-function isOtherHeading(line: string): boolean {
-  return /:$/.test(line) && line.split(/\s+/).length <= 4;
 }
 
 // `assisted`: model matches that passed checkJobMatches (NS-138). Each moves its requirement
@@ -222,12 +224,15 @@ export function scoreJob(
   profile: ScoringProfile,
   assisted: readonly ModelMatch[] = [],
 ): FitResult {
-  const requirements =
-    job.requirements.length > 0 ? job.requirements : descriptionRequirements(job.description);
+  // A description's lists count only when the board gave no structured requirements.
+  const fromText =
+    job.requirements.length > 0
+      ? { must: job.requirements, nice: [] }
+      : descriptionRequirements(job.description);
   const { matched, unmatched: ruleUnmatched } = matchRequirements(
     [
-      ...requirements.map((text) => ({ text, kind: "must" as const })),
-      ...job.niceToHaves.map((text) => ({ text, kind: "nice" as const })),
+      ...fromText.must.map((text) => ({ text, kind: "must" as const })),
+      ...[...job.niceToHaves, ...fromText.nice].map((text) => ({ text, kind: "nice" as const })),
     ],
     profile,
   );
@@ -323,12 +328,13 @@ function bandFor(
 }
 
 // A job edit or scoring revision gives a new key, so stored scores are refreshed on the next pass.
+// v4 (NS-590): qualifier headings and one lead-in sentence are read, so jobs scored before are rescored.
 export function jobFingerprint(job: ScorableJob): string {
   const { id: _id, ...fields } = job;
   const ordered = Object.keys(fields)
     .sort()
     .map((k) => [k, fields[k as keyof typeof fields]]);
   return createHash("sha256")
-    .update(JSON.stringify(["resume-evidence-v3", ordered]))
+    .update(JSON.stringify(["resume-evidence-v4", ordered]))
     .digest("hex");
 }

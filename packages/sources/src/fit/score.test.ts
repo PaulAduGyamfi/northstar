@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PREFERENCE_DEFAULTS } from "@northstar/db";
 import { describe, expect, it } from "vitest";
 import { matchRequirements, namesTerm } from "./match.js";
@@ -260,12 +261,17 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
     ]);
   });
 
-  it("reads preferred and basic headings the same way", () => {
-    const terms = [
-      "Preferred qualifications:\n- Experience with TypeScript",
+  it("reads basic and required headings, and a preferred one as nice to have", () => {
+    const matches = [
       "Basic requirements\n- Experience with TypeScript",
-    ].map((d) => fromDescription(d).evidence.matched.map((m) => m.term));
-    expect(terms).toEqual([["TypeScript"], ["TypeScript"]]);
+      "Required qualifications:\n- Experience with TypeScript",
+      "Preferred qualifications:\n- Experience with TypeScript",
+    ].map((d) => fromDescription(d).evidence.matched.map((m) => [m.term, m.kind]));
+    expect(matches).toEqual([
+      [["TypeScript", "must"]],
+      [["TypeScript", "must"]],
+      [["TypeScript", "nice"]],
+    ]);
   });
 
   it("never reads the bullets of a later section when a heading has no list of its own", () => {
@@ -275,11 +281,34 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
     expect([fit.band, fit.reason]).toEqual(["suggest", "no_resume_match"]);
   });
 
-  it("stops looking after three lines of prose before any bullet", () => {
+  it("skips one lead-in sentence only, never other prose before the bullets", () => {
     const fit = fromDescription(
-      "Requirements:\nOne.\nTwo.\nThree.\nFour.\n- Experience with TypeScript",
+      "Requirements:\nWe are looking for someone who has:\nAnd also this:\n- Experience with TypeScript",
     );
     expect([fit.band, fit.reason]).toEqual(["suggest", "no_resume_match"]);
+  });
+
+  it("never reads another section's bullets, however its heading is written", () => {
+    const reasons = [
+      "Qualifications:\nWe value curiosity.\nBenefits\n- TypeScript training budget",
+      "Qualifications:\nWe value curiosity.\nWhy you'll love working here:\n- TypeScript budget",
+      "Qualifications:\nWe value curiosity.\n## Benefits\n- TypeScript budget",
+      "Qualifications:\nWe value curiosity.\n**Benefits:**\n- TypeScript budget",
+      "Qualifications:\nWe value curiosity.\nBenefits\uFF1A\n- TypeScript budget",
+      "Requirements\nTBD\nAbout Example Corp\n- We use TypeScript and PostgreSQL",
+      "Qualifications\nSee below.\nResponsibilities\n- Build TypeScript services",
+    ].map((d) => fromDescription(d).reason);
+    expect(reasons).toEqual(Array(7).fill("no_resume_match"));
+  });
+
+  it("counts a preferred list as nice to have, never as must-haves", () => {
+    const fit = fromDescription(
+      "Minimum Qualifications:\n- 10 years Rust\n- Mainframe COBOL\n\nPreferred qualifications:\n- Experience with TypeScript",
+    );
+    expect([fit.components.mustHave, fit.evidence.matched.map((m) => [m.term, m.kind])]).toEqual([
+      0,
+      [["TypeScript", "nice"]],
+    ]);
   });
 
   it("never treats a sentence that mentions qualifications as a heading", () => {
@@ -343,6 +372,17 @@ describe("jobFingerprint", () => {
 
   it("changes when a scored field changes", () => {
     expect(jobFingerprint({ ...JOB, salaryMax: 190_000 })).not.toBe(jobFingerprint(JOB));
+  });
+
+  it("differs from the fingerprint of the scoring before NS-590, so old scores are refreshed", () => {
+    const { id: _id, ...fields } = JOB;
+    const ordered = Object.keys(fields)
+      .sort()
+      .map((k) => [k, fields[k as keyof typeof fields]]);
+    const v3 = createHash("sha256")
+      .update(JSON.stringify(["resume-evidence-v3", ordered]))
+      .digest("hex");
+    expect(jobFingerprint(JOB)).not.toBe(v3);
   });
 
   it("is 64 hex characters", () => {
