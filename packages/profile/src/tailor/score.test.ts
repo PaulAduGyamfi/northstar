@@ -6,7 +6,7 @@ import { fileToText } from "../text.js";
 import { renderResumeText } from "./render.js";
 import { atsParseCheck, preSendScore } from "./score.js";
 import { tailorResume } from "./tailor.js";
-import { sampleJob, sampleMaster } from "./test/master.js";
+import { evidenceAtom, sampleJob, sampleMaster } from "./test/master.js";
 
 const master = sampleMaster();
 const job = sampleJob();
@@ -29,6 +29,14 @@ describe("preSendScore", () => {
       keywords: { covered: 3, total: 4, missing: ["Kubernetes"] },
       ats: { recovered: 1, missingHeaders: [], pass: true },
     });
+  });
+
+  it("counts a requirement covered by a skill added from LinkedIn or site evidence", () => {
+    const withEvidence = { ...master, skillEvidence: [evidenceAtom("ev-1", ["Kubernetes"])] };
+    const text = renderResumeText(tailorResume(withEvidence, job), withEvidence);
+    expect(
+      preSendScore({ master: withEvidence, job, rendered: text, reparsed: text }).keywords,
+    ).toEqual({ covered: 4, total: 4, missing: [] });
   });
 
   it("reports an exact title match when the resume names the job title", () => {

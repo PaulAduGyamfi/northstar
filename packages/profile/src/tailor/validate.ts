@@ -34,6 +34,8 @@ export function validateTailoredResume(
   const vocabulary = [
     ...master.skills,
     ...master.atoms.flatMap((a) => a.how),
+    // LinkedIn and site terms (NS-567) are policed too: they may back a skill, never a line.
+    ...(master.skillEvidence ?? []).flatMap((a) => a.how),
     // Requirements, not the title: a title's words ("Platform Engineer") aren't claims of
     // experience, and policing them would block ordinary summary lines.
     ...jobTerms([...job.requirements, ...job.niceToHaves]),
@@ -120,12 +122,18 @@ export function validateTailoredResume(
   });
 
   const masterSkills = new Set(master.skills.map((s) => s.toLowerCase()));
+  // A skill may also cite a LinkedIn or site atom (NS-567, ADR-0096); a line never may, so these
+  // stay out of `atoms`.
+  const skillAtoms = new Map([
+    ...atoms,
+    ...(master.skillEvidence ?? []).map((a) => [a.id, a] as const),
+  ]);
   resume.skills.forEach((skill, i) => {
     const item = `skill ${i}`;
     checkText(item, skill.name);
     const cited: MasterAtom[] = [];
     skill.atomIds.forEach((id, j) => {
-      const atom = atoms.get(id);
+      const atom = skillAtoms.get(id);
       if (atom) cited.push(atom);
       else failures.push({ item, problem: `cites unknown atom ${j}` });
     });

@@ -649,3 +649,13 @@ How it is built:
 
 Times, codes and counts only: no id, name or URL leaves the reader. Sending and approval are
 unchanged.
+
+## NS-567: tailored skills may cite LinkedIn and site evidence (ADR-0096)
+
+Paul chose option 1 on 2026-12-20. `readTailorInput` also reads `skillEvidence`
+(`readSkillEvidence`): the atoms of the candidate's current LinkedIn and personal-site imports,
+with no role. `tailorSkills` adds a skill one of those atoms names in its `how` only when the
+job asks for it and no resume atom proves it, citing the evidence atoms, `added: true`, so Paul
+can still toggle it off. `validateTailoredResume` looks evidence atoms up for skills only: a
+line citing one fails as an unknown atom, and a skill citing evidence that doesn't name it fails.
+Resume lines, the audit's master and locked facts are unchanged. No schema change.

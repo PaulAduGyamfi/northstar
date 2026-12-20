@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { CandidateId } from "@northstar/domain";
-import { and, asc, desc, eq, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { atomLineEdit } from "./audit-schema.js";
 import type { Db } from "./db.js";
 import { readStoredFile, storeFileIn } from "./file-write.js";
@@ -33,8 +33,18 @@ export type TailorMaster = {
     field: string | null;
     endMonth: string | null;
   }[];
-  atoms: { id: string; roleId: string | null; what: string; how: string[]; sourceQuote: string }[];
+  atoms: TailorAtom[];
   skills: string[];
+  // Atoms of the current LinkedIn and personal-site imports (NS-567, ADR-0096): they may back an
+  // added skill, never a resume line. Only the tailor's reader fills it; the audit doesn't use it.
+  skillEvidence?: TailorAtom[];
+};
+export type TailorAtom = {
+  id: string;
+  roleId: string | null;
+  what: string;
+  how: string[];
+  sourceQuote: string;
 };
 export type TailorJobView = {
   id: string;
@@ -111,7 +121,7 @@ export async function readTailorInput(
             },
           }
         : {}),
-      master: current.master,
+      master: { ...current.master, skillEvidence: await readSkillEvidence(db, candidateId) },
       job: {
         id: row.id,
         title: row.title,
@@ -193,6 +203,31 @@ export async function readResumeMaster(
       skills: skills.map((s) => s.name),
     },
   };
+}
+
+// The atoms of this candidate's current LinkedIn and personal-site imports (NS-567, ADR-0096),
+// LinkedIn first, each in its import's order. Their roles aren't the resume's, so roleId is null:
+// they back skills only. The quote is the imported one; Paul's line edits are for resume atoms.
+export async function readSkillEvidence(db: Db, candidateId: CandidateId): Promise<TailorAtom[]> {
+  const rows = await db
+    .select({
+      id: experienceAtom.id,
+      what: experienceAtom.what,
+      how: experienceAtom.how,
+      sourceQuote: experienceAtom.sourceQuote,
+    })
+    .from(experienceAtom)
+    .innerJoin(profileSource, eq(profileSource.id, experienceAtom.sourceId))
+    .where(
+      and(
+        eq(experienceAtom.candidateId, candidateId),
+        eq(profileSource.candidateId, candidateId),
+        inArray(profileSource.kind, ["linkedin", "site"]),
+        isNull(profileSource.supersededAt),
+      ),
+    )
+    .orderBy(asc(profileSource.kind), asc(experienceAtom.position));
+  return rows.map((a) => ({ ...a, roleId: null }));
 }
 
 // Each atom of the import's newest edited line (NS-190), by atom id. With `asOf` (NS-413), only

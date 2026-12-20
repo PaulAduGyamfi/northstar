@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tailorResume } from "./tailor.js";
-import { sampleJob, sampleMaster } from "./test/master.js";
+import { evidenceAtom, sampleJob, sampleMaster } from "./test/master.js";
 
 const ids = (r: ReturnType<typeof tailorResume>) =>
   r.sections.map((s) => [s.roleId, s.lines.map((l) => l.atomIds.join("+"))]);
@@ -132,6 +132,42 @@ describe("tailorResume", () => {
       { name: "Go", atomIds: [], added: false },
       { name: "Kafka", atomIds: [], added: false },
     ]);
+  });
+
+  it("adds a skill the job asks for when only a LinkedIn or site atom names it, citing that atom", () => {
+    const master = { ...sampleMaster(), skillEvidence: [evidenceAtom("ev-1", ["Kubernetes"])] };
+    const resume = tailorResume(master, sampleJob());
+    expect([resume.skills.find((s) => s.name === "Kubernetes"), resume.notClaimed]).toEqual([
+      { name: "Kubernetes", atomIds: ["ev-1"], added: true },
+      [],
+    ]);
+  });
+
+  it("leaves out a LinkedIn or site skill the job doesn't ask for", () => {
+    const master = { ...sampleMaster(), skillEvidence: [evidenceAtom("ev-1", ["Rust"])] };
+    expect(tailorResume(master, sampleJob()).skills.map((s) => s.name)).toEqual([
+      "Terraform",
+      "Postgres",
+      "Python",
+      "Go",
+      "Kafka",
+    ]);
+  });
+
+  it("cites the resume atom, not the LinkedIn or site atom, for a skill both name", () => {
+    const master = { ...sampleMaster(), skillEvidence: [evidenceAtom("ev-1", ["Terraform"])] };
+    expect(tailorResume(master, sampleJob()).skills[0]).toEqual({
+      name: "Terraform",
+      atomIds: ["atom-3"],
+      added: true,
+    });
+  });
+
+  it("never puts a LinkedIn or site atom on an experience line", () => {
+    const master = { ...sampleMaster(), skillEvidence: [evidenceAtom("ev-1", ["Kubernetes"])] };
+    const resume = tailorResume(master, sampleJob());
+    const lineIds = resume.sections.flatMap((s) => s.lines.flatMap((l) => l.atomIds));
+    expect(lineIds.includes("ev-1")).toBe(false);
   });
 
   it("writes no summary line", () => {
