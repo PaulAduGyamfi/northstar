@@ -15,6 +15,9 @@ const path = "/api/growth/evidence";
 const candidates = z.array(
   z.object({ title: z.string(), code: z.string().optional(), project: z.string().optional() }),
 );
+
+import { type JobGap, learningMatches } from "../../src/learning-matches";
+
 const ledger = z.object({
   items: z.array(
     z.object({
@@ -40,6 +43,17 @@ const ledger = z.object({
       }),
     }),
   ),
+  coverage: z
+    .array(
+      z.object({
+        family: z.string(),
+        score: z.number(),
+        matched: z.number(),
+        total: z.number(),
+        missing: z.array(z.string()),
+      }),
+    )
+    .default([]),
   support: z.array(z.object({ skill: z.string(), tier: z.string(), weight: z.number() })),
 });
 type Ledger = z.infer<typeof ledger>;
@@ -102,7 +116,8 @@ const fields = {
   title: "Course title",
   project: "Capstone or thesis work",
 };
-export function Learning({ dna = false }: { dna?: boolean }) {
+export function Learning({ dna = false, jobs = [] }: { dna?: boolean; jobs?: JobGap[] }) {
+  const [field, setField] = useState("");
   const router = useRouter();
   const [data, setData] = useState<Ledger>();
   const [tab, setTab] = useState("");
@@ -154,6 +169,10 @@ export function Learning({ dna = false }: { dna?: boolean }) {
     );
     router.refresh();
   }
+  const selected =
+    data?.coverage.find((c) => c.family === field) ??
+    data?.coverage.find((c) => c.family === "shared");
+  const matches = dna && data ? learningMatches(jobs, data.support) : [];
   const pending = data?.items.filter((x) => x.body.confirmationState === "pending").length ?? 0;
   const tabs = [
     ["badge", "Badge", Award],
@@ -169,6 +188,47 @@ export function Learning({ dna = false }: { dna?: boolean }) {
           Courses show learning, even when a job still needs hands-on experience.
         </p>
       </div>
+      {dna && selected && (
+        <div>
+          <label>
+            Field
+            <select value={selected.family} onChange={(e) => setField(e.target.value)}>
+              {data?.coverage.map((c) => (
+                <option key={c.family} value={c.family}>
+                  {label(c.family)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>
+            {selected.matched} of {selected.total} skills have support from these items. Weighted
+            score: {selected.score}%.
+          </p>
+          <small>Each skill counts once. A course adds less than hands-on work.</small>
+          {selected.missing.length > 0 && (
+            <details>
+              <summary>Skills to build</summary>
+              {selected.missing.join(", ")}
+            </details>
+          )}
+        </div>
+      )}
+      {matches.length > 0 && (
+        <details>
+          <summary>Job gaps with related skills ({matches.length})</summary>
+          <p>
+            These roles ask for skills your work history does not show. Check what each job needs.
+          </p>
+          {matches.map((j) => (
+            <p key={j.id}>
+              <strong>
+                {j.title} · {j.company}
+              </strong>{" "}
+              {j.skills.map((s) => s.skill + " (" + label(s.tier) + ")").join(", ")}
+            </p>
+          ))}
+        </details>
+      )}
       {dna && data?.support.length ? (
         <div className={styles.row}>
           {data.support.map((s) => (

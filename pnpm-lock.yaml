@@ -372,6 +372,9 @@ importers:
       '@northstar/domain':
         specifier: workspace:*
         version: link:../domain
+      '@northstar/evidence':
+        specifier: workspace:*
+        version: link:../evidence
       '@northstar/llm':
         specifier: workspace:*
         version: link:../llm
