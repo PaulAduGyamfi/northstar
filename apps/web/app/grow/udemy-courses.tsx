@@ -134,8 +134,8 @@ export function UdemyCourses({ initial, nowIso }: Props) {
 
         {initial.courses.length === 0 ? (
           <p className={`muted ${styles.courseNote}`}>
-            Open a Udemy course in Chrome. Your progress syncs as you watch. Finished sections
-            unlock skills you can add here.
+            Open a Udemy course in Chrome. Choose Sync Udemy course in the extension. Finished
+            sections unlock skills you can add here.
           </p>
         ) : (
           <div className={styles.courseGrid}>
