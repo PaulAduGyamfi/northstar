@@ -22,7 +22,8 @@ Short rules that came from single tickets. Each line points to its ticket; the f
   extends to attempted submissions, and nothing manufactures approvals (NS-439).
 - Never infer submission from a network success or clear a claim because a field is marked
   invalid (NS-436). Never log or save a verification code or puzzle image; suppress the
-  verification screenshot (NS-121). On timeout, check the handoff before any retry.
+  verification screenshot (NS-121; NS-595 keeps one, of a refused Lever send's answer page with
+  no check on it). On timeout, check the handoff before any retry.
 - Scheduled pipeline starts keep REJECT_DUPLICATE; a wake needs a fresh pipeline heartbeat
   (NS-433).
 - The Lever submit exception holds on `jobs.lever.co` only (NS-467).

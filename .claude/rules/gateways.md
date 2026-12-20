@@ -327,7 +327,7 @@ For every gateway (the Apply Gateway now, the others when they land):
   press, the signed-in user can act on the visible reCAPTCHA or a dedicated email check
   for up to two minutes total. Bind the action to the original page and session. Require
   formless email controls. Never persist codes or puzzle images. Suppress the screenshot
-  and keep only the receipt excerpt after live verification. The same holds on a hosted Lever
+  and keep only the receipt excerpt after live verification (but for NS-595's one case, below). The same holds on a hosted Lever
   posting for the one visible hCaptcha frame named `frame=challenge` (NS-533, `LIVE_CHECKS`): no
   email code there, and the site's script sends the form from that one press. Since NS-563 that
   frame may be a child of hCaptcha's own `frame=enclave` frame, itself a direct child of the page
@@ -606,6 +606,12 @@ NS-575: when the form's POST did leave, the same line says how the site answered
 `status`. A page script can forge them, within those fixed values: never trust them, never put an
 address or page text beside them, never count a send or press again on them, and never put a read
 between the last checks and the press.
+
+NS-595 (Paul, 2026-12-20): the one picture kept after a person's check is on hosted Lever, when the
+form's POST left and the site answered with a new page that is not the receipt page, and only when
+`collectPage` and `challengeOf` find no check of any kind on it both before the picture and again
+after it (unread counts as a check). Never widen it to a receipt, to Ashby, to a form that didn't go
+out, to the page that was pressed, or to a page showing a check.
 
 NS-468: the general reader takes a Lever question's words only from the one `div.application-label`
 of its `application-question` block (never from two, one outside such a block, a hidden one, one

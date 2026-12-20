@@ -469,6 +469,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   let posted = false;
   // NS-569: how many requests the page made to Lever's check after the press (a count, no more).
   let checkAsked = 0;
+  // NS-595: after a send, whether the page was a new document since the press (the site's answer).
+  let answeredWithNewPage = false;
   // NS-569: how many form sends this guard refused after the press (a count, no more).
   let sendRefused = 0;
   // The press's span, kept so a POST that goes out late is still recorded on it.
@@ -1505,7 +1507,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
               .evaluate(collectPage, "facts")
               .then((read) => challengeOf(checkCollected(read).signals))
               .catch(() => "unread" as const);
-            // Once a puzzle has shown no picture is kept: it could show the puzzle.
+            // Once a puzzle has shown no picture is kept (but for NS-595's one case, checked in
+            // `screenshot`): it could show the puzzle.
             if (shown === "captcha") privateVerification = true;
             if (shown === null) offered = false;
             // After the form's one POST left there is only the site's answer to wait for: a check
@@ -1637,6 +1640,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           const read =
             posted && !closed && !stopped ? await soon(page.evaluate(leverDocument, null)) : null;
           const now = read === LATE ? "waiting" : documentOf(read);
+          const how = posted ? sendAnswer(endedOn, pressedDocument, now) : null;
+          // NS-595: the page is the site's answer to the send, not the page that was pressed.
+          answeredWithNewPage = how?.answer === "new_page";
           console.log(
             JSON.stringify({
               msg: "Lever post-click form",
@@ -1644,7 +1650,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
               checkAsked,
               checkAnswered: answered,
               sendRefused,
-              ...(posted ? sendAnswer(endedOn, pressedDocument, now) : {}),
+              ...how,
             }),
           );
         }
@@ -1760,9 +1766,41 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       if (closed) return null;
       // Stop first: no step may act on the page once the picture is asked for.
       stopped = true;
-      if (privateVerification) return null;
+      if (!privateVerification) {
+        try {
+          return new Uint8Array(await page.screenshot({ fullPage: false, type: "png" }));
+        } catch {
+          return null;
+        }
+      }
+      // NS-595 (Paul, 2026-12-20): after a person's check no picture is kept, so a puzzle is never
+      // saved. One case differs: a hosted Lever form that went out and was answered with a new
+      // page that is not the receipt. What the site answered is then the only clue, so that page
+      // is kept, but only when it shows no check of any kind and is no receipt, both read before
+      // the picture and again after it: a check or a receipt that arrives in between keeps nothing.
+      const sent = hostedPress;
+      if (host !== LEVER_HOST || !posted || !sent || !answeredWithNewPage) return null;
+      const clear = async (): Promise<boolean> => {
+        if (closed || hostedReceiptPath(sent, page.url())) return false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<"unread">((done) => {
+          timer = setTimeout(done, CHECK_READ_MS, "unread");
+        });
+        const shown = await Promise.race([
+          page
+            .evaluate(collectPage, "facts")
+            .then((read) => challengeOf(checkCollected(read).signals))
+            .catch(() => "unread" as const),
+          late,
+        ]);
+        clearTimeout(timer);
+        // A check on the page, or a page that can't be read, is not clear.
+        return shown === null && !closed && !hostedReceiptPath(sent, page.url());
+      };
       try {
-        return new Uint8Array(await page.screenshot({ fullPage: false, type: "png" }));
+        if (!(await clear())) return null;
+        const picture = new Uint8Array(await page.screenshot({ fullPage: false, type: "png" }));
+        return (await clear()) ? picture : null;
       } catch {
         return null;
       }
