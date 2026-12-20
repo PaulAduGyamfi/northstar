@@ -722,18 +722,6 @@ more right before the press and the file picker never shows. Page reads, fill-on
 every other site stay headless. ADR-0098 is Proposed. If sends are still refused the fallback
 is the extension filling in Paul's own browser.
 
-## NS-600 a bounded receipt watch after Greenhouse's press
-
-The deterministic driver already waited after the press for the page to leave the form's address
-(at most 30 s) and for the network to go quiet. A receipt the page's own script draws could still
-be painting then, so the one read failed the strict marker and the send went to Paul. Now, only
-when the page moved, `fillAndSubmit` watches (`watchReceipt`, `browser/driver.ts`): a look every
-`RECEIPT_WATCH_POLL_MS` (250 ms) for at most `RECEIPT_WATCH_MS` (5 s, Ashby's figure), ending early
-once no form or submit control is left and the shown words differ from those before the click. It
-only reads and waits, and its stop rule decides nothing: `isGreenhouseConfirmation` (NS-596) still
-judges the snapshot taken after it. The Greenhouse record was renumbered ADR-0099 to ADR-0100 in
-the same PR, since Paul's NS-598 also took 0099.
-
 ## NS-596 a strict Greenhouse confirmation, ready for Paul's go-live (ADR-0100, Proposed)
 
 Greenhouse sends now decide "sent" only through `isGreenhouseConfirmation`, which is as strict as
@@ -756,3 +744,15 @@ Going live is Paul's, in order:
 3. turn on `agent:profile-send.greenhouse`.
 
 Until then a missed page is a handoff, never a false "submitted".
+
+## NS-600 a bounded receipt watch after Greenhouse's press
+
+The deterministic driver already waited after the press for the page to leave the form's address
+(at most 30 s) and for the network to go quiet. A receipt the page's own script draws could still
+be painting then, so the one read failed the strict marker and the send went to Paul. Now, only
+when the page moved, `fillAndSubmit` watches (`watchReceipt`, `browser/driver.ts`): a look every
+`RECEIPT_WATCH_POLL_MS` (250 ms) for at most `RECEIPT_WATCH_MS` (5 s, Ashby's figure), ending early
+once no form or submit control is left and the shown words differ from those before the click. It
+only reads and waits, and its stop rule decides nothing: `isGreenhouseConfirmation` (NS-596) still
+judges the snapshot taken after it. The Greenhouse record was renumbered ADR-0099 to ADR-0100 in
+the same PR, since Paul's NS-598 also took 0099.

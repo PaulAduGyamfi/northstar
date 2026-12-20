@@ -260,10 +260,6 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     });
   }
 
-  // The page as the gateway sees it. `formAllowed` is false after submit: whatever follows is
-  // proof material or a challenge, never a form to fill again.
-  // `wordsBefore` is given only for the page after a press (NS-596): the words the browser showed
-  // right before the click, kept with whether the form is gone now.
   // Whether the page after a press looks like a drawn receipt (NS-600): no form, no submit control,
   // and words other than those shown before the click. It only ends the watch below; what counts
   // as a receipt is the gateway's marker alone, on the snapshot taken afterwards.
@@ -281,7 +277,8 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   // counts as "not yet"; a closed or stopped driver ends it through `guard`.
   async function watchReceipt(wordsBefore: string, limitMs: number): Promise<void> {
     // A look now, then one after each wait, the last at `limitMs`. The clock bounds it too: a page
-    // that slows every read can't stretch the watch past `limitMs` of real time.
+    // that slows every read can't stretch the watch past `limitMs` of real time plus one read (a
+    // read has no limit of its own; the gateway's submit limit bounds that one).
     const deadline = Date.now() + limitMs;
     for (let waited = 0; ; waited += RECEIPT_WATCH_POLL_MS) {
       guard();
@@ -295,6 +292,10 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     }
   }
 
+  // The page as the gateway sees it. `formAllowed` is false after submit: whatever follows is
+  // proof material or a challenge, never a form to fill again.
+  // `wordsBefore` is given only for the page after a press (NS-596): the words the browser showed
+  // right before the click, kept with whether the form is gone now.
   async function snapshot(formAllowed: boolean, wordsBefore?: string): Promise<PageState> {
     guard();
     // `page.route` doesn't see a server's redirect hops, and some navigations (about:blank, an
