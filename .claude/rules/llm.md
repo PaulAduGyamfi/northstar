@@ -121,6 +121,9 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   bullets and their tools. It runs for strangers, so it opts out of thinking, fallbacks and
   retries (`thinking: "off"` maps per model in `request.ts`). It has no caller yet; part 2's public
   endpoint is its one. Its fixtures are Paul's real recordings (6/6, about $0.0065 a report).
+  Its gateway (NS-540 part 2b-ii-b) must be its own: `createLlmGateway`'s `dependency`, a breaker
+  key other than `anthropic`, and a budget of the route cap alone (`dailyUsd` and `monthlyUsd`
+  null), never Paul's `llmBudget`, so strangers never open his breaker or touch his caps.
 - A new route with no real recordings gets hand-written fixtures (ADR-0016 item 8). Write the
   expected outputs to `evals/<route>/handwritten.jsonl` and run
   `node evals/dist/handwrite-bin.js <route>` (after building `evals`). Each fixture is marked

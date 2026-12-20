@@ -412,6 +412,22 @@ for, never in a batch, and Account → Career DNA card (choices, ask, publish on
 Career DNA page itself keeps no share (Paul, 2026-12-02). `share_card` stays off with no switch
 on any page until a hosting ADR (ADR-0081 item 12), and Next never proxies `/p/`.
 
+## NS-540 the public Career DNA preview, off by default (ADR-0086)
+
+Eight PRs. Part 0 (#1365): ADR-0086, accepted by Paul with "share my key" and both checks before
+switch-on. Part 1a (#1373): the route opt-outs (`thinking: "off"`, no fallbacks, no retries), the
+strict `PreviewView` with its own footer, `previewFromExtract` and the 8,000-byte cap. Part 1b
+(#1414, #1426): the `career-dna-preview` route on prompt v2 (at most ten quotes), its eval set and
+Paul's live run (6/6, about $0.0065 a report). Part 2a (#1451): `POST /try/career-dna`, the one
+public POST, admitted by peer address before its body is read, with deadlines and fixed codes.
+Part 2b-i (#1460): each upload parsed in its own process under `prlimit` (512 MiB data, jitless,
+no core dump, an empty environment), after a 1 MB PDF reached 2.2 GB in a worker thread and a text
+pre-scan was bypassed (NS-579, #1475: Paul's call on Node 24's wasm warning). Part 2b-ii (#1482):
+the preview's own breaker and route-cap budget, Paul's sums without it, `PUBLIC_CAREER_DNA` (the
+API won't start on without a cap and a real key) and the wiring. Part 3: the `/try/career-dna`
+page, outside AppShell, with consent, the upload, the report in words and the waitlist link.
+It stays off until Paul turns it on after reading Anthropic's retention terms.
+
 ## NS-530 profile scanners: GitHub, LinkedIn, personal site, consistency and keywords
 
 Eleven slice PRs (#1330 to #1387) plus #1369, which made the site checks' timing test steadier. Plain-code checks in `packages/sources/src/profile-scan/` (GitHub,
