@@ -328,6 +328,25 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
     expect(reasons).toEqual(["no_resume_match", "no_resume_match"]);
   });
 
+  it("never lets an earlier qualifier section hide a later requirements list", () => {
+    const fits = [
+      "Preferred qualifications:\n- Experience with TypeScript\nAbout us\nQualifications:\n- 10 years Rust",
+      "Minimum qualifications:\n- Experience with TypeScript\nAbout us\nQualifications:\n- 10 years Rust",
+    ].map((description) =>
+      scoreJob(
+        { ...JOB, requirements: [], niceToHaves: ["Kubernetes"], description },
+        PREFS,
+        PROFILE,
+      ),
+    );
+    expect(
+      fits.map((f) => [f.components.mustHave, f.evidence.unmatched.map((u) => u.requirement)]),
+    ).toEqual([
+      [0, ["10 years Rust"]],
+      [0.5, ["10 years Rust"]],
+    ]);
+  });
+
   it("counts a preferred list as nice to have, never as must-haves", () => {
     const fit = fromDescription(
       "Minimum Qualifications:\n- 10 years Rust\n- Mainframe COBOL\n\nPreferred qualifications:\n- Experience with TypeScript",

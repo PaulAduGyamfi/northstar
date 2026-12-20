@@ -25,8 +25,10 @@ This ticket reads the first shape; the second is held for Paul in NS-591 (#1507)
   a later section are never read as requirements. Skipping an intro sentence was tried three ways
   and each let another section's bullets in (security and code reviews), so it is held back for
   Paul's call in NS-591 (#1507).
-- After the first bullet, the first non-bullet line ends the list, as before; at most 20 bullets
-  of each kind (must, nice), so a preferred list never uses up the minimum list's slots.
+- After the first bullet, the first non-bullet line ends that section. Reading goes on, but only
+  another requirements heading opens a new section, so an earlier "Minimum" or "Preferred" list
+  never hides a later "Qualifications:" list that main read. At most 20 bullets of each kind
+  (must, nice), so a preferred list never uses up the minimum list's slots.
 - The job fingerprint moves to `resume-evidence-v4`, so jobs already scored under the old reader
   are scored again on the next pass.
 - Nothing outside a requirements heading is ever read: marketing or "about" copy never counts.
@@ -45,6 +47,8 @@ This ticket reads the first shape; the second is held for Paul in NS-591 (#1507)
 - [x] The job fingerprint differs from the v3 one, so stored scores are refreshed.
 - [x] A preferred list alone, or beside a minimum list the reader could not read, scores
   `no_resume_match`.
+- [x] A "Preferred" or "Minimum" list before a plain "Qualifications:" list never hides the
+  later list's must-haves (final review).
 
 ## Failure modes
 Plain code over text the job already stored: no dependency, nothing slow or down. A posting this

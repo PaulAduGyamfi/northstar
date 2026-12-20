@@ -181,26 +181,23 @@ function descriptionRequirements(description: string | null): { must: string[]; 
   const found = { must: [] as string[], nice: [] as string[] };
   if (!description) return found;
   let into: "must" | "nice" | null = null;
-  let sectionBullets = 0;
   for (const raw of description.split(/\r?\n/)) {
     const line = raw.trim();
     const heading = REQUIREMENTS_HEADING.exec(line);
     if (heading) {
       into = heading[1]?.toLowerCase() === "preferred" ? "nice" : "must";
-      sectionBullets = 0;
       continue;
     }
     if (into === null || line === "") continue;
     const bullet = /^[-*•]\s+(.+)$/.exec(line);
     if (bullet?.[1]) {
+      // The cap is per kind, so a long preferred list never crowds out the must-haves.
       if (found[into].length < MAX_BULLETS) found[into].push(bullet[1]);
-      sectionBullets += 1;
       continue;
     }
-    // After a section's first bullet, the first line that isn't one ends reading, as before.
-    if (sectionBullets > 0) break;
-    // Before it, any other line (an intro sentence, another section's heading in any form) ends
-    // this section unread: fail closed, so a later section's bullets are never read (NS-590).
+    // Any other line ends this section: an intro sentence before its first bullet, or the next
+    // section after its list. Only another requirements heading opens a new one, so a later
+    // section's bullets are never read, and a later requirements list is never missed (NS-590).
     into = null;
   }
   // A preferred list is read only beside must-haves it read: alone it would stand in for a minimum
