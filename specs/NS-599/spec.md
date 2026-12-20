@@ -21,28 +21,30 @@ shown). Each ends the send at a handoff, though Northstar knew the right answer.
 - **Spellings of the same place only.** `placeSpellings(approved)` (new, pure) gives, for a
   "City, Region[, Country]" place whose region is a US state, DC, Puerto Rico or a Canadian
   province or territory (by name or two-letter code) and whose country, if given, is that region's:
-  the same city with the region by name or code and the country by name, by its code, or left out
-  (`springfield, ohio, united states`, `springfield, oh, usa`, `springfield, ohio, oh, usa`, …).
+  the same city with the region by name or code and the country by name or code, never left out
+  (a city and region alone could be another country's) (`springfield, ohio, united states`, `springfield, oh, usa`, `springfield, ohio, oh, usa`, …).
+  A row may not spell the country "United States of America": NS-401's test holds that longer row
+  to "presses nothing", and this ticket changes no existing assertion. A saved answer may still.
   Every spelling names the same city, region and country; a city alone, an unknown region or a
   country that isn't the region's gives none (only the approved words then match).
   - Lever keeps NS-495's two spellings first (closest first), then the rest.
   - Ashby, which writes "City, State, Country" (NS-401), now matches those spellings too, in its
     pick, its settled check and the read-back before the press.
 - **A short wait for a list that is still changing.** When the list shows rows but none (or more
-  than one) is the place, the driver reads it again for up to `PLACE_SETTLE_MS` before deciding,
-  then clears the box and types the place once more (`PLACE_RETYPES`, 1) and waits again, all
+  than one) is the place, the driver reads it again `PLACE_SETTLE_POLLS` times (about 2 s) before deciding,
+  then clears the box, lets the old list close for one poll, and types the place once more (`PLACE_RETYPES`, 1) and waits again, all
   within the step's own time limit. Only then does it stop as before (`none` or `several`, a
   handoff). A `bad` answer (the box or row isn't the recorded shape) still stops at once.
 
 ## Acceptance criteria
-- [ ] `placeSpellings` gives the same place's spellings for name, code and country forms, and none
+- [x] `placeSpellings` gives the same place's spellings for name, code and country forms, and none
   for a city alone, an unknown region, or a country that isn't the region's.
-- [ ] Ashby: a saved "Springfield, OH" picks the one "Springfield, Ohio, United States" row and the
+- [x] Ashby: a saved "Springfield, OH" picks the one "Springfield, Ohio, United States" row and the
   send goes on; a row for another state or a longer place still presses nothing.
-- [ ] Lever: NS-495's spellings still come first; a row in another equivalent spelling is taken.
-- [ ] A list that first shows no row with the place, then the right one, is picked after the wait;
+- [x] Lever: NS-495's spellings still come first; a row in another equivalent spelling is taken.
+- [x] A list that first shows no row with the place, then the right one, is picked after the wait;
   one that never shows it stops with `none` after the one re-type, pressing nothing.
-- [ ] Two rows with the place's words still stop with `several`; a `bad` row still stops at once.
+- [x] Two rows with the place's words still stop with `several`; a `bad` row still stops at once.
 
 ## Failure modes
 Nothing new is called: the same box, list and site lookup, read again or typed again. A place that

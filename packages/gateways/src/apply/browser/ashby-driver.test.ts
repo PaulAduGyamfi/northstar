@@ -668,6 +668,59 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
   );
 
   it(
+    "takes the one suggestion writing a place saved with its state's code the way Ashby does (NS-599)",
+    async () => {
+      const driver = await driverOn(lookup(["Springfield, Illinois, United States", PLACE]));
+      await driver.open(URL_);
+      await driver.fillAndSubmit([{ ...placeFill, value: "Springfield, OH" }], []);
+      expect(await sent()).toEqual({ location: PLACE, entered: false });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses nothing for a place saved with its state's code when only another state is offered (NS-599)",
+    async () => {
+      const driver = await driverOn(lookup(["Springfield, Illinois, United States"]));
+      await driver.open(URL_);
+      const error = await driver
+        .fillAndSubmit([{ ...placeFill, value: "Springfield, OH" }], [])
+        .catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual([
+        `${ASHBY_LOCATION_LOCATOR} offered no single match (none)`,
+        null,
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "reads a list that is still filling in again, and picks the place once it shows (NS-599)",
+    async () => {
+      // Ashby's lookup answers first with another place, then with the full list.
+      const later = lookup(["Springfield, Illinois, United States"]).replace(
+        'box.setAttribute("aria-controls", "loc-list");',
+        `box.setAttribute("aria-controls", "loc-list");
+    setTimeout(() => {
+      const row = list.firstElementChild;
+      row.textContent = ${JSON.stringify(PLACE)};
+      row.replaceWith(row.cloneNode(true));
+      list.firstElementChild.addEventListener("click", () => {
+        box.value = ${JSON.stringify(PLACE)};
+        list.remove();
+      });
+    }, 600);`,
+      );
+      expect(later).not.toBe(lookup(["Springfield, Illinois, United States"]));
+      const driver = await driverOn(later);
+      await driver.open(URL_);
+      await driver.fillAndSubmit([placeFill], []);
+      expect(await sent()).toEqual({ location: PLACE, entered: false });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "presses nothing when two suggestions have the place's words",
     async () => {
       const driver = await driverOn(lookup([PLACE, PLACE]));

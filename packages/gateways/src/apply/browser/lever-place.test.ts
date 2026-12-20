@@ -5,6 +5,7 @@ import {
   leverPlaceBox,
   leverPlaceForms,
   leverPlaceSettled,
+  placeSpellings,
 } from "./lever-place.js";
 
 // Lever's place box (NS-494) on a stand-in DOM. Synthetic places only.
@@ -231,6 +232,42 @@ describe("leverPlaceForms", () => {
       "Springfield, , USA",
     ]) {
       expect([place, leverPlaceForms(place)]).toEqual([place, []]);
+    }
+  });
+});
+
+describe("placeSpellings (NS-599)", () => {
+  it("spells the same city, region and country every way a place lookup writes it, Lever's first", () => {
+    const ohio = placeSpellings("Springfield, OH");
+    expect(ohio.slice(0, 2)).toEqual(leverPlaceForms("Springfield, OH"));
+    expect(ohio).toEqual(
+      expect.arrayContaining([
+        "springfield, ohio, united states",
+        "springfield, oh, united states",
+        "springfield, ohio, usa",
+        "springfield, oh, us",
+      ]),
+    );
+    expect(placeSpellings("Lakeview, ON, Canada")).toEqual(
+      expect.arrayContaining(["lakeview, ontario, canada", "lakeview, on, can"]),
+    );
+  });
+
+  it("names the same city, region and country in every spelling, never one without its country", () => {
+    for (const spelling of placeSpellings("Springfield, Ohio, United States")) {
+      const parts = spelling.split(", ");
+      expect([parts[0], parts.length >= 3, ["ohio", "oh"].includes(parts[1] ?? "")]).toEqual([
+        "springfield",
+        true,
+        true,
+      ]);
+      expect(["united states", "usa", "us"]).toContain(parts.at(-1));
+    }
+  });
+
+  it("gives no spelling for a city alone, an unknown region or a country that isn't the region's", () => {
+    for (const place of ["Springfield", "Springfield, Ohioland", "Lakeview, Ontario, USA"]) {
+      expect([place, placeSpellings(place)]).toEqual([place, []]);
     }
   });
 });

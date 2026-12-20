@@ -150,6 +150,33 @@ export function leverPlaceForms(approved: string): string[] {
   return [`${city}, ${code}, ${home}`, `${city}, ${name}, ${code}, ${home}`];
 }
 
+// The ways a place lookup writes a country after a city and region (NS-599): its name, its
+// long name, and its codes.
+const COUNTRY_WORDS: Record<"usa" | "can", readonly string[]> = {
+  usa: ["united states", "usa", "us"],
+  can: ["canada", "can"],
+};
+
+// Every spelling of the same "City, Region[, Country]" place (NS-599): Lever's two first (NS-495),
+// then the region by name or code followed by the country by name or code ("springfield, ohio,
+// united states", as Ashby writes it). Each names the same city, the same region and that
+// region's country, and always the country: a city and region alone could be another country's.
+// None where `leverPlaceForms` gives none, so a city alone or an unknown region matches only its
+// own words. A spelling is matched by equal words only, never by containment.
+export function placeSpellings(approved: string): string[] {
+  const lever = leverPlaceForms(approved);
+  if (lever.length === 0) return [];
+  // Lever's first spelling is "city, code, ccc"; its second "city, name, code, ccc".
+  const [first, second] = lever as [string, string];
+  const [city, code, ccc] = first.split(", ") as [string, string, "usa" | "can"];
+  const name = second.split(", ")[1] as string;
+  const rest = COUNTRY_WORDS[ccc].flatMap((country) => [
+    `${city}, ${name}, ${country}`,
+    `${city}, ${code}, ${country}`,
+  ]);
+  return [...new Set([...lever, ...rest])];
+}
+
 // Whether form `index` holds Lever's place box: exactly one text input named `location` with the
 // `location-input` class, and exactly one hidden `selectedLocation` field beside it.
 export function leverPlaceBox(arg: { index: number }, d?: PlaceDoc): boolean {

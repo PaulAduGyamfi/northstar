@@ -381,8 +381,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   fill ticked losing `required` (NS-493), never another. Lever's location box (NS-494,
   `lever-place.ts`) is a place lookup: type the approved place a key at a time and click the one
   suggestion that is it (its words, or its words and Lever's three-letter country code; failing
-  those, Lever's coded spelling of a "City, Region[, Country]" place, `leverPlaceForms`, NS-495),
-  never the first row, never a key; read back that the pick took. Every ending after submit is a
+  those, Lever's coded spelling of a "City, Region[, Country]" place, `leverPlaceForms`, NS-495,
+  then the same place's other spellings, `placeSpellings`, NS-599), never the first row, never a
+  key; read back that the pick took. Every ending after submit is a
   handoff except Ashby's confirmation (`isAshbyConfirmation`, NS-401 slice 3): never record a
   generic submission as submitted on a guess, and add another site's only from a real page. Its page reader (slice 7a) is `collectGenericPage`, self-contained like
   `collectPage` (a test runs it from its own source), checked by `checkGenericCollected`. A
@@ -440,7 +441,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   only when it isn't pressed yet and reads `aria-pressed` back, and presses only Ashby's one
   submit button. The location box (NS-401) takes only the approved `current_location` text: type
   it, then press with a real pointer the one suggestion in the list its `aria-controls` names
-  whose shown words equal it (spacing and case aside, `ashbyPickPlace`), require the box to keep
+  whose shown words equal it (spacing and case aside, `ashbyPickPlace`; failing that, one of the
+  same place's spellings, `placeSpellings`, NS-599), require the box to keep
   it with the list closed (`ashbyPlaceSettled`: typed words alone never pass), and read the box
   back before submit. Never match
   by containment, take the highlighted row, press Enter or pick a suggestion by place. Since NS-401
@@ -639,3 +641,11 @@ NS-520: the general reader leaves out an optional text, textarea or single selec
 draw (the browser's own layout, never an ancestor's `aria-hidden`) and puts only their count on the
 span (`northstar.apply.undrawn_fields`). A select goes only when what is around it isn't drawn
 either. Never leave out a required field, a box group, an upload or a kind the filler can't fill.
+
+NS-599: a place spelling (`placeSpellings`, `lever-place.ts`) names the same city, region and that
+region's country, always with the country, and is matched by equal words only; a city alone or an
+unknown region has none. While a place box's list shows rows but not the place exactly once, the
+driver's `pickPlace` reads it again (`PLACE_SETTLE_POLLS`), then types the place once more
+(`PLACE_RETYPES`) before it stops as before; the pick helpers' own answer still decides, and `bad`
+stops at once. Never widen a spelling to containment, a prefix, a place without its country or a
+first row, and never retry more than that bound.

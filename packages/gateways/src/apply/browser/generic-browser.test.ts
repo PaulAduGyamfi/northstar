@@ -1247,6 +1247,66 @@ describe("Lever's application form", () => {
     expect(p.actions.some((a) => a.action === "click")).toBe(false);
   });
 
+  it("takes the one row writing the same place another way, then presses submit once (NS-599)", async () => {
+    const p = placePage(["Austin, MN, USA", "Austin, Texas, United States"]);
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    await driver.open(LEVER_APPLY);
+    await driver.fillAndSubmit(PLACE, []);
+    expect(p.actions.filter((a) => a.action === "click")).toEqual([
+      { action: "click", selector: "xpath=//form >> nth=0 >> .dropdown-location >> nth=1" },
+      { action: "click", selector: 'xpath=//form >> nth=0 >> button[type="button"]#btn-submit' },
+    ]);
+  });
+
+  it("reads a list that is still changing again, and picks the place once it shows (NS-599)", async () => {
+    const suggestions = ["Austin, MN, USA"];
+    const p = placePage(suggestions);
+    let waits = 0;
+    p.before.set("waitForTimeout", () => {
+      waits += 1;
+      if (waits === 3) suggestions.splice(0, 1, "Austin, TX, USA");
+    });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    await driver.open(LEVER_APPLY);
+    await driver.fillAndSubmit(PLACE, []);
+    expect([
+      p.actions.filter((a) => a.action === "pressSequentially").length,
+      p.actions.filter((a) => a.action === "click"),
+    ]).toEqual([
+      1,
+      [
+        { action: "click", selector: "xpath=//form >> nth=0 >> .dropdown-location >> nth=0" },
+        { action: "click", selector: 'xpath=//form >> nth=0 >> button[type="button"]#btn-submit' },
+      ],
+    ]);
+  });
+
+  it("types the place once more, then presses nothing when the list never shows it (NS-599)", async () => {
+    const p = placePage(["Austin, MN, USA"]);
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    await driver.open(LEVER_APPLY);
+    await expect(driver.fillAndSubmit(PLACE, [])).rejects.toThrow(/no single match \(none\)/);
+    expect([
+      p.actions.filter((a) => a.action === "pressSequentially").length,
+      p.actions.some((a) => a.action === "click"),
+    ]).toEqual([2, false]);
+  });
+
   it("presses nothing when no suggestion is the approved place (NS-494)", async () => {
     const p = placePage(["Austin, MN, USA", "East Austin, TX, USA"]);
     const driver = createGenericDriver({

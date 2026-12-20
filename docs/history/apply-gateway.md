@@ -366,3 +366,13 @@ the start are left out; the last are counted. Tier 0 (`api`) has no path: every 
 browser. `apply.submit` now carries `northstar.apply.tier` (`compiled` or `fallback`), so once
 spans are exported each span's duration is the per-tier latency. No Meter (OBV-004 stays its own
 ticket), no dependency, no migration. Shown on the metrics page through `GET /pipeline/latency`.
+
+## NS-599 a sturdier Ashby and Lever location pick
+
+`placeSpellings` (`lever-place.ts`) gives the other spellings of the same "City, Region[, Country]"
+place (US states, DC, Puerto Rico, Canadian provinces and territories): Lever's two first (NS-495),
+then the region by name or code with the country by name or code, always with the country. Ashby's
+pick, settled check and read-back before the press now take them too, as Lever's do. The driver's
+`pickPlace` reads a list that shows rows but not the place exactly once again for about 2 s, then
+types the place once more, before it stops at a handoff as before. The match rule is unchanged:
+exactly one row with equal words, a plain row, and a pick that reads back.
