@@ -4,6 +4,9 @@ import {
   academicItem,
   courseEntry,
   courseProgress,
+  type Family,
+  families,
+  familyCoverage,
   linkedInExport,
   progress,
   proposal,
@@ -64,6 +67,15 @@ export function learningEndpoints(ports: Ports): AnyEndpoint[] {
       auth: "session",
       input: z.object({}),
       output: z.object({
+        coverage: z.array(
+          z.object({
+            family: z.string(),
+            score: z.number(),
+            matched: z.number(),
+            total: z.number(),
+            missing: z.array(z.string()),
+          }),
+        ),
         items: z.array(z.object({ id: z.uuid(), body: snapshot })),
         support: z.array(
           z.object({
@@ -82,7 +94,21 @@ export function learningEndpoints(ports: Ports): AnyEndpoint[] {
             items[0]?.body.candidateId ?? "",
             new Date().toISOString().slice(0, 10),
           );
-          return { ok: true, body: { items, support } };
+          const coverage = (Object.keys(families) as Family[]).map((family) => {
+            const terms = familyCoverage(family, support);
+            const missing = terms.filter((t) => !t.support).map((t) => t.skill);
+            const score = Math.round(
+              terms.reduce((sum, t) => sum + (t.support?.weight ?? 0), 0) / terms.length,
+            );
+            return {
+              family,
+              score,
+              matched: terms.length - missing.length,
+              total: terms.length,
+              missing,
+            };
+          });
+          return { ok: true, body: { items, support, coverage } };
         } catch {
           return unavailable;
         }
