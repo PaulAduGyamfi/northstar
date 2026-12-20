@@ -326,9 +326,8 @@ Where the two disagree, AGENTS.md and the code win.
   discovery) with only the posting's own fields, and answers counts and codes.
 - Qualifier headings in descriptions (NS-590): when a job has no structured requirements,
   `descriptionRequirements` (`fit/score.ts`) also reads "Minimum", "Basic", "Required" and
-  "Preferred" qualification or requirement headings, and skips exactly one lead-in sentence (more
-  than four words, ending ":", saying it introduces requirements and naming no other section)
-  before the bullets. Any other line before the first bullet ends the
-  section, so a later Benefits, About or Responsibilities list is never read (fail closed, after
-  the security review). A "Preferred" list counts as nice to have, and only beside must-haves the
-  reader found, at most 20 bullets of each kind. `jobFingerprint` moved to `resume-evidence-v4`, so stored scores are refreshed.
+  "Preferred" qualification or requirement headings. Any line between a heading and its first
+  bullet ends that section unread (fail closed), so a later Benefits, About or Responsibilities
+  list is never read; skipping an intro sentence is Paul's call in NS-591 (#1507). A "Preferred"
+  list counts as nice to have, only beside must-haves the reader found, at most 20 bullets of each
+  kind. `jobFingerprint` moved to `resume-evidence-v4`, so stored scores are refreshed.

@@ -251,9 +251,9 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
   const fromDescription = (description: string) =>
     scoreJob({ ...JOB, requirements: [], niceToHaves: [], description }, PREFS, PROFILE);
 
-  it("reads bullets under a qualifier heading after an intro sentence", () => {
+  it("reads bullets right under a qualifier heading", () => {
     const fit = fromDescription(
-      "Minimum Qualifications:\nWe are looking for someone who has:\n- Experience with TypeScript\n- PostgreSQL at scale",
+      "Minimum Qualifications:\n- Experience with TypeScript\n- PostgreSQL at scale",
     );
     expect([fit.band, fit.evidence.matched.map((m) => m.term)]).toEqual([
       "queue",
@@ -281,11 +281,19 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
     expect([fit.band, fit.reason]).toEqual(["suggest", "no_resume_match"]);
   });
 
-  it("skips one lead-in sentence only, never other prose before the bullets", () => {
-    const fit = fromDescription(
-      "Requirements:\nWe are looking for someone who has:\nAnd also this:\n- Experience with TypeScript",
-    );
-    expect([fit.band, fit.reason]).toEqual(["suggest", "no_resume_match"]);
+  it("never reads past an intro sentence before the bullets, however it is worded", () => {
+    const reasons = [
+      "Requirements:\nWe are looking for someone who has:\n- Experience with TypeScript",
+      "Minimum Qualifications:\nThe ideal candidate will have the following:\n- Experience with TypeScript",
+      "Requirements:\nIn this position, you will have the opportunity to:\n- Build TypeScript services",
+      "Qualifications\nIn return, you will have the following:\n- TypeScript training budget",
+      "Requirements:\nYou will have access to the following tools:\n- TypeScript and PostgreSQL",
+      "Qualifications:\nOur tech stack includes the following:\n- TypeScript and PostgreSQL",
+      "Requirements:\nOnce hired, candidates will bring these to work:\n- TypeScript",
+      "Requirements:\nYou will have plenty of chances to grow here:\n- TypeScript budget",
+      "Qualifications:\nWhat you'll be working on, the following projects:\n- TypeScript services",
+    ].map((d) => fromDescription(d).reason);
+    expect(reasons).toEqual(Array(9).fill("no_resume_match"));
   });
 
   it("never reads another section's bullets, however its heading is written", () => {
