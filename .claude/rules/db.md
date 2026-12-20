@@ -1101,6 +1101,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   LinkedIn's connected date and a work email's domain only; never an address, URL or phone.
   `network.imported` and `network.forgotten` carry the kind, scope and counts, never a name,
   company, title or domain, and nothing about these people goes in a span or log.
+  Since NS-588 `readPeopleAtJob` and `readPeopleAtCompanies` order the strongest people to ask
+  first (`byUsefulness`): hiring influence by title (`contactRoleSql`, built from the domain's
+  `CONTACT_ROLE_TIERS`, each tier one bound whole-word regex; a parity test holds it to
+  `contactRoleWeight`), then `connected_on` newest first (undated last), then name. Ordering only:
+  the matches, limit and total are unchanged, and no model or lookup outside the database ranks.
 - Outreach (NS-538, ADR-0085, migration 0193) is `outreach_target` (a person Paul picked to write
   to about one of his applications: name, role, how he knows them, a plain lower-case email address
   (`normalizeAddress`) with its status, `verified` or `pattern_guess`, and its source, a CHECK tying

@@ -1,6 +1,6 @@
 # NS-588: Rank warm contacts by hiring influence and recency
 
-Status: draft
+Status: built
 Requirements: OUT-003 (docs/requirements; the referral-usefulness follow-up from the #1257 "next-tier
 #1" analysis)
 Parent: #1257
@@ -37,14 +37,14 @@ manager or the person he connected with last month behind whoever's surname star
 
 ## Acceptance criteria
 
-- [ ] `contactRoleWeight` gives each tier for its keywords, whole words only (`staffing` is not
+- [x] `contactRoleWeight` gives each tier for its keywords, whole words only (`staffing` is not
       `staff`, `leader` is not `lead`), case-insensitive, and 0 for no title (domain tests).
-- [ ] Among matched contacts, a recent hiring manager sorts above an older generic contact, a more
+- [x] Among matched contacts, a recent hiring manager sorts above an older generic contact, a more
       recent contact above an older one of the same tier, and equal tier and date fall back to name
       (db tests, both reads).
-- [ ] The limit still applies to the ranked list, and the total is unchanged (db test).
-- [ ] The database's tier for a set of titles equals `contactRoleWeight`'s (db parity test).
-- [ ] Existing network tests pass unchanged.
+- [x] The limit still applies to the ranked list, and the total is unchanged (db test).
+- [x] The database's tier for a set of titles equals `contactRoleWeight`'s (db parity test).
+- [x] Existing network tests pass unchanged.
 
 ## Failure modes
 
