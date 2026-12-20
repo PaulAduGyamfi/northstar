@@ -695,6 +695,24 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
   );
 
   it(
+    "presses nothing for a place saved as City, CA when California and Canada are both offered (NS-599)",
+    async () => {
+      const driver = await driverOn(
+        lookup(["Richmond, California, United States", "Richmond, British Columbia, Canada"]),
+      );
+      await driver.open(URL_);
+      const error = await driver
+        .fillAndSubmit([{ ...placeFill, value: "Richmond, CA" }], [])
+        .catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual([
+        `${ASHBY_LOCATION_LOCATOR} offered no single match (none)`,
+        null,
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "reads a list that is still filling in again, and picks the place once it shows (NS-599)",
     async () => {
       // Ashby's lookup answers first with another place, then with the full list.

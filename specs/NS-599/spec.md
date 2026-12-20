@@ -28,6 +28,12 @@ shown). Each ends the send at a handoff, though Northstar knew the right answer.
   Every spelling names the same city, region and country; a city alone, an unknown region or a
   country that isn't the region's gives none (only the approved words then match).
   - Lever keeps NS-495's two spellings first (closest first), then the rest.
+  - Saved without its country, a place whose region is also a country's two-letter code or name
+    ("Richmond, CA" may be Canada; "Tbilisi, Georgia") gets no new spellings: its own words only on
+    Ashby, and NS-495's two on Lever as before (security review).
+  - The approved words are tried first, then each spelling closest first; the first spelling any
+    row has decides, and two rows with it are `several`. Two rows with different spellings of the
+    same place give the closer one's row: it is the same place either way (as on Lever, NS-495).
   - Ashby, which writes "City, State, Country" (NS-401), now matches those spellings too, in its
     pick, its settled check and the read-back before the press.
 - **A short wait for a list that is still changing.** When the list shows rows but none (or more

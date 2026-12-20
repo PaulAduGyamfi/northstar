@@ -265,6 +265,15 @@ describe("placeSpellings (NS-599)", () => {
     }
   });
 
+  it("gives no spelling for a place saved without its country whose region could be a country", () => {
+    for (const place of ["Richmond, CA", "Toronto, CA", "Tbilisi, Georgia", "Pune, IN"]) {
+      expect([place, placeSpellings(place)]).toEqual([place, []]);
+    }
+    // Saved with its country, or by a region name no country shares, it is one place again.
+    expect(placeSpellings("Richmond, CA, USA")).toContain("richmond, california, united states");
+    expect(placeSpellings("Richmond, California")).toContain("richmond, california, united states");
+  });
+
   it("gives no spelling for a city alone, an unknown region or a country that isn't the region's", () => {
     for (const place of ["Springfield", "Springfield, Ohioland", "Lakeview, Ontario, USA"]) {
       expect([place, placeSpellings(place)]).toEqual([place, []]);

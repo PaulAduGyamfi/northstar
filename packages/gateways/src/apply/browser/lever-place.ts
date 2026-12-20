@@ -157,6 +157,43 @@ const COUNTRY_WORDS: Record<"usa" | "can", readonly string[]> = {
   can: ["canada", "can"],
 };
 
+// US and Canadian region codes that are also a country's ISO 3166 two-letter code, and the one
+// region name that is also a country's (NS-599).
+const COUNTRY_LIKE_REGIONS = new Set([
+  "al",
+  "ar",
+  "az",
+  "ca",
+  "co",
+  "de",
+  "ga",
+  "id",
+  "il",
+  "in",
+  "ky",
+  "la",
+  "ma",
+  "md",
+  "me",
+  "mn",
+  "mo",
+  "ms",
+  "mt",
+  "nc",
+  "ne",
+  "nl",
+  "nu",
+  "pa",
+  "pe",
+  "sc",
+  "sd",
+  "sk",
+  "tn",
+  "va",
+  "yt",
+  "georgia",
+]);
+
 // Every spelling of the same "City, Region[, Country]" place (NS-599): Lever's two first (NS-495),
 // then the region by name or code followed by the country by name or code ("springfield, ohio,
 // united states", as Ashby writes it). Each names the same city, the same region and that
@@ -166,6 +203,15 @@ const COUNTRY_WORDS: Record<"usa" | "can", readonly string[]> = {
 export function placeSpellings(approved: string): string[] {
   const lever = leverPlaceForms(approved);
   if (lever.length === 0) return [];
+  // Saved without its country, a region that is also a country's two-letter code ("Richmond, CA"
+  // may be Canada) or name ("Tbilisi, Georgia") could be another place: its own words only
+  // (security review). Lever keeps NS-495's two spellings for it (`leverSpellings`).
+  const parts = approved
+    .normalize("NFKC")
+    .toLowerCase()
+    .split(",")
+    .map((p) => p.trim());
+  if (parts.length === 2 && COUNTRY_LIKE_REGIONS.has(parts[1] as string)) return [];
   // Lever's first spelling is "city, code, ccc"; its second "city, name, code, ccc".
   const [first, second] = lever as [string, string];
   const [city, code, ccc] = first.split(", ") as [string, string, "usa" | "can"];
@@ -298,4 +344,10 @@ export function leverPlaceSettled(
     ? Array.from(form.querySelectorAll(".dropdown-location")).filter((r) => r.offsetParent !== null)
     : [];
   return open.length === 0 ? shown : null;
+}
+
+// The spellings Lever's picker tries (NS-495, NS-599): its own two always, then the same place's
+// others where `placeSpellings` gives them.
+export function leverSpellings(approved: string): string[] {
+  return [...new Set([...leverPlaceForms(approved), ...placeSpellings(approved)])];
 }

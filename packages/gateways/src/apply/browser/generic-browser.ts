@@ -76,7 +76,13 @@ import {
   leverDocument,
   sendAnswer,
 } from "./lever-check.js";
-import { leverPickPlace, leverPlaceBox, leverPlaceSettled, placeSpellings } from "./lever-place.js";
+import {
+  leverPickPlace,
+  leverPlaceBox,
+  leverPlaceSettled,
+  leverSpellings,
+  placeSpellings,
+} from "./lever-place.js";
 import { openPosting, settle } from "./navigation.js";
 import {
   checkedStep,
@@ -871,13 +877,15 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     if (/\p{Cc}/u.test(value)) throw new DriverError(`${where} has a value it can't type`);
     const box = await targetOf(index, locator);
     if (!box.pressSequentially) throw new DriverError(`${where} can't be typed a key at a time`);
+    // Kept as checked, so the retype below types the place or throws, never types nothing.
+    const typeKeys = box.pressSequentially.bind(box);
     guard();
     await box.fill("");
     guard();
     await box.pressSequentially(value, { delay: LEVER_TYPE_DELAY_MS });
     // Lever names places by codes ("Bronx, NY, USA"): its spellings of a "City, Region" place
     // first (NS-495), then the same place's other spellings (NS-599).
-    const forms = placeSpellings(value);
+    const forms = leverSpellings(value);
     const until = Date.now() + timeout;
     const answer = await pickPlace(
       where,
@@ -888,7 +896,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         await box.fill("");
         await page.waitForTimeout(PLACE_POLL_MS);
         guard();
-        await box.pressSequentially?.(value, { delay: LEVER_TYPE_DELAY_MS });
+        await typeKeys(value, { delay: LEVER_TYPE_DELAY_MS });
       },
     );
     if (answer.state !== "match") throw new DriverError(`${where} offered no single match`);
@@ -1354,7 +1362,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
               ? (await page.evaluate(leverPlaceSettled, {
                   index: opened.index,
                   value: fill.value,
-                  forms: placeSpellings(fill.value),
+                  forms: leverSpellings(fill.value),
                 })) !== null
               : holds(fill, await currentValue(opened.index, fill.locator));
             if (!held) {

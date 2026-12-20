@@ -1106,7 +1106,7 @@ describe("Lever's application form", () => {
 
   // Lever's location lookup (NS-494): typed keys open its suggestions; a click on one writes the
   // place as Lever names it into the box and into the hidden `selectedLocation` field.
-  function placePage(suggestions: string[]) {
+  function placePage(suggestions: string[], wrapped = false) {
     let shown = false;
     let box: FakeElement | null = null;
     let hidden: FakeElement | null = null;
@@ -1115,7 +1115,8 @@ describe("Lever's application form", () => {
         ...el("div", { class: "dropdown-location" }),
         textContent: words,
         offsetParent: shown ? {} : null,
-        closest: () => null,
+        // A row inside a button (NS-599's `bad` test) is no plain row.
+        closest: () => (wrapped ? el("button", {}) : null),
         querySelectorAll: () => [],
       }));
     const p = fakePage({
@@ -1305,6 +1306,23 @@ describe("Lever's application form", () => {
       p.actions.filter((a) => a.action === "pressSequentially").length,
       p.actions.some((a) => a.action === "click"),
     ]).toEqual([2, false]);
+  });
+
+  it("stops at once on a row that isn't a plain row, typing nothing more (NS-599)", async () => {
+    const p = placePage(["Austin, TX, USA"], true);
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    await driver.open(LEVER_APPLY);
+    await expect(driver.fillAndSubmit(PLACE, [])).rejects.toThrow(/no single match \(bad\)/);
+    expect([
+      p.actions.filter((a) => a.action === "pressSequentially").length,
+      p.actions.filter((a) => a.action === "waitForTimeout").length,
+      p.actions.some((a) => a.action === "click"),
+    ]).toEqual([1, 0, false]);
   });
 
   it("presses nothing when no suggestion is the approved place (NS-494)", async () => {
