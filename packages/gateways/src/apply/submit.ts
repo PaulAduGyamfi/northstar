@@ -23,10 +23,10 @@ import {
 } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { type AtsAdapter, adapterFor, hostAllowed } from "./adapters/index.js";
-import { isGreenhouseConfirmation } from "./greenhouse-confirmation.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import type { FormDriver, PageState, Upload } from "./driver.js";
 import { submitGeneric } from "./generic.js";
+import { isGreenhouseConfirmation } from "./greenhouse-confirmation.js";
 import { admit, atsDependency } from "./guard.js";
 import { mapPackage } from "./map.js";
 import type { ApplyPorts, ApplyStep } from "./ports.js";

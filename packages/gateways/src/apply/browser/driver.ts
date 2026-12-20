@@ -329,7 +329,8 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     let formGone = false;
     if (wordsBefore !== undefined) {
       guard();
-      formGone = collected.forms.length === 0 && (await page.locator(SUBMIT_SELECTOR).count()) === 0;
+      formGone =
+        collected.forms.length === 0 && (await page.locator(SUBMIT_SELECTOR).count()) === 0;
     }
     return {
       kind: "page",
