@@ -372,7 +372,7 @@ describe("fillAndSubmit", () => {
     await driver.open(URL_GH);
     page.before.set("waitForTimeout", () => {
       page.before.delete("waitForTimeout");
-      void driver.screenshot();
+      void driver.screenshot?.();
     });
     await expect(driver.fillAndSubmit([], [])).rejects.toThrow(DriverError);
     // The picture is taken as the first wait starts; nothing follows that wait.
