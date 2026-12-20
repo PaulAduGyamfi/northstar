@@ -126,7 +126,9 @@ export function tailorResume(
       .filter(
         (r) =>
           !master.skills.some((s) => mentions(r.text, s)) &&
-          ![...terms.values()].some((ts) => ts.some((t) => mentions(r.text, t))),
+          ![...terms.values()].some((ts) => ts.some((t) => mentions(r.text, t))) &&
+          // A requirement a LinkedIn or site atom names gets that skill added (tailorSkills).
+          !(master.skillEvidence ?? []).some((a) => a.how.some((t) => mentions(r.text, t))),
       )
       .map((r) => `not claimed: ${r.text} (no evidence)`),
     ...workSection(master),
@@ -154,7 +156,8 @@ function workSection(master: MasterResume): { independentWork?: WorkSection } {
 }
 
 // Skills the job names first, in the job's order: the master's own, plus any term an atom's
-// `how` proves that the skills section lacks (added, citing those atoms). Then the rest of the
+// `how` proves that the skills section lacks (added, citing those atoms), resume atoms first,
+// then LinkedIn and site atoms. Then the rest of the
 // master's skills in resume order.
 function tailorSkills(master: MasterResume, reqs: Requirement[]): TailoredResume["skills"] {
   const known = new Set(master.skills.map((s) => s.toLowerCase()));
@@ -163,6 +166,18 @@ function tailorSkills(master: MasterResume, reqs: Requirement[]): TailoredResume
     for (const h of a.how) {
       const key = h.toLowerCase();
       if (known.has(key)) continue;
+      const entry = proven.get(key) ?? { name: h, atomIds: [] };
+      entry.atomIds.push(a.id);
+      proven.set(key, entry);
+    }
+  }
+  // LinkedIn and site atoms (NS-567, ADR-0096) only fill gaps: a term a resume atom already
+  // proves keeps citing the resume, which is the stronger evidence.
+  const fromResume = new Set(proven.keys());
+  for (const a of master.skillEvidence ?? []) {
+    for (const h of a.how) {
+      const key = h.toLowerCase();
+      if (known.has(key) || fromResume.has(key)) continue;
       const entry = proven.get(key) ?? { name: h, atomIds: [] };
       entry.atomIds.push(a.id);
       proven.set(key, entry);

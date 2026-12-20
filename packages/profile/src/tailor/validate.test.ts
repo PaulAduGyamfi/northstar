@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tailorResume } from "./tailor.js";
-import { sampleJob, sampleMaster } from "./test/master.js";
+import { evidenceAtom, sampleJob, sampleMaster } from "./test/master.js";
 import type { TailoredResume } from "./types.js";
 import { TailoredResume as TailoredResumeSchema } from "./types.js";
 import { validateTailoredResume } from "./validate.js";
@@ -81,6 +81,15 @@ describe("validateTailoredResume", () => {
     });
   });
 
+  it("blocks a line naming a term only LinkedIn or site evidence names", () => {
+    const withEvidence = { ...master, skillEvidence: [evidenceAtom("ev-1", ["Rust"])] };
+    const text = "Made payment retries idempotent in Go, Postgres and Rust.";
+    expect(validateTailoredResume(withLine(text, ["atom-1"]), withEvidence, job)).toEqual({
+      ok: false,
+      failures: [{ item: "section 0 line 0", problem: "term Rust is not in its atoms" }],
+    });
+  });
+
   it("blocks a summary line without provenance", () => {
     const r = tailored();
     r.summary = [{ text: "Platform engineer with Kubernetes depth.", atomIds: ["atom-1"] }];
@@ -106,6 +115,32 @@ describe("validateTailoredResume", () => {
     expect(validateTailoredResume(r, master, job)).toEqual({
       ok: false,
       failures: [{ item: "skill 5", problem: "not a master skill and not named by its atoms" }],
+    });
+  });
+
+  it("passes an added skill that cites a LinkedIn or site atom naming it", () => {
+    const withEvidence = { ...master, skillEvidence: [evidenceAtom("ev-1", ["Kubernetes"])] };
+    const r = tailored();
+    r.skills.push({ name: "Kubernetes", atomIds: ["ev-1"], added: true });
+    expect(validateTailoredResume(r, withEvidence, job)).toEqual({ ok: true });
+  });
+
+  it("blocks an added skill whose LinkedIn or site atom doesn't name it", () => {
+    const withEvidence = { ...master, skillEvidence: [evidenceAtom("ev-1", ["Rust"])] };
+    const r = tailored();
+    r.skills.push({ name: "Kubernetes", atomIds: ["ev-1"], added: true });
+    expect(validateTailoredResume(r, withEvidence, job)).toEqual({
+      ok: false,
+      failures: [{ item: "skill 5", problem: "not a master skill and not named by its atoms" }],
+    });
+  });
+
+  it("blocks an experience line that cites a LinkedIn or site atom", () => {
+    const withEvidence = { ...master, skillEvidence: [evidenceAtom("ev-1", ["Go"])] };
+    const r = withLine("Made payment retries idempotent in Go and Postgres.", ["atom-1", "ev-1"]);
+    expect(validateTailoredResume(r, withEvidence, job)).toEqual({
+      ok: false,
+      failures: [{ item: "section 0 line 0", problem: "cites unknown atom 1" }],
     });
   });
 

@@ -591,3 +591,13 @@ also links "Ask them first" to the application's "People to write to" section, w
 the person and the address. Imported contacts store no address (ADR-0082), so a one-press draft
 from the queue isn't possible; the link opens the existing NS-538 flow. No column, no migration,
 and nothing drafts or sends from the queue.
+
+## NS-567: tailored skills may cite LinkedIn and site evidence (ADR-0096, Proposed)
+
+Paul chose option 1 on 2026-12-20. `readTailorInput` also reads `skillEvidence`
+(`readSkillEvidence`): the atoms of the candidate's current LinkedIn and personal-site imports,
+with no role. `tailorSkills` adds a skill one of those atoms names in its `how` only when the
+job asks for it and no resume atom proves it, citing the evidence atoms, `added: true`, so Paul
+can still toggle it off. `validateTailoredResume` looks evidence atoms up for skills only: a
+line citing one fails as an unknown atom, and a skill citing evidence that doesn't name it fails.
+Resume lines, the audit's master and locked facts are unchanged. No schema change.
