@@ -33,7 +33,7 @@ export type WorkerConfig = {
   // The installed Chromium the pool runs (WORKER_CHROMIUM_PATH), or null when none is named: then
   // the pool can't start, whatever the setting says.
   chromiumPath: string | null;
-  // Open a real browser window for a send on a site whose check a person answers (NS-596,
+  // Open a real browser window for a send on a site whose check a person answers (NS-597,
   // ADR-0098, WORKER_VISIBLE_CHECK_BROWSER). Off unless Paul sets it: it needs a display.
   visibleCheckBrowser: boolean;
   pools: PoolLimits;

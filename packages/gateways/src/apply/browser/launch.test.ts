@@ -608,7 +608,7 @@ describe("launchGenericDriver", () => {
     { host: "jobs.lever.co", headless: false },
     { host: "jobs.example.com", headless: true },
   ])(
-    "starts the browser with headless $headless on $host, everything else the same (NS-596)",
+    "starts the browser with headless $headless on $host, everything else the same (NS-597)",
     async ({ host, headless }) => {
       const log: string[] = [];
       const { launcher: plain, options } = fakeGenericLauncher(log);

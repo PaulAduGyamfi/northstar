@@ -533,7 +533,7 @@ describe("browserPorts", () => {
     { visibleCheck: true, asked: [true] },
     { visibleCheck: false, asked: [undefined] },
   ])(
-    "asks for a visible window only when the send path's setting is on ($visibleCheck, NS-596)",
+    "asks for a visible window only when the send path's setting is on ($visibleCheck, NS-597)",
     async ({ visibleCheck, asked }) => {
       const seen: unknown[] = [];
       const state = { kind: "page", url: "https://jobs.lever.co/" } as const;

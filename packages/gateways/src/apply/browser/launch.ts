@@ -232,7 +232,7 @@ export type GenericBrowserOptions = {
   // A test's stand-ins for the proxy's name lookup and outgoing connection. The proxy itself is
   // always the checking proxy: no caller can hand the browser another one.
   proxyPorts?: Pick<CheckingProxyOptions, "lookup" | "connect">;
-  // A real window instead of headless (NS-596, ADR-0098). Only `launchGenericDriver` sets it, for
+  // A real window instead of headless (NS-597, ADR-0098). Only `launchGenericDriver` sets it, for
   // a send on hosted Lever. The proxy, the arguments, the context and the WebRTC check are the
   // same either way: Northstar adds no flag, script or user agent of its own. A browser with a
   // window reports itself as one, and still as automated.
@@ -362,7 +362,7 @@ async function closeSession(
 
 export type GenericLaunchOptions = Omit<GenericBrowserOptions, "isPublicAddress" | "visible"> & {
   verification?: { candidateId: string; applicationId: string };
-  // Paul's setting (NS-596, ADR-0098): open a real window where a person may have to answer the
+  // Paul's setting (NS-597, ADR-0098): open a real window where a person may have to answer the
   // site's check. It asks only; `visibleFor` decides.
   visibleCheck?: boolean;
   // The apply URL's host: the only one the page may navigate to.
@@ -627,7 +627,7 @@ export async function waitForAshbyAttachment(page: Page, timeout: number): Promi
   }
 }
 
-// Whether this launch opens a real window (NS-596, ADR-0098): only when Paul's setting asks, the
+// Whether this launch opens a real window (NS-597, ADR-0098): only when Paul's setting asks, the
 // launch is bound to one application (so never a page read) and the host is hosted Lever, where
 // the driver's guard lets one form POST out and no more, whoever presses. Ashby has a check a person
 // answers too, but its form is sent by the page's own requests, which that guard doesn't count:
@@ -659,7 +659,7 @@ export async function launchGenericDriver(
     launcher,
   );
   try {
-    // In a window a person's click could open the machine's own file picker (NS-596). A listener
+    // In a window a person's click could open the machine's own file picker (NS-597). A listener
     // keeps it from showing; the driver uploads from memory and never needs it.
     if (visible)
       (session.page as unknown as Partial<Pick<Page, "on">>).on?.("filechooser", () => {});
