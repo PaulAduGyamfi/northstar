@@ -86,3 +86,7 @@ Where the two disagree, AGENTS.md and the code win.
   `fetchEvidence` saves the answer only when it is the evidence file, word for word, from a `blob:`
   URL revoked after the click, and `evidenceSavedWords` says how many stops it covers. A timed-out
   export says it may have gone through (`evidenceErrorWords`). The page never shows the file.
+- "Can't confirm it's still open" (NS-592): a job the API marks `openUnverified` shows a neutral
+  `.badge` (`data-tone="quiet"`, `OPEN_UNVERIFIED`) on its Jobs row and the badge with
+  `OPEN_UNVERIFIED_LINE` on its page (`openUnverifiedLine`). The words never name the job site or
+  how Northstar found the job; `no-sources.test.ts` holds them to that.

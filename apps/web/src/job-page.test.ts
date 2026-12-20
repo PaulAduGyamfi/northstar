@@ -7,7 +7,7 @@ import {
   payWords,
   STATE_WORDS,
 } from "./job-page";
-import { APPLIED_AT_COMPANY, jobRow, TOO_OLD } from "./jobs";
+import { APPLIED_AT_COMPANY, jobRow, OPEN_UNVERIFIED_LINE, TOO_OLD } from "./jobs";
 import { peekActions } from "./peek";
 
 // One job's own page (the job queue, slice 1). Invented companies and ids only.
@@ -77,6 +77,15 @@ describe("jobPageView", () => {
   it("says a closed posting and drops a link that isn't https", () => {
     const v = jobPageView(detail({ state: "closed", url: "javascript:alert(1)" }));
     expect([v.state, v.link]).toEqual([STATE_WORDS.closed, null]);
+  });
+});
+
+describe("a posting Northstar can't check is still open, on its page (NS-592)", () => {
+  it("says so only when the API says so", () => {
+    expect([
+      jobPageView(detail({ openUnverified: true })).openUnverified,
+      jobPageView(detail()).openUnverified,
+    ]).toEqual([OPEN_UNVERIFIED_LINE, null]);
   });
 });
 

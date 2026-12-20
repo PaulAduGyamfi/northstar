@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import {
   applySchema,
   CLAIM_STALE_AFTER_MS,
@@ -14,7 +13,6 @@ import {
   backdateKillSwitches,
   createTestDb,
   seedApplication,
-  seedProfileRuleAttempt,
   setGateClock,
 } from "@northstar/db/testing";
 import {
@@ -32,10 +30,10 @@ import { sweepStaleClaims } from "./stale.js";
 import { profileRuleSwitches } from "./steps.js";
 import { makePackage } from "./test/fixtures.js";
 
-// The per-site breaker (NS-572) through the stale-claim sweep and the gateway's own admission, on
-// the real write paths (PGlite): an ambiguous run the sweep closes is the second unverified send by
-// the built-in rule on Greenhouse, so Greenhouse goes off, and the next rule-approved send there is
-// held back. Synthetic ids and the fixtures' example packages only.
+// The per-site breaker (NS-572, NS-587) through the stale-claim sweep and the gateway's own
+// admission, on the real write paths (PGlite): an ambiguous run the sweep closes is an unverified
+// send by the built-in rule on Greenhouse, one is enough (NS-587), so Greenhouse goes off, and the
+// next rule-approved send there is held back. Synthetic ids and the fixtures' example packages only.
 
 let db: Db;
 let close: () => Promise<void>;
@@ -79,19 +77,9 @@ async function approved(p: ReturnType<typeof makePackage>): Promise<string> {
   return outcome.value.decisionId;
 }
 
-it("switches Greenhouse off when the sweep closes the second unverified send in a row, and the gateway then holds the next one back", async () => {
-  // The first: a rule-approved Greenhouse send that pressed and saw no receipt.
-  // On another application (any id: the seed writes with triggers off), so this run's own claim
-  // isn't refused as a second submission of one application.
-  await seedProfileRuleAttempt(db, {
-    candidateId,
-    applicationId: randomUUID(),
-    site: "greenhouse",
-    reason: "no_confirmation",
-    at: new Date(base.getTime() - 30 * 60_000),
-  });
-
-  // The second: a rule-approved run claims, then dies; the sweep closes it as outcome_unknown.
+it("switches Greenhouse off when the sweep closes one unverified send, and the gateway then holds the next one back", async () => {
+  // A rule-approved run claims, then dies; the sweep closes it as outcome_unknown, the first
+  // unverified send (NS-587: one is enough).
   const pkg = makePackage("greenhouse", { applicationId });
   const decisionId = await approved(pkg);
   await asProfileRuleDecision(db, decisionId, "greenhouse");
@@ -139,7 +127,7 @@ it("switches Greenhouse off when the sweep closes the second unverified send in 
     held.ok ? null : held.error,
   ]).toEqual([
     [claimed.value.submission.submissionId],
-    ["no_confirmation", "outcome_unknown"],
+    ["outcome_unknown"],
     false,
     { kind: "HeldBack", by: "kill_switch", what: "agent:profile-send.greenhouse", retryAt: null },
   ]);

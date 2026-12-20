@@ -184,6 +184,8 @@ export {
   type CheckPassSummary,
   checkPass,
   checkWindow,
+  // NS-592: the API's Jobs badge reads the same rule the pass skips by.
+  postingUncheckable,
 } from "./liveness.js";
 export { repostScore, suggestLocalReposts } from "./local-reposts.js";
 // Each ATS's stored kill switch and breaker (`source:<ats>`), shared with the pipeline's form step.

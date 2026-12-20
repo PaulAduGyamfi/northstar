@@ -8,6 +8,7 @@ import {
   checkPosting,
   checkTarget,
   checkWindow,
+  postingUncheckable,
 } from "./liveness.js";
 import { fakeWeb, type Page } from "./test/fake-web.js";
 
@@ -127,6 +128,33 @@ const zero = {
   withdrawn: 0,
   withdrawFailed: 0,
 };
+
+describe("postingUncheckable (NS-592)", () => {
+  it("is false for each checkable ATS's own link", () => {
+    const jobs = [
+      { ats: "greenhouse", url: GH },
+      { ats: "lever", url: LEVER },
+      { ats: "smartrecruiters", url: SR },
+      { ats: "ashby", url: ASHBY(A1) },
+    ];
+    expect(jobs.map(postingUncheckable)).toEqual([false, false, false, false]);
+  });
+
+  it("is true for a link with no checker, another ATS's link, no ATS or a link no ATS reads", () => {
+    const jobs = [
+      {
+        ats: "workday",
+        url: "https://examplecorp.wd5.myworkdayjobs.com/External/job/Remote/Engineer_R1",
+      },
+      { ats: "lever", url: LEVER_EU },
+      { ats: "lever", url: GH },
+      { ats: null, url: GH },
+      { ats: null, url: "https://www.example.com/careers/1" },
+      { ats: "greenhouse", url: "not a link" },
+    ];
+    expect(jobs.map(postingUncheckable)).toEqual([true, true, true, true, true, true]);
+  });
+});
 
 describe("checkPass", () => {
   it("records every attempt, unavailable included, and counts each", async () => {

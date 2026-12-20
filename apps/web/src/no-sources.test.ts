@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { JOB_FILTERS, jobSearch } from "./jobs";
+import { JOB_FILTERS, jobSearch, OPEN_UNVERIFIED, OPEN_UNVERIFIED_LINE } from "./jobs";
+import { SITES } from "./plain-words";
 import { visibleText } from "./plain-words.test";
 
 // NS-484 (Paul, 2026-12-17: "don't state our sources, that is confidential and the user on the UI
@@ -167,6 +168,17 @@ describe("no job sources on screen", () => {
       "a job list",
     ])
       expect(namesSource(fine), fine).toBe(false);
+  });
+
+  // NS-592: the badge for a posting Northstar can't check names neither how Northstar found the job
+  // nor which job site's software runs it, so it reads the same whatever the site.
+  it("keeps the can't-confirm-it's-open words free of any source or job site's name", () => {
+    const siteNames = new RegExp(
+      `\\b(?:${[...Object.keys(SITES), ...Object.values(SITES), "oracle", "icims", "taleo"].join("|")})\\b`,
+      "i",
+    );
+    for (const words of [OPEN_UNVERIFIED, OPEN_UNVERIFIED_LINE])
+      expect([namesSource(words), siteNames.test(words)], words).toEqual([false, false]);
   });
 
   it("finds no source named in any text the app, the extension or the shown lines can show", () => {

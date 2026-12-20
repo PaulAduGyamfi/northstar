@@ -144,6 +144,43 @@ async function readChecks(
   return checks;
 }
 
+// A source the liveness pass may check: one the ATS's own API served, of a checkable ATS, with its
+// posting id. Shared by the pass and by Jobs' "can't confirm it's still open" (NS-592), so the two
+// never disagree about which jobs are checked.
+const checkableSource = (candidateId: CandidateId) =>
+  and(
+    eq(jobSource.candidateId, candidateId),
+    eq(jobSource.method, "ats_api"),
+    inArray(jobSource.ats, [...CHECKABLE_ATS]),
+    isNotNull(jobSource.atsPostingId),
+  );
+
+export type CheckSource = { ats: CheckableAts; url: string };
+
+// Each job's source the pass would check: the first such source saved (as readJobsToCheck picks
+// it). A job with none is never checked. Read-only; the given jobs only, or all of the candidate's.
+export async function readCheckSources(
+  db: Pick<Db, "select">,
+  candidateId: CandidateId,
+  jobIds?: readonly string[],
+): Promise<Map<string, CheckSource>> {
+  const rows = await db
+    .select({ jobId: jobSource.jobId, ats: jobSource.ats, url: jobSource.url })
+    .from(jobSource)
+    .where(
+      and(
+        checkableSource(candidateId),
+        jobIds === undefined ? undefined : inArray(jobSource.jobId, [...jobIds]),
+      ),
+    )
+    .orderBy(asc(jobSource.fetchedAt), asc(jobSource.id));
+  const first = new Map<string, CheckSource>();
+  for (const r of rows) {
+    if (!first.has(r.jobId)) first.set(r.jobId, { ats: r.ats as CheckableAts, url: r.url });
+  }
+  return first;
+}
+
 // Ready jobs with a source the ATS's API served (an unlisted Ashby posting or an EU Lever one read
 // from its page isn't on the API, so "absent" would mean nothing), whose newest attempt is older
 // than `checkedBefore`, or older than `closedCheckedBefore` for a closed job (a wrong closure can
@@ -157,15 +194,7 @@ export async function readJobsToCheck(
     .select({ jobId: jobSource.jobId, ats: jobSource.ats, url: jobSource.url })
     .from(jobSource)
     .innerJoin(job, eq(job.id, jobSource.jobId))
-    .where(
-      and(
-        eq(jobSource.candidateId, candidateId),
-        eq(job.status, "ready"),
-        eq(jobSource.method, "ats_api"),
-        inArray(jobSource.ats, [...CHECKABLE_ATS]),
-        isNotNull(jobSource.atsPostingId),
-      ),
-    )
+    .where(and(checkableSource(candidateId), eq(job.status, "ready")))
     .orderBy(asc(jobSource.fetchedAt), asc(jobSource.id));
   const checks = await readChecks(db, candidateId);
   const seen = new Set<string>();
