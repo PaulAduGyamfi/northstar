@@ -14,6 +14,7 @@ const FULL = `<!doctype html><html><head>
 <meta name="description" content="Backend engineer who builds payment systems.">
 <meta property="og:title" content="Alex Example">
 <meta property="og:description" content="Backend engineer who builds payment systems.">
+<meta property="og:image" content="https://alex.example.com/og.png">
 <script type="application/ld+json">${PERSON}</script>
 </head><body>
 <a href="/files/alex-example-resume.pdf">Resume</a>
@@ -63,6 +64,27 @@ describe("auditSiteHtml (NS-530, PRF-003)", () => {
     expect(
       codes(URL_, FULL.replace('<meta property="og:title" content="Alex Example">', "")),
     ).toEqual(["site_no_open_graph"]);
+  });
+
+  it("flags a page with link preview text but no og:image (NS-594)", () => {
+    const html = FULL.replace(
+      '<meta property="og:image" content="https://alex.example.com/og.png">',
+      "",
+    );
+    expect(codes(URL_, html)).toEqual(["site_no_og_image"]);
+  });
+
+  it("reads an empty og:image as missing", () => {
+    const html = FULL.replace('content="https://alex.example.com/og.png"', 'content=" "');
+    expect(codes(URL_, html)).toEqual(["site_no_og_image"]);
+  });
+
+  it("asks for the text first, never the image too, on a page with no preview text", () => {
+    const html = FULL.replace('<meta property="og:title" content="Alex Example">', "").replace(
+      '<meta property="og:image" content="https://alex.example.com/og.png">',
+      "",
+    );
+    expect(codes(URL_, html)).toEqual(["site_no_open_graph"]);
   });
 
   it("finds a Person inside a @graph, and reads one with no https sameAs as missing links", () => {
