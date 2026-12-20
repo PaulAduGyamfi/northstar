@@ -1,8 +1,10 @@
+import { REWORDED_RESUME_KEY } from "@northstar/domain";
 import { Document, Packer, Paragraph, TextRun } from "docx";
 import JSZip from "jszip";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { expect, it } from "vitest";
 import { preserveLayout } from "./layout.js";
+import { baseSha256, reviewedSubstitutions } from "./run.js";
 import { sampleMaster } from "./test/master.js";
 
 const before = "Developed robust payment systems";
@@ -93,8 +95,6 @@ it("never changes one of two identical Word lines", async () => {
 });
 
 it("reuses only accepted edits from the same base and renders the original on rejection", async () => {
-  const { baseSha256, reviewedSubstitutions } = await import("./run.js");
-  const { REWORDED_RESUME_KEY } = await import("@northstar/domain");
   const base = tailored(before);
   const latest = {
     ...tailored("Built payment systems"),

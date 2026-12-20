@@ -95,7 +95,7 @@ export function NeedsYourHands({
     }
   }
 
-  // The card whose "It didn't go through" is waiting for Paul's second press (NS-420).
+  // The card whose "Prepare again" is waiting for a second press (NS-420).
   const [confirming, setConfirming] = useState<string | null>(null);
   const retryButton = useRef<HTMLButtonElement | null>(null);
 
@@ -154,14 +154,19 @@ export function NeedsYourHands({
   }
 
   function browserLink(card: HandoffCard) {
-    return browserEvidence ? null : (
+    return (
       <a href={card.sawHref}>
         <ScanEye size={16} aria-hidden="true" /> See what the browser saw
       </a>
     );
   }
 
-  function actionControl(card: HandoffCard, action: CardAction, primary = false) {
+  function actionControl(
+    card: HandoffCard,
+    action: CardAction,
+    primary = false,
+    warningId?: string,
+  ) {
     const id = card.handoffId;
     const className = primary ? styles.primary : styles.secondary;
     const label = card.jobLabel ? `${action.label}: ${card.jobLabel}` : action.label;
@@ -190,6 +195,7 @@ export function NeedsYourHands({
         key={action.label}
         className={className}
         aria-label={retrying ? `Starting… ${label}` : label}
+        aria-describedby={warningId}
         aria-busy={retrying}
         disabled={busy.has(id)}
         onClick={(event) => {
@@ -218,11 +224,25 @@ export function NeedsYourHands({
         const open = expanded === id;
         const optionsId = `finish-options-${encodeURIComponent(id)}`;
         const needsWarning = main.some((a) => a.kind === "retry" && a.notSent);
+        const warningId = needsWarning ? `finish-warning-${encodeURIComponent(id)}` : undefined;
         const prompt = handoffPrompt(card);
+        const noReceipt = card.checkSubmission && card.kind === "maybe_sent";
         const showsTitle = !job && !onApplicationPage;
         const questions = card.missing;
         const hasQuestions = questions && (questions.labels.length > 0 || questions.more);
         const toggleLabel = card.jobLabel ? `${OTHER_OPTIONS}: ${card.jobLabel}` : OTHER_OPTIONS;
+        // The application page opens its preview in place. Lists link to that same evidence.
+        const preview = card === cards[0] ? browserEvidence : null;
+        const checks =
+          checkFirst || card.account || preview ? (
+            <div className={styles.checks}>
+              {checkFirst || card.account ? siteLink(card) : null}
+              {card.account ? (
+                <Link href={ACCOUNT_WORDS.passwordHref}>{ACCOUNT_WORDS.password}</Link>
+              ) : null}
+              {preview ?? (checkFirst ? browserLink(card) : null)}
+            </div>
+          ) : null;
         return (
           <li
             key={id}
@@ -232,7 +252,16 @@ export function NeedsYourHands({
             aria-label={card.jobLabel}
           >
             {onApplicationPage ? (
-              <h2 className={styles.heading}>Finish it yourself</h2>
+              <h2 className={styles.heading}>
+                {noReceipt ? (
+                  <>
+                    <CircleAlert aria-hidden="true" size={18} />
+                    {prompt}
+                  </>
+                ) : (
+                  "Finish it yourself"
+                )}
+              </h2>
             ) : (
               <div className={styles.identity}>
                 {job?.company && job.company !== "Unknown company" ? (
@@ -274,29 +303,28 @@ export function NeedsYourHands({
                     {questions.more ? <p>{questions.more}</p> : null}
                   </div>
                 </div>
-              ) : !showsTitle || prompt !== card.title ? (
+              ) : !noReceipt && (!showsTitle || prompt !== card.title) ? (
                 <p className={styles.reason}>{prompt}</p>
               ) : null}
               {needsWarning ? (
-                <p className={styles.warning}>
-                  <CircleAlert aria-hidden="true" size={16} /> {FORWARD_WORDS.notSentWarning}
+                <p className={styles.warning} id={warningId}>
+                  {noReceipt && !onApplicationPage ? (
+                    <strong>
+                      <CircleAlert aria-hidden="true" size={16} />
+                      {prompt}.
+                    </strong>
+                  ) : null}
+                  {!noReceipt ? <CircleAlert aria-hidden="true" size={16} /> : null}
+                  <span>{FORWARD_WORDS.notSentWarning}</span>
                 </p>
               ) : null}
-              {checkFirst || card.account ? (
-                <div className={styles.checks}>
-                  {siteLink(card)}
-                  {card.account ? (
-                    <Link href={ACCOUNT_WORDS.passwordHref}>{ACCOUNT_WORDS.password}</Link>
-                  ) : null}
-                  {checkFirst ? browserLink(card) : null}
-                </div>
-              ) : null}
-              {card === cards[0] ? browserEvidence : null}
+              {needsWarning ? null : checks}
             </div>
             <div className={styles.actions}>
+              {needsWarning ? checks : null}
               <div className={styles.choices}>
                 {main.map((action, index) =>
-                  actionControl(card, action, index === 0 && !needsWarning),
+                  actionControl(card, action, index === 0 && !needsWarning, warningId),
                 )}
               </div>
               <button
@@ -353,7 +381,7 @@ export function NeedsYourHands({
               <div className={styles.checks}>
                 {questions ? <Link href={ANSWERS_HREF}>{MISSING_WORDS.save}</Link> : null}
                 {!checkFirst && !card.account ? siteLink(card) : null}
-                {!checkFirst ? browserLink(card) : null}
+                {!checkFirst && !preview ? browserLink(card) : null}
               </div>
               {card.prefill ? <PrefillCode handoffId={id} /> : null}
               <div className={styles.moreActions}>

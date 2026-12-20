@@ -17,7 +17,7 @@ UX-014 (every score has a why), UX-020 (one vocabulary), the plain-words rules (
    first of `cardActions` (`splitActions`). The other steps, "Open the page", "See what the
    browser saw", Pre-fill and "I gave up" go under "Other options" (a `<details>`), with two
    exceptions (`cardSteps`). A card that may have gone out keeps every step in view, because
-   folding "It went through" would leave the step that can send twice as the only one shown. A
+   folding "Mark as sent" would leave the step that can send twice as the only one shown. A
    card whose page changed keeps the pages to check in view, since its lead sends Paul there.
    Pre-fill shows only once the extension can work: `GET /handoffs` says `extensionReady` (the
    API has an extension key set, `NORTHSTAR_EXTENSION_TOKEN_SHA256`; a yes or no only), and
@@ -27,7 +27,9 @@ UX-014 (every score has a why), UX-020 (one vocabulary), the plain-words rules (
    answer action. Keep a single duplicate warning, checks and both outcomes visible if sending
    may have happened. The job-specific “Other options” button opens retry details, extension tools
    and less frequent actions. Opening that panel never starts a retry. Canceling a retry returns
-   keyboard focus to the decision.
+   keyboard focus to the decision. When there is no receipt, group the site and the browser
+   preview ahead of “Mark as sent” and “Prepare again”. Link both decisions to the duplicate
+   warning for screen readers. Preparing again still requires a separate confirmation (NS-420).
 4. **The same stop worded three ways.** A stop gets one line about why, in the card's own words
    with no site or vendor name. That line is `apply_submission.needs_human` ("Finish it yourself:
    a check that you're a person"; `HANDOFF_STOP_WORDS` in `packages/domain` `feed.ts`, the same

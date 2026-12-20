@@ -1,12 +1,17 @@
 import type { Competency } from "@northstar/db";
 import { hasWhole, normalize } from "../validate.js";
-import { CAREER_DNA_RUBRIC, type Rubric } from "./rubric.js";
+import { CAREER_DNA_RUBRIC, evidenceRubric, type Rubric, type Tiered } from "./rubric.js";
 
 // Scoring the rubric's dimensions from Paul's evidence (NS-130, DNA-002). Plain code: each
 // dimension's points are the sum of what its cited items are worth, so removing one cited atom
 // lowers them by exactly the rubric's atom points.
 
-export type CareerDnaAtom = { id: string; what: string; how: string[]; sourceQuote: string };
+export type CareerDnaAtom = Tiered & {
+  id: string;
+  what: string;
+  how: string[];
+  sourceQuote: string;
+};
 // An approved story (stories are stored only once Paul approves them).
 export type CareerDnaStory = { id: string; competencies: readonly Competency[] };
 export type CareerDnaEvidence = { atoms: CareerDnaAtom[]; stories: CareerDnaStory[] };
@@ -34,6 +39,8 @@ function bandOf(count: number, bands: Rubric["bands"]): Band {
 
 // The text an atom's terms are matched in, lower-cased so a term matches whatever its case.
 function atomText(a: CareerDnaAtom): string {
+  if (a.evidenceTier === "coursework" || a.evidenceTier === "learning")
+    return normalize(a.how.join(" ")).toLowerCase();
   return normalize([a.what, ...a.how, a.sourceQuote].join(" ")).toLowerCase();
 }
 
@@ -47,7 +54,11 @@ export function scoreDimensions(
   rubric: Rubric = CAREER_DNA_RUBRIC,
 ): DimensionScore[] {
   // An id given twice is one item: the evidence count is distinct atoms and stories.
-  const texts = unique(evidence.atoms).map((a) => ({ id: a.id, text: atomText(a) }));
+  const texts = unique(evidence.atoms).map((a) => ({
+    id: a.id,
+    text: atomText(a),
+    tier: a.evidenceTier ?? ("production" as const),
+  }));
   const allStories = unique(evidence.stories);
   return rubric.dimensions.map((d) => {
     // Each item counts once per dimension, however many of its terms or tags match.
@@ -56,8 +67,18 @@ export function scoreDimensions(
       s.competencies.some((c) => d.competencies.includes(c)),
     );
     const count = atoms.length + stories.length;
-    const band = bandOf(count, rubric.bands);
-    const points = atoms.length * rubric.atomPoints + stories.length * rubric.storyPoints;
+    // Course material can add at most one point and never raises confidence.
+    let foundational = 0,
+      practice = 0;
+    for (const a of atoms) {
+      const value = evidenceRubric.weights[a.tier];
+      if (a.tier === "coursework" || a.tier === "learning") foundational += value;
+      else practice += value;
+    }
+    const band = bandOf(practice / 100 + stories.length, rubric.bands);
+    const points =
+      Math.round(((practice + Math.min(100, foundational)) * rubric.atomPoints) / 100) +
+      stories.length * rubric.storyPoints;
     return {
       key: d.key,
       label: d.label,

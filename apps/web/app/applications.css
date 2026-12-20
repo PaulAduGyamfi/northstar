@@ -459,6 +459,54 @@
   gap: var(--space-1);
   padding-inline-start: var(--space-5);
 }
+/* Keep the names together and give the email both columns. The role needs
+   enough room for the longest option even in a narrow application panel. */
+[aria-labelledby="outreach-people"] {
+  container-type: inline-size;
+}
+section[aria-labelledby="outreach-people"] > .muted {
+  margin-block-start: var(--space-1);
+  font-size: var(--text-sm);
+  text-wrap: pretty;
+}
+[aria-labelledby="outreach-people"] > .filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(15.5rem, 1fr);
+  margin-block-start: var(--space-4);
+}
+[aria-labelledby="outreach-people"] > .filters label {
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+:where([aria-labelledby="outreach-people"]) > .filters :where(input, select) {
+  width: 100%;
+  font-size: var(--text-md);
+  font-weight: 400;
+}
+[aria-labelledby="outreach-people"] > .filters label:has(input[type="email"]) {
+  grid-column: 1 / 3;
+}
+[aria-labelledby="outreach-people"] > .filters > button.secondary {
+  color: var(--on-accent);
+  background: var(--nav-active);
+}
+section[aria-labelledby="outreach-people"] > [role="status"] {
+  margin-block-start: var(--space-3);
+}
+@container (max-width: 36rem) {
+  [aria-labelledby="outreach-people"] > .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [aria-labelledby="outreach-people"] > .filters > :is(label:has(select), button) {
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width: 19rem) {
+  [aria-labelledby="outreach-people"] > .filters > label {
+    grid-column: 1 / 3;
+  }
+}
 .application-overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

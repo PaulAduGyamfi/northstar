@@ -56,6 +56,7 @@ import { SectionNav } from "../../src/section-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { WorkSamplesBody } from "../../src/work-samples";
+import { Learning } from "../grow/learning";
 import styles from "./career-dna.module.css";
 import { DnaChart } from "./dna-chart";
 import { GitHubProjects } from "./github-projects";
@@ -374,6 +375,27 @@ export default async function CareerDnaPage() {
               </>
             )}
           </section>
+          <div className={styles.growth}>
+            <Learning
+              dna
+              jobs={
+                jobs.kind === "ok"
+                  ? jobs.body.jobs.flatMap((j) =>
+                      j.why?.missing.length
+                        ? [
+                            {
+                              id: j.id ?? String(j.rank),
+                              title: j.title ?? "Role",
+                              company: j.company ?? "Company",
+                              missing: j.why.missing,
+                            },
+                          ]
+                        : [],
+                    )
+                  : []
+              }
+            />
+          </div>
           <section className={`${styles.panel} ${styles.growth}`} aria-labelledby="work-samples">
             {samples.kind === "ok" ? (
               <WorkSamples items={samples.body.items} />

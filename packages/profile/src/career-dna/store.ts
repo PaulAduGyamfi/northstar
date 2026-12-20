@@ -17,6 +17,7 @@ import {
   type CareerDnaReport,
   checkCareerDna,
 } from "./report.js";
+import { CAREER_DNA_RUBRIC, evidenceRubric, type Tiered } from "./rubric.js";
 
 // Building the Career DNA report from Paul's stored profile and saving it (NS-130 slice 5,
 // DNA-008), with his LinkedIn and site lines as evidence too (slice 7, DNA-001). Plain code over
@@ -31,7 +32,7 @@ export type CareerDnaStorePorts = {
   readSourceAtoms?: (kind: "linkedin" | "site") => Promise<SourceAtom[]>;
   // Paul's confirmed Grow skills, completed course sections, progressed AI projects, completed
   // milestones and finished tracks (DNA-001, GRW-009). Optional for backwards compatibility.
-  readGrowthAtoms?: () => Promise<SourceAtom[]>;
+  readGrowthAtoms?: () => Promise<(SourceAtom & Tiered)[]>;
   readCareerDnaHistory: () => Promise<StoredCareerDna[]>;
   saveCareerDnaReport: (
     snapshot: CareerDnaSnapshot,
@@ -73,12 +74,18 @@ async function scoredAtoms(
   // An empty quote (an unjoined resume atom) never matches an imported line.
   const seen = new Set(resume.map((a) => lineKey(a.sourceQuote)).filter((k) => k !== ""));
   const atoms = [...resume];
-  const push = (list: SourceAtom[]) => {
+  const push = (list: (SourceAtom & Tiered)[]) => {
     for (const a of list) {
       const key = lineKey(a.quote);
       if (key === "" || seen.has(key)) continue;
       seen.add(key);
-      atoms.push({ id: a.id, what: a.what, how: a.how, sourceQuote: a.quote });
+      atoms.push({
+        id: a.id,
+        what: a.what,
+        how: a.how,
+        sourceQuote: a.quote,
+        ...(a.evidenceTier ? { evidenceTier: a.evidenceTier } : {}),
+      });
     }
   };
   if (readSourceAtoms !== undefined) {
@@ -117,7 +124,12 @@ export async function refreshCareerDna(
     ports.readSourceAtoms,
     ports.readGrowthAtoms,
   );
-  const report = buildCareerDna({ atoms, stories });
+  const report = buildCareerDna(
+    { atoms, stories },
+    ports.readGrowthAtoms
+      ? { ...CAREER_DNA_RUBRIC, version: evidenceRubric.version }
+      : CAREER_DNA_RUBRIC,
+  );
   // DNA-001 / ADR-0004: every line must cite an atom or story of the current profile before the
   // report is shown or stored. A failure stores nothing.
   const failures = (ports.checkReport ?? checkCareerDna)(report, {

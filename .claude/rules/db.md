@@ -1213,6 +1213,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   profile address: `profile.footprint_set` and its span carry the site and status only, and
   nothing ever fetches a stored link.
 
+- "Search yourself" (NS-561, VIS-005) has no table: each "I looked" is one
+  `profile.self_search_checked` event by `user` on `candidate:<id>` with an empty payload,
+  written only through `self-search-write.ts` (`recordSelfSearch`, `readLastSelfSearch`, the
+  newest of the candidate's own). Never the name searched for or anything the search showed.
+
 ## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
 
 Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.
@@ -1228,3 +1233,7 @@ Compare recent roles with existing applications before scoring. Offer one clear 
 NS-459: `readRoundPackage` (`round-package-read.ts`, read-only) gives the newest round's stored
 package of either table, only when it parses and hashes to its row's pin. Its one caller is the
 worker's fill-only command, which hands it to the browser only.
+
+NS-581 (ADR-0095). Write growth_evidence_history only through changeLearning.
+Serialize on the owning candidate, select the latest revision per source and external ID,
+and bind each review to its row UUID. A changed import always starts pending.

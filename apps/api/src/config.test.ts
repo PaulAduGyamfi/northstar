@@ -7,6 +7,7 @@ import {
   loadGoogleReadsClient,
   loadGoogleWritesClient,
   loadOutreachDraft,
+  loadProfileCopyDraft,
   loadPublicCareerDna,
   requirePreviewCap,
 } from "./config.js";
@@ -234,6 +235,23 @@ describe("requirePreviewCap (NS-540)", () => {
   it("stops the API with the preview on and no real Anthropic key", () => {
     expect(() => requirePreviewCap(true, 5, false)).toThrow(
       /^PUBLIC_CAREER_DNA=on needs a real ANTHROPIC_API_KEY$/,
+    );
+  });
+});
+
+describe("loadProfileCopyDraft (NS-558 slice 2)", () => {
+  it("is off unless the setting says on", () => {
+    expect([
+      loadProfileCopyDraft({}),
+      loadProfileCopyDraft({ PROFILE_COPY_DRAFT: "" }),
+      loadProfileCopyDraft({ PROFILE_COPY_DRAFT: "off" }),
+      loadProfileCopyDraft({ PROFILE_COPY_DRAFT: "on" }),
+    ]).toEqual([false, false, false, true]);
+  });
+
+  it("refuses any other value by name, never echoing it", () => {
+    expect(() => loadProfileCopyDraft({ PROFILE_COPY_DRAFT: "yes-secret" })).toThrow(
+      /^PROFILE_COPY_DRAFT must be on or off$/,
     );
   });
 });

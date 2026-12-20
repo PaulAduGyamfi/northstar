@@ -13,6 +13,7 @@ import {
   alertLinkCounts,
   answerDomainSuggestion,
   canPrepareAgain,
+  changeLearning,
   changeResumeTrack,
   changeWorkSample,
   confirmDuplicateSuggestion,
@@ -41,6 +42,7 @@ import {
   hasTenantSecret,
   isSubsystemOn,
   latestFactsCheck,
+  learningHistory,
   linkAlert,
   listApplications,
   listConsentRecords,
@@ -88,6 +90,7 @@ import {
   readByHandTarget,
   readCantPrepare,
   readCareerDnaHistory,
+  readCareerGrowth,
   readCheckIns,
   readCompanyDomains,
   readCompanyLogoDomains,
@@ -114,7 +117,6 @@ import {
   readGoogleGrantStatus,
   readGoogleWriteGrantStatus,
   readGradeHistory,
-  readGrowthEvidence,
   readGrowthKeysEverUsed,
   readGrowthSettings,
   readGrowthTracks,
@@ -130,6 +132,7 @@ import {
   readJobsAtAppliedCompanies,
   readKept,
   readLastBoardScan,
+  readLastSelfSearch,
   readLatestProfileScans,
   readLinkTargets,
   readLlmSpend,
@@ -205,6 +208,7 @@ import {
   recordOutreachOutcome,
   recordPasskeyUse,
   recordRescore,
+  recordSelfSearch,
   recordTailorRefused,
   regradeThread,
   rememberStoryFacts,
@@ -284,6 +288,7 @@ import {
   usualStepMinutes,
   WORKER_STALE_SECONDS,
 } from "@northstar/domain";
+import { badgeTarget } from "@northstar/evidence";
 import {
   backfillStop,
   buildDiagnostics,
@@ -307,6 +312,7 @@ import {
   revokeGoogleWriteGrant,
   verificationAction,
 } from "@northstar/gateways";
+import { createGmailClient, GmailAccess } from "@northstar/inbox";
 import {
   type CallGuard,
   createAnthropicClient,
@@ -327,6 +333,7 @@ import {
   atomEvidence,
   draftAnswer,
   draftOutreach,
+  draftProfileCopy,
   draftStoryOnce,
   draftTheses,
   importResume,
@@ -397,6 +404,7 @@ import {
   loadGoogleReadsClient,
   loadGoogleWritesClient,
   loadOutreachDraft,
+  loadProfileCopyDraft,
   loadPublicCareerDna,
   loadPushPublicKey,
   requirePreviewCap,
@@ -438,6 +446,7 @@ import { interviewBriefEndpoints } from "./interview-brief.js";
 import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
+import { learningEndpoints } from "./learning-api.js";
 import { alertCompanyLink, linkedInJobs } from "./linkedin-jobs.js";
 import { importLinkedInPosting, scoreJobs } from "./linkedin-posting.js";
 import { recoverLinkedInJobs } from "./linkedin-recovery.js";
@@ -458,6 +467,7 @@ import { createPrefillGrants, type PrefillPorts, prefillEndpoints } from "./pref
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { createPreviewParser } from "./preview-parse.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
+import { draftCopy, profileCopyEndpoints } from "./profile-copy.js";
 import { profileKitEndpoints } from "./profile-kit.js";
 import {
   keywordJobs,
@@ -465,6 +475,7 @@ import {
   profileScanEndpoints,
   profileTexts,
 } from "./profile-scan.js";
+import { publicBadges } from "./public-badges.js";
 import { publicCardEndpoints } from "./public-card.js";
 import { publicDnaEndpoints } from "./public-dna.js";
 import { PREVIEW_ROUTE, previewGateway, publicDnaPorts } from "./public-dna-ports.js";
@@ -478,6 +489,7 @@ import {
 } from "./resume-upload.js";
 import { runEndpoints } from "./run.js";
 import { pollBoards, scanAlerts } from "./scan-processes.js";
+import { selfSearchEndpoints } from "./self-search.js";
 import { sendForMeEndpoints } from "./send-for-me.js";
 import { sentEndpoints } from "./sent.js";
 import { createApi } from "./server.js";
@@ -521,6 +533,8 @@ try {
   const briefSummaryOn = loadBriefSummary(process.env);
   // "Draft a note" to a person Paul picked (NS-538 slice 4b-3): off unless OUTREACH_DRAFT=on.
   const outreachDraftOn = loadOutreachDraft(process.env);
+  // "Draft it" on the grade's text fixes (NS-558 slice 2): off unless PROFILE_COPY_DRAFT=on.
+  const profileCopyDraftOn = loadProfileCopyDraft(process.env);
   const { db } = connectDb(loadDbConfig(process.env));
   // The LLM spend caps, read at startup so a bad value shows at once (NS-176, ADR-0021).
   const llmBudget = loadLlmBudget(runtime.llmCaps);
@@ -1123,6 +1137,13 @@ try {
     current: async () => readCurrentThesis(db, await candidateId()),
     positions: async () => readEmploymentFacts(db, await candidateId()),
   });
+  // "Search yourself" (NS-561): the candidate's last "I looked" and the reminder. Northstar never
+  // runs the search itself.
+  const selfSearch = selfSearchEndpoints({
+    last: async () => readLastSelfSearch(db, await candidateId()),
+    record: async () => recordSelfSearch(db, { candidateId: await candidateId() }),
+    now: () => new Date(),
+  });
   // "Your cover letter" on Settings (NS-390 slice 2a): Paul's own PDF, stored through
   // `setCoverLetter`. No package uses it until slice 2b.
   const coverLetter = coverLetterEndpoints({
@@ -1364,6 +1385,42 @@ try {
     },
     notesRead,
   );
+  // "Draft it" on the Profile grade's text fixes (NS-558 slice 2, GRD-003): only while the setting
+  // is on with a real Claude key, through the same gateway as capture, so agent:profile-copy-draft,
+  // the anthropic breaker and the spend cap hold it. Drafted from the evidence answer drafts use,
+  // led by Paul's saved roles; nothing is stored or sent.
+  const profileCopy = profileCopyEndpoints(
+    profileCopyDraftOn && isRealKey(runtime.anthropicKey)
+      ? (kind) =>
+          draftCopy(
+            {
+              evidence: async () => {
+                const owner = await candidateId();
+                const [stories, profile, voice, preferences] = await Promise.all([
+                  readStories(db, owner),
+                  readThesisProfile(db, owner),
+                  loadVoice(db, owner),
+                  readPreferences(db, owner),
+                ]);
+                return {
+                  items: [
+                    ...stories.map(storyEvidence),
+                    ...(profile?.atoms ?? []).map((a) =>
+                      atomEvidence({ id: a.id, sourceQuote: a.quote }),
+                    ),
+                  ],
+                  voiceGuide: voice.guide ?? "",
+                  avoid: voice.avoid,
+                  focus: (preferences?.titles ?? []).join(", "),
+                };
+              },
+              draft: (request) =>
+                draftProfileCopy({ gateway: lazyGateway, enabled: true }, request),
+            },
+            kind,
+          )
+      : undefined,
+  );
   // "Draft a follow-up" (NS-538 slice 4c-3b): the one follow-up to a person, on Paul's press.
   const outreachFollowUp = outreachFollowUpEndpoints({
     file: async (targetId) =>
@@ -1518,7 +1575,7 @@ try {
       readThesisProfile: () => readThesisProfile(db, owner),
       readStories: () => readStories(db, owner),
       readSourceAtoms: (kind) => readSourceAtoms(db, owner, kind),
-      readGrowthAtoms: () => readGrowthEvidence(db, owner),
+      readGrowthAtoms: () => readCareerGrowth(db, owner),
       readCareerDnaHistory: () => readCareerDnaHistory(db, owner),
       saveCareerDnaReport: (snapshot) => saveCareerDnaReport(db, { candidateId: owner, snapshot }),
     });
@@ -2041,6 +2098,37 @@ try {
   // steps with the stored read-only grant (ADR-0040, no new scope), swapped for a token inside
   // packages/gateways for each run only, behind `google_reads`, the `google` and `gmail`
   // breakers, `agent:mail-classify`, the `anthropic` breaker and the spend cap. Paul starts it.
+  const readPublicBadges = publicBadges({ resolve: resolveGitHubHost, fetch });
+  let mailboxReads: number[] = [];
+  async function badgeMailbox() {
+    if (!googleReadsClient) return "";
+    const now = Date.now();
+    mailboxReads = mailboxReads.filter((t) => now - t < 3600000);
+    if (mailboxReads.length >= 10) return "";
+    mailboxReads.push(now);
+    const masterKey = await vaultKeyOrNull();
+    if (!masterKey) return "";
+    const access = await googleReadAccess(
+      {
+        masterKey,
+        client: googleReadsClient,
+        isOn: guard.isOn,
+        breaker: { acquire: guard.acquire, report: guard.report },
+        readSealed: (c) => readSealedGoogleGrant(db, c),
+        markBroken: (c, grantId) =>
+          markGoogleGrantBroken(db, { candidateId: c, grantId, now: new Date() }),
+      },
+      await candidateId(),
+    );
+    if (access.kind !== "ok") return "";
+    return createGmailClient({
+      access: new GmailAccess(access.token.value()),
+      fetch,
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      random: Math.random,
+      guard,
+    }).profileAddress();
+  }
   const backfill = createBackfillRunner({
     ready: async () => {
       if (googleReadsClient === null || vaultKeySettings.VAULT_MASTER_KEY_FILE === undefined)
@@ -2192,6 +2280,7 @@ try {
       ...address,
       ...footprint,
       ...profileKit,
+      ...selfSearch,
       ...coverLetter,
       ...applicationFiles,
       ...jobPreferences,
@@ -2216,6 +2305,7 @@ try {
       ...outreach,
       ...outreachOutcomes,
       ...outreachFollowUp,
+      ...profileCopy,
       ...backfillEndpoints(backfill),
       ...inbox,
       ...growth,
@@ -2232,6 +2322,21 @@ try {
         ...(runtime.anthropicKey ? { llm: lazyGateway } : {}),
       }),
       ...githubProjects,
+      ...learningEndpoints({
+        list: async () => learningHistory(db, await candidateId()),
+        change: async (input) => changeLearning(db, await candidateId(), input),
+        badges: async (url, verifyMailbox) => {
+          const owner = await candidateId();
+          if (!badgeTarget(url)) return [];
+          // Separate read under Google's existing grant, only on explicit request.
+          // Neither the mailbox nor any Google credential goes to the badge provider.
+          const address = verifyMailbox ? await badgeMailbox().catch(() => "") : "";
+          if (verifyMailbox && !address) throw Error("Mailbox unavailable");
+          return readPublicBadges(url, owner, address);
+        },
+        refresh: refreshOwnerCareerDna,
+        ...(runtime.anthropicKey ? { llm: lazyGateway } : {}),
+      }),
       coursePreview(),
       ...workSampleEndpoints({
         readText: resumeBytesToText,

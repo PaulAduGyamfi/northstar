@@ -172,3 +172,68 @@ it("keeps the grade when its history can't be read, saying so for the chart alon
   expect(page).toContain("Your grade&#x27;s history can&#x27;t be read right now.");
   expect(page).toContain("72 out of 100, a C");
 });
+
+// The grade's text fixes with a drafted replacement (NS-558 slice 2, GRD-003).
+const TEXT_FIXES = {
+  ...GRADE,
+  fixes: [
+    {
+      kind: "finding",
+      source: "linkedin",
+      code: "linkedin_no_headline",
+      dimension: "discoverability",
+      impact: 3,
+      count: 1,
+      subjects: [],
+      profiles: [],
+    },
+    {
+      kind: "finding",
+      source: "linkedin",
+      code: "linkedin_no_about",
+      dimension: "credibility",
+      impact: 4,
+      count: 1,
+      subjects: [],
+      profiles: [],
+    },
+  ],
+};
+
+function serveDrafting(drafting: Response) {
+  vi.stubGlobal("fetch", async (url: string) => {
+    switch (new URL(url).pathname) {
+      case "/system/health":
+        return Response.json({ overall: "healthy", subsystems: [] });
+      case "/profile/grade":
+        return Response.json(TEXT_FIXES);
+      case "/profile/grade/drafting":
+        return drafting;
+      default:
+        return new Response(null, { status: 503 });
+    }
+  });
+}
+
+it("offers a draft for the About fix and the saved summary for the headline fix", async () => {
+  serveDrafting(Response.json({ on: true }));
+  const page = renderToStaticMarkup(await ProfileGradePage());
+  expect([
+    page.includes(">Draft it<"),
+    page.includes('href="/settings/thesis"'),
+    page.includes("Use your one-line summary as your headline"),
+  ]).toEqual([true, true, true]);
+});
+
+it("offers no draft while drafting is off or its state can't be read, and keeps the headline link", async () => {
+  const seen: [boolean, boolean][] = [];
+  for (const drafting of [Response.json({ on: false }), new Response(null, { status: 503 })]) {
+    serveDrafting(drafting);
+    const page = renderToStaticMarkup(await ProfileGradePage());
+    seen.push([page.includes(">Draft it<"), page.includes('href="/settings/thesis"')]);
+  }
+  expect(seen).toEqual([
+    [false, true],
+    [false, true],
+  ]);
+});
