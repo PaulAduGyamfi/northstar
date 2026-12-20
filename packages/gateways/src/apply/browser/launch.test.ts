@@ -38,6 +38,7 @@ import {
   networkSignalOf,
   observeAshbyPosts,
   UnsafeBrowser,
+  visibleFor,
   webRtcHeld,
 } from "./launch.js";
 import { fakePage } from "./test/page.js";
@@ -551,6 +552,82 @@ describe("launchGenericDriver", () => {
     });
     expect([log.slice(3), refused]).toEqual([["browser.close"], true]);
   });
+
+  const BOUND = { candidateId: "c", applicationId: "a" };
+  it.each([
+    {
+      name: "a send on Lever with the setting on",
+      visibleCheck: true,
+      verification: BOUND,
+      host: "jobs.lever.co",
+      visible: true,
+    },
+    {
+      name: "a send on Ashby with the setting on",
+      visibleCheck: true,
+      verification: BOUND,
+      host: "jobs.ashbyhq.com",
+      visible: true,
+    },
+    {
+      name: "the setting off",
+      visibleCheck: false,
+      verification: BOUND,
+      host: "jobs.lever.co",
+      visible: false,
+    },
+    { name: "the setting unset", verification: BOUND, host: "jobs.lever.co", visible: false },
+    {
+      name: "a page read, bound to no application",
+      visibleCheck: true,
+      host: "jobs.lever.co",
+      visible: false,
+    },
+    {
+      name: "a site with no check a person answers",
+      visibleCheck: true,
+      verification: BOUND,
+      host: "jobs.example.com",
+      visible: false,
+    },
+    {
+      name: "a name every object has",
+      visibleCheck: true,
+      verification: BOUND,
+      host: "constructor",
+      visible: false,
+    },
+  ])(
+    "opens a real window only for a send on a site with a live check: $name",
+    ({ visible, name: _n, ...options }) => {
+      expect(visibleFor(options)).toBe(visible);
+    },
+  );
+
+  it.each([
+    { host: "jobs.lever.co", headless: false },
+    { host: "jobs.example.com", headless: true },
+  ])(
+    "starts the browser with headless $headless on $host, everything else the same (NS-596)",
+    async ({ host, headless }) => {
+      const log: string[] = [];
+      const { launcher, options } = fakeGenericLauncher(log);
+      const driver = await launchGenericDriver(
+        { host, checks: CHECKS, visibleCheck: true, verification: BOUND },
+        launcher,
+      );
+      await driver.close();
+      const launched = options[0] as { proxy: { server: string } };
+      expect(options.slice(0, 2)).toEqual([
+        {
+          headless,
+          proxy: { server: launched.proxy.server, bypass: "<-loopback>" },
+          args: ["--webrtc-ip-handling-policy=disable_non_proxied_udp"],
+        },
+        { acceptDownloads: false, serviceWorkers: "block" },
+      ]);
+    },
+  );
 });
 
 describe("webRtcHeld", () => {
