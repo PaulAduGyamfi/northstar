@@ -332,8 +332,10 @@ Where the two disagree, AGENTS.md and the code win.
   list never hides a later one; skipping an intro sentence is Paul's call in NS-591 (#1507). A "Preferred"
   list counts as nice to have, only beside must-haves the reader found, at most 20 bullets of each
   kind. `jobFingerprint` moved to `resume-evidence-v4`, so stored scores are refreshed.
-- Postings Northstar can't check (NS-592): `postingUncheckable` (`liveness.ts`) answers whether a
-  stored job's link can be re-checked (no public posting API we may ask, or the link names another
-  ATS than the stored one). `checkPass` skips jobs by it, and the API marks such a ready, open job
-  `openUnverified` on Jobs and its page. Plain code over stored fields: no request, and never a
-  new host to make a posting checkable (ADR-0003).
+- Postings Northstar can't check (NS-592): `readCheckSources` (`packages/db` `liveness-write.ts`)
+  gives each job the source the liveness pass would check, by the same predicate as
+  `readJobsToCheck`, and `postingUncheckable` (`liveness.ts`) says when that source's link can't be
+  re-checked (`checkPass` skips by it). A ready, open job with no such source, or an uncheckable
+  one, is `openUnverified` on Jobs and its page (`listJobs`' and `readJobDetail`'s `checkSource`).
+  Plain code over stored fields: no request, and never a new host to make a posting checkable
+  (ADR-0003).

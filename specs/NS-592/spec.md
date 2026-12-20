@@ -13,12 +13,17 @@ just confirmed open. Paul can spend an application on a role that closed weeks a
 hint that Northstar never could tell.
 
 ## Behavior
-- `postingUncheckable({ ats, url })` (`packages/sources`, `liveness.ts`) answers true when the
-  stored link can't be re-checked: `checkTarget(url)` is null or names another ATS than the stored
-  one. It is the same rule the liveness pass already uses to skip a job (`checkPass` now calls it),
-  so the badge and the pass never disagree. Plain code over stored fields: no request, no new host.
-- `listJobs` and `readJobDetail` (`packages/db`) also return the job's stored `ats` and its stored
-  link (`checkUrl`), the fields the rule reads. No migration.
+- The liveness pass checks only a job's first source the ATS's own API served, of a checkable ATS,
+  with its posting id (`readJobsToCheck`). That choice is now one shared predicate in
+  `liveness-write.ts`, and `readCheckSources` gives each job that same source, or none.
+- `postingUncheckable({ ats, url })` (`packages/sources`, `liveness.ts`) answers true when such a
+  source's link can't be re-checked (`checkTarget` reads no ATS there, or another ATS). The pass
+  skips by it (`checkPass`).
+- `listJobs` and `readJobDetail` (`packages/db`) also return `checkSource`: the source the pass
+  would check, or null. No migration. A job read from its page, or a LinkedIn job before an
+  employer source joins it, has none; a job an employer's API source joined later has that one.
+- A job is uncheckable when it has no `checkSource` or `postingUncheckable(checkSource)`: exactly
+  the jobs the pass never asks about, so the badge and the pass never disagree.
 - The API's Jobs list and job page answers carry `openUnverified: true` for a ready job whose
   posting isn't known closed and whose link is uncheckable; absent otherwise (older web builds
   ignore it).
@@ -30,6 +35,8 @@ hint that Northstar never could tell.
 ## Acceptance criteria
 - [x] `postingUncheckable` is true for a link with no checker, a link whose ATS differs from the
   stored one, and a link no ATS reads; false for each checkable ATS's own link.
+- [x] `checkSource` is null for a job read from its page, though its link is an ATS's, and is the
+  merged-in API source for a job that gained one later (review finding).
 - [x] The liveness pass's `unchecked` count is unchanged (existing tests stay green).
 - [x] Jobs and the job page answer `openUnverified: true` only for a ready, not-closed,
   uncheckable job; never for a checkable, closed or draft one.
@@ -37,8 +44,8 @@ hint that Northstar never could tell.
   no ATS (extended `no-sources.test.ts`).
 
 ## Failure modes
-No new dependency or call. A job with no stored ATS or an unreadable link counts as uncheckable,
-the safe side: Paul is told to look, never told it is open.
+No new dependency or call. A job with no checkable source or an unreadable link counts as
+uncheckable, the safe side: Paul is told to look, never told it is open.
 
 ## Observability
 No new events or spans: the flag is derived on read. The liveness pass's `unchecked` count already

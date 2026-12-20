@@ -269,6 +269,7 @@ describe("fresh-first order (SRC-013)", () => {
       postedAt: ago(postedMinAgo),
       firstSeenAt: ago(1),
       url: "https://jobs.example.com/1",
+      checkSource: null,
       sources: 1,
       missingFields: [],
       fit: null,

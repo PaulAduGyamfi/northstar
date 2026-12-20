@@ -40,8 +40,7 @@ const job = (id: string, over: Partial<Row> = {}): Row => ({
   postedAt: hoursAgo(1),
   firstSeenAt: hoursAgo(1),
   url: `https://boards.greenhouse.io/initech/jobs/${id}`,
-  ats: "greenhouse",
-  checkUrl: `https://boards.greenhouse.io/initech/jobs/${id}`,
+  checkSource: { ats: "greenhouse", url: `https://boards.greenhouse.io/initech/jobs/${id}` },
   fit: { score: 80, band: "queue", reason: "ok", stretch: false },
   ...over,
 });
@@ -1680,9 +1679,8 @@ const detailOf = (over: Partial<JobDetail> = {}): JobDetail => ({
   salary: { min: 150_000, max: 180_000, currency: "USD", period: "year" },
   description: "About us\n\nYou build\u202e things.\r\n- Go",
   url: `https://boards.greenhouse.io/initech/jobs/${JOB}`,
-  ats: "greenhouse",
-  // The stored link the liveness rule reads: a Greenhouse posting id is a number.
-  checkUrl: "https://boards.greenhouse.io/initech/jobs/4001",
+  // The source the liveness pass checks: a Greenhouse posting id is a number.
+  checkSource: { ats: "greenhouse", url: "https://boards.greenhouse.io/initech/jobs/4001" },
   postedAt: hoursAgo(5),
   firstSeenAt: hoursAgo(5),
   closed: false,
@@ -1698,17 +1696,15 @@ const detail = (query = `?id=${JOB}`, withCookie = true) =>
   });
 
 describe("postings Northstar can't check are still open (NS-592)", () => {
-  const WORKDAY = "https://initech.wd5.myworkdayjobs.com/External/job/Remote/Engineer_R1";
+  // A Lever link on its EU host: the liveness pass has no API it may ask for it.
+  const EU = "https://jobs.eu.lever.co/initech/0a0a0a0a-0000-4000-8000-000000000002";
 
-  it("flags only a ready job whose link no checker reads, on Jobs", async () => {
+  it("flags a ready job the pass never checks or can't read, on Jobs", async () => {
     jobs = [
       job("1"),
-      job("2", { ats: "workday", url: WORKDAY, checkUrl: WORKDAY }),
-      job("3", {
-        ats: null,
-        url: "https://www.example.com/careers/3",
-        checkUrl: "https://www.example.com/careers/3",
-      }),
+      // Read from its page: a Greenhouse link, but no source the pass checks.
+      job("2", { checkSource: null }),
+      job("3", { checkSource: { ats: "lever", url: EU } }),
     ];
     open = [
       { id: "1", remote: null },
@@ -1723,13 +1719,26 @@ describe("postings Northstar can't check are still open (NS-592)", () => {
     ]);
   });
 
-  it("flags such a job on its own page, and never a closed or draft one", async () => {
+  it("never sends the checked source's link or site type, only the flag", async () => {
+    jobs = [job("1", { checkSource: { ats: "lever", url: EU } })];
+    open = [{ id: "1", remote: null }];
+    detailRow = detailOf({ checkSource: { ats: "lever", url: EU } });
+    const answers = [(await get()).body, (await detail()).body];
+    expect(
+      answers.map((a) => [a.includes(EU), a.includes('"checkSource"'), a.includes('"lever"')]),
+    ).toEqual([
+      [false, false, false],
+      [false, false, false],
+    ]);
+  });
+
+  it("flags such a job on its own page, and never a checked, closed or draft one", async () => {
     const pages = [];
     for (const over of [
       {},
-      { ats: "workday", checkUrl: WORKDAY },
-      { ats: "workday", checkUrl: WORKDAY, closed: true },
-      { ats: "workday", checkUrl: WORKDAY, status: "draft" as const },
+      { checkSource: null },
+      { checkSource: null, closed: true },
+      { checkSource: null, status: "draft" as const },
     ]) {
       detailRow = detailOf(over);
       pages.push(JSON.parse((await detail()).body).openUnverified ?? false);

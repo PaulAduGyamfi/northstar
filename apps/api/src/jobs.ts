@@ -59,8 +59,7 @@ export type JobsPorts = {
       | "backlog"
       | "firstSeenAt"
       | "url"
-      | "ats"
-      | "checkUrl"
+      | "checkSource"
       | "linkedin"
       | "fit"
     >[]
@@ -400,6 +399,11 @@ const Detail = z.object({
   // can't tell whether it is still open. Only present when true; it never names the site.
   openUnverified: z.literal(true).optional(),
 });
+
+// NS-592: the liveness pass never checks a job with no checkable source, and skips one whose link it
+// can't read; either way Northstar can't confirm the posting is still open.
+const openUnverified = (source: { ats: string; url: string } | null): boolean =>
+  source === null || postingUncheckable(source);
 
 type DuplicateOf = z.infer<typeof Job.shape.duplicateOf>;
 
@@ -885,9 +889,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         notQueued: notQueued.get(j.id) ?? null,
         ...(pressSubmit.has(j.id) ? { pressSubmit: true as const } : {}),
         // Ready and not known closed (`remoteOf` holds only open jobs), but uncheckable (NS-592).
-        ...(j.status === "ready" &&
-        remoteOf.has(j.id) &&
-        postingUncheckable({ ats: j.ats, url: j.checkUrl })
+        ...(j.status === "ready" && remoteOf.has(j.id) && openUnverified(j.checkSource)
           ? { openUnverified: true as const }
           : {}),
         title: text(j.title),
@@ -1151,9 +1153,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         body: {
           id: job.id,
           state: job.status === "draft" ? "draft" : job.closed ? "closed" : "ready",
-          ...(job.status === "ready" &&
-          !job.closed &&
-          postingUncheckable({ ats: job.ats, url: job.checkUrl })
+          ...(job.status === "ready" && !job.closed && openUnverified(job.checkSource)
             ? { openUnverified: true as const }
             : {}),
           title: text(job.title),

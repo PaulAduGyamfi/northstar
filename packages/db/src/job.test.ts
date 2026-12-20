@@ -444,16 +444,39 @@ describe("reads", () => {
     expect(recent?.description).toBe("Build payment APIs.");
   });
 
-  it("gives the list and the job's page its stored ATS and link, for the liveness rule (NS-592)", async () => {
-    const { jobId } = await saveIngestedJob(db, { candidateId, fields, source, mergeInto: null });
+  // NS-592: the source the liveness pass would check (readJobsToCheck's own choice), never the job's
+  // own `ats` and link, which a page read or a merge leaves different from what the pass checks.
+  it("gives no source to check for a job read from its page, though its link is an ATS's", async () => {
+    const page = { ...source, method: "jsonld" as const, atsPostingId: null };
+    const { jobId } = await saveIngestedJob(db, {
+      candidateId,
+      fields,
+      source: page,
+      mergeInto: null,
+    });
     const [row] = await listJobs(db, candidateId);
     const detail = await readJobDetail(db, candidateId, jobId);
-    expect([row?.ats, row?.checkUrl, detail?.ats, detail?.checkUrl]).toEqual([
-      "greenhouse",
-      source.url,
-      "greenhouse",
-      source.url,
-    ]);
+    expect([row?.checkSource, detail?.checkSource]).toEqual([null, null]);
+  });
+
+  it("gives a job the first ATS source the pass would check, even one merged in later", async () => {
+    const careers = {
+      url: "https://globex.example.com/careers/backend",
+      method: "jsonld" as const,
+      ats: null,
+      atsPostingId: null,
+    };
+    const first = await saveIngestedJob(db, {
+      candidateId,
+      fields: { ...fields, ats: null },
+      source: careers,
+      mergeInto: null,
+    });
+    await saveIngestedJob(db, { candidateId, fields, source, mergeInto: first.jobId });
+    const [row] = await listJobs(db, candidateId);
+    const detail = await readJobDetail(db, candidateId, first.jobId);
+    const checked = { ats: "greenhouse", url: source.url };
+    expect([row?.checkSource, detail?.checkSource]).toEqual([checked, checked]);
   });
 
   it("listJobs puts the newest posting first", async () => {

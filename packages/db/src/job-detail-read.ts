@@ -3,7 +3,7 @@ import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
 import { linkedInSources, postingUrl } from "./job-posting-link.js";
-import { isJobPostingClosed } from "./liveness-write.js";
+import { type CheckSource, isJobPostingClosed, readCheckSources } from "./liveness-write.js";
 import { inSpan } from "./resilience-event.js";
 import { application, company, job } from "./schema.js";
 
@@ -27,10 +27,9 @@ export type JobDetail = {
   };
   description: string | null;
   url: string;
-  // The stored ATS and link exactly as saved (NS-592): what the liveness rule reads to tell
-  // whether this posting can be re-checked. Never shown; `url` is the link Paul opens.
-  ats: string | null;
-  checkUrl: string;
+  // The source the liveness pass would check (readCheckSources), or null when it never checks this
+  // job (NS-592). Never shown; `url` is the link Paul opens.
+  checkSource: CheckSource | null;
   postedAt: Date | null;
   firstSeenAt: Date;
   // Two closed answers in a row (posting liveness, NS-173).
@@ -66,7 +65,6 @@ export async function readJobDetail(
         salaryPeriod: job.salaryPeriod,
         description: job.description,
         url: job.url,
-        ats: job.ats,
         linkedInSources,
         postedAt: job.postedAt,
         firstSeenAt: job.firstSeenAt,
@@ -106,8 +104,7 @@ export async function readJobDetail(
       },
       description: row.description,
       url: postingUrl(row.url, row.linkedInSources),
-      ats: row.ats,
-      checkUrl: row.url,
+      checkSource: (await readCheckSources(db, candidateId, [jobId])).get(jobId) ?? null,
       postedAt: row.postedAt,
       firstSeenAt: row.firstSeenAt,
       closed: await isJobPostingClosed(db, candidateId, jobId),
