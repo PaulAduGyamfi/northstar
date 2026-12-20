@@ -90,6 +90,7 @@ export {
   type RefreshedCareerDna,
   refreshCareerDna,
 } from "./career-dna/store.js";
+export { academicSkillsRoute, courseSectionSkillsRoute } from "./course-skills-route.js";
 // Cover letters (NS-390): the body drafted from cited evidence, the frame in plain code.
 export {
   type CoverLetterReason,

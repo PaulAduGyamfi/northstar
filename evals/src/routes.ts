@@ -1,5 +1,6 @@
 import { answerDraftEval } from "./sets/answer-draft.js";
 import { careerDnaPreviewEval } from "./sets/career-dna-preview.js";
+import { academicSkillsEval, courseSectionSkillsEval } from "./sets/course-skills.js";
 import { coverLetterEval } from "./sets/cover-letter.js";
 import { formMapEval } from "./sets/form-map.js";
 import { interviewBriefSummaryEval } from "./sets/interview-brief-summary.js";
@@ -38,6 +39,8 @@ export const registry: Readonly<Record<string, RegisteredEval>> = {
   "reply-draft": replyDraftEval,
   "resume-tailor": resumeTailorEval,
   "story-draft": storyDraftEval,
+  "coursework-skills": academicSkillsEval,
+  "course-section-skills": courseSectionSkillsEval,
   "udemy-section-skills": udemySectionSkillsEval,
   "verification-extract": verificationExtractEval,
 };
