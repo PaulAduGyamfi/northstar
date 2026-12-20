@@ -2,7 +2,7 @@
 
 Status: approved by Paul (2026-12-20, in the session: the threshold of 1 and the test updates)
 Requirements: APPLY-* auto-submit safety, RES-* fail small; builds ADR-0093 item 5 (NS-572)
-Rules that apply: ADR-0093, ADR-0097 (Proposed: amends ADR-0093 item 5's threshold), ADR-0007, `.claude/rules/db.md` (NS-572 note),
+Rules that apply: ADR-0093, ADR-0097 (Accepted 2026-12-20: amends ADR-0093 item 5's threshold), ADR-0007, `.claude/rules/db.md` (NS-572 note),
 `.claude/rules/gateways.md` (NS-572 note), `.claude/rules/tests.md`
 
 ## Why
@@ -40,7 +40,7 @@ and the test updates in the session.
       Paul approved himself, never hides this site's unverified send.
 - [x] Gateways: the stale sweep's one ambiguous close switches the site off, and the gateway then
       holds the next send back.
-- [ ] `/verify` is green in domain, db and gateways.
+- [x] `/verify` is green in domain, db and gateways.
 
 ## Failure modes
 Unchanged from NS-572: a failing check never blocks an ending, and its class goes on the span.

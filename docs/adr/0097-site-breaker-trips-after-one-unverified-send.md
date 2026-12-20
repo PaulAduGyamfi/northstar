@@ -1,6 +1,6 @@
 # ADR-0097 — The per-site breaker trips after one unverified send for the canary
 
-**Status:** Proposed · **Date:** 2026-12-20 · **Amends:** ADR-0093 item 5
+**Status:** Accepted (Paul, 2026-12-20, in the NS-587 session: "Yes") · **Date:** 2026-12-20 · **Amends:** ADR-0093 item 5
 
 ## Context
 ADR-0093 item 5 says the per-site breaker turns a site's `agent:profile-send.<site>` switch off by
