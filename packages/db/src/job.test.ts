@@ -11,6 +11,7 @@ import {
   saveIngestedJob,
   setJobField,
 } from "./job-write.js";
+import { readCheckSources } from "./liveness-write.js";
 import { candidate, domainEvent, job, jobSource } from "./schema.js";
 import { createTestDb, sqlState } from "./test/pglite.js";
 
@@ -477,6 +478,23 @@ describe("reads", () => {
     const detail = await readJobDetail(db, candidateId, first.jobId);
     const checked = { ats: "greenhouse", url: source.url };
     expect([row?.checkSource, detail?.checkSource]).toEqual([checked, checked]);
+  });
+
+  it("reads only the candidate's own sources to check", async () => {
+    const [other] = await db
+      .insert(candidate)
+      .values({ displayName: "Other Candidate" })
+      .returning();
+    if (!other) throw new Error("no candidate");
+    const theirs = await saveIngestedJob(db, {
+      candidateId: CandidateId.parse(other.id),
+      fields,
+      source,
+      mergeInto: null,
+    });
+    const mine = await saveIngestedJob(db, { candidateId, fields, source, mergeInto: null });
+    expect([...(await readCheckSources(db, candidateId)).keys()]).toEqual([mine.jobId]);
+    expect(theirs.jobId).not.toBe(mine.jobId);
   });
 
   it("listJobs puts the newest posting first", async () => {
