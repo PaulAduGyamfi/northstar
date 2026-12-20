@@ -339,6 +339,7 @@ export function workerActivities(
         | "embedding"
         | "prep"
         | "jobData"
+        | "visibleCheckBrowser"
       >
     >,
   launch: typeof launchFormDriver = launchFormDriver,
@@ -459,6 +460,8 @@ export function workerActivities(
             launch,
             launchGeneric,
             checks: genericAddressChecks(caresResolve),
+            // Only a send asks for a window (NS-597); the page read below never does.
+            visibleCheck: config.visibleCheckBrowser === true,
             onLeftRunning: leftRunning,
           }),
           onStep,
@@ -699,6 +702,9 @@ export function browserPorts(
     launch: typeof launchFormDriver;
     launchGeneric: typeof launchGenericDriver;
     checks: AddressChecks;
+    // Paul's WORKER_VISIBLE_CHECK_BROWSER (NS-597, ADR-0098), given only by the send path: the
+    // gateway opens a window only for a send on a site whose check a person answers.
+    visibleCheck?: boolean;
     // A browser that wouldn't close (NS-346; the Greenhouse driver's too since the robustness
     // pass's wording sweep), by its error's class only.
     onLeftRunning?: (
@@ -732,6 +738,7 @@ export function browserPorts(
           host,
           executablePath: chromiumPath,
           checks: deps.checks,
+          ...(deps.visibleCheck === true && { visibleCheck: true }),
           ...(deps.onLeftRunning === undefined
             ? {}
             : {

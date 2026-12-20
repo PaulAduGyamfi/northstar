@@ -375,6 +375,11 @@ Rules:
   starts. The Gate's checks and the `auto_apply` switch stay the immediate stop. A pool gets only
   its own activities (`workerActivities`).
 
+NS-597 (ADR-0098): `WORKER_VISIBLE_CHECK_BROWSER` (`config.visibleCheckBrowser`, on or off,
+default off) lets the gateway open a real window for a send on hosted Lever. Only the submit
+path's `browserPorts` in `wiring.ts` passes `visibleCheck`; never the page read before approval
+or `fill-only.ts`, which nothing else keeps headless.
+
 NS-433: explicit preparation retries allow a closed pipeline ID to restart while sharing any
 active run atomically. The scheduled starter still rejects duplicate IDs. Wake requires a fresh
 enabled pipeline heartbeat before it reports immediate work.

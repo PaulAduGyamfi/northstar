@@ -82,6 +82,17 @@ describe("loadWorkerConfig", () => {
     );
   });
 
+  it("opens a visible window for a site's check only when WORKER_VISIBLE_CHECK_BROWSER is on", () => {
+    expect(
+      [{}, { WORKER_VISIBLE_CHECK_BROWSER: "off" }, { WORKER_VISIBLE_CHECK_BROWSER: "on" }].map(
+        (e) => loadWorkerConfig(e).visibleCheckBrowser,
+      ),
+    ).toEqual([false, false, true]);
+    expect(() => loadWorkerConfig({ WORKER_VISIBLE_CHECK_BROWSER: "yes" })).toThrow(
+      "WORKER_VISIBLE_CHECK_BROWSER: on or off",
+    );
+  });
+
   it("turns the browser pool on only with the installed Chromium's absolute path", () => {
     expect(
       loadWorkerConfig({

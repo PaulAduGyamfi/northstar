@@ -528,6 +528,33 @@ describe("browserPorts", () => {
       { host: "jobs.example.com", executablePath: "/opt/chromium/chrome", checks: CHECKS },
     ]);
   });
+
+  it.each([
+    { visibleCheck: true, asked: [true] },
+    { visibleCheck: false, asked: [undefined] },
+  ])(
+    "asks for a visible window only when the send path's setting is on ($visibleCheck, NS-597)",
+    async ({ visibleCheck, asked }) => {
+      const seen: unknown[] = [];
+      const state = { kind: "page", url: "https://jobs.lever.co/" } as const;
+      const ports = browserPorts(CANDIDATE, "/opt/chromium/chrome", {
+        readFile: async () => null,
+        launch,
+        launchGeneric: async (options) => {
+          seen.push(options.visibleCheck);
+          return {
+            open: async () => state,
+            fillAndSubmit: async () => state,
+            close: async () => {},
+          };
+        },
+        checks: CHECKS,
+        visibleCheck,
+      });
+      await ports.openGenericDriver("jobs.lever.co").open("https://jobs.lever.co/x/1/apply");
+      expect(seen).toEqual(asked);
+    },
+  );
 });
 
 describe("a general-filler browser left running (NS-346)", () => {

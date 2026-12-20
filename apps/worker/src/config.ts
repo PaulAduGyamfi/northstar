@@ -33,6 +33,9 @@ export type WorkerConfig = {
   // The installed Chromium the pool runs (WORKER_CHROMIUM_PATH), or null when none is named: then
   // the pool can't start, whatever the setting says.
   chromiumPath: string | null;
+  // Open a real browser window for a send on a site whose check a person answers (NS-597,
+  // ADR-0098, WORKER_VISIBLE_CHECK_BROWSER). Off unless Paul sets it: it needs a display.
+  visibleCheckBrowser: boolean;
   pools: PoolLimits;
   applyLimits: ApplyLimits;
   // Web push (NS-193, ADR-0032): Paul's VAPID key pair, or null while push is off (unset).
@@ -157,6 +160,12 @@ function chromiumPath(env: Record<string, string | undefined>): string | null {
     );
   }
   return value;
+}
+
+function visibleCheckBrowser(env: Record<string, string | undefined>): boolean {
+  const value = raw(env, "WORKER_VISIBLE_CHECK_BROWSER") ?? "off";
+  if (value !== "on" && value !== "off") throw new Error("WORKER_VISIBLE_CHECK_BROWSER: on or off");
+  return value === "on";
 }
 
 // The queueing cap when Paul doesn't set one: APPLY-007's ceiling (Paul, 2026-12-10, #794).
@@ -331,6 +340,7 @@ export function loadWorkerConfig(
     temporalNamespace: namespace(env),
     applyBrowser: applyBrowser(env),
     chromiumPath: chromiumPath(env),
+    visibleCheckBrowser: visibleCheckBrowser(env),
     pools: loadPoolLimits(env),
     applyLimits: loadApplyLimits(env),
     push: loadVapidConfig(env),

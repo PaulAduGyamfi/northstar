@@ -711,6 +711,17 @@ a dropped line, or the job's word elsewhere in the render, proves nothing. A lay
 upload is scored on the lines it sends, not the one-page selection. No new skill, no change
 to the validator or lines, no schema, no ADR.
 
+## NS-597 A visible browser for a send on a site with a live check (APPLY-004, ADR-0098)
+
+Two live Lever sends were refused with status 400 after a person passed the puzzle through the
+app's relay in a headless browser. Paul chose (2026-12-20) to try a real window: with
+`WORKER_VISIBLE_CHECK_BROWSER=on`, a send on hosted Lever starts the same Chromium with a window
+(`visibleFor`, `launchGenericDriver`), and Paul answers the check there. The proxy, arguments,
+context, WebRTC check and guard are unchanged; in a window the typed values are read back once
+more right before the press and the file picker never shows. Page reads, fill-only, Ashby and
+every other site stay headless. ADR-0098 is Proposed. If sends are still refused the fallback
+is the extension filling in Paul's own browser.
+
 ## NS-596 a strict Greenhouse confirmation, ready for Paul's go-live (ADR-0099, Proposed)
 
 Greenhouse sends now decide "sent" only through `isGreenhouseConfirmation`, which is as strict as

@@ -204,6 +204,9 @@ export type GenericDriverOptions = {
   host: string;
   checks: AddressChecks;
   stepTimeoutMs?: number;
+  // The browser has a window a person can type in (NS-597, ADR-0098): the typed values are read
+  // back once more right before the press, so a stray keystroke never goes out as approved.
+  visible?: boolean;
   onClose?: () => Promise<void>;
   // The same page as Workday's account steps see it (NS-322 slice 3d-2b): the launcher passes
   // the real page as both. Without it the driver has no account view.
@@ -1299,21 +1302,24 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           form = null;
           return again;
         }
-        stage = "readback_values";
-        for (const fill of fills) {
-          detail = fill.kind;
-          // A Lever place holds the place Lever wrote for the approved one, not the typed words.
-          const held = leverPlaced.has(fill.locator)
-            ? (await page.evaluate(leverPlaceSettled, {
-                index: opened.index,
-                value: fill.value,
-                forms: leverPlaceForms(fill.value),
-              })) !== null
-            : holds(fill, await currentValue(opened.index, fill.locator));
-          if (!held) {
-            throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
+        const readBack = async (): Promise<void> => {
+          for (const fill of fills) {
+            detail = fill.kind;
+            // A Lever place holds the place Lever wrote for the approved one, not the typed words.
+            const held = leverPlaced.has(fill.locator)
+              ? (await page.evaluate(leverPlaceSettled, {
+                  index: opened.index,
+                  value: fill.value,
+                  forms: leverPlaceForms(fill.value),
+                })) !== null
+              : holds(fill, await currentValue(opened.index, fill.locator));
+            if (!held) {
+              throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
+            }
           }
-        }
+        };
+        stage = "readback_values";
+        await readBack();
         // An Ashby question found by its path that this fill doesn't answer must be blank (NS-532):
         // a choice the page made by itself would go out under a person's name unseen.
         if (opened.index === NO_FORM) {
@@ -1403,6 +1409,13 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             form = null;
             return changed;
           }
+        }
+        // NS-597: in a window a person can type into the form while the checks above run. The
+        // values are read once more, last of all, and one that changed presses nothing.
+        if (options.visible === true) {
+          stage = "readback_before_press";
+          guard();
+          await readBack();
         }
       } catch (error) {
         recordPreClickStop(error);

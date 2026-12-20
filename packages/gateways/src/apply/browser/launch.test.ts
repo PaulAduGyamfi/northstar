@@ -38,6 +38,7 @@ import {
   networkSignalOf,
   observeAshbyPosts,
   UnsafeBrowser,
+  visibleFor,
   webRtcHeld,
 } from "./launch.js";
 import { fakePage } from "./test/page.js";
@@ -550,6 +551,114 @@ describe("launchGenericDriver", () => {
       s.once("error", () => resolve(true));
     });
     expect([log.slice(3), refused]).toEqual([["browser.close"], true]);
+  });
+
+  const BOUND = { candidateId: "c", applicationId: "a" };
+  it.each([
+    {
+      name: "a send on Lever with the setting on",
+      visibleCheck: true,
+      verification: BOUND,
+      host: "jobs.lever.co",
+      visible: true,
+    },
+    {
+      name: "a send on Ashby, whose form the guard's one POST doesn't cover",
+      visibleCheck: true,
+      verification: BOUND,
+      host: "jobs.ashbyhq.com",
+      visible: false,
+    },
+    {
+      name: "the setting off",
+      visibleCheck: false,
+      verification: BOUND,
+      host: "jobs.lever.co",
+      visible: false,
+    },
+    { name: "the setting unset", verification: BOUND, host: "jobs.lever.co", visible: false },
+    {
+      name: "a page read, bound to no application",
+      visibleCheck: true,
+      host: "jobs.lever.co",
+      visible: false,
+    },
+    {
+      name: "a site with no check a person answers",
+      visibleCheck: true,
+      verification: BOUND,
+      host: "jobs.example.com",
+      visible: false,
+    },
+    {
+      name: "a name every object has",
+      visibleCheck: true,
+      verification: BOUND,
+      host: "constructor",
+      visible: false,
+    },
+  ])(
+    "opens a real window only for a send on a site with a live check: $name",
+    ({ visible, name: _n, ...options }) => {
+      expect(visibleFor(options)).toBe(visible);
+    },
+  );
+
+  it.each([
+    { host: "jobs.lever.co", headless: false },
+    { host: "jobs.example.com", headless: true },
+  ])(
+    "starts the browser with headless $headless on $host, everything else the same (NS-597)",
+    async ({ host, headless }) => {
+      const log: string[] = [];
+      const { launcher: plain, options } = fakeGenericLauncher(log);
+      // The same fake, with a page that says which events were listened for.
+      const listened: string[] = [];
+      const launcher: GenericBrowserLauncher = {
+        launch: async (o) => {
+          const browser = await plain.launch(o);
+          return {
+            ...browser,
+            newContext: async (c) => {
+              const context = await browser.newContext(c);
+              return {
+                ...context,
+                newPage: async () =>
+                  Object.assign(await context.newPage(), {
+                    on: (event: string) => void listened.push(event),
+                  }),
+              };
+            },
+          };
+        },
+      };
+      const driver = await launchGenericDriver(
+        { host, checks: CHECKS, visibleCheck: true, verification: BOUND },
+        launcher,
+      );
+      await driver.close();
+      const launched = options[0] as { proxy: { server: string } };
+      expect(options.slice(0, 2)).toEqual([
+        {
+          headless,
+          proxy: { server: launched.proxy.server, bypass: "<-loopback>" },
+          args: ["--webrtc-ip-handling-policy=disable_non_proxied_udp"],
+        },
+        { acceptDownloads: false, serviceWorkers: "block" },
+      ]);
+      // Only a window keeps the machine's own file picker from showing.
+      expect(listened).toEqual(headless ? [] : ["filechooser"]);
+    },
+  );
+
+  it("never falls back to headless when the window can't open: one launch, and the proxy closed", async () => {
+    const log: string[] = [];
+    const { launcher, options } = fakeGenericLauncher(log, "launch");
+    await expect(launchSession({ visible: true }, launcher, startProxyInto(log))).rejects.toThrow(
+      "no browser",
+    );
+    expect([log.filter((l) => l === "launch").length, log.at(-1)]).toEqual([1, "proxy.close"]);
+    expect((options[0] as { headless: boolean }).headless).toBe(false);
   });
 });
 
