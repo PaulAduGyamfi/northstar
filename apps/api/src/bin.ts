@@ -189,6 +189,7 @@ import {
   readTailoredResumes,
   readTailorInput,
   readThesisProfile,
+  readTimeToApplyRows,
   readUdemyCourses,
   readWaitingToSend,
   readWeekPlan,
@@ -285,6 +286,8 @@ import {
   pipelineMetrics,
   results,
   resumeFileName,
+  TIME_TO_APPLY_WINDOW_DAYS,
+  timeToApplySummary,
   usualStepMinutes,
   WORKER_STALE_SECONDS,
 } from "@northstar/domain";
@@ -502,6 +505,7 @@ import { latencyEndpoints } from "./submission-latency.js";
 import { systemEndpoints } from "./system.js";
 import { telemetryEndpoints } from "./telemetry.js";
 import { thesisEndpoints } from "./thesis.js";
+import { timeToApplyEndpoints } from "./time-to-apply.js";
 import { trackerImportEndpoints } from "./tracker-import.js";
 import { typedAnswerEndpoints } from "./typed-answers.js";
 import { udemyEndpoints } from "./udemy.js";
@@ -933,6 +937,17 @@ try {
       const since = new Date(Date.now() - LATENCY_WINDOW_DAYS * 24 * 60 * 60 * 1000);
       const summary = latencySummary(await readSubmissionDurations(db, await candidateId(), since));
       return { windowDays: LATENCY_WINDOW_DAYS, minSample: MIN_SAMPLE, ...summary };
+    },
+  });
+  // Time to apply on the metrics page (NS-568, SRC-014): the session's candidate's applications
+  // over the window, each stage's time summed in packages/domain, the approval wait on its own.
+  const timeToApply = timeToApplyEndpoints({
+    read: async () => {
+      const now = new Date();
+      const since = new Date(now.getTime() - TIME_TO_APPLY_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+      const rows = await readTimeToApplyRows(db, await candidateId(), since);
+      const summary = timeToApplySummary(rows, now);
+      return { windowDays: TIME_TO_APPLY_WINDOW_DAYS, minSample: MIN_SAMPLE, ...summary };
     },
   });
   // Search diagnostics on the metrics page (NS-509): the funnel report and hypothesis board over
@@ -2270,6 +2285,7 @@ try {
       ...loops,
       ...diagnostics,
       ...latency,
+      ...timeToApply,
       ...telemetry,
       ...evidence,
       ...manualScan,

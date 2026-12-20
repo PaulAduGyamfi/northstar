@@ -1397,6 +1397,7 @@ export {
   saveApprovedThesis,
   type ThesisView,
 } from "./thesis-write.js";
+export { readTimeToApplyRows } from "./time-to-apply-read.js";
 export {
   type IdempotencyKeyReused,
   type NotFound,
