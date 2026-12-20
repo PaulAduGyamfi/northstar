@@ -13,6 +13,7 @@ import {
   alertLinkCounts,
   answerDomainSuggestion,
   canPrepareAgain,
+  changeLearning,
   changeResumeTrack,
   changeWorkSample,
   confirmDuplicateSuggestion,
@@ -41,6 +42,7 @@ import {
   hasTenantSecret,
   isSubsystemOn,
   latestFactsCheck,
+  learningHistory,
   linkAlert,
   listApplications,
   listConsentRecords,
@@ -286,6 +288,7 @@ import {
   usualStepMinutes,
   WORKER_STALE_SECONDS,
 } from "@northstar/domain";
+import { badgeTarget } from "@northstar/evidence";
 import {
   backfillStop,
   buildDiagnostics,
@@ -309,6 +312,7 @@ import {
   revokeGoogleWriteGrant,
   verificationAction,
 } from "@northstar/gateways";
+import { createGmailClient, GmailAccess } from "@northstar/inbox";
 import {
   type CallGuard,
   createAnthropicClient,
@@ -442,6 +446,7 @@ import { interviewBriefEndpoints } from "./interview-brief.js";
 import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
+import { learningEndpoints } from "./learning-api.js";
 import { alertCompanyLink, linkedInJobs } from "./linkedin-jobs.js";
 import { importLinkedInPosting, scoreJobs } from "./linkedin-posting.js";
 import { recoverLinkedInJobs } from "./linkedin-recovery.js";
@@ -470,6 +475,7 @@ import {
   profileScanEndpoints,
   profileTexts,
 } from "./profile-scan.js";
+import { publicBadges } from "./public-badges.js";
 import { publicCardEndpoints } from "./public-card.js";
 import { publicDnaEndpoints } from "./public-dna.js";
 import { PREVIEW_ROUTE, previewGateway, publicDnaPorts } from "./public-dna-ports.js";
@@ -2092,6 +2098,37 @@ try {
   // steps with the stored read-only grant (ADR-0040, no new scope), swapped for a token inside
   // packages/gateways for each run only, behind `google_reads`, the `google` and `gmail`
   // breakers, `agent:mail-classify`, the `anthropic` breaker and the spend cap. Paul starts it.
+  const readPublicBadges = publicBadges({ resolve: resolveGitHubHost, fetch });
+  let mailboxReads: number[] = [];
+  async function badgeMailbox() {
+    if (!googleReadsClient) return "";
+    const now = Date.now();
+    mailboxReads = mailboxReads.filter((t) => now - t < 3600000);
+    if (mailboxReads.length >= 10) return "";
+    mailboxReads.push(now);
+    const masterKey = await vaultKeyOrNull();
+    if (!masterKey) return "";
+    const access = await googleReadAccess(
+      {
+        masterKey,
+        client: googleReadsClient,
+        isOn: guard.isOn,
+        breaker: { acquire: guard.acquire, report: guard.report },
+        readSealed: (c) => readSealedGoogleGrant(db, c),
+        markBroken: (c, grantId) =>
+          markGoogleGrantBroken(db, { candidateId: c, grantId, now: new Date() }),
+      },
+      await candidateId(),
+    );
+    if (access.kind !== "ok") return "";
+    return createGmailClient({
+      access: new GmailAccess(access.token.value()),
+      fetch,
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      random: Math.random,
+      guard,
+    }).profileAddress();
+  }
   const backfill = createBackfillRunner({
     ready: async () => {
       if (googleReadsClient === null || vaultKeySettings.VAULT_MASTER_KEY_FILE === undefined)
@@ -2285,6 +2322,21 @@ try {
         ...(runtime.anthropicKey ? { llm: lazyGateway } : {}),
       }),
       ...githubProjects,
+      ...learningEndpoints({
+        list: async () => learningHistory(db, await candidateId()),
+        change: async (input) => changeLearning(db, await candidateId(), input),
+        badges: async (url, verifyMailbox) => {
+          const owner = await candidateId();
+          if (!badgeTarget(url)) return [];
+          // Separate read under Google's existing grant, only on explicit request.
+          // Neither the mailbox nor any Google credential goes to the badge provider.
+          const address = verifyMailbox ? await badgeMailbox().catch(() => "") : "";
+          if (verifyMailbox && !address) throw Error("Mailbox unavailable");
+          return readPublicBadges(url, owner, address);
+        },
+        refresh: refreshOwnerCareerDna,
+        ...(runtime.anthropicKey ? { llm: lazyGateway } : {}),
+      }),
       coursePreview(),
       ...workSampleEndpoints({
         readText: resumeBytesToText,

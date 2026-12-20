@@ -23,6 +23,7 @@
     "@northstar/evidence": "workspace:*",
     "@northstar/funnel": "workspace:*",
     "@northstar/gateways": "workspace:*",
+    "@northstar/inbox": "workspace:*",
     "@northstar/llm": "workspace:*",
     "@northstar/pipeline": "workspace:*",
     "@northstar/profile": "workspace:*",

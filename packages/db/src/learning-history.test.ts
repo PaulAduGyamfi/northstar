@@ -54,3 +54,33 @@ it("isolates revisions, concurrent imports, reviews, removals and stale evidence
     await close();
   }
 });
+
+it("retains verification on an identical public lookup", async () => {
+  const { db, close } = await createTestDb();
+  try {
+    const id = CandidateId.parse((await seedApplication(db, "discovered")).candidateId);
+    const item = proposal.parse({
+      sourceKind: "credly",
+      externalId: "badge",
+      title: "Analytics",
+      issuer: "School",
+      issuedAt: "2024-01-01",
+      skills: ["SQL"],
+    });
+    const sync = (mode: "verified" | "public_record") =>
+      changeLearning(db, id, { action: "propose", items: [{ item, mode }] });
+    expect(await sync("verified")).toBe("changed");
+    expect(await sync("public_record")).toBe("unchanged");
+    expect((await learningHistory(db, id))[0]?.body.evidenceTier).toBe("verified_credential");
+    expect(
+      await changeLearning(db, id, {
+        action: "propose",
+        checkedOwnership: true,
+        items: [{ item, mode: "public_record" }],
+      }),
+    ).toBe("changed");
+    expect((await learningHistory(db, id))[0]?.body.attributionMode).toBe("public_record");
+  } finally {
+    await close();
+  }
+});

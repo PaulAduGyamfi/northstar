@@ -30,7 +30,7 @@ export async function learningHistory(db: ReadDb, candidateId: CandidateId) {
   }
 }
 export type EvidenceChange =
-  | { action: "propose"; items: { item: Proposal; mode: Mode }[] }
+  | { action: "propose"; checkedOwnership?: boolean; items: { item: Proposal; mode: Mode }[] }
   | { action: "review"; id: string; skills: string[] }
   | { action: "remove"; id: string };
 export async function changeLearning(db: Db, candidateId: CandidateId, change: EvidenceChange) {
@@ -57,6 +57,16 @@ export async function changeLearning(db: Db, candidateId: CandidateId, change: E
           if (batch.has(key) && batch.get(key) !== contentHash) return "stale" as const;
           batch.set(key, contentHash);
           if (keys.get(key) === contentHash) continue;
+          // An unchanged public lookup must not drop a previous ownership check.
+          if (
+            mode === "public_record" &&
+            !change.checkedOwnership &&
+            keys.get(key) ===
+              createHash("sha256")
+                .update(JSON.stringify([p, "verified"]))
+                .digest("hex")
+          )
+            continue;
           keys.set(key, contentHash);
           writes.push(
             snapshot.parse({
