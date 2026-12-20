@@ -98,6 +98,11 @@ const DEFAULT_STEP_TIMEOUT_MS = 60_000;
 // most the step's own limit. A form its own script sends (Greenhouse's current board) posts first
 // and navigates only once the post answers, while the page is still idle.
 const AFTER_SUBMIT_NAVIGATION_MS = 30_000;
+// How long, after the page moved and went quiet, the driver watches for a receipt its own script is
+// still drawing (NS-600): a look every RECEIPT_WATCH_POLL_MS for at most RECEIPT_WATCH_MS, the same
+// 5 s the general filler gives Ashby's receipt. It only watches; the gateway's marker still decides.
+const RECEIPT_WATCH_MS = 5_000;
+const RECEIPT_WATCH_POLL_MS = 250;
 // How long a combobox's option list may take to show its options: COMBO_TRIES reads, COMBO_WAIT_MS
 // apart (NS-316). A list that never shows them is a DriverError, so nothing is pressed.
 const COMBO_TRIES = 10;
@@ -259,6 +264,32 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   // proof material or a challenge, never a form to fill again.
   // `wordsBefore` is given only for the page after a press (NS-596): the words the browser showed
   // right before the click, kept with whether the form is gone now.
+  // Whether the page after a press looks like a drawn receipt (NS-600): no form, no submit control,
+  // and words other than those shown before the click. It only ends the watch below; what counts
+  // as a receipt is the gateway's marker alone, on the snapshot taken afterwards.
+  async function receiptDrawn(wordsBefore: string): Promise<boolean> {
+    guard();
+    if (checkCollected(await page.evaluate(collectPage, "facts")).forms.length !== 0) return false;
+    guard();
+    if ((await page.locator(SUBMIT_SELECTOR).count()) !== 0) return false;
+    guard();
+    return shownWords(await page.evaluate(readShownWords, null)) !== wordsBefore;
+  }
+
+  // Reads the page every RECEIPT_WATCH_POLL_MS for at most `limitMs` until `receiptDrawn` (NS-600).
+  // Only reads and waits: never a click, key or navigation. A read that meets the page mid-change
+  // counts as "not yet"; a closed or stopped driver ends it through `guard`.
+  async function watchReceipt(wordsBefore: string, limitMs: number): Promise<void> {
+    // A look now, then one after each wait, the last at `limitMs`.
+    for (let waited = 0; ; waited += RECEIPT_WATCH_POLL_MS) {
+      guard();
+      if (await receiptDrawn(wordsBefore).catch(() => false)) return;
+      if (waited + RECEIPT_WATCH_POLL_MS > limitMs) return;
+      guard();
+      await page.waitForTimeout(RECEIPT_WATCH_POLL_MS);
+    }
+  }
+
   async function snapshot(formAllowed: boolean, wordsBefore?: string): Promise<PageState> {
     guard();
     // `page.route` doesn't see a server's redirect hops, and some navigations (about:blank, an
@@ -593,6 +624,10 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
         })
         .catch(() => {});
       await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
+      // A client-drawn receipt can still be painting once the network is quiet (NS-600): watch a
+      // page that moved, bounded, until it looks drawn. A page still on the form's address can't be
+      // a receipt, so it isn't watched.
+      if (page.url() !== formUrl) await watchReceipt(before, Math.min(timeout, RECEIPT_WATCH_MS));
       return snapshot(false, before);
     },
 

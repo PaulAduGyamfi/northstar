@@ -550,6 +550,12 @@ hand-written (#794 item 8): correct them only from Paul's recording of a real pa
 loosening a rule. Greenhouse's switch stays Paul's to turn on, after that recording and his
 acceptance of ADR-0100.
 
+NS-600: after the press, a page that left the form's address is watched for a receipt its script
+is still drawing (`watchReceipt`): a read every 250 ms for at most 5 s, ending early once no form or
+submit control is left and the shown words changed. It only reads and waits (never a click, key or
+navigation), and its stop rule never decides "sent": the strict marker judges the snapshot after it.
+Never let the watch press, retry or relax the marker, and never stretch it past the step's limit.
+
 NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a visible invalid
 control. The gateway records `validation_failed` or `unconfirmed`, retaining `no_confirmation`
 and the press ledger. These diagnostics never authorize a second click or prove rejection.

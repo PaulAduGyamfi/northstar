@@ -31,6 +31,9 @@ export function fakePage(script: {
   // A click the page handles itself (NS-494: a Lever suggestion row): true when it did, so the
   // click doesn't count as the submit press.
   onClick?: (selector: string) => boolean;
+  // NS-600: a receipt the page's own script draws late. After the submit press, the `waits`-th
+  // `waitForTimeout` swaps the page for this one (same address), as a client-rendered receipt would.
+  drawnLate?: { waits: number; page: () => DomDocument };
 }): FakePage {
   const actions: Action[] = [];
   // How each navigation waited and each `load` wait's limit (NS-460), apart from `actions` so the
@@ -45,6 +48,8 @@ export function fakePage(script: {
   let handler: ((route: DriverRoute) => Promise<void>) | null = null;
   let isClosed = false;
   let timeoutMs: number | null = null;
+  // NS-600: how many waits the page has seen since the submit press, or null before it.
+  let waitsSinceSubmit: number | null = null;
 
   const step = async (action: string, selector?: string, value?: unknown) => {
     await before.get(action)?.();
@@ -121,6 +126,7 @@ export function fakePage(script: {
       if (script.afterSubmit) {
         url = script.afterSubmit.url;
         dom = script.afterSubmit.page();
+        waitsSinceSubmit = 0;
       }
     },
   });
@@ -187,7 +193,12 @@ export function fakePage(script: {
     // No real navigation happens: the page is already wherever the script put it.
     waitForURL: async () => step("waitForURL"),
     // No real time passes: the in-page reads that follow see the stand-in DOM as it is now.
-    waitForTimeout: async (ms) => step("waitForTimeout", undefined, ms),
+    waitForTimeout: async (ms) => {
+      await step("waitForTimeout", undefined, ms);
+      if (waitsSinceSubmit === null || !script.drawnLate) return;
+      waitsSinceSubmit += 1;
+      if (waitsSinceSubmit === script.drawnLate.waits) dom = script.drawnLate.page();
+    },
     on: (_event, listener) => {
       popupListeners.push(listener);
       return null;

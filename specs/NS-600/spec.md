@@ -1,6 +1,6 @@
 # NS-600: Give deterministic Greenhouse a bounded post-press settle before judging confirmation
 
-Status: draft (waiting for Paul's approval)
+Status: approved by Paul (2026-12-20)
 Issue: #1527 (`agent-filed`, Parent: #1405; audit item G2)
 Requirements: APPLY-* (unattended send), RES-006 (no blind retry, no false success)
 Rules that apply: ADR-0002, ADR-0028, ADR-0088 (`verdictFor`), ADR-0100 (the strict Greenhouse
@@ -21,7 +21,7 @@ real application. Ashby's path already closes the same gap with a 5 s render wai
 1. After the existing `waitForURL` and `networkidle` waits in `fillAndSubmit`
    (`packages/gateways/src/apply/browser/driver.ts`), when the page is no longer on the form's
    address, the driver watches for the receipt to finish drawing. It reads the page every 250 ms for
-   at most `RENDER_SETTLE_MS` (5 s, the same as Ashby's, within the step's own limit) and stops early
+   at most `RECEIPT_WATCH_MS` (5 s, the same as Ashby's, within the step's own limit) and stops early
    once the page shows no form and no submit control and its shown words differ from the words read
    before the click.
 2. It only watches: no click, key, navigation or retry. `guard()` runs each turn, so a closed or
@@ -33,14 +33,16 @@ real application. Ashby's path already closes the same gap with a 5 s render wai
    `verdictFor`. The watch's stop rule decides nothing; it only ends the wait.
 
 ## Acceptance criteria
-- [ ] Failing first: a Greenhouse confirmation that is drawn a few reads after the press (the
-      form still there at the first read) ends `submitted` by `dom` (driver test plus a
-      `submit.test.ts` case).
-- [ ] A page that moves but never shows the receipt within the bound stops watching after
-      `RENDER_SETTLE_MS` and still ends `needs_human`/`no_confirmation` (no false positive).
-- [ ] A page that stays on the form's address isn't watched: same ending as today.
-- [ ] The watch takes no browser action but reads and `waitForTimeout` (driver step list).
-- [ ] A driver closed or stopped during the watch takes no further action.
+- [x] Failing first: a Greenhouse confirmation that is drawn a few reads after the press (the
+      form still there at the first read) passes the strict marker (`isGreenhouseConfirmation`
+      on the real driver's answer, driver.test.ts; `submit.ts` already ends `submitted` by `dom`
+      on such a page, NS-596's tests).
+- [x] A page that moves but never shows the receipt within the bound stops watching after
+      `RECEIPT_WATCH_MS` and the marker still refuses it, so it ends `needs_human`/`no_confirmation`
+      as today (no false positive). So does a page that drops the form but shows no receipt.
+- [x] A page that stays on the form's address isn't watched: same ending as today.
+- [x] The watch takes no browser action but reads and `waitForTimeout` (driver step list).
+- [x] A driver closed or stopped during the watch takes no further action.
 - [ ] `/verify` green in `packages/gateways` and `apps/worker`.
 
 ## Failure modes
