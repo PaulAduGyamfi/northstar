@@ -1,7 +1,15 @@
 // The per-site breaker for the built-in "Your profile only" rule (NS-572, ADR-0093 item 5): after
-// this many unverified sends in a row on one job site, Northstar switches that site off for the rule
-// (Paul's decision 5, 2026-12-19). Plain code, no I/O.
-export const PROFILE_SITE_TRIP_AFTER = 2;
+// this many unverified sends in a row on one job site, Northstar switches that site off for the rule.
+// Plain code, no I/O.
+// 1 for the Ashby canary (NS-587, Paul 2026-12-20): while receipts are unproven, a send that may have
+// gone wrong costs a real application, which can't be undone, so one is enough to stop and look.
+// Steady state may set it back to 2 (Paul's decision 5, 2026-12-19, NS-572); nothing else changes.
+export const PROFILE_SITE_TRIP_AFTER = 1;
+
+// The pause line the breaker writes on the switch, from the threshold (or a given one).
+export function siteTripReason(n: number = PROFILE_SITE_TRIP_AFTER): string {
+  return n === 1 ? "Paused after 1 unverified send" : `Paused after ${n} unverified sends in a row`;
+}
 
 // One finished attempt, as the breaker reads it: the submission's status and reason, whether it has
 // a press row (it pressed submit, or may have), and its handoff's outcome, if any.

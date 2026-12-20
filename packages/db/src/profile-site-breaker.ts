@@ -5,6 +5,7 @@ import {
   profileSiteSwitch,
   type SiteAttempt,
   shouldTripSite,
+  siteTripReason,
 } from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import type { Db } from "./db.js";
@@ -74,7 +75,7 @@ export async function checkProfileSiteBreaker(
     subsystem,
     enabled: false,
     actor: "system",
-    reason: "Paused after 2 unverified sends in a row",
+    reason: siteTripReason(),
   });
   if (!set.ok) throw new Error(`site breaker: ${set.error.kind}`);
   return set.changed ? "tripped" : "already_off";
