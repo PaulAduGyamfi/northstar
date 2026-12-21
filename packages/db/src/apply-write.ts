@@ -8,6 +8,8 @@ import {
   type ProofKind,
   parseDomainEvent,
   type Result,
+  readSiteAnswer,
+  type SiteAnswer,
   type SubmissionAts,
   SubmissionTrace,
 } from "@northstar/domain";
@@ -521,7 +523,12 @@ export async function recordNeedsHuman(
   // False when Northstar skips the application outright (e.g. a CAPTCHA) instead of opening a
   // Finish it yourself handoff card.
   openHandoffCard = true,
+  // What the job site answered, as one fixed code (NS-562, ADR-0094): kept on the event for the
+  // application's page, and only when it is a listed code. It decides nothing here.
+  siteAnswer: SiteAnswer | null = null,
 ): Promise<Result<SubmissionView, NotInProgress>> {
+  // Only a listed code is written: never a URL, status or page text, whatever a caller passes.
+  const answer = readSiteAnswer(siteAnswer);
   return inSpan("db.apply.needs_human", { "northstar.apply.reason": reason }, async (span) => {
     const ended = await db.transaction(async (tx) => {
       const now = await gateNow(tx);
@@ -552,6 +559,7 @@ export async function recordNeedsHuman(
             : {}),
           ...(stage === "account" ? { stage } : {}),
           ...(openHandoffCard ? {} : { skipped: true }),
+          ...(answer === null || answer === "unreadable" ? {} : { siteAnswer: answer }),
         },
         now,
       );

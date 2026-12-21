@@ -13,6 +13,7 @@ import {
   ok,
   packageSha256,
   packageSubject,
+  type SiteAnswer,
   type SubmissionTrace,
 } from "@northstar/domain";
 import type { FormDriver, PageState } from "../driver.js";
@@ -58,6 +59,8 @@ export type FakeWorld = {
   presses: { submissionId: string; submitsBefore: number }[];
   // The missing fields' names each needs_human was given, in order (NS-361, NS-162).
   missingFields: (readonly string[] | undefined)[];
+  // The site's answer each needs_human was given, in order (NS-562).
+  siteAnswers: (string | null | undefined)[];
 };
 
 export function fakeWorld(script: {
@@ -84,6 +87,8 @@ export function fakeWorld(script: {
   genericSubmit?: () => Promise<GenericPageState>;
   // Why the generic driver's last open answered another page (NS-461); absent, it has no such method.
   genericPageProblem?: () => Promise<string | null>;
+  // The generic driver's code for the site's answer (NS-562); absent, it has no such method.
+  genericSiteAnswer?: () => Promise<SiteAnswer | null>;
   // The drivers' screenshot (NS-358); absent, the drivers have none.
   screenshot?: () => Promise<Uint8Array | null>;
   // How the diagnostic store behaves: keeps it (the default), throws, or isn't bound at all.
@@ -93,6 +98,7 @@ export function fakeWorld(script: {
 }): FakeWorld {
   const presses: FakeWorld["presses"] = [];
   const missingFields: FakeWorld["missingFields"] = [];
+  const siteAnswers: FakeWorld["siteAnswers"] = [];
   const diagnostics: FakeWorld["diagnostics"] = [];
   const stages: string[] = [];
   const browserOrder: FakeWorld["browserOrder"] = [];
@@ -149,6 +155,7 @@ export function fakeWorld(script: {
     },
     ...screenshotPort,
     ...(script.genericPageProblem ? { pageProblem: script.genericPageProblem } : {}),
+    ...(script.genericSiteAnswer ? { siteAnswer: script.genericSiteAnswer } : {}),
   };
 
   const driver: FormDriver = {
@@ -262,9 +269,10 @@ export function fakeWorld(script: {
       proofs.push(stored);
       return ok({ submission: { ...s }, proof: stored });
     },
-    recordNeedsHuman: async (_c, id, reason, _url, missing, stage) => {
+    recordNeedsHuman: async (_c, id, reason, _url, missing, stage, _card, siteAnswer) => {
       stages.push(stage ?? "form");
       missingFields.push(missing);
+      siteAnswers.push(siteAnswer);
       const s = finish(id, "needs_human", reason);
       return s ? ok({ ...s }) : err({ kind: "NotInProgress" as const });
     },
@@ -344,6 +352,7 @@ export function fakeWorld(script: {
     browserOrder,
     presses,
     missingFields,
+    siteAnswers,
     approveGeneric: (pkg) => {
       const id = randomUUID();
       approvals.set(id, {

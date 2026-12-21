@@ -11,6 +11,7 @@ import {
   hostedReceiptPath,
   oracleTenantOf,
   portalTenant,
+  type SiteAnswer,
   sameFormAfterFill,
   sameWorkdayJob,
   workdayApplication,
@@ -84,6 +85,7 @@ import {
   placeSpellings,
 } from "./lever-place.js";
 import { openPosting, settle } from "./navigation.js";
+import { leverSiteAnswer } from "./site-answer.js";
 import {
   checkedStep,
   WORKDAY_FLOW,
@@ -220,7 +222,10 @@ export type GenericDriverOptions = {
     kind: "captcha" | "mfa",
     deadline: number,
   ) => Promise<void>;
-  observeAshbyPosts?: () => { finish: () => void | Promise<void> };
+  // Its `finish` may answer Ashby's answer as a fixed code (NS-562); a stand-in may answer none.
+  observeAshbyPosts?: () => {
+    finish: () => Promise<SiteAnswer | undefined> | SiteAnswer | undefined;
+  };
   waitForAshbyAttachment?: (timeoutMs: number) => Promise<boolean>;
 };
 
@@ -480,6 +485,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   let checkAsked = 0;
   // NS-595: after a send, whether the page was a new document since the press (the site's answer).
   let answeredWithNewPage = false;
+  // NS-562: the site's answer to the last press, one fixed code, or null when none was read.
+  let siteAnswer: SiteAnswer | null = null;
   // NS-569: how many form sends this guard refused after the press (a count, no more).
   let sendRefused = 0;
   // The press's span, kept so a POST that goes out late is still recorded on it.
@@ -1676,7 +1683,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           }
         }
       } finally {
-        await posts?.finish();
+        siteAnswer = (await posts?.finish()) ?? null;
         // For a person at the terminal (NS-553): whether the form's one POST left, nothing else.
         // NS-569: and, when it didn't, whether Lever's check was asked and answered, as fixed
         // values. A diagnostic only: it never decides "sent" and never allows another press.
@@ -1708,6 +1715,14 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           const how = posted ? sendAnswer(endedOn, pressedDocument, now) : null;
           // NS-595: the page is the site's answer to the send, not the page that was pressed.
           answeredWithNewPage = how?.answer === "new_page";
+          // NS-562: the same readings as one fixed code, for the application's page.
+          siteAnswer = leverSiteAnswer({
+            posted,
+            checkAsked,
+            checkAnswered: answered,
+            sendRefused,
+            how,
+          });
           console.log(
             JSON.stringify({
               msg: "Lever post-click form",
@@ -1825,6 +1840,10 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
 
     async pageProblem() {
       return lastProblem;
+    },
+
+    async siteAnswer() {
+      return siteAnswer;
     },
 
     async screenshot() {

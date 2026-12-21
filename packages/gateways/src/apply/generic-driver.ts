@@ -1,4 +1,4 @@
-import type { GENERIC_FIELD_KINDS, GenericFormPage } from "@northstar/domain";
+import type { GENERIC_FIELD_KINDS, GenericFormPage, SiteAnswer } from "@northstar/domain";
 import type { OracleSignInSite } from "./accounts/oracle-run.js";
 import type { OracleSectionSite } from "./accounts/oracle-sections.js";
 import type { AccountSite } from "./accounts/run.js";
@@ -66,6 +66,10 @@ export interface GenericFormDriver {
   // and kept apart from the page state so the states the gateway compares stay as they were.
   // Optional, so a driver without it just gives no reason.
   pageProblem?(): Promise<string | null>;
+  // What the job site answered the last press, as one fixed code (NS-562, ADR-0094), else null.
+  // Kept apart from the page state and the verdict (ADR-0088): only the page shows it, and nothing
+  // decides on it. Optional, so a driver without it gives no answer.
+  siteAnswer?(): Promise<SiteAnswer | null>;
   // The account steps' view of the same session (NS-322 slice 3d-2b): loads the apply URL through
   // the same checks as `open` and answers the site's account pages. Only for a Workday apply URL
   // whose tenant is `tenantKey` (the Gate already holds the tenant to the apply host); anything

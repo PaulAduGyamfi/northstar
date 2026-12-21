@@ -89,6 +89,8 @@ export type ApplyPorts = {
     stage?: Parameters<typeof recordNeedsHuman>[6],
     // False when Northstar skips the application (e.g. CAPTCHA) instead of opening a handoff card.
     openHandoffCard?: Parameters<typeof recordNeedsHuman>[7],
+    // What the job site answered, one fixed code, for the application's page (NS-562).
+    siteAnswer?: Parameters<typeof recordNeedsHuman>[8],
   ) => ReturnType<typeof recordNeedsHuman>;
   transitionApplication: (
     input: Parameters<typeof transitionApplication>[1],
@@ -214,8 +216,8 @@ export function dbPorts(
     withdrawApproval: (input) => withdrawApproval(db, input),
     claimSubmission: (input) => claimSubmission(db, input, limits),
     recordSubmitted: (c, s, p) => recordSubmitted(db, c, s, p),
-    recordNeedsHuman: (c, s, r, url, missing, stage, openHandoffCard) =>
-      recordNeedsHuman(db, c, s, r, url, missing, stage, openHandoffCard),
+    recordNeedsHuman: (c, s, r, url, missing, stage, openHandoffCard, siteAnswer) =>
+      recordNeedsHuman(db, c, s, r, url, missing, stage, openHandoffCard, siteAnswer),
     recordDiagnostic: (c, s, d) => recordDiagnostic(db, c, s, d),
     transitionApplication: (input) => transitionApplication(db, input),
     recordSubmitPressed: (c, s, phase) => recordSubmitPressed(db, c, s, phase),

@@ -50,6 +50,7 @@ import {
 import { inQueue, mayStar, REMOVED_LINE } from "../../../src/queue-actions";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
+import { SITE_ANSWER_HEADING, siteAnswerLines } from "../../../src/site-answer";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import {
   blockedFieldWords,
@@ -560,6 +561,17 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {/* The apply-yourself section already says it for a question stop (#794). */}
             {hasUnsupportedNeeds(needs) && !missingForm && !stoppedOnQuestions(needs) ? (
               <p>Some steps on this form are beyond what Northstar can fill.</p>
+            ) : null}
+            {/* What the job site answered after an unclear send (NS-562, ADR-0094): fixed
+                words from the stop's code, always marked as not proof. */}
+            {found.body.application.status === "needs_human" &&
+            found.body.application.stop?.siteAnswer ? (
+              <section aria-labelledby="site-answer">
+                <h2 id="site-answer">{SITE_ANSWER_HEADING}</h2>
+                {siteAnswerLines(found.body.application.stop.siteAnswer).map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </section>
             ) : null}
             {handoffs && handoffs.kind !== "ok" ? (
               <Unreadable

@@ -968,12 +968,26 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
   // NS-569: a press that sends nothing says whether Lever's check was asked and whether it
   // answered, as a count and a yes or no. The answer itself never leaves the page.
   it.each([
-    { asks: 2, token: "secret-answer", answered: true, refused: 0, send: "" },
-    { asks: 1, token: "", answered: false, refused: 0, send: "" },
-    { asks: 0, token: "", answered: false, refused: 0, send: "" },
+    {
+      asks: 2,
+      token: "secret-answer",
+      answered: true,
+      refused: 0,
+      send: "",
+      code: "lever_check_answered",
+    },
+    { asks: 1, token: "", answered: false, refused: 0, send: "", code: "lever_check_unanswered" },
+    { asks: 0, token: "", answered: false, refused: 0, send: "", code: "lever_check_never_asked" },
     // The page tries to send the form somewhere else: the guard refuses it, and the line says so.
     // The refused send leaves the browser's own error page, which is never asked: unread.
-    { asks: 1, token: "t", answered: "unread", refused: 1, send: "/globex/other/apply" },
+    {
+      asks: 1,
+      token: "t",
+      answered: "unread",
+      refused: 1,
+      send: "/globex/other/apply",
+      code: "lever_guard_refused",
+    },
   ])(
     "says whether Lever's check was asked and answered when the form stays (case %#)",
     async (c) => {
@@ -1049,6 +1063,8 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
         ]);
         // The answer itself is never on the line.
         expect(lines.join("")).not.toContain("secret-answer");
+        // NS-562: the same readings as one fixed code, for the application's page.
+        expect(await driver.siteAnswer?.()).toBe(c.code);
       } finally {
         await context.close();
       }

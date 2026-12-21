@@ -30,6 +30,7 @@ import {
   parseGenericPackage,
   type Result,
   resumeFileName,
+  type SiteAnswer,
   sameWorkdayJob,
   tierOf,
   traceRecorder,
@@ -249,6 +250,8 @@ export async function submitGeneric(
     stage: "form" | "account" = "form",
     // A later page's required fields with no approved value (NS-162), on `unmapped_required` only.
     missing?: readonly string[],
+    // What the job site answered the press (NS-562): kept on the stop event for the page only.
+    siteAnswer: SiteAnswer | null = null,
   ) => {
     const skipForCaptcha =
       reason === "captcha" &&
@@ -261,6 +264,7 @@ export async function submitGeneric(
       missing,
       stage,
       skipForCaptcha ? false : undefined,
+      siteAnswer,
     );
     if (!recorded.ok) throw new ApplyInvariantError(`needs_human: ${recorded.error.kind}`);
     if (from !== null) {
@@ -443,7 +447,14 @@ export async function submitGeneric(
   span.setAttribute("northstar.apply.pages", driven.pages);
   if (driven.ats !== "unknown") await report(driven.ats);
   if (driven.kind === "handoff") {
-    return handOff(driven.reason, "submitting", driven.diagnostic, "form", driven.missing);
+    return handOff(
+      driven.reason,
+      "submitting",
+      driven.diagnostic,
+      "form",
+      driven.missing,
+      driven.siteAnswer ?? null,
+    );
   }
   // Only a fill-only run's press throws FillOnlyStop (NS-459); this press records and clicks.
   if (driven.kind === "filled") throw new ApplyInvariantError("a submission stopped as fill-only");
@@ -541,6 +552,9 @@ type HandedOff = {
   missing?: string[];
   // A driver error's cause (`causeOf`), for a fill-only run's report only (NS-459).
   cause?: string;
+  // What the job site answered the last press (NS-562, ADR-0094): beside the trace, never read
+  // by the verdict, the handoff's reason or anything that decides.
+  siteAnswer?: SiteAnswer;
 };
 
 // A later page mapped from the approved list (ADR-0034 item 6): the fields to fill, each exactly an
@@ -604,6 +618,12 @@ function fileNameOf(
 // MAX_GENERIC_PAGES pages in all. Every ending is a handoff: a challenge is its own; a later page
 // with a required field the list can't fill is `unmapped_required`; anything else after a press is
 // `no_confirmation`, except Ashby's own confirmation or a strict generic receipt.
+// The driver's code for the site's answer (NS-562), or nothing: a driver that can't say gives none.
+async function answerOf(driver: GenericFormDriver): Promise<{ siteAnswer?: SiteAnswer }> {
+  const answer = await (driver.siteAnswer?.() ?? Promise.resolve(null)).catch(() => null);
+  return answer === null ? {} : { siteAnswer: answer };
+}
+
 export async function driveGeneric(
   driver: GenericFormDriver,
   host: string,
@@ -635,6 +655,7 @@ export async function driveGeneric(
       },
       pages,
       ...(missing === undefined ? {} : { missing }),
+      ...(await answerOf(driver)),
     };
   };
   // One clock for the whole run (from the claim): each step gets what is left, never more than its
