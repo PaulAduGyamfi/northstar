@@ -125,6 +125,7 @@ export {
   type ScoreStore,
   scorePending,
 } from "./fit/run.js";
+export { descriptionRequirements } from "./fit/score.js";
 export {
   type DiscoverBoards,
   type IngestDeps,

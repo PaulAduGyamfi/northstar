@@ -49,13 +49,46 @@ export function underDomain(domain: string, root: string): boolean {
   return domain === root || domain.endsWith(`.${root}`);
 }
 
+// Gmail quotes two values it writes itself when they hold a character such as "=", "+" or "/":
+// the envelope address (`smtp.mailfrom="bounce+ab=jo=example.com@mail.globex.example"`, as every
+// bulk sender's bounce address is) and a DKIM signature's eight-character prefix (`header.b`).
+// Without this, mail from most job sites read as unverified. Only those two are unquoted, and
+// only when plain: an address of letters, digits and . + = _ @ - alone, a prefix of at most
+// eight base64 characters. A quoted text anywhere else or with any other character (a space,
+// ";", a parenthesis), an odd quote or any backslash still reads as nothing at all. What is
+// unquoted has no space or ";", so it stays inside its own property token and can never become a
+// result or a header.* property of its own.
+const QUOTABLE: readonly (readonly [string, RegExp])[] = [
+  // One address: a local part, one "@", a dotted host. Never empty.
+  ["smtp.mailfrom=", /^[a-z0-9.+=_-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/],
+  ["header.b=", /^[a-z0-9+/]{1,8}$/],
+];
+function withoutPlainQuotes(value: string): string | null {
+  if (value.includes("\\")) return null;
+  const parts = value.split('"');
+  if (parts.length % 2 === 0) return null;
+  for (let i = 1; i < parts.length; i += 2) {
+    const before = parts[i - 1] as string;
+    const inside = parts[i] as string;
+    // The property must be a whole token (a folded header puts a tab or line break before it).
+    const names = (prop: string) =>
+      before.endsWith(prop) && /\s/.test(before.charAt(before.length - prop.length - 1));
+    if (!QUOTABLE.some(([prop, plain]) => names(prop) && plain.test(inside))) return null;
+    // The closing quote ends the value: more text glued to it could open a quote of its own.
+    if (!/^(?:$|[\s;])/.test(parts[i + 1] as string)) return null;
+  }
+  return parts.join("");
+}
+
 // Removes RFC 8601 comments ("(...)", nestable) from an Authentication-Results value. Returns
-// null when the value can't be read unambiguously: unbalanced parentheses, or any double quote or
-// backslash. Those only appear when a sender chose a quoted envelope address, whose text Gmail
-// copies into the header, and a quoted local part may hold ";" and spaces that would read as a
-// result of its own. Failing closed costs at most one email treated as unverified.
-function withoutComments(value: string): string | null {
-  if (/["\\]/.test(value)) return null;
+// null when the value can't be read unambiguously: unbalanced parentheses, any backslash, or a
+// double quote other than the two plain values Gmail quotes itself (withoutPlainQuotes, above).
+// Any other quote appears when a sender chose a quoted envelope address, whose text Gmail copies
+// into the header, and a quoted local part may hold ";" and spaces that would read as a result
+// of its own. Failing closed costs at most one email treated as unverified.
+function withoutComments(quoted: string): string | null {
+  const value = withoutPlainQuotes(quoted);
+  if (value === null) return null;
   let depth = 0;
   let out = "";
   for (const ch of value) {

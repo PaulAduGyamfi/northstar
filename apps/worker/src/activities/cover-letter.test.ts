@@ -3,6 +3,7 @@ import type { LetterOutcome } from "@northstar/pipeline";
 import { describe, expect, it } from "vitest";
 import {
   type CoverLetterStepPorts,
+  letterTarget,
   MAX_COVER_LETTER_CALLS_PER_DAY,
   runCoverLetterDraft,
 } from "./cover-letter.js";
@@ -104,5 +105,41 @@ describe("runCoverLetterDraft", () => {
       { kind: "save_failed" },
       ["letter_save_failed"],
     ]);
+  });
+});
+
+describe("letterTarget", () => {
+  const description = [
+    "About the company",
+    "- We build things.",
+    "",
+    "Required Qualifications",
+    "",
+    "- Strong Python and SQL.",
+    "- Production API experience.",
+    "",
+    "Nice to Have",
+    "- Cloud experience.",
+  ].join("\n");
+
+  it("writes the letter for the description's required bullets when a board stored no requirement lines", () => {
+    expect(letterTarget({ title: "Engineer", requirements: [], description })).toEqual({
+      title: "Engineer",
+      requirements: ["Strong Python and SQL.", "Production API experience."],
+    });
+  });
+
+  it("keeps the stored requirement lines when the board supplied them", () => {
+    expect(letterTarget({ title: "Engineer", requirements: ["Go"], description })).toEqual({
+      title: "Engineer",
+      requirements: ["Go"],
+    });
+  });
+
+  it("still has nothing to write for when neither the lines nor a requirements heading exist", () => {
+    expect(
+      letterTarget({ title: null, requirements: [], description: "We are great.\n- Free lunch." }),
+    ).toEqual({ title: null, requirements: [] });
+    expect(letterTarget(null)).toBeNull();
   });
 });

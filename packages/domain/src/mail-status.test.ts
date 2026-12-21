@@ -27,6 +27,27 @@ describe("mailStatusChange", () => {
     });
   });
 
+  it("confirms a submitted application from a receipt the job site's mail domain vouched for", () => {
+    const link: MailLink = { source: "match", verifiedBy: "ats" };
+    expect(
+      mailStatusDecision({
+        kind: "confirmation",
+        current: "submitted",
+        link,
+        classifiedBy: "model",
+      }),
+    ).toEqual({ action: "apply", to: "confirmed" });
+  });
+
+  it("still proposes a job site's receipt when the link isn't deterministic", () => {
+    const link: MailLink = { source: "other", verifiedBy: "ats" };
+    expect(mailStatusChange({ kind: "confirmation", current: "submitted", link })).toEqual({
+      action: "propose",
+      to: "confirmed",
+      reason: "link_not_deterministic",
+    });
+  });
+
   it("proposes even an interview request that only the job site's mail domain vouched for", () => {
     const link: MailLink = { source: "match", verifiedBy: "ats" };
     expect(

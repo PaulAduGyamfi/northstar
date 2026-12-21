@@ -8,6 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createGmailClient, GmailError } from "./gmail.js";
 import { GmailAccess } from "./oauth.js";
 import { type FakeMessage, fakeGmail } from "./test/fake-gmail.js";
+import { extractVerification } from "./verify/extract.js";
 
 const exporter = new InMemorySpanExporter();
 beforeAll(() => {
@@ -212,6 +213,20 @@ describe("gmail client", () => {
     const html = { ...message, text: undefined, html: "<p>Hi <b>there</b></p><style>x{}</style>" };
     const full = await client(fakeGmail([html])).getFull("m1");
     expect(full.body).toBe("Hi there");
+  });
+
+  it("keeps a line for each block of an HTML-only mail, so its code sits apart from its footer", async () => {
+    const html = {
+      ...message,
+      text: undefined,
+      html: "<table><tr><td><p>Paste this code into the form:</p><h1>40718236</h1></td></tr></table><p>&copy; 2026 Example, 1 Main Street, Example, OH 43004</p>",
+    };
+    const full = await client(fakeGmail([html])).getFull("m1");
+    expect(full.body.split("\n").slice(0, 2)).toEqual([
+      "Paste this code into the form:",
+      "40718236",
+    ]);
+    expect(extractVerification(full.body, null).codes).toEqual(["40718236"]);
   });
 
   it("retries a 429 after the Retry-After delay, then succeeds", async () => {

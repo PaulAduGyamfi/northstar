@@ -112,38 +112,39 @@ export async function readGreenhouseFormResult(
       });
     }
   }
-  // Verified corporate embeds expose these as separate required comboboxes.
-  // The phone region isn't necessarily the applicant's residence. It takes
-  // an explicit answer, never a guess from a shared calling code.
-  if (usesGreenhouseEmbed(t.board)) {
-    const groupData = z.array(Question).nullish().safeParse(parsed.data.location_questions);
-    if (!groupData.success) return { kind: "unreadable" };
-    const location = groupData.data?.some(
-      (q) => q.required && q.fields.some((f) => f.name === "location" && f.type === "input_text"),
-    );
-    let group = parsed.data.questions.length;
-    if (location && !out.some((q) => q.fieldName === "candidate-location"))
-      out.push({
-        group: group++,
-        fieldName: "candidate-location",
-        label: "Current location",
-        kind: "text",
-        required: true,
-        choices: null,
-      });
-    if (
-      out.some((q) => q.fieldName === "phone" && q.required) &&
-      !out.some((q) => q.fieldName === "country")
-    )
-      out.push({
-        group,
-        fieldName: "country",
-        label: "Phone country",
-        kind: "text",
-        required: true,
-        choices: null,
-      });
-  }
+  // Greenhouse's own form page draws two required comboboxes its questions API doesn't list as
+  // such (the corporate embeds, and ordinary boards read live on 2026-12-20): the city, whenever
+  // the API's location question is required, and the phone's country, whenever the phone is.
+  // Without them a package is refused at the form as missing required answers. The phone's country
+  // isn't necessarily where the applicant lives: it takes their own stored answer, never a guess
+  // from a shared calling code.
+  const groupData = z.array(Question).nullish().safeParse(parsed.data.location_questions);
+  if (!groupData.success) return { kind: "unreadable" };
+  const location = groupData.data?.some(
+    (q) => q.required && q.fields.some((f) => f.name === "location" && f.type === "input_text"),
+  );
+  let group = parsed.data.questions.length;
+  if (location && !out.some((q) => q.fieldName === "candidate-location"))
+    out.push({
+      group: group++,
+      fieldName: "candidate-location",
+      label: "Current location",
+      kind: "text",
+      required: true,
+      choices: null,
+    });
+  if (
+    out.some((q) => q.fieldName === "phone" && q.required) &&
+    !out.some((q) => q.fieldName === "country")
+  )
+    out.push({
+      group,
+      fieldName: "country",
+      label: "Phone country",
+      kind: "text",
+      required: true,
+      choices: null,
+    });
   // A required disclosure is never a factual answer or a generic draft.
   // Hold the entire form until a supported explicit answer path is available.
   if (

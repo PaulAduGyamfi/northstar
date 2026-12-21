@@ -1,4 +1,5 @@
-// Waiting for a verification email during an account step (NS-322, ADR-0039 item 4, ADR-0040
+// Waiting for a verification email during an account step, or (NS-601) for the security code
+// Greenhouse's form emails after the approved press (NS-322, ADR-0039 item 4, ADR-0040
 // item 6's third use, VER-001…006). The Apply Gateway's account steps call this port; the worker
 // binds it (`apps/worker/src/verification-port.ts`) to the stored catcher and a Gmail reader made
 // from Paul's stored read-only grant. This package doesn't depend on packages/inbox, so the shapes
@@ -11,15 +12,23 @@
 // has no account step.
 export const ACCOUNT_PURPOSES = ["sign_up", "sign_in", "password_reset"] as const;
 export type AccountPurpose = (typeof ACCOUNT_PURPOSES)[number];
+// The one use outside an account step (Paul's decision, 2026-12-20): the security code
+// Greenhouse's form emails after the approved press (`formEmailCode`, `submit.ts`). Only that
+// caller may open a `submit` window.
+export type FormPurpose = "submit";
 
 export type VerificationRequest = {
   // Plain labels for the feed ("Acme", "Workday"), as the catcher's window takes them.
   tenant: string;
   ats: string;
-  purpose: AccountPurpose;
+  purpose: AccountPurpose | FormPurpose;
   // Domains the email may come from, and hosts a magic link may point to (empty: never open one).
   senderDomains: readonly string[];
   linkHosts: readonly string[];
+  // How long the window stays open, when shorter than the catcher's default: a step with its own
+  // time limit asks for less, so the wait ends with it. The catcher may still restart a window
+  // that saw no mail once, so a caller that won't press "resend" also calls `close`.
+  ttlMs?: number;
 };
 
 // A code or link, held only in memory. It prints as "[redacted]" (the catcher's own
@@ -57,4 +66,7 @@ export type WaitResult =
 export interface VerificationPort {
   open(candidateId: string, request: VerificationRequest): Promise<OpenResult>;
   wait(candidateId: string, windowId: string): Promise<WaitResult>;
+  // Ends a window nobody will wait on again (NS-601), so it can't overlap the next one and make
+  // the next email ambiguous. Best effort: a window already closed is left as it is.
+  close?(candidateId: string, windowId: string): Promise<void>;
 }

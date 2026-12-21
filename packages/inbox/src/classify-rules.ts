@@ -13,13 +13,19 @@ const APPLYING_TO = /^(?:thank you|thanks) for applying (?:to|at|with) (.+?)[.!]
 // "Your application to Acme Corp has been received"
 const RECEIVED = /^your application (?:to|at|with) (.+?) has been (?:received|submitted)[.!]?$/i;
 
+// "Thank you for your application to Globex"
+const YOUR_APPLICATION = /^(?:thank you|thanks) for your application (?:to|at|with) (.+?)[.!]?$/i;
+
 export function classifyByRules(headers: { subject: string }): RuleResult | null {
   const subject = headers.subject.trim();
   const roleAt = ROLE_AT.exec(subject);
   if (roleAt?.[1] && roleAt[2]) {
     return { kind: "confirmation", company: roleAt[2].trim(), role: roleAt[1].trim() };
   }
-  const company = APPLYING_TO.exec(subject)?.[1] ?? RECEIVED.exec(subject)?.[1];
+  const company =
+    APPLYING_TO.exec(subject)?.[1] ??
+    RECEIVED.exec(subject)?.[1] ??
+    YOUR_APPLICATION.exec(subject)?.[1];
   if (company) return { kind: "confirmation", company: company.trim(), role: null };
   return null;
 }

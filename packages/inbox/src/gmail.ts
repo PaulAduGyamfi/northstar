@@ -3,6 +3,7 @@ import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { createGoogleGet, isGoogleRefusal } from "./google-get.js";
 import type { GmailAccess } from "./oauth.js";
 import { GMAIL_AUTHSERV } from "./prefilter.js";
+import { htmlToText } from "./verify/extract.js";
 
 // Google answered that a read is wrong (NS-357), re-exported here: only the two readers import
 // the shared GET (its boundary test).
@@ -287,7 +288,9 @@ export function senderDomain(from: string): string {
         .toLowerCase();
 }
 
-// The plain-text part if there is one, else the HTML part as text.
+// The plain-text part if there is one, else the HTML part as text, a line for each block as a
+// plain-text part has: flattened to one line, a footer's year or ZIP code would sit on the same
+// line as an emailed code and read as a second one.
 function bodyOf(payload: GmailPayload | undefined): string {
   const parts: GmailPayload[] = [];
   const walk = (p: GmailPayload | undefined) => {
@@ -301,18 +304,4 @@ function bodyOf(payload: GmailPayload | undefined): string {
   if (plain) return decode(plain).trim();
   const html = parts.find((p) => p.mimeType === "text/html" && p.body?.data);
   return html ? htmlToText(decode(html)) : "";
-}
-
-function htmlToText(html: string): string {
-  return html
-    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
 }

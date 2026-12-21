@@ -670,6 +670,30 @@ driver's `pickPlace` reads it again (`PLACE_SETTLE_POLLS`), then types the place
 stops at once. Never widen a spelling to containment, a prefix, a place without its country or a
 first row, and never retry more than that bound.
 
+NS-601 (Paul, 2026-12-20): Greenhouse's emailed security code is entered by the gateway itself.
+`formEmailCode` (`submit.ts`) opens a `submit` window through the `VerificationPort` after the
+press is recorded and before the click, for Greenhouse's own mail domain, no link hosts, shorter
+than `CODE_WAIT_MS`. The driver types a code only on the form's own page, still the page that was
+pressed, showing exactly `greenhouse-code.ts`'s step with every box empty, and only one clean
+8-character code; then it presses the same one Submit once more. Never press a third time, never
+type a code anywhere else, never read mail for it any other way, and never put the code in a log,
+span, event or error. Before that second press the driver makes the first press's own checks
+again (a check or a form problem that appeared during the wait presses nothing), and from the
+moment a code is held no picture or markup of that page is kept. A wait that ends without a code
+closes its window (`VerificationPort.close`). The terminal's lines for it ("Greenhouse code
+wait", "Greenhouse code step", the worker's "Verification mail watch") carry fixed words and
+counts only; "Form stop" carries the driver's own error message cut to 120 characters, which may
+name a form field but never a value. Change the step's shape only from a new reading of the page.
+A question about the job's own country ("where this position is located") is never answered from
+Paul's stored countries (`country-eligibility.ts`): it waits for him. A Greenhouse form's `country` and
+`candidate-location` boxes are filled on every board (`greenhouseForm`), the city typed by its
+name alone and picked by the whole approved place or one of its spellings; a box whose list never
+opened is typed into again at most `COMBO_RETYPES` times.
+Gmail's Authentication-Results header (`authenticatedDomains`, `packages/inbox`) may quote only
+`smtp.mailfrom` (a plain address) and `header.b` (at most eight base64 characters): never widen
+`QUOTABLE` to a `header.*` property that names a domain, or to any text with a space, ";" or a
+parenthesis.
+
 NS-562 (ADR-0094, accepted by Paul 2026-12-20): after a press the general filler's driver names the
 site's answer as one fixed code (`SITE_ANSWERS`, `packages/domain`) through `siteAnswer()`, from
 `leverSiteAnswer` and `ashbySiteAnswer` (`browser/site-answer.ts`) over the readings it already

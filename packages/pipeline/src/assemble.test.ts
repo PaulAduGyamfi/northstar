@@ -856,6 +856,20 @@ it("uses the confirmed city while requiring an explicit phone region instead of 
   expect(manualQuestions(input, result.error.unanswered)).toMatchObject([{ fieldName: "country" }]);
 });
 
+it("answers the phone's country box from the stored phone country, never from another setting", () => {
+  const questions = [q("candidate-location", "Current location"), q("country", "Phone country")];
+  const settings = [
+    { field: "current_location" as const, qualifier: "", value: "Example, Ohio, United States" },
+    { field: "phone_country" as const, qualifier: "", value: "United States" },
+  ];
+  const built = assemblePackage(base({ questions, settings }));
+  if (!built.ok) throw new Error("expected a package");
+  expect(built.value.package.fields).toMatchObject({
+    "candidate-location": "Example, Ohio, United States",
+    country: "United States",
+  });
+});
+
 it("uses only a confirmed Greenhouse checkbox set for this application and option list", () => {
   const field = "question_123[]";
   const label = "Select the applicable items";

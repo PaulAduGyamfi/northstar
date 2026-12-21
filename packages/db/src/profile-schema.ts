@@ -269,6 +269,7 @@ export const PROFILE_SETTING_FIELDS = [
   "previously_employed",
   "linkedin_url",
   "portfolio_url",
+  "phone_country",
   // The eligibility questions (NS-397): Yes or No, no qualifier.
   "age_18_or_older",
   "proof_of_age",

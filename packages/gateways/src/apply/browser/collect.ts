@@ -514,6 +514,11 @@ export function chooseOptions(
 // exact matches.
 // A phone country shows just a flag and a shared calling code after selection.
 // Return both from the one explicitly named option so the driver can verify them.
+// A place box (Greenhouse's city lookup) lists places in its lookup service's own spelling
+// ("Springfield, OH, USA"). With `spellings` (the approved place's other spellings, lower case,
+// from `placeSpellings`: the same city, region and country, never a looser match), an option whose
+// whole text is one of them counts when none is exactly the label; the first spelling any option
+// has decides. The clicked option's own words are returned so the driver can read them back.
 export function pickComboOption(
   arg: {
     formIndex: number;
@@ -521,9 +526,10 @@ export function pickComboOption(
     by: "name" | "id";
     label: string;
     phoneCountry?: boolean;
+    spellings?: readonly string[];
   },
   doc?: DomDocument,
-): number | { flag: string; dial: string } {
+): number | { flag: string; dial: string } | { picked: string } {
   const d = doc ?? document;
   const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").trim();
   const form = d.forms[arg.formIndex];
@@ -552,12 +558,20 @@ export function pickComboOption(
     if (el && el.getAttribute("role") === "option") options.push(el);
   }
   if (options.length === 0) return -1;
-  const exact = options.filter((o) => {
+  let exact = options.filter((o) => {
     const label = clean(o.textContent);
     return (
       label === arg.label || (arg.phoneCountry && label.replace(/ \+\d{1,4}$/, "") === arg.label)
     );
   });
+  if (exact.length === 0) {
+    for (const spelling of arg.spellings ?? []) {
+      const same = options.filter((o) => clean(o.textContent).toLowerCase() === spelling);
+      if (same.length === 0) continue;
+      exact = same;
+      break;
+    }
+  }
   // The click must only pick an option: a page may make the "option" a submit button, a link, or
   // put it inside one (or a label), and a click there would submit or navigate before every check
   // the driver makes before its one submit. Only a plain element outside any control is clicked.
@@ -584,6 +598,11 @@ export function pickComboOption(
       if (!dial || flags.length !== 1 || !flag) return -2;
       only.click?.();
       return { flag, dial };
+    }
+    if (arg.spellings) {
+      const picked = clean(only.textContent);
+      only.click?.();
+      return { picked };
     }
     only.click?.();
   }

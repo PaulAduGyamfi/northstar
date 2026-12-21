@@ -19,7 +19,8 @@ import type { CallGuard } from "@northstar/llm";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { pausableReads } from "./wiring.js";
 
-// The account steps' wait for a verification email (NS-322, ADR-0039 item 4), bound to the
+// The wait for a verification email: the account steps' (NS-322, ADR-0039 item 4) and, since
+// NS-601, the Greenhouse form's emailed security code after the approved press. Bound to the
 // stored catcher and a Gmail reader made from Paul's stored read-only grant: ADR-0040 item 6's
 // proposed third use. Read-only, for that window only, behind the `google_reads` switch and the
 // `google` breaker (`googleReadAccess`). The Gmail reader is built here, never handed in, so every
@@ -46,6 +47,9 @@ export type VerificationPortDeps = {
   random: () => number;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
+  // Ends a window nobody waits on any more (NS-601): closed in the store as "no email", unless
+  // it is already closed. Unbound, `close` only drops the held token.
+  closeWindow?: (candidateId: CandidateId, windowId: string) => Promise<void>;
   // The model's pick for an ambiguous mail (NS-149), per candidate (NS-194: each candidate's own
   // gateway, switch, breaker and spend). Without it, ambiguity is a handoff.
   pick?: (candidateId: CandidateId) => CandidatePick;
@@ -111,6 +115,7 @@ export function createVerificationPort(deps: VerificationPortDeps): BoundVerific
       purpose: request.purpose,
       senderDomains: request.senderDomains,
       linkHosts: request.linkHosts,
+      ...(request.ttlMs === undefined ? {} : { ttlMs: request.ttlMs }),
     });
     hold(keyOf(candidateId, window.id), { token: got.token, expiresAt: window.expiresAt });
     return { ok: true, windowId: window.id };
@@ -169,10 +174,23 @@ export function createVerificationPort(deps: VerificationPortDeps): BoundVerific
         guard: pausableReads(deps.guard(candidateId)),
       });
       const pick = deps.pick?.(candidateId);
+      // How each offered email was judged, by the catcher's own fixed status words: counts only.
+      const judged: Record<string, number> = {};
+      const count = <T extends { status: string }>(result: T): T => {
+        judged[result.status] = (judged[result.status] ?? 0) + 1;
+        return result;
+      };
+      const counting = {
+        offer: async (m: Parameters<StoredCatcher["offer"]>[0]) => count(await catcher.offer(m)),
+        offerAssisted: async (
+          m: Parameters<StoredCatcher["offerAssisted"]>[0],
+          p: Parameters<StoredCatcher["offerAssisted"]>[1],
+        ) => count(await catcher.offerAssisted(m, p)),
+      };
       const polled = await pollWindow(
         {
           gmail,
-          catcher,
+          catcher: counting,
           now: deps.now,
           sleep: deps.sleep,
           ...(pick ? { pick } : {}),
@@ -180,6 +198,19 @@ export function createVerificationPort(deps: VerificationPortDeps): BoundVerific
         window,
         deps.intervalMs === undefined ? {} : { intervalMs: deps.intervalMs },
       );
+      if (polled.status === "timed_out") {
+        // A wait that found nothing says what it saw (the worker's terminal shows it): counts,
+        // status words and an error's class. Never a sender, subject, id, code or link.
+        console.log(
+          JSON.stringify({
+            msg: "Verification mail watch",
+            offered: polled.offered,
+            readsOk: polled.readsOk,
+            lastError: polled.lastError,
+            judged,
+          }),
+        );
+      }
       if (polled.status === "verified") {
         tokens.delete(key);
         return { status: "verified", windowId, kind: polled.kind, secret: polled.secret };
@@ -219,9 +250,18 @@ export function createVerificationPort(deps: VerificationPortDeps): BoundVerific
     }
   }
 
+  // A caller that gave up on its window (the Greenhouse code wait, NS-601): drop its token and
+  // end it in the store, so a restarted window can't overlap the next one.
+  async function close(candidate: string, windowId: string): Promise<void> {
+    const candidateId = CandidateId.parse(candidate);
+    tokens.delete(keyOf(candidateId, windowId));
+    await deps.closeWindow?.(candidateId, windowId);
+  }
+
   return {
     open,
     wait,
+    close,
     heldTokens: () => {
       prune();
       return tokens.size;

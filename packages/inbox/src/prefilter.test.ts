@@ -118,6 +118,45 @@ describe("authenticatedDomains", () => {
     ).toEqual([]);
   });
 
+  it("reads a header whose bounce address Gmail quoted, as bulk senders' are", () => {
+    expect(
+      authenticatedDomains(
+        'mx.google.com; dkim=pass header.i=@mail.globex.example header.s=s1 header.b="a0+/ZzT5"; spf=pass (google.com: domain of bounce+ab.12-jo+tag=example.com@mail.globex.example designates 192.0.2.1 as permitted sender) smtp.mailfrom="bounce+ab.12-jo+tag=example.com@mail.globex.example"; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mail.globex.example',
+      ),
+    ).toEqual(["mail.globex.example", "mail.globex.example"]);
+  });
+
+  it("still reads nothing when a quoted text could start or hide a result", () => {
+    const forged = [
+      // a quoted word where a result's method goes
+      'mx.google.com; "dkim=pass" header.d=myworkday.com; dmarc=fail header.from=myworkday.com',
+      // a space inside the quotes
+      'mx.google.com; spf=pass smtp.mailfrom="x dkim=pass"@evil.example; dkim=pass header.d="a b"',
+      // a quoted value on a property that names a domain, and one too long for a signature prefix
+      'mx.google.com; dkim=pass header.d="myworkday.com" header.b=AbC1',
+      'mx.google.com; dkim=pass header.i=@myworkday.com header.b="too-long-value"',
+      // an empty quoted value with text glued after it, which would open a second quote
+      'mx.google.com; spf=pass smtp.mailfrom=""a; dkim=pass header.d=myworkday.com smtp.mailfrom="@evil.example"',
+      // a quoted value that is no address, and one with text glued after its closing quote
+      'mx.google.com; dkim=pass header.d=myworkday.com smtp.mailfrom="x"',
+      'mx.google.com; dkim=pass header.d=myworkday.com smtp.mailfrom="x@evil.example"y',
+      // an odd quote, and a backslash
+      'mx.google.com; spf=pass smtp.mailfrom="x@evil.example; dkim=pass header.d=myworkday.com',
+      'mx.google.com; spf=pass smtp.mailfrom="x\\"@evil.example; dkim=pass header.d=myworkday.com',
+    ];
+    expect(forged.map((h) => authenticatedDomains(h))).toEqual([
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+    ]);
+  });
+
   it("reads nothing from a header with a quoted envelope address, which could hide a fake result", () => {
     expect(
       authenticatedDomains(
@@ -223,6 +262,14 @@ describe("classifyByRules", () => {
         role: null,
       },
     );
+  });
+
+  it("reads a receipt worded as thanks for your application", () => {
+    expect(classifyByRules({ subject: "Thank you for your application to Globex" })).toEqual({
+      kind: "confirmation",
+      company: "Globex",
+      role: null,
+    });
   });
 
   it("leaves everything else to the model", () => {

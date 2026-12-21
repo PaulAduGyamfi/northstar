@@ -108,6 +108,11 @@ function port(pick?: (c: CandidateId) => CandidatePick) {
       const s = await dbWindowStore(db, c).read(windowId);
       return s && !s.closed ? s.window : null;
     },
+    closeWindow: async (c, windowId) => {
+      const store = dbWindowStore(db, c);
+      const s = await store.read(windowId);
+      if (s && !s.closed) await store.close(windowId, "no_email", clock, s.resent);
+    },
     guard: () => guard,
     fetch: fakeFetch,
     random: () => 0,
@@ -210,6 +215,18 @@ describe("the account steps' verification wait (NS-322)", () => {
       { status: "unavailable", windowId: opened.windowId, reason: "broken" },
       readsBefore,
     ]);
+  });
+
+  it("ends a window its caller gave up on, dropping its token, so a later wait reads no mail", async () => {
+    mail = [{ id: "m-1", atMs: 9_000 }];
+    const p = port();
+    const opened = await p.open(candidateId, REQUEST);
+    if (!opened.ok) throw new Error("not opened");
+    await p.close?.(candidateId, opened.windowId);
+    const readsBefore = tokensSeen.length;
+    expect([p.heldTokens(), await p.wait(candidateId, opened.windowId), tokensSeen.length]).toEqual(
+      [0, { status: "closed", windowId: opened.windowId }, readsBefore],
+    );
   });
 
   it("answers closed for a window that was closed meanwhile", async () => {

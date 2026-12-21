@@ -225,6 +225,7 @@ import {
   COVER_LETTER_ROUTE,
   type CoverLetterStepPorts,
   coverLetterSpanAttributes,
+  letterTarget,
   runCoverLetterDraft,
 } from "./activities/cover-letter.js";
 import {
@@ -467,6 +468,14 @@ export function workerActivities(
           onStep,
           ...(accountSteps === undefined ? {} : { accountSteps }),
           ...(oracleSteps === undefined ? {} : { oracleSteps }),
+          // The wait for Greenhouse's emailed security code after the press (Paul's decision,
+          // 2026-12-20): bound only while the stored Google reads are set up, and only on this
+          // send path, never a page read or fill-only.
+          ...(config.googleReads
+            ? // No model pick here: only one clean code is typed, and an email with several is
+              // Paul's (NS-601). The account steps keep theirs.
+              { verification: verificationPortFor(db, google.access) }
+            : {}),
           // A general filler form's later pages (NS-162), mapped from the approved list by code's
           // own label reading over the stored records.
           mapLaterPage: (later) => mapStoredLaterPage(db, later),
@@ -674,6 +683,15 @@ function buildVerificationPort(
     readWindow: async (candidateId, windowId) => {
       const stored = await dbWindowStore(db, candidateId).read(windowId);
       return stored && !stored.closed ? stored.window : null;
+    },
+    // A window its caller gave up on (NS-601). `close` refuses one restarted since this read,
+    // which is then left to end by its own time.
+    closeWindow: async (candidateId, windowId) => {
+      const store = dbWindowStore(db, candidateId);
+      const stored = await store.read(windowId);
+      if (stored && !stored.closed) {
+        await store.close(windowId, "no_email", clock.now(), stored.resent);
+      }
     },
     guard: (candidateId) => ({
       isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
@@ -1329,7 +1347,7 @@ export function coverLetterStepPorts(
     },
     drafter: (candidateId, applicationId): CoverLetterDrafterPorts => ({
       inputs: () => readPackageInputs(db, candidateId, applicationId),
-      target: () => readCoverLetterTarget(db, candidateId, applicationId),
+      target: async () => letterTarget(await readCoverLetterTarget(db, candidateId, applicationId)),
       evidence: () => draftEvidence(db, candidateId),
       draft: draftWith(gatewayFor(candidateId)),
       save: (letter) => saveDraftedCoverLetter(db, { ...letter, candidateId, applicationId }),

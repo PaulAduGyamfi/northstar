@@ -393,10 +393,6 @@ function answer(q: FormQuestion, input: AssemblyInput): Answer {
   if (isDisguisedLabel(q.label)) return { ok: false, reason: "not_matched" };
   const own = fieldAnswer(q, input);
   if (own !== null) return own;
-  // The embedded phone selector asks which country the phone belongs to,
-  // not a postal address or a work location. Do not offer this for drafting.
-  if (input.ats === "greenhouse" && q.fieldName === "country" && q.label === "Phone country")
-    return { ok: false, reason: "no_setting" };
   // Greenhouse can repeat a contact detail under a custom question id. Keep the
   // application's tagged email and any answer approved for this exact question.
   if (input.ats === "greenhouse" && q.required && q.choices === null) {

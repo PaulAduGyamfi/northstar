@@ -117,7 +117,10 @@ export function mailStatusChange(input: {
   // NS-335: a shared ATS domain signs mail for every company on that ATS, so it proves the mail
   // came through the job site, not that this company wrote it. Only the company's own domain moves
   // a status by itself.
-  if (input.link.verifiedBy === "ats")
+  // A receipt is the one exception (Paul, 2026-12-20): the deterministic link is the application's
+  // own tag or thread, which only that company's posting was given, and "confirmed" only says the
+  // application arrived. Every other kind from a job site's domain still waits for him.
+  if (input.link.verifiedBy === "ats" && !(input.kind === "confirmation" && to === "confirmed"))
     return { action: "propose", to, reason: "sender_is_job_site" };
   return { action: "apply", to };
 }

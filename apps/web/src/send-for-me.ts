@@ -35,7 +35,8 @@ export const STARTING_RULE: Rule = {
 // The pickers' choices. The value in force is always one of them, even if it was saved elsewhere.
 const withValue = (choices: number[], value: number) =>
   [...new Set([...choices, value])].sort((a, b) => a - b);
-export const fitChoices = (value: number) => withValue([70, 75, 80, 85, 90, 95, 100], value);
+export const fitChoices = (value: number) =>
+  withValue([55, 60, 65, 70, 75, 80, 85, 90, 95, 100], value);
 export const wordChoices = (value: number) => withValue([0, 50, 100, 150, 200, 300], value);
 export const dayChoices = (value: number | null) =>
   value === null

@@ -34,7 +34,59 @@ const ASHBY_ANSWERS: Record<string, string> = {
 };
 const UNREAD = "Ashby's answer couldn't be read";
 
+// Greenhouse's emailed security code: what the page showed after the press and how the wait for
+// the email ended, from the gateway's fixed codes. Anything off these lists reads as "unread".
+const CODE_WAITS: Record<string, string> = {
+  verified: "the code email came and was read",
+  late: "no usable code email came in time",
+  needs_human: "the code email couldn't be read safely",
+  unavailable: "your mail couldn't be read",
+  resend: "no code email came",
+  closed: "the wait had already ended",
+};
+const CODE_WHYS = ["ambiguous_content", "message_too_large", "no_email", "held_back"];
+// What a mail watch that found nothing saw: counts and the catcher's own status words.
+const JUDGED = ["not_verification", "ambiguous_window", "no_code_or_link"];
+function watchAnswer(line: Record<string, unknown>): string {
+  const judged = typeof line.judged === "object" && line.judged !== null ? line.judged : {};
+  const how = JUDGED.map((k) => [k, Number((judged as Record<string, unknown>)[k])] as const)
+    .filter(([, n]) => Number.isInteger(n) && n > 0)
+    .map(([k, n]) => `${k} ${n}`)
+    .join(", ");
+  const error =
+    typeof line.lastError === "string" && /^[A-Za-z]{1,40}$/.test(line.lastError)
+      ? `, last error ${line.lastError}`
+      : "";
+  const n = (v: unknown) => (Number.isInteger(Number(v)) ? Number(v) : 0);
+  return `Mail watch: ${n(line.readsOk)} reads worked, ${n(line.offered)} emails looked at${how === "" ? "" : ` (${how})`}${error}`;
+}
+
+function codeAnswer(line: Record<string, unknown>): string | null {
+  if (line.msg === "Verification mail watch") return watchAnswer(line);
+  if (line.msg === "Greenhouse code wait") {
+    if (line.window !== "opened") return "Greenhouse code: your mail couldn't be watched";
+    const why = CODE_WHYS.includes(String(line.reason)) ? ` (${String(line.reason)})` : "";
+    return `Greenhouse code: ${CODE_WAITS[String(line.wait)] ?? "unread"}${why}`;
+  }
+  if (line.msg === "Form stop") {
+    const cause = typeof line.cause === "string" ? line.cause : "";
+    // Only a stop known to be before the press says so: after it, the form may have gone out.
+    const when =
+      line.pressed === false
+        ? "The form stopped before Submit was pressed"
+        : "The form step stopped after Submit may have been pressed";
+    return `${when}: ${/^[A-Za-z0-9 _.,:'?-]{1,120}$/.test(cause) ? cause : "unread"}`;
+  }
+  if (line.msg !== "Greenhouse code step") return null;
+  if (line.pressed === true) return "Greenhouse code: typed, and Submit pressed once more";
+  if (line.boxes === 0) return "Greenhouse asked for an emailed code, and none was typed";
+  if (line.boxes === -1) return "Greenhouse kept the form without its code step as recorded";
+  return "Greenhouse's code boxes weren't empty, so nothing was typed";
+}
+
 function siteAnswer(line: Record<string, unknown>): string | null {
+  const code = codeAnswer(line);
+  if (code !== null) return `${code} (${CHECK_FIRST})`;
   const seen =
     line.msg === "Lever post-click form"
       ? `Lever: Northstar ${line.posted === true ? `let the form go out${leverAnswer(line)}` : `didn't see the form go out${leverCheck(line)}`}`

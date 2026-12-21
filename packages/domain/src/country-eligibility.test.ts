@@ -190,6 +190,72 @@ describe("country-specific work eligibility", () => {
     ]).toEqual([null, null, null, null, null]);
   });
 
+  it.each([
+    "Will you require visa sponsorship now or in the future?",
+    "Will you now or in the future require visa sponsorship?",
+    "Do you need sponsorship?",
+    "Will you now, or in the future, require visa sponsorship to work in the country that you are residing in?",
+    "Do you require sponsorship by an employer for your right to work in your current location?",
+  ])("answers %s when every stored country and period agrees", (q) => {
+    const later = { ...future, value: "no" };
+    const canada = { ...now, qualifier: "Canada" };
+    expect(result(q, [now, later, canada])).toEqual(["No", now, true]);
+  });
+  it("leaves a no-country sponsorship question to a person when stored answers differ or one period is missing", () => {
+    const q = "Will you require visa sponsorship now or in the future?";
+    expect([
+      result(q, [now, future]),
+      result(q, [now]),
+      result(q, [now, { ...future, value: "no" }, { ...now, qualifier: "Canada", value: "yes" }]),
+      result("Will your spouse require visa sponsorship now or in the future?", [
+        now,
+        { ...future, value: "no" },
+      ]),
+    ]).toEqual([null, null, null, null]);
+  });
+
+  it("never gives the older general answer to a question about where the person lives", () => {
+    const q =
+      "Do you require sponsorship by an employer for your right to work in your current location?";
+    expect([result(q, [legacy]), result(q, [now, future])]).toEqual([null, null]);
+  });
+
+  it("answers work authorization for the country the person lives in only when every stored country agrees", () => {
+    const q = "Are you legally authorized to work in the country you reside in?";
+    const us = authorization("United States");
+    expect([
+      result(q, [us]),
+      result(q, [us, authorization("Canada", "no")]),
+      result(q, []),
+      result("Is your spouse authorized to work in the country you reside in?", [us]),
+    ]).toEqual([["Yes", us, true], null, null, null]);
+  });
+
+  it("never answers for the job's own country from stored answers: the job may be anywhere", () => {
+    const us = authorization("United States");
+    expect([
+      result("Are you legally authorized to work in the country where this position is located?", [
+        us,
+      ]),
+      result(
+        "Will you now or in the future require sponsorship for employment visa status to work in the country where this position is located?",
+        [now, { ...future, value: "no" }],
+      ),
+      result("Are you authorized to work in the country in which you are applying?", [us]),
+    ]).toEqual([null, null, null]);
+  });
+
+  it.each(["Your Location", "Your current location"])(
+    "answers %s from the stored current location",
+    (q) => {
+      const home = { field: "current_location", qualifier: "", value: "Springfield, IL" };
+      expect(answerFactual(q, [home])).toMatchObject({
+        status: "answered",
+        answer: "Springfield, IL",
+      });
+    },
+  );
+
   const either = "Do you now, or will you in the future, require employment visa sponsorship";
   const no = { ...future, value: "no" };
   it.each([
@@ -250,5 +316,35 @@ describe("country-specific work eligibility", () => {
     "Are you authorized to work in the US? (e.g., H-1B)",
   ])("leaves a question whose brackets may change it to a person: %s", (q) => {
     for (const last of [no, future]) expect(result(q, [now, last, authorization("US")])).toBeNull();
+  });
+});
+
+describe("the phone's country box", () => {
+  const settings = [
+    { field: "phone_country" as const, qualifier: "", value: "United States" },
+    { field: "current_location" as const, qualifier: "", value: "Example, Ohio, United States" },
+  ];
+
+  it("is answered from the stored phone country for the box's own wording", () => {
+    expect(answerFactual("Phone country", settings)).toMatchObject({
+      status: "answered",
+      answer: "United States",
+      setting: { field: "phone_country" },
+    });
+  });
+
+  it.each(["Country", "Country of residence", "Which country do you live in?", "Phone"])(
+    "never answers %s with the phone's country",
+    (label) => {
+      const got = answerFactual(label, settings);
+      expect(got.status === "answered" && got.setting.field === "phone_country").toBe(false);
+    },
+  );
+
+  it("waits for the stored answer when there is none", () => {
+    expect(answerFactual("Phone country", [])).toMatchObject({
+      status: "unanswered",
+      reason: "no_setting",
+    });
   });
 });

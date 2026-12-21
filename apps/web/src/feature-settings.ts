@@ -109,7 +109,7 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     title: "Write cover letters",
     does: "Some forms need a cover letter, and you have not added your own. Northstar writes one from your own stories and resume, and you check it under Review.",
     costs:
-      "It uses paid AI, for up to 3 letters a day. Your daily AI spending limit applies if you set one.",
+      "It uses paid AI, for up to 15 letters a day. Your daily AI spending limit applies if you set one.",
     never:
       "It never sends a letter you did not approve. It never makes up facts about you. It never writes one when you added your own.",
     needs:

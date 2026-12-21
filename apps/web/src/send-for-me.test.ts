@@ -22,7 +22,7 @@ import {
 
 describe("send applications for me", () => {
   it("offers the saved match score even when it isn't a usual choice", () => {
-    expect(fitChoices(88)).toEqual([70, 75, 80, 85, 88, 90, 95, 100]);
+    expect(fitChoices(88)).toEqual([55, 60, 65, 70, 75, 80, 85, 88, 90, 95, 100]);
   });
 
   it("offers the saved word limit and day limit among the choices", () => {

@@ -23,6 +23,7 @@ export const FIELDS = [
   "previously_employed",
   "linkedin_url",
   "portfolio_url",
+  "phone_country",
   "age_18_or_older",
   "proof_of_age",
   "recent_government_employment",
@@ -90,6 +91,13 @@ export const MAIN_QUESTIONS: FieldInfo[] = [
 ];
 
 export const OTHER_QUESTIONS: FieldInfo[] = [
+  info({
+    field: "phone_country",
+    question: "Which country is your phone number from?",
+    input: "text",
+    // Greenhouse's country box beside the phone takes only a name from its own list.
+    hint: "Write the country's name the way job sites list it, such as: United States.",
+  }),
   info({
     field: "current_location",
     question: "Where do you live now?",
