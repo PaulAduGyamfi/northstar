@@ -756,3 +756,15 @@ once no form or submit control is left and the shown words differ from those bef
 only reads and waits, and its stop rule decides nothing: `isGreenhouseConfirmation` (NS-596) still
 judges the snapshot taken after it. The Greenhouse record was renumbered ADR-0099 to ADR-0100 in
 the same PR, since Paul's NS-598 also took 0099.
+
+## NS-562 the job site's answer on the application's page (ADR-0094, accepted)
+
+After an unclear send on Ashby or hosted Lever, the application's page now says in fixed words
+what the job site answered, always followed by "This isn't proof". The general filler's driver
+turns what it already watched after the press into one code (`SITE_ANSWERS`, 17 codes, no status
+numbers), outside the page state and the verdict. The gateway passes it to `recordNeedsHuman`,
+which keeps it as `siteAnswer` in the existing `apply_submission.needs_human` payload (no
+migration). `readApplicationStops` reads it back, the API's stop returns it (`unreadable` for
+anything off the list), and the page words it (`src/site-answer.ts`). It decides nothing: the
+verdict, the handoff, Status and retries are the same for every code. Paul accepted ADR-0094 with
+the plan.

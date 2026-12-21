@@ -774,3 +774,61 @@ describe("required fields the package didn't fill (NS-361)", () => {
     ]);
   });
 });
+
+// NS-562 (ADR-0094): the job site's answer, one fixed code on the existing stop event.
+describe("the site's answer on a stop", () => {
+  const payloadOf = async (submissionId: string) => {
+    const [row] = await db
+      .select({ payload: domainEvent.payload })
+      .from(domainEvent)
+      .where(eq(domainEvent.idempotencyKey, `apply_submission:${submissionId}:needs_human`));
+    return row?.payload;
+  };
+
+  it("keeps a listed code on the stop event and reads it back for the application", async () => {
+    const { submissionId, applicationId } = await inProgress();
+    await recordNeedsHuman(
+      db,
+      candidateId,
+      submissionId,
+      "no_confirmation",
+      APPLY_URL,
+      undefined,
+      "form",
+      true,
+      "lever_guard_refused",
+    );
+    const stops = await readApplicationStops(db, candidateId, [applicationId]);
+    expect([
+      (await payloadOf(submissionId))?.siteAnswer,
+      stops.get(applicationId)?.siteAnswer,
+    ]).toEqual(["lever_guard_refused", "lever_guard_refused"]);
+  });
+
+  it("writes and reads nothing new for a stop with no answer", async () => {
+    const { submissionId, applicationId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "no_confirmation", APPLY_URL);
+    const stops = await readApplicationStops(db, candidateId, [applicationId]);
+    expect([
+      "siteAnswer" in ((await payloadOf(submissionId)) ?? {}),
+      "siteAnswer" in (stops.get(applicationId) ?? {}),
+    ]).toEqual([false, false]);
+  });
+
+  it("never writes a URL, status or page text a caller passes as the answer", async () => {
+    const { submissionId } = await inProgress();
+    const forged = "https://jobs.example.com/examplecorp/apply?status=200 Thank you" as never;
+    await recordNeedsHuman(
+      db,
+      candidateId,
+      submissionId,
+      "no_confirmation",
+      APPLY_URL,
+      undefined,
+      "form",
+      true,
+      forged,
+    );
+    expect(JSON.stringify(await payloadOf(submissionId))).not.toMatch(/https|status|Thank/);
+  });
+});

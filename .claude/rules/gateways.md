@@ -693,3 +693,11 @@ Gmail's Authentication-Results header (`authenticatedDomains`, `packages/inbox`)
 `smtp.mailfrom` (a plain address) and `header.b` (at most eight base64 characters): never widen
 `QUOTABLE` to a `header.*` property that names a domain, or to any text with a space, ";" or a
 parenthesis.
+
+NS-562 (ADR-0094, accepted by Paul 2026-12-20): after a press the general filler's driver names the
+site's answer as one fixed code (`SITE_ANSWERS`, `packages/domain`) through `siteAnswer()`, from
+`leverSiteAnswer` and `ashbySiteAnswer` (`browser/site-answer.ts`) over the readings it already
+takes (NS-553, NS-569, NS-575). The code stays out of `GenericPageState` and `verdictFor`:
+`driveGeneric` puts it beside the trace on its handoff, and the gateway passes it to
+`recordNeedsHuman` for the page only. Never let anything decide, retry or press on it, and never
+widen it to a status number, URL or page text.

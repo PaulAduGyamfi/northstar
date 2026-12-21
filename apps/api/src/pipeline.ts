@@ -20,6 +20,7 @@ import {
   type PipelineMetrics,
   RESUME_VARIANTS,
   type Results,
+  SITE_ANSWERS,
   type StepStretch,
 } from "@northstar/domain";
 import { z } from "zod";
@@ -147,6 +148,9 @@ const SubmissionStop = z.object({
   steps: z
     .array(z.object({ step: z.enum(DIAGNOSTIC_STEPS), outcome: z.enum(DIAGNOSTIC_OUTCOMES) }))
     .optional(),
+  // What the job site answered (NS-562, ADR-0094): a fixed code the page words, `unreadable` for
+  // a stored value off the list. Never a URL, status or page text; it decides nothing.
+  siteAnswer: z.enum([...SITE_ANSWERS, "unreadable"]).optional(),
 });
 
 const OpenFailure = z.object({
@@ -293,6 +297,7 @@ const toApplication = (
           ...(stop.steps && stop.steps.length > 0
             ? { steps: stop.steps.map((s) => ({ step: s.step, outcome: s.outcome })) }
             : {}),
+          ...(stop.siteAnswer ? { siteAnswer: stop.siteAnswer } : {}),
         },
       }
     : {}),

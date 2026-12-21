@@ -1027,6 +1027,63 @@ describe("submission stops and open failures on GET /applications and /applicati
     });
   });
 
+  // NS-562 (ADR-0094): the stop's code for the site's answer, as the reader gave it.
+  it.each([
+    ["a listed code", "lever_guard_refused", "lever_guard_refused"],
+    ["an unreadable value", "unreadable", "unreadable"],
+    ["no answer", undefined, undefined],
+  ] as const)("returns the site's answer on the stop for %s", async (_name, stored, shown) => {
+    const answerServer = createServer();
+    await new Promise<void>((done) => answerServer.listen(0, "127.0.0.1", done));
+    try {
+      const sessions = createSessions(() => 0);
+      const cookie = `ns_session=${sessions.open().token}`;
+      const config: ApiConfig = {
+        signinKeySha256: HASH,
+        port: portOf(answerServer),
+        webOrigin: WEB,
+      };
+      const stoppedRow = { ...ROW, status: "needs_human" as const };
+      answerServer.on(
+        "request",
+        createApi({
+          config,
+          sessions,
+          extra: pipelineEndpoints({
+            list: async () => [stoppedRow],
+            timeline: async (id) => (id === A1 ? { application: stoppedRow, items: [] } : null),
+            metrics: async () => pipelineMetrics([]),
+            stops: async () =>
+              new Map([
+                [
+                  A1,
+                  {
+                    reason: "no_confirmation" as const,
+                    pressed: true,
+                    steps: null,
+                    ...(stored === undefined ? {} : { siteAnswer: stored }),
+                  },
+                ],
+              ]),
+          }),
+        }),
+      );
+      const res = await send(answerServer, {
+        method: "GET",
+        path: `/applications/timeline?id=${A1}`,
+        headers: { cookie },
+      });
+      const stop = JSON.parse(res.body).application.stop;
+      expect([res.status, stop.siteAnswer, "siteAnswer" in stop]).toEqual([
+        200,
+        shown,
+        shown !== undefined,
+      ]);
+    } finally {
+      await new Promise<void>((done) => answerServer.close(() => done()));
+    }
+  });
+
   it("includes diagnostic stop codes and open failures when ports are bound", async () => {
     const stopServer = createServer();
     await new Promise<void>((done) => stopServer.listen(0, "127.0.0.1", done));
