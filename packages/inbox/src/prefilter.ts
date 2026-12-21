@@ -50,7 +50,7 @@ export function underDomain(domain: string, root: string): boolean {
 }
 
 // Gmail quotes two values it writes itself when they hold a character such as "=", "+" or "/":
-// the envelope address (`smtp.mailfrom="bounce+ab=jo=example.com@mail.example.com"`, as every
+// the envelope address (`smtp.mailfrom="bounce+ab=jo=example.com@mail.globex.example"`, as every
 // bulk sender's bounce address is) and a DKIM signature's eight-character prefix (`header.b`).
 // Without this, mail from most job sites read as unverified. Only those two are unquoted, and
 // only when plain: an address of letters, digits and . + = _ @ - alone, a prefix of at most
