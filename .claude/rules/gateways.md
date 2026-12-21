@@ -669,3 +669,21 @@ driver's `pickPlace` reads it again (`PLACE_SETTLE_POLLS`), then types the place
 (`PLACE_RETYPES`) before it stops as before; the pick helpers' own answer still decides, and `bad`
 stops at once. Never widen a spelling to containment, a prefix, a place without its country or a
 first row, and never retry more than that bound.
+
+NS-601 (Paul, 2026-12-20): Greenhouse's emailed security code is entered by the gateway itself.
+`formEmailCode` (`submit.ts`) opens a `submit` window through the `VerificationPort` after the
+press is recorded and before the click, for Greenhouse's own mail domain, no link hosts, shorter
+than `CODE_WAIT_MS`. The driver types a code only on the form's own page, still the page that was
+pressed, showing exactly `greenhouse-code.ts`'s step with every box empty, and only one clean
+8-character code; then it presses the same one Submit once more. Never press a third time, never
+type a code anywhere else, never read mail for it any other way, and never put the code in a log,
+span, event or error. The terminal's lines for it ("Greenhouse code wait", "Greenhouse code step",
+"Form stop", the worker's "Verification mail watch") carry fixed words and counts only. Change
+the step's shape only from a new reading of the page. A Greenhouse form's `country` and
+`candidate-location` boxes are filled on every board (`greenhouseForm`), the city typed by its
+name alone and picked by the whole approved place or one of its spellings; a box whose list never
+opened is typed into again at most `COMBO_RETYPES` times.
+Gmail's Authentication-Results header (`authenticatedDomains`, `packages/inbox`) may quote only
+`smtp.mailfrom` (a plain address) and `header.b` (at most eight base64 characters): never widen
+`QUOTABLE` to a `header.*` property that names a domain, or to any text with a space, ";" or a
+parenthesis.

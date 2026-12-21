@@ -1,5 +1,6 @@
 import type { CandidateId } from "@northstar/domain";
 import type { CoverLetterDrafterPorts, LetterOutcome } from "@northstar/pipeline";
+import { descriptionRequirements } from "@northstar/sources";
 
 // The job pipeline's cover-letter step (NS-390 slice 3): when a package stopped for Paul and its
 // form requires a cover letter upload he has no letter for, draft one through the `cover-letter`
@@ -14,7 +15,7 @@ import type { CoverLetterDrafterPorts, LetterOutcome } from "@northstar/pipeline
 // The cover-letter route's name, as the gateway records its spend.
 export const COVER_LETTER_ROUTE = "cover-letter";
 // At most this many cover-letter model calls a UTC day (each letter Paul then reads in To approve).
-export const MAX_COVER_LETTER_CALLS_PER_DAY = 3;
+export const MAX_COVER_LETTER_CALLS_PER_DAY = 15;
 export const COVER_LETTER_LETTER_KIND = "pipeline.cover_letter";
 
 export type CoverLetterStepPorts = {
@@ -100,4 +101,19 @@ export function coverLetterSpanAttributes(
     ...(report.kind === "needs_human" ? { "northstar.cover_letter.reason": report.reason } : {}),
     ...(report.kind === "drafted" ? { "northstar.cover_letter.saved": report.saved } : {}),
   };
+}
+
+// What a letter is written for. A board that stores only a description (Greenhouse, Ashby) has no
+// requirement lines, so the letter step would stop at "the posting lists nothing it asks for" on
+// every one of its jobs. Fall back to the bullets under the description's requirements heading,
+// the same ones scoring reads; never the preferred list, and never free marketing text.
+export function letterTarget(
+  target: { title: string | null; requirements: string[]; description: string | null } | null,
+): { title: string | null; requirements: string[] } | null {
+  if (target === null) return null;
+  const requirements =
+    target.requirements.length > 0
+      ? target.requirements
+      : descriptionRequirements(target.description).must;
+  return { title: target.title, requirements };
 }

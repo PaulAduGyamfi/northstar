@@ -22,9 +22,10 @@ import {
   verdictFor,
 } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
+import type { VerificationPort } from "./accounts/verification.js";
 import { type AtsAdapter, adapterFor, hostAllowed } from "./adapters/index.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
-import type { FormDriver, PageState, Upload } from "./driver.js";
+import type { EmailCode, FormDriver, PageState, Upload } from "./driver.js";
 import { submitGeneric } from "./generic.js";
 import { isGreenhouseConfirmation } from "./greenhouse-confirmation.js";
 import { admit, atsDependency } from "./guard.js";
@@ -326,6 +327,7 @@ async function submit(
     extraFiles,
     stepReporter(ports.onStep),
     pressRecorder(ports, input.candidateId, id),
+    formEmailCode(ports.verification, input.candidateId, adapter, pkg.applyUrl),
   );
   if (driven.ats !== "unknown") await report(driven.ats);
   if (driven.kind === "handoff") {
@@ -447,6 +449,74 @@ export type Filled = { steps: SubmissionTrace["steps"]; screenshotPng: Uint8Arra
 // Opens the form, maps the package onto it, submits, and checks for the ATS's confirmation on
 // the ATS's own host. Any browser error or timeout ends in a handoff: once submit was pressed it
 // may or may not have gone out, so Paul checks and the gateway never retries.
+// The mail window for a site's emailed code after the press. Only Greenhouse's board form asks
+// for one (`browser/greenhouse-code.ts`; Paul's decision, 2026-12-20), and only its own mail
+// domain may carry it, checked by Gmail's own authentication header in the catcher. A code only:
+// no link is ever opened. Unbound port, another ATS or an unreadable board: nothing.
+export type FormEmailCode = { open(): Promise<boolean>; wait: EmailCode };
+export const GREENHOUSE_CODE_SENDERS = ["greenhouse-mail.io"] as const;
+
+// How long the emailed code is waited for: inside SUBMIT_TIMEOUT_MS, with room for the fill, the
+// first press and the page's answer after the second.
+export const CODE_WAIT_MS = 3 * 60_000;
+
+// One terminal line for a form's emailed code (the worker prints it in plain words): fixed codes
+// only, never the code, a sender, an address or a window's id.
+function codeLine(seen: Record<string, string>): void {
+  console.log(JSON.stringify({ msg: "Greenhouse code wait", ...seen }));
+}
+
+export function formEmailCode(
+  verification: VerificationPort | undefined,
+  candidateId: string,
+  adapter: AtsAdapter,
+  applyUrl: string,
+): FormEmailCode | undefined {
+  if (verification === undefined || adapter.ats !== "greenhouse") return undefined;
+  const board = /^\/([a-z0-9_-]{1,60})\/jobs\//i.exec(new URL(applyUrl).pathname)?.[1];
+  if (board === undefined) return undefined;
+  let windowId: string | null = null;
+  return {
+    async open() {
+      const opened = await verification.open(candidateId, {
+        tenant: board.toLowerCase(),
+        ats: "greenhouse",
+        purpose: "submit",
+        senderDomains: GREENHOUSE_CODE_SENDERS,
+        linkHosts: [],
+        // Ends just before this wait gives up, so the port's own answer is the one read.
+        ttlMs: CODE_WAIT_MS - 10_000,
+      });
+      windowId = opened.ok ? opened.windowId : null;
+      // Why no code will be waited for: the port's own fixed reason, never a value.
+      if (!opened.ok) codeLine({ window: opened.reason });
+      return opened.ok;
+    },
+    async wait() {
+      if (windowId === null) return null;
+      // The mail window outlasts the submit step's own limit, so the wait is cut short here: a
+      // code that comes later is never typed, and the page stays at its code step for Paul.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), CODE_WAIT_MS);
+      });
+      const waited = await Promise.race([verification.wait(candidateId, windowId), late]).finally(
+        () => clearTimeout(timer),
+      );
+      // How the wait ended, in the port's own fixed words: never the code or its email.
+      codeLine({
+        window: "opened",
+        wait: waited === null ? "late" : waited.status,
+        ...(waited !== null && "reason" in waited ? { reason: waited.reason } : {}),
+        ...(waited !== null && waited.status === "verified" ? { kind: waited.kind } : {}),
+      });
+      if (waited === null) return null;
+      // Only one clean code is typed. A link, a second email or a read that failed is Paul's.
+      return waited.status === "verified" && waited.kind === "code" ? waited.secret : null;
+    },
+  };
+}
+
 export async function drive(
   driver: FormDriver,
   adapter: AtsAdapter,
@@ -456,6 +526,9 @@ export async function drive(
   extraFiles: readonly Uint8Array[],
   step: (s: ApplyStep) => void,
   press: () => Promise<void>,
+  // The site's emailed code after the press (`formEmailCode`): `open` before the click, since
+  // only mail received after it counts, then `wait` if the page asks for the code.
+  emailCode?: FormEmailCode,
 ): Promise<Driven> {
   // The steps reached and how each ended (NS-358): fixed codes only, never a value or page text.
   const trace = traceRecorder();
@@ -505,14 +578,24 @@ export async function drive(
       if (file === null || bytes === null) return await handoff("form_changed", "changed");
       uploads.push({ field: f.field, fileName: file.fileName, bytes });
     }
+    // Whether the mail window opened: without it no code is ever waited for or typed.
+    let watching = false;
     const after = await within(
       SUBMIT_TIMEOUT_MS,
-      driver.fillAndSubmit(plan.value.fills, uploads, async () => {
-        trace.end("done");
-        step("submit");
-        trace.start("submit");
-        await press();
-      }),
+      driver.fillAndSubmit(
+        plan.value.fills,
+        uploads,
+        async () => {
+          trace.end("done");
+          step("submit");
+          trace.start("submit");
+          await press();
+          // After the press is recorded, right before the click. A window that can't open
+          // (reads paused, no grant) never holds the send up.
+          watching = (await emailCode?.open().catch(() => false)) ?? false;
+        },
+        emailCode && (async () => (watching ? emailCode.wait().catch(() => null) : null)),
+      ),
     );
     if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
     if (after.kind === "page") pagePng = keptScreenshot(after.screenshotPng);
@@ -552,6 +635,16 @@ export async function drive(
     const timedOut =
       error instanceof StepTimeout || (error instanceof Error && error.name === "TimeoutError");
     trace.end(timedOut ? "timed_out" : "failed");
+    // The driver's own words for the stop, for the terminal: its messages name a form field at
+    // most, never a value. Plain characters only, since a field's name is the page's text.
+    console.log(
+      JSON.stringify({
+        msg: "Form stop",
+        cause: causeOf(error)
+          .replace(/[^A-Za-z0-9 _.,:'-]/g, "?")
+          .slice(0, 120),
+      }),
+    );
     return {
       kind: "handoff",
       reason: "driver_error",

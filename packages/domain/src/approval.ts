@@ -174,12 +174,13 @@ export const PROFILE_RULE_MAX_PER_DAY = 25;
 export const PROFILE_SEND_SWITCH = "agent:profile-send";
 
 // Each site's own daily limit for the built-in rule (ADR-0095): approvals it makes on that site in
-// a UTC day, under the rule's 25 across all sites. Ashby starts at 2 for its canary (Paul,
-// 2026-12-19). Raising one needs its verified-submit rate and, above 5, the approaching-limit alert.
+// a UTC day, under the rule's 25 across all sites. Ashby started at 2 for its canary (Paul,
+// 2026-12-19); Paul raised it to 5 on 2026-12-20 after two verified Ashby sends that day.
+// Raising one above 5 needs its verified-submit rate and the approaching-limit alert.
 export const PROFILE_SITE_DAILY_LIMIT: Readonly<Record<ProfileSite, number>> = {
   greenhouse: 5,
   lever: 5,
-  ashby: 2,
+  ashby: 5,
 };
 
 // Each site's opt-in switch (ADR-0093 item 2): unlike every other switch, a site is admitted only

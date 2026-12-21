@@ -51,15 +51,23 @@ export type PageState =
 export type Fill = { field: string; value: string | readonly string[]; selectionId?: string };
 export type Upload = { field: string; fileName: string; bytes: Uint8Array };
 
+// Waits for the code a site emailed after the press and hands it over held: only the step that
+// types it calls `reveal`. Null when no usable code came.
+export type EmailCode = () => Promise<{ reveal(): string } | null>;
+
 // One browser session for one submission. The gateway puts its own time limits around open and
 // fillAndSubmit; a real driver should also refuse to navigate off the adapter's hosts.
 export interface FormDriver {
   open(url: string): Promise<PageState>;
   // Types the values, attaches the files, runs beforeClick if supplied, then presses submit.
+  // `emailCode` (Greenhouse's emailed security code, `browser/greenhouse-code.ts`): asked only when
+  // the page answers the press with that step; its code is typed and the same submit pressed once
+  // more. Null, or no port, leaves the page as it is.
   fillAndSubmit(
     fills: readonly Fill[],
     uploads: readonly Upload[],
     beforeClick?: () => Promise<void>,
+    emailCode?: EmailCode,
   ): Promise<PageState>;
   // Ends the session and aborts any step still running: after a time limit the gateway calls
   // close, and a timed-out submit must not press the button later.

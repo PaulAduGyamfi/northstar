@@ -14,6 +14,21 @@ describe("extractVerification: codes", () => {
     expect(extractVerification(text, null).codes).toEqual(["73K9QZ"]);
   });
 
+  it("finds a code a plain-text mail marks as a heading or bold on the next line", () => {
+    const mail = (line: string) =>
+      `Paste this code into the form:\n${line}\n\nAfter you enter the code, send again.\n\n© 2026 Example\n1 Main Street, Example, OH 43004`;
+    expect(
+      ["# 40718236", "**40718236**", "> `40718236`"].map(
+        (l) => extractVerification(mail(l), null).codes,
+      ),
+    ).toEqual([["40718236"], ["40718236"], ["40718236"]]);
+  });
+
+  it("never takes a footer's year for a code, marked or not", () => {
+    const text = "Your code is below.\n\n© 2026\n\n# 2026 Example Corp";
+    expect(extractVerification(text, null).codes).toEqual([]);
+  });
+
   it("ignores numbers on lines that don't talk about a code", () => {
     const text = "Your code is below.\n\n© 2026 Acme Corp, 1200 Example Ave, Suite 4100";
     expect(extractVerification(text, null).codes).toEqual([]);

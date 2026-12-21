@@ -41,6 +41,7 @@ import type { AccountStorePorts, StorePorts } from "../vault/store.js";
 import type { OracleSignInPorts } from "./accounts/oracle-run.js";
 import type { AccountPrecheck } from "./accounts/precheck.js";
 import type { AccountOutcome } from "./accounts/run.js";
+import type { VerificationPort } from "./accounts/verification.js";
 import type { KeyForQuestion } from "./browser/oracle-plan.js";
 import type { FormDriver } from "./driver.js";
 import type { GenericFormDriver } from "./generic-driver.js";
@@ -171,6 +172,10 @@ export type ApplyPorts = {
   // Told which browser step starts (NS-225 slice 4), so the worker can heartbeat while a long
   // step runs. Optional and side-effect free: it may only report, never decide, and a hook that
   // throws is ignored. Never passed a field value, URL or page.
+  // The wait for a site's emailed code after the press (`formEmailCode`): the worker's
+  // verification port, read-only over Paul's stored grant. Optional: unbound (fill-only, tests),
+  // no window opens and no code is typed.
+  verification?: VerificationPort;
   onStep?: (step: ApplyStep) => void;
   // Keeps what the browser saw when a submission stopped (NS-358): the step trace and the last
   // page's screenshot, in the local database only. Optional: unbound, nothing is kept, and the
@@ -204,6 +209,7 @@ export function dbPorts(
     | "accountSteps"
     | "mapLaterPage"
     | "oracleSteps"
+    | "verification"
   >,
   limits: ApplyLimits = DEFAULT_APPLY_LIMITS,
 ): ApplyPorts {

@@ -205,6 +205,47 @@ describe("picking a combobox's option in the page", () => {
     expect(pickComboOption(arg("Yes"), pageWith([]).page)).toBe(-1);
   });
 
+  // A place box's rows come spelled the lookup service's way (Greenhouse's city box).
+  const place = "Example, Ohio, United States";
+  const spellings = ["example, oh, usa", "example, ohio, oh, usa", "example, oh, united states"];
+
+  it("clicks the one row that is the same place in another spelling, and says which words it took", () => {
+    const { page, options } = pageWith(["Example Heights, OH, USA", "Example, OH, USA"]);
+    expect([
+      pickComboOption({ ...arg(place), spellings }, page),
+      options.map((o) => o.clicks),
+    ]).toEqual([{ picked: "Example, OH, USA" }, [0, 1]]);
+  });
+
+  it("prefers the row that is the label word for word over another spelling", () => {
+    const { page, options } = pageWith(["Example, OH, USA", place]);
+    expect([
+      pickComboOption({ ...arg(place), spellings }, page),
+      options.map((o) => o.clicks),
+    ]).toEqual([{ picked: place }, [0, 1]]);
+  });
+
+  it("never takes a row that only contains the place, the first row, or a place without its country", () => {
+    const { page, options } = pageWith(["Example, OH", "Example, OH, USA (near you)", "Example"]);
+    expect([
+      pickComboOption({ ...arg(place), spellings }, page),
+      options.map((o) => o.clicks),
+    ]).toEqual([0, [0, 0, 0]]);
+  });
+
+  it("clicks nothing when two rows are the same spelling", () => {
+    const { page, options } = pageWith(["Example, OH, USA", "example, oh, usa"]);
+    expect([
+      pickComboOption({ ...arg(place), spellings }, page),
+      options.map((o) => o.clicks),
+    ]).toEqual([2, [0, 0]]);
+  });
+
+  it("matches no other spelling for a box that isn't a place box", () => {
+    const { page, options } = pageWith(["Example, OH, USA"]);
+    expect([pickComboOption(arg(place), page), options.map((o) => o.clicks)]).toEqual([0, [0]]);
+  });
+
   it("refuses a list that isn't a listbox", () => {
     expect(pickComboOption(arg("Yes"), pageWith(["Yes"], "menu").page)).toBe(-1);
   });
@@ -319,6 +360,26 @@ describe("the driver on Greenhouse's current board", () => {
       ],
       [0, 1],
       ['xpath=//form >> nth=0 >> button[type="submit"], input[type="submit"], button:not([type])'],
+    ]);
+  });
+
+  it("types again into a Greenhouse box whose list didn't open the first time, then picks as usual", async () => {
+    const { fake, driver, box } = board();
+    // The page's script wasn't ready for the first keys: the list shows rows only once the box
+    // has been typed into a second time.
+    const rows = box.options;
+    let fills = 0;
+    box.list.getElementsByTagName = () => (fills >= 2 ? rows : []);
+    fake.before.set("fill", () => {
+      fills++;
+    });
+    await driver.open(URL_GH);
+    const after = await driver.fillAndSubmit([{ field: "question_1002", value: "No" }], []);
+    expect([after.kind, fills, rows.map((o) => o.clicks), clicked(fake).length]).toEqual([
+      "page",
+      2,
+      [0, 1],
+      1,
     ]);
   });
 

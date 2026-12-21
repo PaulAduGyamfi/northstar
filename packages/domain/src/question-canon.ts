@@ -27,6 +27,10 @@ export const FACTUAL_FIELDS = [
   "previously_employed",
   "linkedin_url",
   "portfolio_url",
+  // Which country's calling code Paul's phone number has: forms with a separate country box
+  // beside the phone (Greenhouse) require it. His own answer, never read off the number: +1 is
+  // shared by several countries.
+  "phone_country",
   // Eligibility questions many forms ask (NS-397, from the Oracle recording, #817): Yes or No,
   // no qualifier, never defaulted. Each wording is the broad question, so Paul's answer holds for
   // any employer; a question about one employer's own people stays his to answer.
@@ -171,7 +175,16 @@ export const CANONICAL_QUESTIONS = [
       "What city do you currently live in?",
       "Location",
       "Current location",
+      "Your location",
+      "Your current location",
     ],
+  },
+  {
+    id: "phone-country",
+    kind: "factual",
+    factualField: "phone_country",
+    text: "Which country is your phone number from?",
+    examples: ["Phone country"],
   },
   {
     id: "relocation",

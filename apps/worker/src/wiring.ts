@@ -225,6 +225,7 @@ import {
   COVER_LETTER_ROUTE,
   type CoverLetterStepPorts,
   coverLetterSpanAttributes,
+  letterTarget,
   runCoverLetterDraft,
 } from "./activities/cover-letter.js";
 import {
@@ -467,6 +468,12 @@ export function workerActivities(
           onStep,
           ...(accountSteps === undefined ? {} : { accountSteps }),
           ...(oracleSteps === undefined ? {} : { oracleSteps }),
+          // The wait for Greenhouse's emailed security code after the press (Paul's decision,
+          // 2026-12-20): bound only while the stored Google reads are set up, and only on this
+          // send path, never a page read or fill-only.
+          ...(config.googleReads
+            ? { verification: verificationPortFor(db, google.access, pick) }
+            : {}),
           // A general filler form's later pages (NS-162), mapped from the approved list by code's
           // own label reading over the stored records.
           mapLaterPage: (later) => mapStoredLaterPage(db, later),
@@ -1329,7 +1336,7 @@ export function coverLetterStepPorts(
     },
     drafter: (candidateId, applicationId): CoverLetterDrafterPorts => ({
       inputs: () => readPackageInputs(db, candidateId, applicationId),
-      target: () => readCoverLetterTarget(db, candidateId, applicationId),
+      target: async () => letterTarget(await readCoverLetterTarget(db, candidateId, applicationId)),
       evidence: () => draftEvidence(db, candidateId),
       draft: draftWith(gatewayFor(candidateId)),
       save: (letter) => saveDraftedCoverLetter(db, { ...letter, candidateId, applicationId }),

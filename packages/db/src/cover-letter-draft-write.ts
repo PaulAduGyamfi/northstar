@@ -161,12 +161,16 @@ export async function readCoverLetterTarget(
   db: Pick<Db, "select">,
   candidateId: CandidateId,
   applicationId: string,
-): Promise<{ title: string | null; requirements: string[] } | null> {
+): Promise<{ title: string | null; requirements: string[]; description: string | null } | null> {
   if (!UUID.test(applicationId)) return null;
   const [row] = await db
-    .select({ title: job.title, requirements: job.requirements })
+    .select({ title: job.title, requirements: job.requirements, description: job.description })
     .from(application)
     .innerJoin(job, and(eq(job.id, application.jobId), eq(job.candidateId, candidateId)))
     .where(and(eq(application.id, applicationId), eq(application.candidateId, candidateId)));
-  return row ? { title: row.title ?? null, requirements: row.requirements } : null;
+  // The description too: a board that gives only plain text has no requirement lines, and the
+  // caller reads them from its requirements list as scoring does.
+  return row
+    ? { title: row.title ?? null, requirements: row.requirements, description: row.description }
+    : null;
 }

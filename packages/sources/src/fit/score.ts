@@ -177,7 +177,10 @@ const MAX_BULLETS = 20;
 
 // The bullets under requirements headings: `must` under any but a "preferred" heading, whose
 // bullets are `nice` (they can't count as must-haves).
-function descriptionRequirements(description: string | null): { must: string[]; nice: string[] } {
+export function descriptionRequirements(description: string | null): {
+  must: string[];
+  nice: string[];
+} {
   const found = { must: [] as string[], nice: [] as string[] };
   if (!description) return found;
   let into: "must" | "nice" | null = null;

@@ -218,6 +218,42 @@ it("includes required phone country and city for corporate embeds while leaving 
   ]);
 });
 
+it("includes the required phone country and city on an ordinary board too, since its form page requires both", async () => {
+  const web = fakeWeb({
+    [URL]: {
+      body: {
+        ...POSTING,
+        questions: [{ label: "Phone", required: true, fields: [field("phone", "input_text")] }],
+        location_questions: [
+          { label: "Location", required: true, fields: [field("location", "input_text")] },
+        ],
+      },
+    },
+  });
+  expect(
+    (await readGreenhouseForm(web.deps, TARGET))?.map((q) => [q.fieldName, q.label, q.required]),
+  ).toEqual([
+    ["phone", "Phone", true],
+    ["candidate-location", "Current location", true],
+    ["country", "Phone country", true],
+  ]);
+});
+
+it("adds neither box on an ordinary board whose phone and location are optional", async () => {
+  const web = fakeWeb({
+    [URL]: {
+      body: {
+        ...POSTING,
+        questions: [{ label: "Phone", required: false, fields: [field("phone", "input_text")] }],
+        location_questions: [
+          { label: "Location", required: false, fields: [field("location", "input_text")] },
+        ],
+      },
+    },
+  });
+  expect((await readGreenhouseForm(web.deps, TARGET))?.map((q) => q.fieldName)).toEqual(["phone"]);
+});
+
 it("keeps ordinary boards readable without location questions", async () => {
   const deps = fakeWeb({ [URL]: { body: { questions: [POSTING.questions[0]] } } }).deps;
   expect(await readGreenhouseForm(deps, TARGET)).toMatchObject([{ fieldName: "first_name" }]);

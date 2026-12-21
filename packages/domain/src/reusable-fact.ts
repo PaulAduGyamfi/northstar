@@ -12,6 +12,8 @@ function phrases(field: FactualField, ...labels: string[]) {
 phrases(
   "current_location",
   "current location",
+  "your location",
+  "your current location",
   "where are you currently located",
   "where are you based",
 );

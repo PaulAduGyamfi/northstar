@@ -141,7 +141,9 @@ function codesIn(lines: readonly string[]): string[] {
     out.push(...line.split(/[^A-Za-z0-9]+/).filter(isCode));
     // The code often sits alone on the next non-blank line. Only a line that is nothing but the
     // code counts, so an address or a footer below "Your code is below" never does.
-    const next = nextFilled[i];
+    // A plain-text part may mark that line as a heading or bold ("# 4071", "**4071**"): those
+    // marks alone are dropped, so "© 2026" or any line with another word still never counts.
+    const next = nextFilled[i]?.replace(/^[#*_`>\s]+|[*_`\s]+$/g, "");
     if (next !== undefined && isCode(next)) out.push(next);
   });
   return out;

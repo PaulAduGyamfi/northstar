@@ -414,6 +414,50 @@ describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
     expect([show(line), show(line)]).toEqual([shown, shown]);
   });
 
+  it("says where Greenhouse's emailed code step stopped, from fixed codes only", () => {
+    const tail = " (not proof: look for a receipt or email before applying again)";
+    const show = (line: Record<string, unknown>) => shownLine("worker", JSON.stringify(line));
+    expect([
+      show({ msg: "Greenhouse code wait", window: "paused" }),
+      show({ msg: "Greenhouse code wait", window: "opened", wait: "verified", kind: "code" }),
+      show({
+        msg: "Greenhouse code wait",
+        window: "opened",
+        wait: "needs_human",
+        reason: "ambiguous_content",
+      }),
+      show({
+        msg: "Greenhouse code wait",
+        window: "opened",
+        wait: "late",
+        reason: "jo@example.com",
+      }),
+      show({ msg: "Greenhouse code step", boxes: 0, typed: true, pressed: true }),
+      show({ msg: "Greenhouse code step", boxes: 0, typed: false, pressed: false }),
+      show({ msg: "Greenhouse code step", boxes: -1, typed: false, pressed: false }),
+      show({
+        msg: "Verification mail watch",
+        offered: 2,
+        readsOk: 30,
+        lastError: null,
+        judged: { not_verification: 1, ambiguous_window: 1, "jo@example.com": 4 },
+      }),
+      show({ msg: "Form stop", cause: "country showed no options" }),
+      show({ msg: "Form stop", cause: "<b>jo@example.com</b>" }),
+    ]).toEqual([
+      `[worker] Greenhouse code: your mail couldn't be watched${tail}`,
+      `[worker] Greenhouse code: the code email came and was read${tail}`,
+      `[worker] Greenhouse code: the code email couldn't be read safely (ambiguous_content)${tail}`,
+      `[worker] Greenhouse code: no usable code email came in time${tail}`,
+      `[worker] Greenhouse code: typed, and Submit pressed once more${tail}`,
+      `[worker] Greenhouse asked for an emailed code, and none was typed${tail}`,
+      `[worker] Greenhouse kept the form without its code step as recorded${tail}`,
+      `[worker] Mail watch: 30 reads worked, 2 emails looked at (not_verification 1, ambiguous_window 1)${tail}`,
+      `[worker] The form stopped before sending: country showed no options${tail}`,
+      `[worker] The form stopped before sending: unread${tail}`,
+    ]);
+  });
+
   it("says whether it saw a Lever form go out, never as proof (NS-553)", () => {
     const line = (posted: boolean) => JSON.stringify({ msg: "Lever post-click form", posted });
     expect([shownLine("worker", line(true)), shownLine("worker", line(false))]).toEqual([

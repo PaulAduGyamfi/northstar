@@ -13,7 +13,15 @@ import {
   pickComboOption,
   pickForm,
 } from "./collect.js";
+import {
+  CODE_BOXES,
+  CODE_FIELDSET,
+  codeBox,
+  codeStepFilled,
+  isBoxCode,
+} from "./greenhouse-code.js";
 import { greenhouseEmbed } from "./greenhouse-embed.js";
+import { placeSpellings } from "./lever-place.js";
 import { openPosting } from "./navigation.js";
 
 // Why a form was refused (NS-255), on the gateway's active `apply.submit` span: a fixed code only.
@@ -107,6 +115,10 @@ const RECEIPT_WATCH_POLL_MS = 250;
 // apart (NS-316). A list that never shows them is a DriverError, so nothing is pressed.
 const COMBO_TRIES = 10;
 const COMBO_WAIT_MS = 200;
+// How many more times a Greenhouse box whose list never opened is typed into.
+const COMBO_RETYPES = 3;
+// A place lookup waits before it asks its service, which then has to answer: 6 s of reads.
+const PLACE_COMBO_TRIES = 30;
 // The form's submit control. Exactly one must match, or the driver won't guess which to press.
 // The page's forms outside shadow roots, in document order: the same forms, in the same order, as
 // `document.forms` in `collectPage` (a CSS `form` selector would also count forms inside shadow
@@ -120,6 +132,12 @@ const MIME: Readonly<Record<string, string>> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   txt: "text/plain",
 };
+
+// The hosts Greenhouse serves its own form page on.
+const GREENHOUSE_FORM_HOSTS: readonly string[] = [
+  "job-boards.greenhouse.io",
+  "boards.greenhouse.io",
+];
 
 // Is this URL on one of the hosts, over https, with no port or credentials? Same rule as the
 // gateway's `hostAllowed`, for navigations the gateway never sees (redirects, scripts).
@@ -215,6 +233,17 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   // browser's native submit putting the answers in the URL: it is aborted (NS-316).
   let blockQueryNavigation = false;
   let embed: ReturnType<typeof greenhouseEmbed> = null;
+  // Greenhouse's own form page, on its board hosts or embedded in an employer's site: the same
+  // react-select controls either way (ordinary boards read live, 2026-12-20). Its menus open on a
+  // key, and its phone has a separate country box whose options carry a flag and a calling code.
+  const greenhouseForm = (): boolean => {
+    if (embed) return true;
+    try {
+      return GREENHOUSE_FORM_HOSTS.includes(new URL(page.url()).hostname);
+    } catch {
+      return false;
+    }
+  };
 
   // Called before every browser action: after close or a screenshot, nothing more happens on the
   // page.
@@ -396,34 +425,59 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   async function pickCombo(index: number, field: FormField, label: string): Promise<void> {
     const target = await targetOf(index, field);
     checkForm();
-    await target.fill(label);
+    // Greenhouse's city lookup answers a city's name and nothing longer: "Springfield, Ohio" typed
+    // in full lists no place at all (seen on a live form, 2026-12-20). Only the city is typed; the
+    // row clicked must still be the whole approved place.
+    const place = greenhouseForm() && field.name === "candidate-location";
+    const typed = place ? (label.split(",")[0] ?? label).trim() : label;
     // Greenhouse opens its controlled menu on key-up. Filling alone only
     // updates the search text. A down arrow opens it without committing.
-    if (embed) {
-      checkForm();
-      await target.press?.("ArrowDown");
-    }
+    const type = async (): Promise<void> => {
+      await target.fill(typed);
+      if (greenhouseForm()) {
+        checkForm();
+        await target.press?.("ArrowDown");
+      }
+    };
+    await type();
+    // Greenhouse's city box is a place lookup: its rows come from a lookup service after a
+    // pause, spelled that service's way. It gets longer to answer, and the approved place's other
+    // spellings (the same city, region and country) count when none is the label word for word.
     const arg = {
       formIndex: index,
       control: field.name,
       by: field.by ?? "name",
       label,
-      ...(embed && field.name === "country" ? { phoneCountry: true } : {}),
+      ...(greenhouseForm() && field.name === "country" ? { phoneCountry: true } : {}),
+      ...(place ? { spellings: placeSpellings(label) } : {}),
     } as const;
     let country: { flag: string; dial: string } | undefined;
+    // What the box must show afterwards: the clicked row's own words for a place.
+    let shown = label;
     let exact = -1;
-    for (let attempt = 0; attempt < COMBO_TRIES; attempt++) {
-      checkForm();
-      const result = await page.evaluate(pickComboOption, arg);
-      if (typeof result === "object") {
-        country = result;
-        exact = 1;
-        break;
+    // Greenhouse's page may still be starting its own script when the first keys land (seen on a
+    // live form, 2026-12-20: the first box showed no list at all): a box whose list never opened
+    // is typed into again, a bounded number of times. The pick's own rules are unchanged.
+    for (let round = 0; round <= (greenhouseForm() ? COMBO_RETYPES : 0); round++) {
+      if (round > 0) {
+        checkForm();
+        await type();
       }
-      exact = result;
-      if (exact >= 1 || exact === -2) break;
-      checkForm();
-      await page.waitForTimeout(COMBO_WAIT_MS);
+      for (let attempt = 0; attempt < (place ? PLACE_COMBO_TRIES : COMBO_TRIES); attempt++) {
+        checkForm();
+        const result = await page.evaluate(pickComboOption, arg);
+        if (typeof result === "object") {
+          if ("picked" in result) shown = result.picked;
+          else country = result;
+          exact = 1;
+          break;
+        }
+        exact = result;
+        if (exact >= 1 || exact === -2) break;
+        checkForm();
+        await page.waitForTimeout(COMBO_WAIT_MS);
+      }
+      if (exact !== -1) break;
     }
     if (exact === -1) throw new DriverError(`${field.name} showed no options`);
     if (exact === -2) throw new DriverError(`${field.name}'s option isn't a plain list item`);
@@ -431,11 +485,11 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       throw new DriverError(`${field.name} has ${exact} options matching its value, not one`);
     }
     checkForm();
-    const choice = country ? { ...arg, country } : arg;
+    const choice = country ? { ...arg, country } : { ...arg, label: shown };
     if (!(await page.evaluate(comboShows, choice))) {
       throw new DriverError(`${field.name} doesn't show the picked option`);
     }
-    picked.push({ field, label, ...(country ? { country } : {}) });
+    picked.push({ field, label: shown, ...(country ? { country } : {}) });
   }
 
   async function checkGroup(fill: Fill, index: number, field: FormField, after: boolean) {
@@ -512,7 +566,12 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       return snapshot(true);
     },
 
-    async fillAndSubmit(fills: readonly Fill[], uploads: readonly Upload[], beforeClick) {
+    async fillAndSubmit(
+      fills: readonly Fill[],
+      uploads: readonly Upload[],
+      beforeClick,
+      emailCode,
+    ) {
       checkForm();
       if (form === null) throw new DriverError("no form is open");
       const { index, count, fields, getMethod } = form;
@@ -524,7 +583,8 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       // interacting. Plain server-rendered inputs can lose values on hydration.
       if (embed && uploads.length > 0 && !(await embed.uploads.ready()))
         throw new DriverError("the attachment controls did not load");
-      const country = embed && fills.find((fill) => fill.field === "country");
+      // The phone's country goes first: picking it later resets what the phone box shows.
+      const country = greenhouseForm() && fills.find((fill) => fill.field === "country");
       const ordered = country ? [country, ...fills.filter((f) => f !== country)] : fills;
       for (const fill of ordered) {
         const field = fields.get(fill.field);
@@ -630,6 +690,49 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
         })
         .catch(() => {});
       await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
+      // Greenhouse may answer the press by emailing a security code instead of sending the form
+      // (`greenhouse-code.ts`): on its own board page, still the page that was pressed, showing
+      // exactly that step with every box empty. The code is typed and the same one submit
+      // pressed once more; anything else leaves the page as it is, for Paul.
+      if (emailCode && !embed && page.url() === formUrl && greenhouseForm()) {
+        checkForm();
+        const boxes = await page.evaluate(codeStepFilled, null);
+        // What the page showed after the press, for the terminal: a count and flags, no value.
+        const seen = { msg: "Greenhouse code step", boxes, typed: false, pressed: false };
+        if (boxes === 0) {
+          const held = await emailCode();
+          const code = held?.reveal() ?? "";
+          if (isBoxCode(code)) {
+            for (let i = 0; i < CODE_BOXES; i++) {
+              checkForm();
+              if (page.url() !== formUrl) throw new DriverError("the page moved during the code");
+              await page.locator(`${CODE_FIELDSET} ${codeBox(i)}`).fill(code[i] as string);
+            }
+            checkForm();
+            seen.typed = (await page.evaluate(codeStepFilled, null)) === CODE_BOXES;
+            if (!seen.typed) {
+              console.log(JSON.stringify(seen));
+              throw new DriverError("the code boxes didn't take the code");
+            }
+            const again = page.locator(FORMS).nth(index).locator(SUBMIT_SELECTOR);
+            checkForm();
+            if ((await again.count()) !== 1)
+              throw new DriverError("the form has no single submit after the code");
+            checkForm();
+            if (page.url() !== formUrl) throw new DriverError("the page moved before the code");
+            await again.click();
+            seen.pressed = true;
+            await page
+              .waitForURL((url) => url.href !== formUrl, {
+                timeout: Math.min(timeout, AFTER_SUBMIT_NAVIGATION_MS),
+                waitUntil: "load",
+              })
+              .catch(() => {});
+            await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
+          }
+        }
+        console.log(JSON.stringify(seen));
+      }
       // A client-drawn receipt can still be painting once the network is quiet (NS-600): watch a
       // page that moved, bounded, until it looks drawn. A page still on the form's address can't be
       // a receipt, so it isn't watched.

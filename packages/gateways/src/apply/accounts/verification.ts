@@ -11,15 +11,22 @@
 // has no account step.
 export const ACCOUNT_PURPOSES = ["sign_up", "sign_in", "password_reset"] as const;
 export type AccountPurpose = (typeof ACCOUNT_PURPOSES)[number];
+// The one use outside an account step (Paul's decision, 2026-12-20): the security code
+// Greenhouse's form emails after the approved press (`formEmailCode`, `submit.ts`). Only that
+// caller may open a `submit` window.
+export type FormPurpose = "submit";
 
 export type VerificationRequest = {
   // Plain labels for the feed ("Acme", "Workday"), as the catcher's window takes them.
   tenant: string;
   ats: string;
-  purpose: AccountPurpose;
+  purpose: AccountPurpose | FormPurpose;
   // Domains the email may come from, and hosts a magic link may point to (empty: never open one).
   senderDomains: readonly string[];
   linkHosts: readonly string[];
+  // How long the window stays open, when shorter than the catcher's default: a step with its own
+  // time limit asks for less, so the wait ends with it and no window is left open behind it.
+  ttlMs?: number;
 };
 
 // A code or link, held only in memory. It prints as "[redacted]" (the catcher's own

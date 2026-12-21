@@ -109,6 +109,7 @@ describe("readCoverLetterTarget", () => {
     expect(await readCoverLetterTarget(db, candidateId, applicationId)).toEqual({
       title: "Backend Engineer",
       requirements: [],
+      description: null,
     });
     const other = await seedApplication(db, "queued");
     expect(await readCoverLetterTarget(db, candidateId, other.applicationId)).toBeNull();

@@ -141,8 +141,8 @@ describe("the sites the built-in rule may send on (ADR-0093)", () => {
     ).toBe(true);
   });
 
-  it("starts Ashby at 2 a day for its canary, and Greenhouse and Lever at 5 (Paul, 2026-12-19)", () => {
-    expect(PROFILE_SITE_DAILY_LIMIT).toEqual({ greenhouse: 5, lever: 5, ashby: 2 });
+  it("allows 5 a day on each site: Ashby raised from its canary's 2 (Paul, 2026-12-20)", () => {
+    expect(PROFILE_SITE_DAILY_LIMIT).toEqual({ greenhouse: 5, lever: 5, ashby: 5 });
   });
 
   it("names each site's opt-in switch under the rule's own switch", () => {

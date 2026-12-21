@@ -2,10 +2,14 @@
 // settings itself before a package goes out with no tap. packages/profile re-exports it.
 
 import {
+  agreedAuthorization,
+  agreedSponsorship,
   countryKey,
   countryQuestion,
   countrySetting,
   generalSponsorship,
+  ownPlaceAuthorization,
+  ownPlaceSponsorship,
 } from "./country-eligibility.js";
 import { profileLabel } from "./profile-label.js";
 import {
@@ -227,9 +231,15 @@ function matchesPortfolioPrompt(question: string, value: string): boolean {
 // Answers a form question from Paul's settings, or says why it can't.
 export function answerFactual(question: string, settings: readonly Setting[]): FactualAnswer {
   const scope = countryQuestion(question);
+  const ownPlace = ownPlaceSponsorship(question);
+  const ownPlaceWork = ownPlaceAuthorization(question);
   const requested = scope
     ? CANONICAL_QUESTIONS.find((q) => q.factualField === scope.field)
-    : profilePrompt(question);
+    : ownPlace
+      ? CANONICAL_QUESTIONS.find((q) => q.factualField === "needs_sponsorship")
+      : ownPlaceWork
+        ? CANONICAL_QUESTIONS.find((q) => q.factualField === "work_authorization")
+        : profilePrompt(question);
   const { kind, factualField, match } = classifyQuestion(requested?.text ?? question);
   if (kind !== "factual" || factualField === null || match.status !== "matched")
     return { status: "unanswered", reason: "not_factual", canonical: null };
@@ -238,6 +248,10 @@ export function answerFactual(question: string, settings: readonly Setting[]): F
     KNOWN_WORDING_FIELDS.has(factualField) &&
     (!isKnownWording(question, match.canonical, "") || !fitsEligibility(factualField, question))
   )
+    return { status: "unanswered", reason: "not_factual", canonical: null };
+  // Only the phone's own country box, word for word: "Country" or "Country of residence" asks
+  // where Paul lives or may work, which this answer never says.
+  if (factualField === "phone_country" && !isExactWording(question, match.canonical, ""))
     return { status: "unanswered", reason: "not_factual", canonical: null };
   const canonical = canonicalOf(match.canonical);
   const forField = settings.filter((s) => s.field === factualField);
@@ -263,6 +277,15 @@ export function answerFactual(question: string, settings: readonly Setting[]): F
   let setting: Setting | undefined;
   if (factualField === "work_authorization" || scoped) {
     setting = scope && scope.field === factualField ? countrySetting(scope, settings) : undefined;
+    // No country named: only an answer every stored country and period agrees on.
+    if (
+      !scope &&
+      factualField === "needs_sponsorship" &&
+      (generalSponsorship(question) || ownPlace)
+    )
+      setting = agreedSponsorship(settings);
+    if (!scope && factualField === "work_authorization" && ownPlaceWork)
+      setting = agreedAuthorization(settings);
     if (!setting) return { status: "unanswered", reason: "no_qualifier", canonical };
     // The employer's examples count a status a saved "no" may not have meant (NS-517): a person
     // answers it. A "yes" stays true however wide the question is.
@@ -323,7 +346,12 @@ export function knownWording(
   company: string,
   qualifier = "",
 ): boolean {
+  // With a qualifier too: answerFactual gives a general question a per-country setting only when
+  // every stored one agrees (agreedSponsorship).
   if (canonicalId === "sponsorship" && qualifier === "") return generalSponsorship(label);
+  if (canonicalId === "sponsorship" && (generalSponsorship(label) || ownPlaceSponsorship(label)))
+    return true;
+  if (canonicalId === "work-authorization" && ownPlaceAuthorization(label)) return true;
   if (canonicalId === "work-authorization" || canonicalId === "sponsorship") {
     const scope = countryQuestion(label);
     return (

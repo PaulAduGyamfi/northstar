@@ -111,6 +111,7 @@ export function createVerificationPort(deps: VerificationPortDeps): BoundVerific
       purpose: request.purpose,
       senderDomains: request.senderDomains,
       linkHosts: request.linkHosts,
+      ...(request.ttlMs === undefined ? {} : { ttlMs: request.ttlMs }),
     });
     hold(keyOf(candidateId, window.id), { token: got.token, expiresAt: window.expiresAt });
     return { ok: true, windowId: window.id };
@@ -169,10 +170,23 @@ export function createVerificationPort(deps: VerificationPortDeps): BoundVerific
         guard: pausableReads(deps.guard(candidateId)),
       });
       const pick = deps.pick?.(candidateId);
+      // How each offered email was judged, by the catcher's own fixed status words: counts only.
+      const judged: Record<string, number> = {};
+      const count = <T extends { status: string }>(result: T): T => {
+        judged[result.status] = (judged[result.status] ?? 0) + 1;
+        return result;
+      };
+      const counting = {
+        offer: async (m: Parameters<StoredCatcher["offer"]>[0]) => count(await catcher.offer(m)),
+        offerAssisted: async (
+          m: Parameters<StoredCatcher["offerAssisted"]>[0],
+          p: Parameters<StoredCatcher["offerAssisted"]>[1],
+        ) => count(await catcher.offerAssisted(m, p)),
+      };
       const polled = await pollWindow(
         {
           gmail,
-          catcher,
+          catcher: counting,
           now: deps.now,
           sleep: deps.sleep,
           ...(pick ? { pick } : {}),
@@ -180,6 +194,19 @@ export function createVerificationPort(deps: VerificationPortDeps): BoundVerific
         window,
         deps.intervalMs === undefined ? {} : { intervalMs: deps.intervalMs },
       );
+      if (polled.status === "timed_out") {
+        // A wait that found nothing says what it saw (the worker's terminal shows it): counts,
+        // status words and an error's class. Never a sender, subject, id, code or link.
+        console.log(
+          JSON.stringify({
+            msg: "Verification mail watch",
+            offered: polled.offered,
+            readsOk: polled.readsOk,
+            lastError: polled.lastError,
+            judged,
+          }),
+        );
+      }
       if (polled.status === "verified") {
         tokens.delete(key);
         return { status: "verified", windowId, kind: polled.kind, secret: polled.secret };
