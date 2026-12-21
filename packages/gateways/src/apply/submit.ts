@@ -500,9 +500,19 @@ export function formEmailCode(
       const late = new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), CODE_WAIT_MS);
       });
-      const waited = await Promise.race([verification.wait(candidateId, windowId), late]).finally(
-        () => clearTimeout(timer),
-      );
+      // No code will be typed after a wait that ends any other way, and Submit is never pressed a
+      // third time, so nobody waits on this window again: end it, or the catcher's one restart
+      // would overlap the next send's window. Best effort: a failed close changes nothing here.
+      const end = async () => {
+        if (windowId !== null) await verification.close?.(candidateId, windowId).catch(() => {});
+      };
+      const waited = await Promise.race([verification.wait(candidateId, windowId), late])
+        .catch(async (error: unknown) => {
+          // A wait that threw (Gmail or the database) leaves no window behind either.
+          await end();
+          throw error;
+        })
+        .finally(() => clearTimeout(timer));
       // How the wait ended, in the port's own fixed words: never the code or its email.
       codeLine({
         window: "opened",
@@ -512,10 +522,7 @@ export function formEmailCode(
       });
       // Only one clean code is typed. A link, a second email or a read that failed is Paul's.
       if (waited?.status === "verified" && waited.kind === "code") return waited.secret;
-      // No code will be typed and Submit is never pressed a third time, so nobody waits on this
-      // window again: end it, or the catcher's one restart would overlap the next send's window.
-      // Best effort: a failed close changes nothing about this stop.
-      await verification.close?.(candidateId, windowId).catch(() => undefined);
+      await end();
       return null;
     },
   };

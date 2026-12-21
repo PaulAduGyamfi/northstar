@@ -18,6 +18,7 @@ import {
   CODE_FIELDSET,
   codeBox,
   codeStepFilled,
+  codeStepShown,
   isBoxCode,
 } from "./greenhouse-code.js";
 import { greenhouseEmbed } from "./greenhouse-embed.js";
@@ -219,12 +220,13 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   // already under way runs on, so the gateway takes no picture after a timeout.
   let stopped = false;
   // The form's address once an emailed code was typed into it (NS-601), else null. While the page
-  // is still there, or its address can't be read, it may show the code and is never photographed.
+  // is still there, still shows any part of the code step under another address (a script's route
+  // change, a hash), or can't be read, it may show the code and is never photographed.
   let codeTypedAt: string | null = null;
-  const codeOnPage = (): boolean => {
+  const codeOnPage = async (): Promise<boolean> => {
     if (codeTypedAt === null) return false;
     try {
-      return page.url() === codeTypedAt;
+      return page.url() === codeTypedAt || (await page.evaluate(codeStepShown, null)) !== false;
     } catch {
       return true;
     }
@@ -390,13 +392,13 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     }
     guard();
     // A page that may show an emailed code keeps no markup either: a box's value can be in it.
-    const html = codeOnPage() ? "" : await page.content();
+    const html = (await codeOnPage()) ? "" : await page.content();
     guard();
     const visibleText = shownWords(await page.evaluate(readShownWords, null));
     guard();
     // No picture of a page that may show an emailed code in its boxes (NS-121): an empty one,
     // which the gateway keeps as none.
-    const screenshot = codeOnPage()
+    const screenshot = (await codeOnPage())
       ? new Uint8Array(0)
       : await page.screenshot({ fullPage: true, type: "png" });
     if (
@@ -778,7 +780,8 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       // Stop first: no step may act on the page once the picture is asked for.
       stopped = true;
       // Never a picture of the emailed code in its boxes (NS-121).
-      if (codeOnPage()) return null;
+      // Asked only once a code was typed, so an ordinary picture starts in this same tick.
+      if (codeTypedAt !== null && (await codeOnPage())) return null;
       try {
         return new Uint8Array(await page.screenshot({ fullPage: false, type: "png" }));
       } catch {

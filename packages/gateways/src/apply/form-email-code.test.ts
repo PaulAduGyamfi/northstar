@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { VerificationPort, WaitResult } from "./accounts/verification.js";
 import { adapterFor } from "./adapters/index.js";
-import { codeStepFilled, isBoxCode } from "./browser/greenhouse-code.js";
+import { codeStepFilled, codeStepShown, isBoxCode } from "./browser/greenhouse-code.js";
 import type { FormDriver, PageState } from "./driver.js";
 import { CODE_WAIT_MS, drive, formEmailCode, GREENHOUSE_CODE_SENDERS } from "./submit.js";
 import { APPLY_URLS, CONFIRMATIONS, FORMS, makePackage, RESUME } from "./test/fixtures.js";
@@ -112,6 +112,23 @@ describe("the mail window for a form's emailed code", () => {
     const code = formEmailCode(port, CANDIDATE, greenhouse, APPLY_URLS.greenhouse);
     await code?.open();
     expect(await code?.wait()).toBeNull();
+  });
+
+  it("ends its window when the wait itself fails, and still reports that failure", async () => {
+    const closed: string[] = [];
+    const port: VerificationPort = {
+      open: async () => ({ ok: true, windowId: "w1" }),
+      wait: async () => {
+        throw new Error("mail down");
+      },
+      close: async (_candidateId, windowId) => {
+        closed.push(windowId);
+      },
+    };
+    const code = formEmailCode(port, CANDIDATE, greenhouse, APPLY_URLS.greenhouse);
+    await code?.open();
+    await expect(code?.wait()).rejects.toThrow(new Error("mail down"));
+    expect(closed).toEqual(["w1"]);
   });
 
   it("stops waiting after three minutes, so a late code is never typed", async () => {
@@ -262,6 +279,12 @@ describe("reading Greenhouse's code step in the page", () => {
 
   it("is no code step when the page has none, two, or one in another shape", () => {
     expect(codeStepFilled(null, doc(el("body", {}, [])))).toBe(-1);
+    // The looser read, asked before a picture is kept: any part of the step counts as shown.
+    expect([
+      codeStepShown(null, doc(el("body", {}, []))),
+      codeStepShown(null, page(boxes(EMPTY))),
+      codeStepShown(null, doc(el("body", {}, [el("input", { id: "security-input-5" })]))),
+    ]).toEqual([false, true, true]);
     expect(
       codeStepFilled(
         null,

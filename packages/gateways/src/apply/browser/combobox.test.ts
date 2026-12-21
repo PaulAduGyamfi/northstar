@@ -385,7 +385,7 @@ describe("the driver on Greenhouse's current board", () => {
 
   // Greenhouse's emailed code step (NS-601) on the stand-in page: eight one-character boxes in
   // `fieldset#email-verification`, on a page that stays at the form's address after a press.
-  const codeBoard = (takesCode: boolean) => {
+  const codeBoard = (takesCode: boolean, movesOnSecondPress = false) => {
     const boxes = Array.from({ length: 8 }, (_, i) =>
       el("input", { id: `security-input-${i}`, type: "text", maxlength: "1" }),
     ) as (FakeElement & { value?: string })[];
@@ -394,7 +394,17 @@ describe("the driver on Greenhouse's current board", () => {
     const page = doc([[el("input", { id: "first_name", type: "text", required: "" }), SUBMIT()]], {
       others: [set, ...boxes],
     });
-    const fake = fakePage({ pages: { [URL_GH]: () => page } });
+    let presses = 0;
+    const fake = fakePage({
+      pages: { [URL_GH]: () => page },
+      // A page whose script changes its own address on the second press, boxes still shown.
+      ...(movesOnSecondPress
+        ? {
+            onClick: () => ++presses < 2,
+            afterSubmit: { url: `${URL_GH}?step=code`, page: () => page },
+          }
+        : {}),
+    });
     // The stand-in keeps no typed value by itself: a box holds its character once it was filled.
     fake.before.set("evaluate", () => {
       if (!takesCode) return;
@@ -426,6 +436,23 @@ describe("the driver on Greenhouse's current board", () => {
       await driver.screenshot?.(),
       pictures(fake) - before,
     ]).toEqual([["", 0], 2, null, 0]);
+  });
+
+  it("keeps no picture of a page that changed its address but still shows the code boxes", async () => {
+    const { fake, driver } = codeBoard(true, true);
+    await driver.open(URL_GH);
+    const before = pictures(fake);
+    const after = await driver.fillAndSubmit(
+      [{ field: "first_name", value: "Ada" }],
+      [],
+      undefined,
+      SYNTHETIC_CODE,
+    );
+    expect([
+      after.kind === "page" ? [after.url, after.html, after.screenshotPng.length] : null,
+      await driver.screenshot?.(),
+      pictures(fake) - before,
+    ]).toEqual([[`${URL_GH}?step=code`, "", 0], null, 0]);
   });
 
   it("keeps no picture when the boxes don't take the code, and presses only once", async () => {

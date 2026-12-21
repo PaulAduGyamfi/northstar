@@ -61,3 +61,14 @@ export function codeStepFilled(_arg: null, d?: CodeDoc): number {
   }
   return filled;
 }
+
+// Runs in the page: whether anything of the code step is there at all (the fieldset, or any box by
+// its id), in whatever shape. Asked before a picture is kept once a code was typed: looser than
+// `codeStepFilled` on purpose, since a page that changed shape may still show the code.
+export function codeStepShown(_arg: null, d?: CodeDoc): boolean {
+  const doc = d ?? (globalThis as unknown as { document: CodeDoc }).document;
+  return Array.from(doc.getElementsByTagName("*")).some((e) => {
+    const id = e.getAttribute("id") ?? "";
+    return id === "email-verification" || id.startsWith("security-input-");
+  });
+}
