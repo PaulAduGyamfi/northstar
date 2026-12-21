@@ -19,7 +19,8 @@ import type { CallGuard } from "@northstar/llm";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { pausableReads } from "./wiring.js";
 
-// The account steps' wait for a verification email (NS-322, ADR-0039 item 4), bound to the
+// The wait for a verification email: the account steps' (NS-322, ADR-0039 item 4) and, since
+// NS-601, the Greenhouse form's emailed security code after the approved press. Bound to the
 // stored catcher and a Gmail reader made from Paul's stored read-only grant: ADR-0040 item 6's
 // proposed third use. Read-only, for that window only, behind the `google_reads` switch and the
 // `google` breaker (`googleReadAccess`). The Gmail reader is built here, never handed in, so every
@@ -46,6 +47,9 @@ export type VerificationPortDeps = {
   random: () => number;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
+  // Ends a window nobody waits on any more (NS-601): closed in the store as "no email", unless
+  // it is already closed. Unbound, `close` only drops the held token.
+  closeWindow?: (candidateId: CandidateId, windowId: string) => Promise<void>;
   // The model's pick for an ambiguous mail (NS-149), per candidate (NS-194: each candidate's own
   // gateway, switch, breaker and spend). Without it, ambiguity is a handoff.
   pick?: (candidateId: CandidateId) => CandidatePick;
@@ -246,9 +250,18 @@ export function createVerificationPort(deps: VerificationPortDeps): BoundVerific
     }
   }
 
+  // A caller that gave up on its window (the Greenhouse code wait, NS-601): drop its token and
+  // end it in the store, so a restarted window can't overlap the next one.
+  async function close(candidate: string, windowId: string): Promise<void> {
+    const candidateId = CandidateId.parse(candidate);
+    tokens.delete(keyOf(candidateId, windowId));
+    await deps.closeWindow?.(candidateId, windowId);
+  }
+
   return {
     open,
     wait,
+    close,
     heldTokens: () => {
       prune();
       return tokens.size;

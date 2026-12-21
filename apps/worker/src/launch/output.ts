@@ -70,7 +70,12 @@ function codeAnswer(line: Record<string, unknown>): string | null {
   }
   if (line.msg === "Form stop") {
     const cause = typeof line.cause === "string" ? line.cause : "";
-    return `The form stopped before sending: ${/^[A-Za-z0-9 _.,:'?-]{1,120}$/.test(cause) ? cause : "unread"}`;
+    // Only a stop known to be before the press says so: after it, the form may have gone out.
+    const when =
+      line.pressed === false
+        ? "The form stopped before Submit was pressed"
+        : "The form step stopped after Submit may have been pressed";
+    return `${when}: ${/^[A-Za-z0-9 _.,:'?-]{1,120}$/.test(cause) ? cause : "unread"}`;
   }
   if (line.msg !== "Greenhouse code step") return null;
   if (line.pressed === true) return "Greenhouse code: typed, and Submit pressed once more";

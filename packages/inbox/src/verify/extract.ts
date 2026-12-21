@@ -124,6 +124,19 @@ function toLines(text: string): string[] {
     .filter((line) => line !== "");
 }
 
+// A line without the heading or bold marks around it. Two index walks, not a regex: a long run
+// of marks before another character would make /[*_]+$/ quadratic on untrusted text.
+const LEADING_MARKS = "#*_`> \t";
+const TRAILING_MARKS = "*_` \t";
+function unmarked(line: string | undefined): string | undefined {
+  if (line === undefined) return undefined;
+  let from = 0;
+  let to = line.length;
+  while (from < to && LEADING_MARKS.includes(line.charAt(from))) from++;
+  while (to > from && TRAILING_MARKS.includes(line.charAt(to - 1))) to--;
+  return line.slice(from, to);
+}
+
 function codesIn(lines: readonly string[]): string[] {
   // nextFilled[i] is the first non-blank line after line i, found in one backward pass.
   const nextFilled: (string | undefined)[] = new Array(lines.length);
@@ -143,7 +156,7 @@ function codesIn(lines: readonly string[]): string[] {
     // code counts, so an address or a footer below "Your code is below" never does.
     // A plain-text part may mark that line as a heading or bold ("# 4071", "**4071**"): those
     // marks alone are dropped, so "© 2026" or any line with another word still never counts.
-    const next = nextFilled[i]?.replace(/^[#*_`>\s]+|[*_`\s]+$/g, "");
+    const next = unmarked(nextFilled[i]);
     if (next !== undefined && isCode(next)) out.push(next);
   });
   return out;

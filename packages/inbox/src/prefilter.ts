@@ -59,7 +59,8 @@ export function underDomain(domain: string, root: string): boolean {
 // unquoted has no space or ";", so it stays inside its own property token and can never become a
 // result or a header.* property of its own.
 const QUOTABLE: readonly (readonly [string, RegExp])[] = [
-  ["smtp.mailfrom=", /^[a-z0-9.+=_@-]*$/],
+  // One address: a local part, one "@", a dotted host. Never empty.
+  ["smtp.mailfrom=", /^[a-z0-9.+=_-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/],
   ["header.b=", /^[a-z0-9+/]{1,8}$/],
 ];
 function withoutPlainQuotes(value: string): string | null {
@@ -73,15 +74,18 @@ function withoutPlainQuotes(value: string): string | null {
     const names = (prop: string) =>
       before.endsWith(prop) && /\s/.test(before.charAt(before.length - prop.length - 1));
     if (!QUOTABLE.some(([prop, plain]) => names(prop) && plain.test(inside))) return null;
+    // The closing quote ends the value: more text glued to it could open a quote of its own.
+    if (!/^(?:$|[\s;])/.test(parts[i + 1] as string)) return null;
   }
   return parts.join("");
 }
 
 // Removes RFC 8601 comments ("(...)", nestable) from an Authentication-Results value. Returns
-// null when the value can't be read unambiguously: unbalanced parentheses, or any double quote or
-// backslash. Those only appear when a sender chose a quoted envelope address, whose text Gmail
-// copies into the header, and a quoted local part may hold ";" and spaces that would read as a
-// result of its own. Failing closed costs at most one email treated as unverified.
+// null when the value can't be read unambiguously: unbalanced parentheses, any backslash, or a
+// double quote other than the two plain values Gmail quotes itself (withoutPlainQuotes, above).
+// Any other quote appears when a sender chose a quoted envelope address, whose text Gmail copies
+// into the header, and a quoted local part may hold ";" and spaces that would read as a result
+// of its own. Failing closed costs at most one email treated as unverified.
 function withoutComments(quoted: string): string | null {
   const value = withoutPlainQuotes(quoted);
   if (value === null) return null;

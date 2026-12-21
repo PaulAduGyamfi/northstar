@@ -677,9 +677,15 @@ than `CODE_WAIT_MS`. The driver types a code only on the form's own page, still 
 pressed, showing exactly `greenhouse-code.ts`'s step with every box empty, and only one clean
 8-character code; then it presses the same one Submit once more. Never press a third time, never
 type a code anywhere else, never read mail for it any other way, and never put the code in a log,
-span, event or error. The terminal's lines for it ("Greenhouse code wait", "Greenhouse code step",
-"Form stop", the worker's "Verification mail watch") carry fixed words and counts only. Change
-the step's shape only from a new reading of the page. A Greenhouse form's `country` and
+span, event or error. Before that second press the driver makes the first press's own checks
+again (a check or a form problem that appeared during the wait presses nothing), and from the
+moment a code is held no picture or markup of that page is kept. A wait that ends without a code
+closes its window (`VerificationPort.close`). The terminal's lines for it ("Greenhouse code
+wait", "Greenhouse code step", the worker's "Verification mail watch") carry fixed words and
+counts only; "Form stop" carries the driver's own error message cut to 120 characters, which may
+name a form field but never a value. Change the step's shape only from a new reading of the page.
+A question about the job's own country ("where this position is located") is never answered from
+Paul's stored countries (`country-eligibility.ts`): it waits for him. A Greenhouse form's `country` and
 `candidate-location` boxes are filled on every board (`greenhouseForm`), the city typed by its
 name alone and picked by the whole approved place or one of its spellings; a box whose list never
 opened is typed into again at most `COMBO_RETYPES` times.

@@ -50,19 +50,21 @@ export function generalSponsorship(label: string): boolean {
   );
 }
 
-// A sponsorship question about where the person lives or the job is, naming no country ("in the
-// country that you are residing in", "in the country where this position is located"). Never the older general setting's: only an
-// answer every stored country agrees on (agreedSponsorship) covers "wherever that is".
+// A sponsorship question about where the person lives, naming no country ("in the country that
+// you are residing in"). Never the older general setting's: only an answer every stored country
+// agrees on (agreedSponsorship) covers it. A question about the job's own country ("where this
+// position is located") is never answered this way: the job may be in a country no stored answer
+// covers, and a yes or no there would be a false statement under the person's name.
 export function ownPlaceSponsorship(label: string): boolean {
-  return /^(?:do|will) you (?:now,? or (?:will you )?in the future,? )?(?:need|require) (?:visa |employment |employer )?sponsorship(?: by an employer)?(?: for employment visa status)? (?:to work|for your right to work) in (?:the country (?:where|in which) (?:this|the) (?:position|role|job) is (?:located|based)|the country (?:where|in which) you are applying|the country (?:that |where )?you (?:are )?(?:currently )?(?:residing|living|reside|live)(?: in)?|your current (?:location|country)|your country of residence)[?.]?\s*\*?$/i.test(
+  return /^(?:do|will) you (?:now,? or (?:will you )?in the future,? )?(?:need|require) (?:visa |employment |employer )?sponsorship(?: by an employer)?(?: for employment visa status)? (?:to work|for your right to work) in (?:the country (?:that |where )?you (?:are )?(?:currently )?(?:residing|living|reside|live)(?: in)?|your current (?:location|country)|your country of residence)[?.]?\s*\*?$/i.test(
     label.trim().replace(/\s+/g, " "),
   );
 }
 
-// A work-authorization question about the job's or the person's own country, naming none ("in the
-// country where this position is located"). Answered only from agreedAuthorization.
+// A work-authorization question about the person's own country, naming none ("in the country you
+// reside in"). Answered only from agreedAuthorization; never one about the job's own country.
 export function ownPlaceAuthorization(label: string): boolean {
-  return /^(?:are you (?:currently )?(?:legally )?(?:authori[sz]ed|eligible) to work(?: legally)?|do you have the (?:legal )?right to work) in (?:the country (?:where|in which) (?:this|the) (?:position|role|job) is (?:located|based)|the country (?:where|in which) you are applying|the country (?:that |where )?you (?:are )?(?:currently )?(?:residing|living|reside|live)(?: in)?|your current (?:location|country)|your country of residence)[?.]?\s*\*?$/i.test(
+  return /^(?:are you (?:currently )?(?:legally )?(?:authori[sz]ed|eligible) to work(?: legally)?|do you have the (?:legal )?right to work) in (?:the country (?:that |where )?you (?:are )?(?:currently )?(?:residing|living|reside|live)(?: in)?|your current (?:location|country)|your country of residence)[?.]?\s*\*?$/i.test(
     label.trim().replace(/\s+/g, " "),
   );
 }

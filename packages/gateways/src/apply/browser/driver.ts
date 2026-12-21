@@ -218,6 +218,17 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   // Set by `screenshot` (NS-358): from then on no new action starts, as after close. An action
   // already under way runs on, so the gateway takes no picture after a timeout.
   let stopped = false;
+  // The form's address once an emailed code was typed into it (NS-601), else null. While the page
+  // is still there, or its address can't be read, it may show the code and is never photographed.
+  let codeTypedAt: string | null = null;
+  const codeOnPage = (): boolean => {
+    if (codeTypedAt === null) return false;
+    try {
+      return page.url() === codeTypedAt;
+    } catch {
+      return true;
+    }
+  };
   let routed = false;
   // The form `open` found: its index among the page's forms and its fields by name.
   // `count` is how many forms the page had then, checked again before anything is typed.
@@ -378,11 +389,16 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       }
     }
     guard();
-    const html = await page.content();
+    // A page that may show an emailed code keeps no markup either: a box's value can be in it.
+    const html = codeOnPage() ? "" : await page.content();
     guard();
     const visibleText = shownWords(await page.evaluate(readShownWords, null));
     guard();
-    const screenshot = await page.screenshot({ fullPage: true, type: "png" });
+    // No picture of a page that may show an emailed code in its boxes (NS-121): an empty one,
+    // which the gateway keeps as none.
+    const screenshot = codeOnPage()
+      ? new Uint8Array(0)
+      : await page.screenshot({ fullPage: true, type: "png" });
     if (
       embed &&
       !formAllowed &&
@@ -620,45 +636,52 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       if (!onHosts(hosts, page.url())) throw new DriverError("the page left the adapter's hosts");
       if (page.url() !== formUrl)
         throw new DriverError("the application page changed before submit");
-      const again = checkCollected(await page.evaluate(collectPage, null));
-      // A challenge is reported as one, like `open` does: the gateway hands it to Paul with its
-      // deep link, and it is clear nothing was pressed (a DriverError would read "may have gone").
-      const challenge = challengeOf(again.signals);
-      if (challenge !== null) {
-        form = null;
-        return { kind: "challenge", challenge };
-      }
-      if (again.forms.length !== count) {
-        throw new DriverError(`the page now has ${again.forms.length} forms, not ${count}`);
-      }
-      const nowFacts = again.facts[index];
-      const nowProblem = nowFacts === undefined ? "no_submit" : formProblem(nowFacts);
-      if (nowProblem !== null) {
-        trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, nowProblem);
-        throw new DriverError(`the form changed before submit: ${nowProblem}`);
-      }
-      if (embed && !(await page.evaluate(embeddedFormIsLocal, index)))
-        throw new DriverError("the embedded form has a different target");
-      for (const fill of fills) {
-        const field = fields.get(fill.field);
-        if (field?.type !== "checkbox" || typeof fill.value === "string") continue;
-        await checkGroup(fill, index, field, true);
-      }
-      // A script may have reset a combobox since it was picked (NS-316): each must still show it.
-      const phone = fills.find((f) => f.field === "phone")?.value;
-      for (const { field, label, country } of picked) {
-        checkForm();
-        const arg = {
-          formIndex: index,
-          control: field.name,
-          by: field.by ?? "name",
-          label,
-          ...(country ? { country, ...(typeof phone === "string" ? { phone } : {}) } : {}),
-        } as const;
-        if (!(await page.evaluate(comboShows, arg))) {
-          throw new DriverError(`${field.name} no longer shows the picked option`);
+      // Everything read again before a press (NS-256), as a step of its own: the second press
+      // after an emailed code (NS-601) makes the same checks as the first.
+      const readBeforePress = async () => {
+        const again = checkCollected(await page.evaluate(collectPage, null));
+        // A challenge is reported as one, like `open` does: the gateway hands it to Paul with its
+        // deep link, and it is clear nothing was pressed (a DriverError would read "may have gone").
+        const challenge = challengeOf(again.signals);
+        if (challenge !== null) {
+          form = null;
+          return { kind: "challenge", challenge } as const;
         }
-      }
+        if (again.forms.length !== count) {
+          throw new DriverError(`the page now has ${again.forms.length} forms, not ${count}`);
+        }
+        const nowFacts = again.facts[index];
+        const nowProblem = nowFacts === undefined ? "no_submit" : formProblem(nowFacts);
+        if (nowProblem !== null) {
+          trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, nowProblem);
+          throw new DriverError(`the form changed before submit: ${nowProblem}`);
+        }
+        if (embed && !(await page.evaluate(embeddedFormIsLocal, index)))
+          throw new DriverError("the embedded form has a different target");
+        for (const fill of fills) {
+          const field = fields.get(fill.field);
+          if (field?.type !== "checkbox" || typeof fill.value === "string") continue;
+          await checkGroup(fill, index, field, true);
+        }
+        // A script may have reset a combobox since it was picked (NS-316): each must still show it.
+        const phone = fills.find((f) => f.field === "phone")?.value;
+        for (const { field, label, country } of picked) {
+          checkForm();
+          const arg = {
+            formIndex: index,
+            control: field.name,
+            by: field.by ?? "name",
+            label,
+            ...(country ? { country, ...(typeof phone === "string" ? { phone } : {}) } : {}),
+          } as const;
+          if (!(await page.evaluate(comboShows, arg))) {
+            throw new DriverError(`${field.name} no longer shows the picked option`);
+          }
+        }
+        return null;
+      };
+      const stop = await readBeforePress();
+      if (stop !== null) return stop;
       const submit = page.locator(FORMS).nth(index).locator(SUBMIT_SELECTOR);
       checkForm();
       const buttons = await submit.count();
@@ -703,6 +726,9 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
           const held = await emailCode();
           const code = held?.reveal() ?? "";
           if (isBoxCode(code)) {
+            // From here the page may show the code: no picture of it while it is still this
+            // address, whatever happens next (a refused code, a step that throws).
+            codeTypedAt = formUrl;
             for (let i = 0; i < CODE_BOXES; i++) {
               checkForm();
               if (page.url() !== formUrl) throw new DriverError("the page moved during the code");
@@ -713,6 +739,13 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
             if (!seen.typed) {
               console.log(JSON.stringify(seen));
               throw new DriverError("the code boxes didn't take the code");
+            }
+            // Minutes may have passed on a live page: a check shown since, another form, a form
+            // with a problem or a combobox the page reset presses nothing more.
+            const stopNow = await readBeforePress();
+            if (stopNow !== null) {
+              console.log(JSON.stringify(seen));
+              return stopNow;
             }
             const again = page.locator(FORMS).nth(index).locator(SUBMIT_SELECTOR);
             checkForm();
@@ -744,6 +777,8 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       if (closed) return null;
       // Stop first: no step may act on the page once the picture is asked for.
       stopped = true;
+      // Never a picture of the emailed code in its boxes (NS-121).
+      if (codeOnPage()) return null;
       try {
         return new Uint8Array(await page.screenshot({ fullPage: false, type: "png" }));
       } catch {

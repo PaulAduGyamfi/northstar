@@ -22,6 +22,9 @@ function fakePort(waited: (windowId: string) => WaitResult, openOk = true) {
       calls.push(["wait", candidateId, windowId]);
       return waited(windowId);
     },
+    close: async (candidateId, windowId) => {
+      calls.push(["close", candidateId, windowId]);
+    },
   };
   return { port, calls };
 }
@@ -69,6 +72,43 @@ describe("the mail window for a form's emailed code", () => {
     { status: "unavailable", windowId: "w1", reason: "paused" },
   ])("hands over nothing when the wait answers $status", async (answer) => {
     const { port } = fakePort(() => answer);
+    const code = formEmailCode(port, CANDIDATE, greenhouse, APPLY_URLS.greenhouse);
+    await code?.open();
+    expect(await code?.wait()).toBeNull();
+  });
+
+  it("ends its window when no code will be typed, so it can't overlap the next send's", async () => {
+    const { port, calls } = fakePort(() => ({ status: "resend", windowId: "w1" }));
+    const code = formEmailCode(port, CANDIDATE, greenhouse, APPLY_URLS.greenhouse);
+    await code?.open();
+    await code?.wait();
+    expect(calls.slice(1)).toEqual([
+      ["wait", CANDIDATE, "w1"],
+      ["close", CANDIDATE, "w1"],
+    ]);
+  });
+
+  it("leaves the window to the catcher once a code was handed over", async () => {
+    const { port, calls } = fakePort((windowId) => ({
+      status: "verified",
+      windowId,
+      kind: "code",
+      secret: held("AB12CD34"),
+    }));
+    const code = formEmailCode(port, CANDIDATE, greenhouse, APPLY_URLS.greenhouse);
+    await code?.open();
+    await code?.wait();
+    expect(calls.map((c) => (c as unknown[])[0])).toEqual(["open", "wait"]);
+  });
+
+  it("still hands over nothing when ending the window fails", async () => {
+    const port: VerificationPort = {
+      open: async () => ({ ok: true, windowId: "w1" }),
+      wait: async () => ({ status: "closed", windowId: "w1" }),
+      close: async () => {
+        throw new Error("store down");
+      },
+    };
     const code = formEmailCode(port, CANDIDATE, greenhouse, APPLY_URLS.greenhouse);
     await code?.open();
     expect(await code?.wait()).toBeNull();

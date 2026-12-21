@@ -442,7 +442,8 @@ describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
         lastError: null,
         judged: { not_verification: 1, ambiguous_window: 1, "jo@example.com": 4 },
       }),
-      show({ msg: "Form stop", cause: "country showed no options" }),
+      show({ msg: "Form stop", pressed: false, cause: "country showed no options" }),
+      show({ msg: "Form stop", pressed: true, cause: "StepTimeout" }),
       show({ msg: "Form stop", cause: "<b>jo@example.com</b>" }),
     ]).toEqual([
       `[worker] Greenhouse code: your mail couldn't be watched${tail}`,
@@ -453,8 +454,9 @@ describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
       `[worker] Greenhouse asked for an emailed code, and none was typed${tail}`,
       `[worker] Greenhouse kept the form without its code step as recorded${tail}`,
       `[worker] Mail watch: 30 reads worked, 2 emails looked at (not_verification 1, ambiguous_window 1)${tail}`,
-      `[worker] The form stopped before sending: country showed no options${tail}`,
-      `[worker] The form stopped before sending: unread${tail}`,
+      `[worker] The form stopped before Submit was pressed: country showed no options${tail}`,
+      `[worker] The form step stopped after Submit may have been pressed: StepTimeout${tail}`,
+      `[worker] The form step stopped after Submit may have been pressed: unread${tail}`,
     ]);
   });
 

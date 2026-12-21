@@ -135,11 +135,26 @@ describe("authenticatedDomains", () => {
       // a quoted value on a property that names a domain, and one too long for a signature prefix
       'mx.google.com; dkim=pass header.d="myworkday.com" header.b=AbC1',
       'mx.google.com; dkim=pass header.i=@myworkday.com header.b="too-long-value"',
+      // an empty quoted value with text glued after it, which would open a second quote
+      'mx.google.com; spf=pass smtp.mailfrom=""a; dkim=pass header.d=myworkday.com smtp.mailfrom="@evil.example"',
+      // a quoted value that is no address, and one with text glued after its closing quote
+      'mx.google.com; dkim=pass header.d=myworkday.com smtp.mailfrom="x"',
+      'mx.google.com; dkim=pass header.d=myworkday.com smtp.mailfrom="x@evil.example"y',
       // an odd quote, and a backslash
       'mx.google.com; spf=pass smtp.mailfrom="x@evil.example; dkim=pass header.d=myworkday.com',
       'mx.google.com; spf=pass smtp.mailfrom="x\\"@evil.example; dkim=pass header.d=myworkday.com',
     ];
-    expect(forged.map((h) => authenticatedDomains(h))).toEqual([[], [], [], [], [], []]);
+    expect(forged.map((h) => authenticatedDomains(h))).toEqual([
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+    ]);
   });
 
   it("reads nothing from a header with a quoted envelope address, which could hide a fake result", () => {

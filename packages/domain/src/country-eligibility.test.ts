@@ -196,7 +196,6 @@ describe("country-specific work eligibility", () => {
     "Do you need sponsorship?",
     "Will you now, or in the future, require visa sponsorship to work in the country that you are residing in?",
     "Do you require sponsorship by an employer for your right to work in your current location?",
-    "Will you now or in the future require sponsorship for employment visa status to work in the country where this position is located?",
   ])("answers %s when every stored country and period agrees", (q) => {
     const later = { ...future, value: "no" };
     const canada = { ...now, qualifier: "Canada" };
@@ -221,17 +220,29 @@ describe("country-specific work eligibility", () => {
     expect([result(q, [legacy]), result(q, [now, future])]).toEqual([null, null]);
   });
 
-  it("answers work authorization for the job's own country only when every stored country agrees", () => {
-    const q = "Are you legally authorized to work in the country where this position is located?";
+  it("answers work authorization for the country the person lives in only when every stored country agrees", () => {
+    const q = "Are you legally authorized to work in the country you reside in?";
     const us = authorization("United States");
     expect([
       result(q, [us]),
       result(q, [us, authorization("Canada", "no")]),
       result(q, []),
-      result("Is your spouse authorized to work in the country where this position is located?", [
+      result("Is your spouse authorized to work in the country you reside in?", [us]),
+    ]).toEqual([["Yes", us, true], null, null, null]);
+  });
+
+  it("never answers for the job's own country from stored answers: the job may be anywhere", () => {
+    const us = authorization("United States");
+    expect([
+      result("Are you legally authorized to work in the country where this position is located?", [
         us,
       ]),
-    ]).toEqual([["Yes", us, true], null, null, null]);
+      result(
+        "Will you now or in the future require sponsorship for employment visa status to work in the country where this position is located?",
+        [now, { ...future, value: "no" }],
+      ),
+      result("Are you authorized to work in the country in which you are applying?", [us]),
+    ]).toEqual([null, null, null]);
   });
 
   it.each(["Your Location", "Your current location"])(

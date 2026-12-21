@@ -383,6 +383,104 @@ describe("the driver on Greenhouse's current board", () => {
     ]);
   });
 
+  // Greenhouse's emailed code step (NS-601) on the stand-in page: eight one-character boxes in
+  // `fieldset#email-verification`, on a page that stays at the form's address after a press.
+  const codeBoard = (takesCode: boolean) => {
+    const boxes = Array.from({ length: 8 }, (_, i) =>
+      el("input", { id: `security-input-${i}`, type: "text", maxlength: "1" }),
+    ) as (FakeElement & { value?: string })[];
+    const set = el("fieldset", { id: "email-verification" });
+    set.getElementsByTagName = () => boxes;
+    const page = doc([[el("input", { id: "first_name", type: "text", required: "" }), SUBMIT()]], {
+      others: [set, ...boxes],
+    });
+    const fake = fakePage({ pages: { [URL_GH]: () => page } });
+    // The stand-in keeps no typed value by itself: a box holds its character once it was filled.
+    fake.before.set("evaluate", () => {
+      if (!takesCode) return;
+      for (const a of fake.actions) {
+        const i = /security-input-(\d)/.exec(a.selector ?? "")?.[1];
+        const box = i === undefined ? undefined : boxes[Number(i)];
+        if (a.action === "fill" && box) box.value = String(a.value);
+      }
+    });
+    return { fake, page, driver: createPlaywrightDriver({ page: fake, hosts: greenhouse.hosts }) };
+  };
+  const SYNTHETIC_CODE = async () => ({ reveal: () => "A1B2C3D4" });
+  const pictures = (fake: ReturnType<typeof fakePage>) =>
+    fake.actions.filter((a) => a.action === "screenshot" || a.action === "content").length;
+
+  it("types the emailed code, presses once more, and keeps no picture or markup of that page", async () => {
+    const { fake, driver } = codeBoard(true);
+    await driver.open(URL_GH);
+    const before = pictures(fake);
+    const after = await driver.fillAndSubmit(
+      [{ field: "first_name", value: "Ada" }],
+      [],
+      undefined,
+      SYNTHETIC_CODE,
+    );
+    expect([
+      after.kind === "page" ? [after.html, after.screenshotPng.length] : null,
+      clicked(fake).length,
+      await driver.screenshot?.(),
+      pictures(fake) - before,
+    ]).toEqual([["", 0], 2, null, 0]);
+  });
+
+  it("keeps no picture when the boxes don't take the code, and presses only once", async () => {
+    const { fake, driver } = codeBoard(false);
+    await driver.open(URL_GH);
+    const before = pictures(fake);
+    await expect(
+      driver.fillAndSubmit([{ field: "first_name", value: "Ada" }], [], undefined, SYNTHETIC_CODE),
+    ).rejects.toThrow(new DriverError("the code boxes didn't take the code"));
+    expect([clicked(fake).length, await driver.screenshot?.(), pictures(fake) - before]).toEqual([
+      1,
+      null,
+      0,
+    ]);
+  });
+
+  it("presses nothing more when a check appeared while the code was awaited", async () => {
+    const { fake, page, driver } = codeBoard(true);
+    await driver.open(URL_GH);
+    const after = await driver.fillAndSubmit(
+      [{ field: "first_name", value: "Ada" }],
+      [],
+      undefined,
+      async () => {
+        // The page draws a bot check during the wait for the mail.
+        const all = page.getElementsByTagName("*");
+        const check = el("iframe", { src: "https://geo.captcha-delivery.com/captcha/?cid=test" });
+        page.getElementsByTagName = () => [...Array.from(all), check] as never;
+        return { reveal: () => "A1B2C3D4" };
+      },
+    );
+    expect([after, clicked(fake).length, await driver.screenshot?.()]).toEqual([
+      { kind: "challenge", challenge: "captcha" },
+      1,
+      null,
+    ]);
+  });
+
+  it("types nothing and presses once when no code comes, and the page is pictured as before", async () => {
+    const { fake, driver } = codeBoard(true);
+    await driver.open(URL_GH);
+    const after = await driver.fillAndSubmit(
+      [{ field: "first_name", value: "Ada" }],
+      [],
+      undefined,
+      async () => null,
+    );
+    const typed = fake.actions.filter((a) => a.action === "fill").map((a) => a.selector);
+    expect([
+      after.kind === "page" && after.screenshotPng.length > 0,
+      clicked(fake).length,
+      typed.length,
+    ]).toEqual([true, 1, 1]);
+  });
+
   it("refuses a combobox whose list never shows options, and presses nothing", async () => {
     const { fake, driver } = board([]);
     await driver.open(URL_GH);

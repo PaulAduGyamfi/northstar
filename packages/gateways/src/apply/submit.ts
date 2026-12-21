@@ -510,9 +510,13 @@ export function formEmailCode(
         ...(waited !== null && "reason" in waited ? { reason: waited.reason } : {}),
         ...(waited !== null && waited.status === "verified" ? { kind: waited.kind } : {}),
       });
-      if (waited === null) return null;
       // Only one clean code is typed. A link, a second email or a read that failed is Paul's.
-      return waited.status === "verified" && waited.kind === "code" ? waited.secret : null;
+      if (waited?.status === "verified" && waited.kind === "code") return waited.secret;
+      // No code will be typed and Submit is never pressed a third time, so nobody waits on this
+      // window again: end it, or the catcher's one restart would overlap the next send's window.
+      // Best effort: a failed close changes nothing about this stop.
+      await verification.close?.(candidateId, windowId).catch(() => undefined);
+      return null;
     },
   };
 }
@@ -534,6 +538,9 @@ export async function drive(
   const trace = traceRecorder();
   // The after-submit page's own screenshot, when it took one: the page Paul would see.
   let pagePng: Uint8Array | null = null;
+  // Whether the press was recorded: from then on Submit may have been pressed, so a stop is
+  // never said to be "before sending".
+  let pressed = false;
   // Every handoff below follows a page the ATS served, so it answered. Its screenshot is taken
   // before the browser closes (finally, below).
   const handoff = async (
@@ -590,6 +597,7 @@ export async function drive(
           step("submit");
           trace.start("submit");
           await press();
+          pressed = true;
           // After the press is recorded, right before the click. A window that can't open
           // (reads paused, no grant) never holds the send up.
           watching = (await emailCode?.open().catch(() => false)) ?? false;
@@ -640,6 +648,7 @@ export async function drive(
     console.log(
       JSON.stringify({
         msg: "Form stop",
+        pressed,
         cause: causeOf(error)
           .replace(/[^A-Za-z0-9 _.,:'-]/g, "?")
           .slice(0, 120),

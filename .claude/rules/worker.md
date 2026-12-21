@@ -156,6 +156,9 @@ resend or a failed wait, never in Temporal's history, a span or an error. It bui
 reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. Since
 NS-322 slice 3d-2b its caller is the account steps (`accountStepsPorts`, `wiring.ts`), bound into
 submissions only while the stored reads are set up; the vault key is read from its file per run.
+Since NS-601 the Greenhouse send path uses the same port for the form's emailed security code
+(`formEmailCode`), bound with no `pick` (an email with several codes is Paul's) and with
+`closeWindow`, which ends a window the gateway gave up on so it can't overlap the next send's.
 Since NS-194 its optional `pick` puts an email with several codes or links to the
 `verification-extract` route (`verificationPickPort`: one gateway per candidate behind
 `agent:verification-extract`, the breaker and the spend cap, bound only with a Claude key). The
