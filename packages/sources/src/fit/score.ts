@@ -174,6 +174,12 @@ const mean = (xs: number[]) => (xs.length === 0 ? null : xs.reduce((a, b) => a +
 const REQUIREMENTS_HEADING =
   /^(?:(minimum|basic|preferred|required)\s+)?(?:requirements|qualifications|what you bring|what we.re looking for):?$/i;
 const MAX_BULLETS = 20;
+// A requirement bullet and its words (NS-593). Lines are trimmed, so each ends in a non-space: the
+// words start at the first non-space after the bullet's spaces. `\s+` and `\S` never overlap, so a
+// crafted line (a bullet, thousands of spaces, a stray `\r`) fails in linear time; `(.+)` there
+// tried every split of the spaces first (about 4 s at 100,000 characters). It reads exactly what
+// the old `/^[-*•]\s+(.+)$/` read (a test holds the two equal). Exported only for that test.
+export const REQUIREMENT_BULLET = /^[-*•]\s+(\S.*)$/;
 
 // The bullets under requirements headings: `must` under any but a "preferred" heading, whose
 // bullets are `nice` (they can't count as must-haves).
@@ -192,7 +198,7 @@ export function descriptionRequirements(description: string | null): {
       continue;
     }
     if (into === null || line === "") continue;
-    const bullet = /^[-*•]\s+(.+)$/.exec(line);
+    const bullet = REQUIREMENT_BULLET.exec(line);
     if (bullet?.[1]) {
       // The cap is per kind, so a long preferred list never crowds out the must-haves.
       if (found[into].length < MAX_BULLETS) found[into].push(bullet[1]);

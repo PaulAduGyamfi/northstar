@@ -339,3 +339,7 @@ Where the two disagree, AGENTS.md and the code win.
   one, is `openUnverified` on Jobs and its page (`listJobs`' and `readJobDetail`'s `checkSource`).
   Plain code over stored fields: no request, and never a new host to make a posting checkable
   (ADR-0003).
+- A linear-time requirement bullet pattern (NS-593): `REQUIREMENT_BULLET` (`fit/score.ts`) is
+  `/^[-*•]\s+(\S.*)$/`. The old `(.+)` tried every split of a bullet's spaces on a line holding a
+  stray `\r`, U+2028 or U+2029 (about 4 s at 100,000 characters); the new one reads exactly the same
+  words (a fixed-seed test holds the two equal) in linear time.
