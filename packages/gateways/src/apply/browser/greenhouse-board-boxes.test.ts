@@ -22,7 +22,7 @@ const PAGE = `
 <input id="phone" type="tel" required>
 <div class="select__control"><span id="shown-country"></span><input id="country" role="combobox" aria-controls="menu-country" required></div>
 <div id="menu-country" role="listbox"></div>
-<div class="select__control"><span id="shown-place"></span><input id="candidate-location" role="combobox" aria-controls="menu-place" required></div>
+<div class="select__control"><span id="shown-place"></span><input id="candidate-location" role="combobox" aria-controls="menu-place" aria-required="true"></div>
 <div id="menu-place" role="listbox"></div>
 <input id="resume" type="file">
 <button type="submit">Submit application</button></form>
@@ -48,6 +48,8 @@ byId("candidate-location").onkeyup=()=>{
   item.textContent="Example, OH, USA";
   item.onclick=()=>{
     byId("shown-place").innerHTML='<span class="select__single-value">Example, OH, USA</span>';
+    // The picked place shows beside the box, which is emptied; so the box itself isn't
+    // \`required\`, or the browser's own check would hold this stand-in's native submit back.
     byId("candidate-location").value="";
   };
   byId("menu-place").replaceChildren(other,item);
