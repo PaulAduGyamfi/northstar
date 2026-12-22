@@ -283,8 +283,10 @@ export function cardActions(input: {
             submitted,
           ];
     case "person_check":
-      // Fill and open first where filling is allowed (NS-602); "Open the site" stays as an option.
-      return [...bySite, retryAction(pressed), submitted];
+      // Fill and open first where filling is allowed (NS-602), only before the press, as slice 1's
+      // spec said: after one the form may have gone, so a pressed check offers "Open the site"
+      // alone (the security review of slice 2). "Open the site" stays as an option either way.
+      return [...(clear ? bySite : openSite), retryAction(pressed), submitted];
     case "account":
       return [...openSite, retryAction(pressed), submitted];
     default:

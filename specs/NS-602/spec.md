@@ -82,6 +82,24 @@ What changes:
    sent, the usual time and nine in ten, "too few yet" below the minimum. On the metrics page; nothing
    stored.
 
+The stop-to-actions table (form stage, extension ready, one-click on; held by
+`handoff-recovery.test.ts`; "retry!" is Paul's "It didn't go through", warned and asked once more):
+
+| Stop | Pressed | Steps, in order |
+|---|---|---|
+| `captcha` | no | Fill it and open the site, Open the site, Try again now, I submitted it |
+| `captcha` | yes | Open the site, retry!, I submitted it (never fill after a press) |
+| `mfa` | no | I've verified it, Open the site, I submitted it |
+| `mfa`, `login` | yes | Open the site, retry!, I submitted it |
+| `login` | no | Open the site, Try again now, I submitted it |
+| `unmapped_required` | no | Answer it, Fill it and open the site, Open the site, Try again now, I submitted it |
+| `unmapped_required` | yes | Answer it, retry!, I submitted it |
+| `form_changed`, `driver_error`, `no_confirmation`, `outcome_unknown` | no | Fill it and open the site, Open the site, Try again now, I submitted it |
+| `form_changed` | yes | retry!, I submitted it |
+| `driver_error`, `no_confirmation`, `outcome_unknown` | yes, or unknown | Mark as sent, retry! (the site's answer and "This isn't proof" above) |
+
+With one-click off, "Fill it and open the site" is left out; everything else is the same.
+
 Stops that are not handoffs stay as they are: `not_a_form` is a read before approval (nothing was
 sent, and the job's page already says why); a closed posting withdraws the application; a
 `status_conflict` tried nothing.

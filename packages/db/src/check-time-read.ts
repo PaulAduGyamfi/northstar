@@ -4,7 +4,7 @@ import {
   type CheckReason,
   type CheckStopRow,
 } from "@northstar/domain";
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { applySubmission } from "./apply-schema.js";
 import type { Db } from "./db.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
@@ -43,7 +43,8 @@ export async function readCheckStopRows(
       .where(
         and(
           eq(applyHandoff.candidateId, candidateId),
-          gte(applyHandoff.createdAt, since),
+          // Opened in the window, or still open however old, so "waiting now" misses none.
+          or(gte(applyHandoff.createdAt, since), isNull(applyHandoffDone.id)),
           inArray(applySubmission.reason, [...CHECK_REASONS]),
         ),
       )

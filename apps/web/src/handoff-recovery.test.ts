@@ -166,6 +166,48 @@ describe("the forward steps by kind", () => {
     },
   );
 
+  // NS-602 slice 2: the stop-to-actions table in the spec, every reason pressed and not, with the
+  // extension ready and one-click on. `retry!` is Paul's "It didn't go through" (asked once more).
+  const kinds = (reason: string, pressed: boolean) =>
+    (handoffCards([item(reason, "form", pressed)], true, [], true)[0]?.actions ?? []).map((a) =>
+      a.kind === "retry" && a.notSent ? "retry!" : a.kind,
+    );
+  it.each([
+    ["captcha", false, ["fill_open", "link", "retry", "submitted"]],
+    ["captcha", true, ["link", "retry!", "submitted"]],
+    ["mfa", false, ["retry", "link", "submitted"]],
+    ["mfa", true, ["link", "retry!", "submitted"]],
+    ["login", false, ["link", "retry", "submitted"]],
+    ["login", true, ["link", "retry!", "submitted"]],
+    ["unmapped_required", false, ["link", "fill_open", "link", "retry", "submitted"]],
+    ["unmapped_required", true, ["link", "retry!", "submitted"]],
+    ["form_changed", false, ["fill_open", "link", "retry", "submitted"]],
+    ["form_changed", true, ["retry!", "submitted"]],
+    ["driver_error", false, ["fill_open", "link", "retry", "submitted"]],
+    ["driver_error", true, ["submitted", "retry!"]],
+    ["no_confirmation", false, ["fill_open", "link", "retry", "submitted"]],
+    ["no_confirmation", true, ["submitted", "retry!"]],
+    ["outcome_unknown", false, ["fill_open", "link", "retry", "submitted"]],
+    ["outcome_unknown", true, ["submitted", "retry!"]],
+  ] as const)("gives a %s stop (pressed %s) exactly its steps", (reason, pressed, expected) => {
+    expect(kinds(reason, pressed)).toEqual(expected);
+  });
+
+  it("treats a stop whose press the server didn't report as pressed, so it may have gone", () => {
+    const { pressed: _, ...older } = item("no_confirmation", "form", true);
+    const [card] = handoffCards([older as HandoffItem], true, [], true);
+    expect([card?.checkSubmission, card?.actions.some((a) => a.kind === "fill_open")]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  // NS-602 slice 2 security review: never fill after a press, even at a person's check.
+  it.each(["captcha", "mfa"])("never offers fill and open on a %s stop after a press", (reason) => {
+    const [card] = handoffCards([item(reason, "form", true)], true, [], true);
+    expect(card?.actions.some((a) => a.kind === "fill_open")).toBe(false);
+  });
+
   it.each([
     ["form_changed", false],
     ["driver_error", false],

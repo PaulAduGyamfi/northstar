@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, CHECK_REASONS } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -14,6 +14,7 @@ import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
 import {
+  CHALLENGE_REASONS,
   listOpenHandoffs,
   readApplicationStops,
   readHandoffMissingFields,
@@ -877,9 +878,23 @@ describe("readCheckStopRows", () => {
     ).toEqual([["captcha", "gave_up", true, ["closedAt", "openedAt", "outcome", "reason"]]]);
   });
 
-  it("reads nothing opened before the window, or another candidate's", async () => {
+  it("still reads an open card opened before the window, so none waiting is missed", async () => {
     const check = await inProgress();
     await recordNeedsHuman(db, candidateId, check.submissionId, "mfa", APPLY_URL);
+    const rows = await readCheckStopRows(db, candidateId, new Date("2100-01-01T00:00:00Z"));
+    expect(rows.map((r) => [r.reason, r.closedAt])).toEqual([["mfa", null]]);
+  });
+
+  it("holds the measure's check reasons equal to the reasons a check opens a card for", () => {
+    expect([...CHECK_REASONS].sort()).toEqual([...CHALLENGE_REASONS].sort());
+  });
+
+  it("reads nothing closed before the window, or another candidate's", async () => {
+    const check = await inProgress();
+    await recordNeedsHuman(db, candidateId, check.submissionId, "mfa", APPLY_URL);
+    const [open] = await listOpenHandoffs(db, candidateId);
+    if (!open) throw new Error("no handoff");
+    await resolveHandoff(db, { candidateId, handoffId: open.handoffId, outcome: "gave_up" });
     const other = await seedApplication(db, "awaiting_approval");
     expect([
       await readCheckStopRows(db, candidateId, new Date("2100-01-01T00:00:00Z")),

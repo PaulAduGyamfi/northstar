@@ -335,7 +335,7 @@ export function NeedsYourHands({
               {/* NS-602 slice 2: what the job site answered, never proof. The application page shows
                   it in its own section, so only the lists show it here. */}
               {card.siteAnswer && card.siteAnswer.length > 0 && !onApplicationPage ? (
-                <div className={styles.reason} aria-label={SITE_ANSWER_HEADING}>
+                <div className={styles.reason} role="note" aria-label={SITE_ANSWER_HEADING}>
                   {card.siteAnswer.map((line) => (
                     <p key={line}>{line}</p>
                   ))}
