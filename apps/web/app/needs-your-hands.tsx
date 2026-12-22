@@ -33,7 +33,7 @@ import { RetryLabel } from "../src/loading-wire";
 import { REACH_FAILED } from "../src/plain-words";
 import { Monogram } from "../src/ui";
 import styles from "./needs-your-hands.module.css";
-import { PrefillCode } from "./prefill-code";
+import { FillAndOpen, PrefillCode } from "./prefill-code";
 
 // Move keyboard focus to the warning, never straight to the action that retries.
 function focusConfirmation(node: HTMLDivElement | null) {
@@ -170,6 +170,19 @@ export function NeedsYourHands({
     const id = card.handoffId;
     const className = primary ? styles.primary : styles.secondary;
     const label = card.jobLabel ? `${action.label}: ${card.jobLabel}` : action.label;
+    // NS-602: arms the extension from this press, then opens the job's page.
+    if (action.kind === "fill_open") {
+      return (
+        <FillAndOpen
+          key={action.label}
+          handoffId={id}
+          href={action.href}
+          label={action.label}
+          ariaLabel={label}
+          className={className ?? ""}
+        />
+      );
+    }
     if (action.kind === "link") {
       return action.href.startsWith("/") ? (
         <Link key={action.label} className={className} href={action.href} aria-label={label}>

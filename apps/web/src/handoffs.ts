@@ -188,7 +188,9 @@ export type CardAction =
   | { kind: "link"; label: string; href: string }
   | { kind: "retry"; label: string; notSent: boolean }
   | { kind: "submitted"; label: string }
-  | { kind: "account_done"; label: string };
+  | { kind: "account_done"; label: string }
+  // NS-602: arm the extension from the click, then open the job's page (ADR-0080: only a click).
+  | { kind: "fill_open"; label: string; href: string };
 
 export const CHECK_AFTER_SEND =
   "The site showed a check after send. Check the site or your email before you send it again.";
@@ -197,6 +199,8 @@ export const FORWARD_WORDS = {
   answer: "Answer it",
   verified: "I've verified it, try again",
   openSite: "Open the site",
+  // NS-602: one press arms the extension and opens the job's page.
+  fillOpen: "Fill it and open the site",
   retry: "Try again now",
   wentThrough: "Mark as sent",
   notSent: "Prepare again",
@@ -229,6 +233,9 @@ export function cardActions(input: {
   pressed: boolean;
   account: boolean;
   checkSubmission: boolean;
+  // NS-602: the card may be filled (its `prefill`), so a person check leads with one press that
+  // arms the extension and opens the page. Never where `prefill` is false.
+  fill?: boolean;
 }): CardAction[] {
   const { kind, href, pressed } = input;
   const submitted: CardAction = { kind: "submitted", label: FORWARD_WORDS.submitted };
@@ -256,8 +263,17 @@ export function cardActions(input: {
             ...openSite,
             submitted,
           ];
-    case "account":
     case "person_check":
+      // Fill and open first where filling is allowed (NS-602); "Open the site" stays as an option.
+      return input.fill === true && href !== null
+        ? [
+            { kind: "fill_open", label: FORWARD_WORDS.fillOpen, href },
+            ...openSite,
+            retryAction(pressed),
+            submitted,
+          ]
+        : [...openSite, retryAction(pressed), submitted];
+    case "account":
       return [...openSite, retryAction(pressed), submitted];
     default:
       return [retryAction(pressed), submitted];
@@ -426,6 +442,15 @@ export function handoffCards(
     // An older server that doesn't say reads as pressed, so the warning is never lost.
     const pressed = h.pressed !== false;
     const application = byId.get(h.applicationId);
+    // Never at an account step (nothing to fill before the form opens), and never where the
+    // form may have gone (filling it again could send it twice).
+    // A general filler run may have sent page 1 before any stop, so a recorded press (or an
+    // older server that doesn't say) offers none: the server refuses it too.
+    const prefill =
+      extensionReady &&
+      !account &&
+      !checkSubmission &&
+      !(h.ats === "generic" && h.pressed !== false);
     const jobTitle = h.jobTitle?.trim() || application?.jobTitle?.trim();
     const company = h.company?.trim() || application?.company?.trim();
     const job =
@@ -448,15 +473,7 @@ export function handoffCards(
         : {}),
       href,
       sawHref: browserSawHref(h.applicationId),
-      // Never at an account step (nothing to fill before the form opens), and never where the
-      // form may have gone (filling it again could send it twice).
-      // A general filler run may have sent page 1 before any stop, so a recorded press (or an
-      // older server that doesn't say) offers none: the server refuses it too.
-      prefill:
-        extensionReady &&
-        !account &&
-        !checkSubmission &&
-        !(h.ats === "generic" && h.pressed !== false),
+      prefill,
       kind,
       // An account step's card says its own lead (ACCOUNT_WORDS), and a stop that may have gone
       // its check-first line.
@@ -474,6 +491,7 @@ export function handoffCards(
         pressed,
         account,
         checkSubmission,
+        fill: prefill,
       }),
       ...(h.reason === "unmapped_required" && h.missing
         ? {

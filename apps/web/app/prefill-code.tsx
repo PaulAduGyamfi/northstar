@@ -8,6 +8,7 @@ import {
   ArmState,
   type ArmStateView,
   armMessage,
+  FILL_OPEN_READY,
   isOff,
   PAUSE_HREF,
   usedTime,
@@ -40,6 +41,86 @@ export function ByHandCode({ applicationId }: { applicationId: string }) {
         button="Get a code"
       />
     </ArmFill>
+  );
+}
+
+// "Fill it and open the site" (NS-602): one press arms this handoff's application for the
+// extension (ADR-0080: only from a click, never on load) and, once the server says it is armed,
+// opens the job's page in a new tab. A refusal opens nothing and says why; "Open the site" stays
+// under the card's other options. It never fills, submits or touches a check: the extension's own
+// "Fill this application" fills, and only Paul answers a check.
+export function FillAndOpen({
+  handoffId,
+  href,
+  label,
+  ariaLabel,
+  className,
+}: {
+  handoffId: string;
+  href: string;
+  label: string;
+  ariaLabel: string;
+  className: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [off, setOff] = useState(false);
+
+  async function fillAndOpen() {
+    setBusy(true);
+    setNote(null);
+    setOff(false);
+    try {
+      const res = await apiFetch("/api/applications/fill-arm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ handoffId }),
+      });
+      const body: unknown = await res.json().catch(() => null);
+      if (!res.ok || !ArmBody.safeParse(body).success) {
+        const error =
+          !res.ok && body !== null && typeof body === "object" && "error" in body
+            ? String(body.error)
+            : null;
+        setOff(isOff(error));
+        setNote(armMessage(res.status, error));
+        return;
+      }
+      // Armed: open the job's page, an https link the card already checked (safeHref).
+      window.open(href, "_blank", "noopener,noreferrer");
+      setNote(FILL_OPEN_READY);
+    } catch (error) {
+      setNote(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="prefill">
+      <button
+        type="button"
+        className={className}
+        aria-label={ariaLabel}
+        aria-busy={busy}
+        disabled={busy}
+        onClick={() => void fillAndOpen()}
+      >
+        {label}
+      </button>
+      {note ? (
+        <span className="muted" role="status">
+          {" "}
+          {note}
+        </span>
+      ) : null}
+      {off ? (
+        <>
+          {" "}
+          <a href={PAUSE_HREF}>{ARM_WORDS.pauseLink}</a>
+        </>
+      ) : null}
+    </span>
   );
 }
 
