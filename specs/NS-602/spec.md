@@ -1,6 +1,6 @@
 # NS-602: Make the challenge handoff fast
 
-Status: slice 1 merged (#1538); slice 2 planned, waiting for Paul's approval (2026-12-22)
+Status: slice 1 merged (#1538); slice 2 approved by Paul (2026-12-22, keeping "It didn't go through")
 Issue: #1537 (`agent-filed`, Parent: #794)
 Requirements: OBS-001, VER-*, RES-*
 Rules that apply: ADR-0003, ADR-0029, ADR-0030, ADR-0032, ADR-0061, ADR-0080, `.claude/rules/gateways.md`,
@@ -120,4 +120,4 @@ CAPTCHA; the grant, arm or window lengths; the phone (the extension is desktop o
    prefix to `push_notification_item_key_shape`, recorded under the PR's decisions.
 3. (slice 2) An unclear card keeps today's "It didn't go through, prepare it again" (NS-420): Paul's
    own word, warned and asked once more, never a tap that sends. Keep it, or take it off so the card
-   only offers "It went through" and checking? Paul decides.
+   only offers "It went through" and checking? **Answered (Paul, 2026-12-22): keep it.**
