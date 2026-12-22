@@ -273,6 +273,7 @@ export async function notifyPass(
         v: 1,
         kind: "handoff",
         id: handoff.handoffId,
+        application: handoff.applicationId,
         ats: handoff.ats,
         reason: handoff.reason as PushHandoffReason,
       },

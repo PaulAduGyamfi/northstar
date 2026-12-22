@@ -1,6 +1,6 @@
 # NS-602: Make the challenge handoff fast
 
-Status: draft (waiting for Paul's approval of the plan)
+Status: slice 1 approved by Paul (2026-12-22)
 Issue: #1537 (`agent-filed`, Parent: #794)
 Requirements: OBS-001, VER-*, RES-*
 Rules that apply: ADR-0003, ADR-0029, ADR-0030, ADR-0032, ADR-0061, ADR-0080, `.claude/rules/gateways.md`,

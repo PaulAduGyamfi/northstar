@@ -64,6 +64,7 @@ function serviceWorker(opened: string[] = []): {
 const serviceWorkerWords = () => serviceWorker().words;
 
 const ID = "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed";
+const APP = "2c8e7a10-3f4b-4d5c-8e6f-7a8b9c0d1e2f";
 const GENERIC = {
   title: "Northstar",
   body: "Something needs you. Open Northstar.",
@@ -75,7 +76,7 @@ describe("the service worker's words (NS-193 slice 2)", () => {
     const words = serviceWorkerWords();
     for (const ats of SUBMISSION_ATS) {
       for (const reason of PUSH_HANDOFF_REASONS) {
-        const p = { v: 1, kind: "handoff", id: ID, ats, reason } as const;
+        const p = { v: 1, kind: "handoff", id: ID, application: APP, ats, reason } as const;
         expect(words(p)).toEqual(pushWords(p));
       }
     }
@@ -156,9 +157,32 @@ describe("the service worker and approval pushes (NS-204)", () => {
     }
   });
 
-  it("open Today for a handoff push", () => {
-    const p = { v: 1, kind: "handoff", id: ID, ats: "lever", reason: "login" } as const;
-    expect([serviceWorker().path(p), pushPath(p)]).toEqual(["/", "/"]);
+  it("open the stopped application's page for a handoff push (NS-602)", () => {
+    const p = {
+      v: 1,
+      kind: "handoff",
+      id: ID,
+      application: APP,
+      ats: "lever",
+      reason: "login",
+    } as const;
+    expect([serviceWorker().path(p), pushPath(p)]).toEqual([
+      `/pipeline/${APP}`,
+      `/pipeline/${APP}`,
+    ]);
+  });
+
+  it("open Today for a handoff push without a valid application, never a link from it (NS-602)", () => {
+    const sw = serviceWorker();
+    const base = { v: 1, kind: "handoff", id: ID, ats: "lever", reason: "login" };
+    for (const data of [
+      base,
+      { ...base, application: "https://evil.example.com" },
+      { ...base, application: `${APP}/../../settings` },
+      { ...base, application: APP, extra: "x" },
+    ]) {
+      expect([sw.words(data), sw.path(data)]).toEqual([GENERIC, "/"]);
+    }
   });
 });
 

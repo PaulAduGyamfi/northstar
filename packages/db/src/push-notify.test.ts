@@ -109,10 +109,12 @@ async function openHandoff(): Promise<string> {
 }
 
 describe("readHandoffsToNotify (NS-193 slice 3)", () => {
-  it("lists an open handoff with its ATS and challenge, and nothing else about it", async () => {
+  it("lists an open handoff with its application, ATS and challenge, and nothing else about it", async () => {
     const handoffId = await openHandoff();
+    const [h] = await listOpenHandoffs(db, candidateId);
     expect(await readHandoffsToNotify(db, candidateId)).toEqual([
-      { handoffId, ats: "greenhouse", reason: "captcha" },
+      // NS-602: the application's id, so the push opens its page.
+      { handoffId, applicationId: h?.applicationId, ats: "greenhouse", reason: "captcha" },
     ]);
   });
 
@@ -122,7 +124,12 @@ describe("readHandoffsToNotify (NS-193 slice 3)", () => {
     await recordNeedsHuman(db, candidateId, submissionId, "unmapped_required", APPLY_URL, ["q"]);
     const [h] = await listOpenHandoffs(db, candidateId);
     expect(await readHandoffsToNotify(db, candidateId)).toEqual([
-      { handoffId: h?.handoffId, ats: "greenhouse", reason: "unmapped_required" },
+      {
+        handoffId: h?.handoffId,
+        applicationId: h?.applicationId,
+        ats: "greenhouse",
+        reason: "unmapped_required",
+      },
     ]);
   });
 

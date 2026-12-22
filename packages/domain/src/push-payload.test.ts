@@ -18,12 +18,20 @@ import {
 } from "./push-payload.js";
 
 const ID = "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed";
-const handoff = { v: 1, kind: "handoff", id: ID, ats: "greenhouse", reason: "captcha" } as const;
+const APP = "2c8e7a10-3f4b-4d5c-8e6f-7a8b9c0d1e2f";
+const handoff = {
+  v: 1,
+  kind: "handoff",
+  id: ID,
+  application: APP,
+  ats: "greenhouse",
+  reason: "captcha",
+} as const;
 
 describe("encodePushPayload (NS-193, ADR-0032 item 4)", () => {
   it("encodes a handoff push as its kind, id and codes only", () => {
     expect(encodePushPayload(handoff)).toBe(
-      `{"v":1,"kind":"handoff","id":"${ID}","ats":"greenhouse","reason":"captcha"}`,
+      `{"v":1,"kind":"handoff","id":"${ID}","application":"${APP}","ats":"greenhouse","reason":"captcha"}`,
     );
   });
 
@@ -55,7 +63,7 @@ describe("encodePushPayload (NS-193, ADR-0032 item 4)", () => {
 
   it("encodes a stop after the browser was reached as its code (NS-383 slice 2)", () => {
     expect(encodePushPayload({ ...handoff, reason: "driver_error" })).toBe(
-      `{"v":1,"kind":"handoff","id":"${ID}","ats":"greenhouse","reason":"driver_error"}`,
+      `{"v":1,"kind":"handoff","id":"${ID}","application":"${APP}","ats":"greenhouse","reason":"driver_error"}`,
     );
   });
 

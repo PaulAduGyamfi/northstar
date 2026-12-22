@@ -59,6 +59,9 @@ beforeEach(async () => {
 });
 afterEach(() => close());
 
+// Each open handoff's application (NS-602: its push opens that application's page).
+const applicationOf = new Map<string, string>();
+
 // An open handoff: a CAPTCHA stopped a claimed Greenhouse submission. Its id.
 async function openHandoff(reason: NeedsHumanReason = "captcha"): Promise<string> {
   // Two minutes on per handoff: the Apply ledger keeps 90 s between submissions (Paced).
@@ -108,6 +111,7 @@ async function openHandoff(reason: NeedsHumanReason = "captcha"): Promise<string
   await recordNeedsHuman(db, candidateId, submissionId, reason, APPLY_URL);
   const h = (await listOpenHandoffs(db, candidateId)).find((o) => o.submissionId === submissionId);
   if (!h) throw new Error("no handoff");
+  applicationOf.set(h.handoffId, h.applicationId);
   return h.handoffId;
 }
 
@@ -171,6 +175,7 @@ describe("notifyPass (NS-193 slice 3)", () => {
       v: 1,
       kind: "handoff",
       id: handoffId,
+      application: applicationOf.get(handoffId),
       ats: "greenhouse",
       reason: "captcha",
     });
@@ -185,7 +190,14 @@ describe("notifyPass (NS-193 slice 3)", () => {
     const second = await notifyPass(p, candidateId);
     expect([first.notified, second.notified]).toEqual([1, 0]);
     expect(sent.map((s) => s.payload)).toEqual([
-      { v: 1, kind: "handoff", id: handoffId, ats: "greenhouse", reason: "driver_error" },
+      {
+        v: 1,
+        kind: "handoff",
+        id: handoffId,
+        application: applicationOf.get(handoffId),
+        ats: "greenhouse",
+        reason: "driver_error",
+      },
     ]);
   });
 

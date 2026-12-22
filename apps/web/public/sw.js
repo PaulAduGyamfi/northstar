@@ -1,7 +1,7 @@
 // Northstar's service worker (NS-193 slice 2, ADR-0032 item 4). It shows a push's fixed words and
 // opens Today, or for a waiting request the Queue with it marked (NS-204), when Paul taps it.
 // Nothing else: no caching, no fetch handling, no action on Paul's behalf. A push carries codes
-// and numbers only ({ v, kind, id, ats, reason } for a handoff, { v, kind, id, age, fit } for a
+// and numbers only ({ v, kind, id, application, ats, reason } for a handoff (NS-602), { v, kind, id, age, fit } for a
 // fresh job, NS-199, { v, kind, id, request } for a waiting request, NS-204, { v, kind, more } for
 // more waiting requests than a pass pushes one by one, NS-204 slice 2, { v, kind, id } for an
 // application sent and { v, kind, id, about } for a company's reply, NS-374); the words below are
@@ -39,6 +39,24 @@ const REQUEST = {
   growth_plan: "A growth plan",
   prep_plan: "An interview prep plan",
 };
+
+// A handoff push with valid ids and known codes, else false (NS-193; its application, NS-602).
+function isHandoff(data) {
+  return (
+    data &&
+    data.v === 1 &&
+    data.kind === "handoff" &&
+    Object.keys(data).length === 6 &&
+    typeof data.id === "string" &&
+    UUID.test(data.id) &&
+    typeof data.application === "string" &&
+    UUID.test(data.application) &&
+    typeof data.ats === "string" &&
+    Object.hasOwn(ATS_FORM, data.ats) &&
+    typeof data.reason === "string" &&
+    Object.hasOwn(STOP, data.reason)
+  );
+}
 
 // An approval push with a valid id and a known kind, else false (NS-204).
 function isApproval(data) {
@@ -171,6 +189,8 @@ function isReply(data) {
 // approves: Paul approves in the Queue himself, signed in.
 function path(data) {
   if (isApproval(data)) return `/approvals?request=${data.id}`;
+  // A stop for Paul opens its application's page, from the checked id only (NS-602).
+  if (isHandoff(data)) return `/pipeline/${data.application}`;
   if (isApplied(data)) return `/pipeline/${data.id}`;
   if (isReply(data)) return "/inbox";
   if (isConfirmed(data)) return data.checked ? `/pipeline/${data.id}` : "/inbox";
@@ -225,17 +245,7 @@ function words(data) {
       tag: "application_waiting",
     };
 
-  if (
-    data &&
-    data.v === 1 &&
-    data.kind === "handoff" &&
-    typeof data.id === "string" &&
-    UUID.test(data.id) &&
-    typeof data.ats === "string" &&
-    Object.hasOwn(ATS_FORM, data.ats) &&
-    typeof data.reason === "string" &&
-    Object.hasOwn(STOP, data.reason)
-  ) {
+  if (isHandoff(data)) {
     const next = MAY_HAVE_GONE.includes(data.reason)
       ? "Open Northstar and check before you send it again."
       : "Open Northstar to finish it.";

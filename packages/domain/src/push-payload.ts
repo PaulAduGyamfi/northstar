@@ -43,12 +43,14 @@ export const MAX_PUSH_PAYLOAD_BYTES = 256;
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 
 // A new open handoff (NS-193): which ATS form stopped and why. `strict` refuses any other key, so
-// no field can smuggle a URL or a name in.
+// no field can smuggle a URL or a name in. Since NS-602 it also names the stopped application, by
+// id only, so a tap opens that application's own page and its card.
 export const HandoffPush = z
   .object({
     v: z.literal(1),
     kind: z.literal("handoff"),
     id: Uuid,
+    application: Uuid,
     // A deterministic ATS, or `generic` for a job site the general filler opened (NS-316 slice 6).
     ats: z.enum(SUBMISSION_ATS),
     reason: z.enum(PUSH_HANDOFF_REASONS),
@@ -385,11 +387,13 @@ const REQUEST_WORDS: Record<PushRequestKind, string> = {
 };
 
 // Where a tap opens (NS-204): the Queue with that request marked, built from the parsed id only,
-// never from text in a push; the overflow push opens the Queue itself. Handoffs and fresh jobs
-// open Today, where "Finish it yourself" and the feed live. An application sent opens its own page
+// never from text in a push; the overflow push opens the Queue itself. A handoff opens its
+// application's page (NS-602) and a fresh job Today, where the feed lives. An application sent opens its own page
 // (NS-374 item 23), a reply the Inbox, and "needs your attention" Status.
 export function pushPath(payload: PushPayload): string {
   if (payload.kind === "approval") return `/approvals?request=${payload.id}`;
+  // A stop for Paul opens its application's page, where its card is (NS-602).
+  if (payload.kind === "handoff") return `/pipeline/${payload.application}`;
   if (payload.kind === "applied") return `/pipeline/${payload.id}`;
   if (payload.kind === "reply") return "/inbox";
   if (payload.kind === "confirmed") return payload.checked ? `/pipeline/${payload.id}` : "/inbox";
