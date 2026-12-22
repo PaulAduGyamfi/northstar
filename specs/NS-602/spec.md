@@ -69,7 +69,8 @@ What changes:
 6. **A clear stop offers finishing by hand.** A stop where nothing was pressed (`pressed` false:
    `unmapped_required`, `form_changed`, `driver_error` before the press, `outcome_unknown` from a
    claim the sweep closed before any press) leads with "Fill it and open the site" (one-click on and
-   `prefill` allowed) or "Open the site", then "Try again now" and "I submitted it". Today a
+   `prefill` allowed) or "Open the site", then "Try again now" and "I submitted it" (a questions
+   card keeps "Answer it" first and "Try again now" in view, the site under Other options). Today a
    `form_changed` or early `driver_error` card has no way to the site at all.
 7. **An unclear stop only asks Paul to check.** A stop that may have gone out (`checkSubmission`:
    `no_confirmation`, `driver_error` or `outcome_unknown` with a press, or a press the server can't
@@ -86,12 +87,12 @@ sent, and the job's page already says why); a closed posting withdraws the appli
 `status_conflict` tried nothing.
 
 ## Acceptance criteria (slice 2)
-- [ ] Each handoff reason wakes the notifier; a second wake pushes nothing more (test).
-- [ ] The stop-to-actions table below holds for every reason and `pressed` value (test over all).
-- [ ] No card that may have gone out offers fill, "Fill it and open the site" or a step that sends
+- [x] Each handoff reason wakes the notifier; a second wake pushes nothing more (test).
+- [x] The stop-to-actions table below holds for every reason and `pressed` value (test over all).
+- [x] No card that may have gone out offers fill, "Fill it and open the site" or a step that sends
       without Paul's second confirmation (test over all).
-- [ ] An unclear card shows the site's answer with "This isn't proof", and nothing when there is none.
-- [ ] The measure reads only stored rows, words every number, and says "too few yet" below the minimum.
+- [x] An unclear card shows the site's answer with "This isn't proof", and nothing when there is none.
+- [x] The measure reads only stored rows, words every number, and says "too few yet" below the minimum.
 - [ ] `/verify` green in every package touched.
 
 ## Acceptance criteria (slice 1)

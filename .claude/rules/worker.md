@@ -425,3 +425,5 @@ Never bind `onLive` on the page read or `fill-only`. A submission that stops at 
 (`wakesNotifier`) signals the notifier (`notifyWakeSignal`, `notify-wake.ts`, behind
 `SUBMISSION_WAKE_PATCH`), whose wait is a `condition` on that signal behind `NOTIFY_WAKE_PATCH`; a
 wake only runs the same pass sooner, and its claims keep it at most once.
+Since NS-602 slice 2 `wakesNotifier` covers every reason a card opens for (`WAKE_REASONS`, a copy
+of `HANDOFF_REASONS` held by a test), never `status_conflict`. A wake only runs the pass sooner.

@@ -1267,3 +1267,7 @@ NS-602 (migration 0201): a push claim may also be a live check's
 submission `in_progress`, once per submission. Its result is `recordPushResult` with
 `liveCheckApplicationId`, on `application:<id>` with fixed words. Ids only; never the site or check.
 `readHandoffsToNotify` also gives each handoff's `applicationId` for the push's path.
+NS-602 slice 2: `listOpenHandoffs` also gives each handoff's `siteAnswer`, read from the stop's own
+event by its idempotency key as `readApplicationStops` does. `readCheckStopRows`
+(`check-time-read.ts`, read-only, the candidate's own check stops since a time) gives each one's
+reason code, opening and closing times and outcome code only; `checkTimeSummary` derives the rest.

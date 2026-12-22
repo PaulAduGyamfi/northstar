@@ -915,3 +915,11 @@ Use optional Linux prlimit, Poppler pdftoppm and English Tesseract via pipes. Li
   click and opens the site in a new tab (`noopener,noreferrer`) only after a valid arm answer; a
   refusal opens nothing and says why (`armMessage`). The browser may block that tab, so
   `FILL_OPEN_READY` never claims one opened.
+- NS-602 slice 2: a clear stop (`pressed` false, not `checkSubmission`) offers finishing on the site
+  (`cardActions`' `bySite`: "Fill it and open the site" while `fill`, else "Open the site"); a
+  questions card keeps "Answer it" and "Try again now" as its main steps (`cardSteps`). A card that
+  may have gone out never offers either, keeps "It didn't go through, prepare it again" (Paul,
+  2026-12-22), and in the lists shows what the job site answered (`siteAnswer`, `siteAnswerLines`:
+  the code's words, then `NOT_PROOF`); the application page shows it in its own section instead.
+  "Checks you passed yourself" (`check-time-section.tsx`, words in `src/check-time.ts`) reads
+  `GET /pipeline/check-time` apart, in words only, "too few yet" below the minimum.
