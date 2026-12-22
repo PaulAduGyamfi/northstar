@@ -6,7 +6,9 @@ import {
   type LivePushSubscription,
   listOpenDeadLetters,
   listOpenHandoffs,
+  liveCheckNotifyKey,
   moveByMail,
+  pushSchema,
   readEventsAfter,
   readLivePushSubscriptions,
   readRepliesToNotify,
@@ -631,6 +633,26 @@ describe("notifyPass: a company confirming an application (#794)", () => {
     await notifyPass(p, candidateId);
     expect([await letterSubjects(), sent]).toEqual([
       [["outcome_unknown", `application:${applicationId}`]],
+      [],
+    ]);
+  });
+});
+
+describe("notifyPass: a live check's push (NS-602 item 1)", () => {
+  it("reports a live check's claim left without a result as outcome_unknown on its submission, never re-sent", async () => {
+    await subscribe();
+    // The send path took this claim, then died before recording what came of it.
+    const submissionId = randomUUID();
+    await db
+      .insert(pushSchema.pushNotification)
+      .values({ candidateId, itemKey: liveCheckNotifyKey(submissionId) });
+    const { ports: p, sent } = ports();
+    // Twenty minutes later by the Gate's clock: past the 15-minute lease.
+    await setGateClock(db, new Date(Date.now() + 20 * 60_000));
+    await notifyPass(p, candidateId);
+    await notifyPass(p, candidateId);
+    expect([await letterSubjects(), sent]).toEqual([
+      [["outcome_unknown", `apply_submission:${submissionId}`]],
       [],
     ]);
   });

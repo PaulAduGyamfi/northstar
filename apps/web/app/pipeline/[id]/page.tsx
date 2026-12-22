@@ -155,6 +155,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
           handoffs.body.items.filter((item) => item.applicationId === id),
           handoffs.body.extensionReady === true,
           application ? [application] : [],
+          handoffs.body.oneClickOn === true,
         )
       : [];
   const stopLine =

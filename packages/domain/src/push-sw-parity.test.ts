@@ -9,6 +9,7 @@ import {
   MAX_FRESH_AGE_MINUTES,
   MAX_WAITING_MORE,
   PUSH_HANDOFF_REASONS,
+  PUSH_LIVE_CHECKS,
   PUSH_REPLY_ABOUT,
   PUSH_REQUEST_KINDS,
   PushPayload,
@@ -321,6 +322,63 @@ describe("the service worker and the confirmed push (#794)", () => {
         { v: 1, kind: "confirmed", id: ID, checked: 1 },
       ].map((p) => PushPayload.safeParse(p).success),
     ).toEqual([true, false, false]);
+  });
+});
+
+describe("the service worker and the live check push (NS-602)", () => {
+  it("matches pushWords and pushPath for every check, opening the application's page", () => {
+    const sw = serviceWorker();
+    for (const check of PUSH_LIVE_CHECKS) {
+      const p = { v: 1, kind: "live_check", id: APP, check } as const;
+      expect([sw.words(p), sw.path(p), sw.actions(p), pushPath(p)]).toEqual([
+        pushWords(p),
+        pushPath(p),
+        pushActions(p),
+        `/pipeline/${APP}`,
+      ]);
+    }
+  });
+
+  it("says the two minutes and never names the job site", () => {
+    expect(
+      PUSH_LIVE_CHECKS.map((check) => pushWords({ v: 1, kind: "live_check", id: APP, check })),
+    ).toEqual([
+      {
+        title: "Finish a check now",
+        body: "A job site wants to see that you're a person. You have 2 minutes. Open Northstar now.",
+        tag: `live_check:${APP}`,
+      },
+      {
+        title: "Finish a check now",
+        body: "A job site emailed you a code to type in. You have 2 minutes. Open Northstar now.",
+        tag: `live_check:${APP}`,
+      },
+    ]);
+  });
+
+  it("opens Today and shows the generic line for a bad live check push, never its text", () => {
+    const sw = serviceWorker();
+    for (const data of [
+      { v: 1, kind: "live_check", id: APP },
+      { v: 1, kind: "live_check", id: APP, check: "puzzle" },
+      { v: 1, kind: "live_check", id: "../../evil", check: "captcha" },
+      { v: 1, kind: "live_check", id: APP, check: "captcha", site: "jobs.example.com" },
+      { v: 1, kind: "live_check", id: APP, check: "email_code", code: "12345678" },
+      { v: 2, kind: "live_check", id: APP, check: "captcha" },
+    ]) {
+      expect([sw.words(data), sw.path(data)]).toEqual([GENERIC, "/"]);
+    }
+  });
+
+  it("is refused by the schema with a site, a code or an unknown check", () => {
+    expect(
+      [
+        { v: 1, kind: "live_check", id: APP, check: "captcha" },
+        { v: 1, kind: "live_check", id: APP, check: "captcha", site: "jobs.example.com" },
+        { v: 1, kind: "live_check", id: APP, check: "email_code", code: "12345678" },
+        { v: 1, kind: "live_check", id: APP, check: "puzzle" },
+      ].map((p) => PushPayload.safeParse(p).success),
+    ).toEqual([true, false, false, false]);
   });
 });
 

@@ -1,5 +1,6 @@
 // Northstar's service worker (NS-193 slice 2, ADR-0032 item 4). It shows a push's fixed words and
-// opens Today, or for a waiting request the Queue with it marked (NS-204), when Paul taps it.
+// opens Today, or for a waiting request the Queue with it marked (NS-204), or for a stop or a live
+// check the application's own page (NS-602), when Paul taps it.
 // Nothing else: no caching, no fetch handling, no action on Paul's behalf. A push carries codes
 // and numbers only ({ v, kind, id, application, ats, reason } for a handoff (NS-602), { v, kind, id, age, fit } for a
 // fresh job, NS-199, { v, kind, id, request } for a waiting request, NS-204, { v, kind, more } for
@@ -161,6 +162,26 @@ function isConfirmed(data) {
   );
 }
 
+// Which check waits now (LIVE_CHECK_WORDS in push-payload.ts, NS-602).
+const LIVE_CHECK = {
+  captcha: "A job site wants to see that you're a person.",
+  email_code: "A job site emailed you a code to type in.",
+};
+
+// A check waiting now (NS-602): a valid id and a known check, nothing else, else false.
+function isLiveCheck(data) {
+  return (
+    data &&
+    data.v === 1 &&
+    data.kind === "live_check" &&
+    Object.keys(data).length === 4 &&
+    typeof data.id === "string" &&
+    UUID.test(data.id) &&
+    typeof data.check === "string" &&
+    Object.hasOwn(LIVE_CHECK, data.check)
+  );
+}
+
 // What a company's answer was about (REPLY_WORDS in push-payload.ts). Never "rejected".
 const REPLY = {
   interview: "A company wants to talk about an interview.",
@@ -192,6 +213,7 @@ function path(data) {
   // A stop for Paul opens its application's page, from the checked id only (NS-602).
   if (isHandoff(data)) return `/pipeline/${data.application}`;
   if (isApplied(data)) return `/pipeline/${data.id}`;
+  if (isLiveCheck(data)) return `/pipeline/${data.id}`;
   if (isReply(data)) return "/inbox";
   if (isConfirmed(data)) return data.checked ? `/pipeline/${data.id}` : "/inbox";
   if (isAttention(data)) return "/health";
@@ -291,6 +313,13 @@ function words(data) {
       title: "Application sent",
       body: "Northstar sent one of your applications. Open it to see what was sent.",
       tag: `applied:${data.id}`,
+    };
+  }
+  if (isLiveCheck(data)) {
+    return {
+      title: "Finish a check now",
+      body: `${LIVE_CHECK[data.check]} You have 2 minutes. Open Northstar now.`,
+      tag: `live_check:${data.id}`,
     };
   }
   if (isReply(data)) {

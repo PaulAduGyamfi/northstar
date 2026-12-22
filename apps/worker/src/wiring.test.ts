@@ -555,6 +555,35 @@ describe("browserPorts", () => {
       expect(seen).toEqual(asked);
     },
   );
+
+  // NS-602 item 1: the send path's hook reaches the gateway's binding with the submission's own
+  // candidate and application; a launch with no application (a page read) gets no binding at all.
+  it("passes the live check hook with the submission's candidate and application, only with an application", async () => {
+    const bindings: unknown[] = [];
+    const told: unknown[] = [];
+    const state = { kind: "page", url: "https://jobs.lever.co/" } as const;
+    const ports = browserPorts(CANDIDATE, "/opt/chromium/chrome", {
+      readFile: async () => null,
+      launch,
+      launchGeneric: async (options) => {
+        bindings.push(options.verification);
+        options.verification?.onLive?.("captcha");
+        return { open: async () => state, fillAndSubmit: async () => state, close: async () => {} };
+      },
+      checks: CHECKS,
+      onLive: (...args) => {
+        told.push(args);
+      },
+    });
+    const APP = "00000000-0000-4000-8000-0000000000a1";
+    await ports.openGenericDriver("jobs.lever.co", APP).open("https://jobs.lever.co/x/1/apply");
+    await ports.openGenericDriver("jobs.lever.co").open("https://jobs.lever.co/x/1/apply");
+    expect([bindings.length, bindings[1], told]).toEqual([
+      2,
+      undefined,
+      [[CANDIDATE, APP, "captcha"]],
+    ]);
+  });
 });
 
 describe("a general-filler browser left running (NS-346)", () => {

@@ -140,7 +140,7 @@ const ASHBY_RENDER_WAIT_MS = 5_000;
 // it grants neither another press nor extra time to interact with a challenge.
 const ASHBY_RECEIPT_WAIT_MS = 30_000;
 // How long after the one press a person may work on the site's check in the app (ADR-0061).
-const LIVE_CHECK_MS = 120_000;
+export const LIVE_CHECK_MS = 120_000;
 // How long the site's script then has to send the form. The check, this and the page settling fit
 // in the gateway's submit step with room for the filling before them (`SUBMIT_TIMEOUT_MS`).
 const AFTER_CHECK_SEND_MS = 30_000;

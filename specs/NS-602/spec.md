@@ -32,8 +32,10 @@ Ranked by time lost, with where each happens:
 ## Behavior (slice 1)
 1. **A push while the live window is open.** When the driver opens a live check (`offerVerification`),
    the worker sends one push at once: a new kind `live_check` with the application id and a fixed check
-   code (`captcha` or `email_code`) only. The words are "A job site needs you to finish a check, now.
-   You have 2 minutes.", and a tap opens that application's page, where the existing banner already
+   code (`captcha` or `email_code`) only. The words are "Finish a check now" over "A job site wants to
+   see that you're a person." or "A job site emailed you a code to type in.", then "You have 2
+   minutes. Open Northstar now." (as built: they name which check, which the payload already carries;
+   no site, no code). A tap opens that application's page, where the existing banner already
    offers the check.
    - At most once per submission: it is claimed before it is sent.
    - It goes through the push switch, its breaker and `endpointAllowed`, as every push does.
@@ -48,7 +50,10 @@ Ranked by time lost, with where each happens:
    true: before the press, extension ready, one-click filling on), the main step becomes "Fill it and
    open the site". It arms from its own click handler (ADR-0080), then opens the site in a new tab
    (`safeHref`). Path: tap the push, "Fill it and open the site", the extension's "Fill this
-   application": about 3 steps instead of 7. With one-click filling off the card is unchanged.
+   application": about 3 steps instead of 7. With one-click filling off the card is unchanged:
+   `GET /handoffs` says `oneClickOn` (the `agent:one-click-fill` switch; a failed read is off). The
+   browser may block a tab opened after the arm's answer, so the note after it says to use "Open the
+   site" if no tab opened.
 
 ## Behavior (slice 2, after slice 1 merges)
 5. **Challenge-to-done time.** A read-only measure, as NS-568 did: for challenge handoffs, the time from
@@ -56,15 +61,16 @@ Ranked by time lost, with where each happens:
    few yet" below the minimum. It is shown on the metrics page, with nothing stored.
 
 ## Acceptance criteria (slice 1)
-- [ ] A live check sends one `live_check` push at once, and a second offer for the same submission
+- [x] A live check sends one `live_check` push at once, and a second offer for the same submission
       sends none (test).
-- [ ] No push payload, event or log names a company, URL, puzzle, code or page text (test over every
+- [x] No push payload, event or log names a company, URL, puzzle, code or page text (test over every
       new kind).
-- [ ] A handoff push opens `/pipeline/<applicationId>`, and the service worker takes nothing else
+- [x] A handoff push opens `/pipeline/<applicationId>`, and the service worker takes nothing else
       new (test).
-- [ ] A challenge handoff wakes the notifier, and a second wake pushes nothing more (test).
-- [ ] The card's main step arms and opens the site only from the click, and only where `prefill` was
-      already allowed (test). The grant, arm and window constants are unchanged (test reads them).
+- [x] A challenge handoff wakes the notifier, and a second wake pushes nothing more (test).
+- [x] The card's main step arms and opens the site only from the click, and only where `prefill` was
+      already allowed and one-click filling is on (test). The grant, arm and window constants are
+      unchanged (tests pin `GRANT_TTL_MS`, `ARM_TTL_MS` and `LIVE_CHECK_MS`).
 - [ ] `/verify` green in domain, db, gateways, worker, api and web.
 
 ## Out of scope
@@ -76,4 +82,5 @@ CAPTCHA; the grant, arm or window lengths; the phone (the extension is desktop o
    (today's `skipForCaptcha`), or open a card like Ashby and Lever? This ticket changes nothing there
    unless Paul says so.
 2. The `live_check` claim may need the push claim's key check widened, which is a migration. If so, it
-   is recorded as a decision in the PR.
+   is recorded as a decision in the PR. **Answered:** it did; migration 0201 adds the `live_check`
+   prefix to `push_notification_item_key_shape`, recorded under the PR's decisions.

@@ -16,8 +16,10 @@ export type ArmStateView = z.infer<typeof ArmState>;
 
 // After "Fill it and open the site" (NS-602): the page opened in a new tab and the extension is
 // ready for 10 minutes. Paul answers any check himself.
+// The browser may block a tab opened after the arm's answer, and `noopener` hides whether it did,
+// so the words hold either way (NS-602 review).
 export const FILL_OPEN_READY =
-  "The job's page is open in a new tab. Click Northstar in your browser, then press Fill this application. Any check on the page is yours to answer.";
+  "Ready to fill. If no new tab opened, use Open the site. On the job's page, click Northstar in your browser, then press Fill this application. Any check on the page is yours to answer.";
 
 // Status's pause switch for one-click filling, where Paul turns it on or off.
 export const PAUSE_HREF = "/health#pause-or-resume";

@@ -31,6 +31,8 @@ export type HandoffItem = z.infer<typeof Item>;
 // (then no Pre-fill is offered).
 export const HandoffsBody = z.object({
   extensionReady: z.boolean().optional(),
+  // NS-602: whether one-click filling is on. An older API that doesn't say reads as off.
+  oneClickOn: z.boolean().optional(),
   items: z.array(Item),
 });
 
@@ -417,6 +419,9 @@ export function handoffCards(
     ApplicationView,
     "applicationId" | "company" | "jobTitle" | "fitBand" | "fitScore"
   >[] = [],
+  // NS-602 item 4: the API's yes or no, whether one-click filling is on. Off (the default) leaves
+  // the card as it was, since the arm would only be refused.
+  oneClickOn = false,
 ): HandoffCard[] {
   // Activity already reads these. Keep every stop visible even if that read failed.
   const byId = new Map(applications.map((app) => [app.applicationId, app]));
@@ -491,7 +496,8 @@ export function handoffCards(
         pressed,
         account,
         checkSubmission,
-        fill: prefill,
+        // Only while one-click filling is on (NS-602): with it off the card is unchanged.
+        fill: prefill && oneClickOn,
       }),
       ...(h.reason === "unmapped_required" && h.missing
         ? {

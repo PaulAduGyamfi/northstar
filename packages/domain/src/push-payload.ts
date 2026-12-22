@@ -211,6 +211,24 @@ export const AttentionPush = z
   .strict();
 export type AttentionPush = z.infer<typeof AttentionPush>;
 
+// The checks a person can pass in the app while the browser waits (NS-602, ADR-0003): a puzzle
+// that the person solves, or a code the site emailed that the person types. Codes only.
+export const PUSH_LIVE_CHECKS = ["captcha", "email_code"] as const;
+export type PushLiveCheck = (typeof PUSH_LIVE_CHECKS)[number];
+
+// The browser is waiting right now for Paul to pass a job site's check (NS-602 item 1): the
+// application's id and which check, nothing else. Never the site, a puzzle or a code. A tap
+// opens the application's page; Paul passes the check himself, Northstar never answers it.
+export const LiveCheckPush = z
+  .object({
+    v: z.literal(1),
+    kind: z.literal("live_check"),
+    id: Uuid,
+    check: z.enum(PUSH_LIVE_CHECKS),
+  })
+  .strict();
+export type LiveCheckPush = z.infer<typeof LiveCheckPush>;
+
 export const PushPayload = z.discriminatedUnion("kind", [
   z
     .object({
@@ -236,6 +254,7 @@ export const PushPayload = z.discriminatedUnion("kind", [
   ReplyPush,
   ConfirmedPush,
   AttentionPush,
+  LiveCheckPush,
 ]);
 export type PushPayload = z.infer<typeof PushPayload>;
 
@@ -347,6 +366,13 @@ export function pushWords(payload: PushPayload): PushWords {
           tag: `confirmed:${payload.id}`,
         };
   }
+  if (payload.kind === "live_check") {
+    return {
+      title: "Finish a check now",
+      body: `${LIVE_CHECK_WORDS[payload.check]} You have 2 minutes. Open Northstar now.`,
+      tag: `live_check:${payload.id}`,
+    };
+  }
   if (payload.kind === "fresh_job") {
     return {
       title: "A fresh job fits you",
@@ -375,6 +401,12 @@ const REPLY_WORDS: Record<PushReplyAbout, string> = {
   other: "A company replied about one of your applications.",
 };
 
+// Which check waits, in fixed words (NS-602). The site's name is never said.
+const LIVE_CHECK_WORDS: Record<PushLiveCheck, string> = {
+  captcha: "A job site wants to see that you're a person.",
+  email_code: "A job site emailed you a code to type in.",
+};
+
 // Each request kind in fixed words (NS-204), as the Queue names them.
 const REQUEST_WORDS: Record<PushRequestKind, string> = {
   application_package: "An application",
@@ -395,6 +427,8 @@ export function pushPath(payload: PushPayload): string {
   // A stop for Paul opens its application's page, where its card is (NS-602).
   if (payload.kind === "handoff") return `/pipeline/${payload.application}`;
   if (payload.kind === "applied") return `/pipeline/${payload.id}`;
+  // A check waiting now opens its application's page, where the check is (NS-602).
+  if (payload.kind === "live_check") return `/pipeline/${payload.id}`;
   if (payload.kind === "reply") return "/inbox";
   if (payload.kind === "confirmed") return payload.checked ? `/pipeline/${payload.id}` : "/inbox";
   if (payload.kind === "attention") return "/health";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ArmPage, armPageFits } from "./one-click.js";
+import { ARM_TTL_MS, type ArmPage, armPageFits } from "./one-click.js";
 
 const GH: ArmPage = {
   kind: "package",
@@ -67,4 +67,9 @@ describe("armPageFits (NS-522, ADR-0080)", () => {
   it("fits nothing for an address that isn't one", () => {
     expect([armPageFits("not a url", GH), armPageFits("", OWN_SITE)]).toEqual([false, false]);
   });
+});
+
+// NS-602 speeds up the path to a check, never the windows around it: ADR-0080's arm stays 10 minutes.
+it("keeps an arm at ADR-0080's 10 minutes", () => {
+  expect(ARM_TTL_MS).toBe(600_000);
 });

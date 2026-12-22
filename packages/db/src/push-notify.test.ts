@@ -13,6 +13,7 @@ import {
   MAY_HAVE_GONE_REASONS,
   resolveHandoff,
 } from "./handoff-write.js";
+import { claimLiveCheckNotification, liveCheckNotifyKey } from "./push-event-write.js";
 import {
   claimFreshJobNotification,
   claimHandoffNotification,
@@ -490,5 +491,76 @@ describe("recordPushResult for a fresh job (NS-199 item 1)", () => {
         payload: { notificationId: claim.notificationId, sent: 1, gone: 0, rejected: 0 },
       },
     ]);
+  });
+});
+
+describe("claimLiveCheckNotification (NS-602 item 1)", () => {
+  it("claims a check's push once for the submission in progress, under its own key", async () => {
+    const { submissionId, applicationId } = await inProgress();
+    const first = await claimLiveCheckNotification(db, candidateId, applicationId);
+    const second = await claimLiveCheckNotification(db, candidateId, applicationId);
+    const keys = await db
+      .select({ itemKey: pushNotification.itemKey })
+      .from(pushNotification)
+      .where(eq(pushNotification.candidateId, candidateId));
+    expect([first.kind, second.kind, keys]).toEqual([
+      "claimed",
+      "already_claimed",
+      [{ itemKey: liveCheckNotifyKey(submissionId) }],
+    ]);
+  });
+
+  it("claims nothing once the submission has ended", async () => {
+    const { submissionId, applicationId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "captcha", APPLY_URL);
+    expect(await claimLiveCheckNotification(db, candidateId, applicationId)).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  it("claims nothing for another candidate's application or an id that isn't one", async () => {
+    const { applicationId } = await inProgress();
+    const other = await seedApplication(db, "awaiting_approval");
+    expect([
+      await claimLiveCheckNotification(db, CandidateId.parse(other.candidateId), applicationId),
+      await claimLiveCheckNotification(db, candidateId, "../evil"),
+    ]).toEqual([{ kind: "not_found" }, { kind: "not_found" }]);
+  });
+
+  it("records its result on the application with fixed words, never the site", async () => {
+    const { applicationId } = await inProgress();
+    const claimed = await claimLiveCheckNotification(db, candidateId, applicationId);
+    if (claimed.kind !== "claimed") throw new Error("not claimed");
+    await recordPushResult(db, {
+      candidateId,
+      notificationId: claimed.notificationId,
+      liveCheckApplicationId: applicationId,
+      sent: 1,
+      gone: 0,
+      rejected: 0,
+    });
+    const [e] = await db
+      .select({
+        aggregate: domainEvent.aggregate,
+        type: domainEvent.type,
+        reason: domainEvent.reason,
+      })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "push.sent"));
+    expect(e).toEqual({
+      aggregate: `application:${applicationId}`,
+      type: "push.sent",
+      reason: "Sent you a notification: a job site's check was waiting for you",
+    });
+  });
+
+  it("the claim key takes a live check (migration 0201)", async () => {
+    const key = liveCheckNotifyKey(randomUUID());
+    await db.insert(pushNotification).values({ candidateId, itemKey: key });
+    const rows = await db
+      .select({ itemKey: pushNotification.itemKey })
+      .from(pushNotification)
+      .where(eq(pushNotification.itemKey, key));
+    expect(rows).toEqual([{ itemKey: key }]);
   });
 });

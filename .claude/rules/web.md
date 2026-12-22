@@ -905,3 +905,13 @@ Use optional Linux prlimit, Poppler pdftoppm and English Tesseract via pipes. Li
   (`siteAnswerLines`; an unknown code reads `UNREADABLE_ANSWER`) and always `NOT_PROOF` after them.
   The words say what Northstar saw, never that nothing was sent, and never name the job site's
   software. `SITE_ANSWER_WORDS` is held to the domain's codes by `site-answer.test.ts`.
+
+- NS-602: a handoff push (`handoff`, which now names its `application`) and a live check push
+  (`live_check`, an application id and `captcha` or `email_code`) open `/pipeline/<uuid>`, built
+  from the checked id only; their words are copies of `pushWords` held by the parity test. A
+  person-check card that `prefill` allows, while `GET /handoffs`' `oneClickOn` is true (off when
+  missing), leads with "Fill it and open the site" (`FillAndOpen`,
+  `app/prefill-code.tsx`): it posts `{ handoffId }` to `POST /applications/fill-arm` only on Paul's
+  click and opens the site in a new tab (`noopener,noreferrer`) only after a valid arm answer; a
+  refusal opens nothing and says why (`armMessage`). The browser may block that tab, so
+  `FILL_OPEN_READY` never claims one opened.

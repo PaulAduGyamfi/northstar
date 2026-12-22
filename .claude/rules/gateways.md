@@ -701,3 +701,9 @@ takes (NS-553, NS-569, NS-575). The code stays out of `GenericPageState` and `ve
 `driveGeneric` puts it beside the trace on its handoff, and the gateway passes it to
 `recordNeedsHuman` for the page only. Never let anything decide, retry or press on it, and never
 widen it to a status number, URL or page text.
+
+NS-602 item 1: once `liveVerification` has offered a check to Paul in the app (`offerVerification`
+returned), it tells the binding's optional `onLive` the check's kind (`captcha` or `email_code`,
+`PushLiveCheck`) through `announceLive`: never awaited, and a throw or rejection is dropped, so it
+can't slow or stop the check. Never pass it the site, a puzzle, a code or a page, and never call it
+before the offer is up or for a check that wasn't offered.

@@ -11,7 +11,12 @@ import { ASHBY_LOCATION_LOCATOR } from "./ashby-collect.js";
 import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
 import type { DriverPage, DriverRoute } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
-import { liveVerification, observeAshbyPosts, waitForAshbyAttachment } from "./launch.js";
+import {
+  announceLive,
+  liveVerification,
+  observeAshbyPosts,
+  waitForAshbyAttachment,
+} from "./launch.js";
 import { education, pageHtml, pathCheckboxes, pathRadios, QUESTIONS } from "./test/ashby-page.js";
 
 // The general driver on Ashby's form-less page (NS-373 slice 2b), in real Chromium. The page is a
@@ -158,6 +163,8 @@ const placeFill: GenericFill = {
 let browser: Browser;
 let context: BrowserContext;
 let tab: Page;
+// The checks each driver told its binding were offered (NS-602 item 1), reset per driver.
+let announced: string[] = [];
 beforeAll(async () => {
   if (!RUNS) return;
   if (CHROMIUM === null) throw new Error("no Chromium for the Ashby driver: install it first");
@@ -246,6 +253,7 @@ async function driverOn(
       : route.abort();
   });
   tab = await context.newPage();
+  announced = [];
   return createGenericDriver({
     page: tab as unknown as DriverPage,
     context: context as unknown as GuardContext & {
@@ -257,6 +265,9 @@ async function driverOn(
         {
           candidateId: CANDIDATE,
           applicationId: "00000000-0000-4000-8000-000000000001",
+          onLive: (check) => {
+            announced.push(check);
+          },
         },
         HOST,
         verificationMs,
@@ -1198,6 +1209,8 @@ document.querySelector(".ashby-application-form-submit-button").addEventListener
         "Your application was successfully submitted",
       );
       expect(await driver.screenshot?.()).toBeNull();
+      // Offered once, by kind only (NS-602 item 1).
+      expect(announced).toEqual(["captcha"]);
     },
     TIMEOUT_MS,
   );
@@ -1226,6 +1239,9 @@ document.querySelector(".ashby-application-form-submit-button").addEventListener
       {
         candidateId,
         applicationId: "00000000-0000-4000-8000-000000000001",
+        onLive: (check) => {
+          announced.push(check);
+        },
       },
       HOST,
     );
@@ -1247,6 +1263,8 @@ document.querySelector(".ashby-application-form-submit-button").addEventListener
         await pending;
       }
     }
+    // Nothing was offered, so nothing is announced (NS-602 item 1).
+    expect(announced).toEqual([]);
   });
 
   it(
@@ -1296,7 +1314,54 @@ document.querySelector(".ashby-application-form-submit-button").addEventListener
       }
       expect(await driver.screenshot?.()).toBeNull();
       expect(await tab.evaluate("window.presses")).toBe(1);
+      // Offered once, by kind only: never the code (NS-602 item 1).
+      expect(announced).toEqual(["email_code"]);
     },
     TIMEOUT_MS,
   );
+});
+
+describe("announceLive (NS-602 item 1)", () => {
+  const binding = (onLive?: (check: "captcha" | "email_code") => void | Promise<void>) => ({
+    candidateId: "synthetic",
+    applicationId: "00000000-0000-4000-8000-000000000001",
+    ...(onLive && { onLive }),
+  });
+
+  it("tells the hook the check's kind and nothing else", () => {
+    const seen: unknown[][] = [];
+    announceLive(
+      binding((...args) => {
+        seen.push(args);
+      }),
+      "captcha",
+    );
+    expect(seen).toEqual([["captcha"]]);
+  });
+
+  it("drops a hook that throws or rejects, and never waits for it", async () => {
+    let settled = false;
+    const slow = new Promise<void>((resolve) => setTimeout(resolve, 50)).then(() => {
+      settled = true;
+    });
+    expect(() => {
+      announceLive(
+        binding(() => {
+          throw new Error("synthetic");
+        }),
+        "captcha",
+      );
+      announceLive(
+        binding(() => Promise.reject(new Error("synthetic"))),
+        "email_code",
+      );
+      announceLive(
+        binding(() => slow),
+        "captcha",
+      );
+      announceLive(binding(), "captcha");
+    }).not.toThrow();
+    expect(settled).toBe(false);
+    await slow;
+  });
 });

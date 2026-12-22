@@ -47,6 +47,7 @@ export default async function ApprovalsPage({
     work.handoffs,
     handoffs.kind === "ok" && handoffs.body.extensionReady === true,
     applications.kind === "ok" ? applications.body.items : [],
+    handoffs.kind === "ok" && handoffs.body.oneClickOn === true,
   );
   const steps = cards.length + work.blocked.length;
   return (

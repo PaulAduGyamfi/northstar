@@ -282,6 +282,8 @@ export type PushSubject =
   | { jobId: string }
   | { appliedApplicationId: string }
   | { confirmedApplicationId: string }
+  // A check the browser waited on for Paul (NS-602 item 1): the application's own aggregate.
+  | { liveCheckApplicationId: string }
   | { replyId: string };
 
 const RESULT_WORDS = {
@@ -305,6 +307,10 @@ const RESULT_WORDS = {
     sent: "Sent you a notification: a company got your application",
     failed: "Couldn't deliver a notification about a company getting your application",
   },
+  live_check: {
+    sent: "Sent you a notification: a job site's check was waiting for you",
+    failed: "Couldn't deliver a notification about a job site's check waiting for you",
+  },
 } as const;
 
 // The event's aggregate and words for what a claim was for.
@@ -322,6 +328,11 @@ function subjectOf(input: PushSubject): {
     return {
       aggregate: `application:${input.confirmedApplicationId}`,
       words: RESULT_WORDS.confirmed,
+    };
+  if ("liveCheckApplicationId" in input)
+    return {
+      aggregate: `application:${input.liveCheckApplicationId}`,
+      words: RESULT_WORDS.live_check,
     };
   if ("replyId" in input)
     return { aggregate: `mail_classification:${input.replyId}`, words: RESULT_WORDS.reply };

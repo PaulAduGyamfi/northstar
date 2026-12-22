@@ -1260,3 +1260,10 @@ NS-562 (ADR-0094): the site's answer has no table or column: `recordNeedsHuman` 
 `SITE_ANSWERS` code (only one `readSiteAnswer` accepts) as `siteAnswer` in the existing
 `apply_submission.needs_human` payload, and `readApplicationStops` reads it back by that event's own
 idempotency key, a value off the list as `unreadable`. Codes only: never a URL, status or page text.
+
+NS-602 (migration 0201): a push claim may also be a live check's
+(`live_check:<apply_submission id>:notify`, `liveCheckNotifyKey`), taken only through
+`claimLiveCheckNotification` (`push-event-write.ts`) while the candidate's own application has a
+submission `in_progress`, once per submission. Its result is `recordPushResult` with
+`liveCheckApplicationId`, on `application:<id>` with fixed words. Ids only; never the site or check.
+`readHandoffsToNotify` also gives each handoff's `applicationId` for the push's path.
