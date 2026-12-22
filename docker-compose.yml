@@ -30,7 +30,7 @@ services:
   # Temporal dev server (ADR-0001): one container with the Web UI, SQLite kept in a volume so
   # workflows survive a restart. Hosted (P2) uses the full server instead.
   temporal:
-    image: temporalio/temporal:1.10.1@sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225
+    image: temporalio/temporal:1.10.2@sha256:ab03d4a30532dab7c630599232e4c85b860e8bc874e0d3cb839855d7c373ac00
     # The image runs as a non-root user. The volume is mounted over that user's home, so Docker
     # gives it the user's ownership (a new path like /data would be root-owned and unwritable).
     # The volume copies the image's home folder only once, when the volume is first created.
