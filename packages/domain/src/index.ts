@@ -32,6 +32,7 @@ export { canonicalJson } from "./canonical-json.js";
 export * from "./career-dna-card.js";
 export * from "./career-dna-card-render.js";
 export * from "./career-dna-preview.js";
+export * from "./check-time.js";
 export * from "./command-paths.js";
 export * from "./company-name.js";
 // The Research Service's company snapshot and the interview brief (NS-283 slice 1).

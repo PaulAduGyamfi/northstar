@@ -92,6 +92,7 @@ import {
   readCareerDnaHistory,
   readCareerGrowth,
   readCheckIns,
+  readCheckStopRows,
   readCompanyDomains,
   readCompanyLogoDomains,
   readConsentPolicy,
@@ -277,6 +278,8 @@ import {
   writeProfileImport,
 } from "@northstar/db";
 import {
+  CHECK_TIME_WINDOW_DAYS,
+  checkTimeSummary,
   effectiveFeature,
   featureEnvText,
   LATENCY_WINDOW_DAYS,
@@ -397,6 +400,7 @@ import { cardPublishPorts, publicCardPorts } from "./career-dna-publish-ports.js
 import { careerDnaWording } from "./career-dna-wording.js";
 import { careerOverlookedEndpoints } from "./career-overlooked.js";
 import { careerSkillEndpoints, concurrentSkillReads, readCareerSkills } from "./career-skills.js";
+import { checkTimeEndpoints } from "./check-time.js";
 import { commonAnswerEndpoints, commonAnswerPorts } from "./common-answers.js";
 import { companyDomainEndpoints } from "./company-domains.js";
 import {
@@ -950,6 +954,15 @@ try {
       const rows = await readTimeToApplyRows(db, await candidateId(), since);
       const summary = timeToApplySummary(rows, now);
       return { windowDays: TIME_TO_APPLY_WINDOW_DAYS, minSample: MIN_SAMPLE, ...summary };
+    },
+  });
+  // How long a person's check takes, on the metrics page (NS-602 slice 2): the session's
+  // candidate's check stops over the window, summed in packages/domain.
+  const checkTime = checkTimeEndpoints({
+    read: async () => {
+      const since = new Date(Date.now() - CHECK_TIME_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+      const summary = checkTimeSummary(await readCheckStopRows(db, await candidateId(), since));
+      return { windowDays: CHECK_TIME_WINDOW_DAYS, minSample: MIN_SAMPLE, ...summary };
     },
   });
   // Search diagnostics on the metrics page (NS-509): the funnel report and hypothesis board over
@@ -2288,6 +2301,7 @@ try {
       ...diagnostics,
       ...latency,
       ...timeToApply,
+      ...checkTime,
       ...telemetry,
       ...evidence,
       ...manualScan,

@@ -9,6 +9,7 @@ import {
   recordSubmitPressed,
 } from "./apply-write.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
+import { readCheckStopRows } from "./check-time-read.js";
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
@@ -854,5 +855,35 @@ describe("the site's answer on a stop", () => {
       forged,
     );
     expect(JSON.stringify(await payloadOf(submissionId))).not.toMatch(/https|status|Thank/);
+  });
+});
+
+// NS-602 slice 2: the check stops' times for the metrics page, read-only, codes and times only.
+describe("readCheckStopRows", () => {
+  it("reads each check stop's opening and how it closed, and leaves out other stops", async () => {
+    // From the beginning: this file pins the database's clock to a fixed day.
+    const since = new Date(0);
+    const check = await inProgress();
+    await recordNeedsHuman(db, candidateId, check.submissionId, "captcha", APPLY_URL);
+    const failed = await inProgress();
+    await recordNeedsHuman(db, candidateId, failed.submissionId, "driver_error", APPLY_URL);
+    const open = await listOpenHandoffs(db, candidateId);
+    const captcha = open.find((h) => h.submissionId === check.submissionId);
+    if (!captcha) throw new Error("no handoff");
+    await resolveHandoff(db, { candidateId, handoffId: captcha.handoffId, outcome: "gave_up" });
+    const rows = await readCheckStopRows(db, candidateId, since);
+    expect(
+      rows.map((r) => [r.reason, r.outcome, r.closedAt instanceof Date, Object.keys(r).sort()]),
+    ).toEqual([["captcha", "gave_up", true, ["closedAt", "openedAt", "outcome", "reason"]]]);
+  });
+
+  it("reads nothing opened before the window, or another candidate's", async () => {
+    const check = await inProgress();
+    await recordNeedsHuman(db, candidateId, check.submissionId, "mfa", APPLY_URL);
+    const other = await seedApplication(db, "awaiting_approval");
+    expect([
+      await readCheckStopRows(db, candidateId, new Date("2100-01-01T00:00:00Z")),
+      await readCheckStopRows(db, CandidateId.parse(other.candidateId), new Date(0)),
+    ]).toEqual([[], []]);
   });
 });
