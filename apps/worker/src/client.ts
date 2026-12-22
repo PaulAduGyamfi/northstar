@@ -14,6 +14,7 @@ import { inputProblem } from "./workflows/ending.js";
 import type { GoogleReadsInput } from "./workflows/google-reads.js";
 import type { GoogleWritesInput } from "./workflows/google-writes.js";
 import type { NotifyInput } from "./workflows/notify.js";
+import { NOTIFY_WORKFLOW_ID } from "./workflows/notify-wake.js";
 import { type PipelineInput, pipelineInputProblem } from "./workflows/pipeline-plan.js";
 import type { PostingCheckInput } from "./workflows/posting-check.js";
 import type { PrepPlanInput } from "./workflows/prep-plan.js";
@@ -87,7 +88,8 @@ export const googleReadsWorkflowId = (what: GoogleReadsInput["what"]): string =>
 export const googleWritesWorkflowId = (what: GoogleWritesInput["what"]): string =>
   `google-writes-${what.replaceAll("_", "-")}`;
 // The one handoff notifier (NS-193 slice 3).
-export const NOTIFY_WORKFLOW_ID = "handoff-push-notifier";
+// The notifier's id lives with its wake signal (NS-602), which a submission run sends to it.
+export { NOTIFY_WORKFLOW_ID };
 
 export type StartError =
   // The input would fail at the workflow's start: ids and the hash only (NS-242).

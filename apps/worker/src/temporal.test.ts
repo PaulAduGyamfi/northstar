@@ -361,5 +361,121 @@ describe("the Google reads workflow on a real Temporal server (NS-357)", () => {
   );
 });
 
+describe("the handoff notifier's wake on a real Temporal server (NS-602)", () => {
+  // A notifier whose passes are counted, with an hour between passes: a second pass in real
+  // seconds can only come from a wake, since the test server skips no time while nobody waits on
+  // a result. Each pass resolves the next waiter.
+  function countedNotifier() {
+    let passes = 0;
+    const waiters: { at: number; done: () => void }[] = [];
+    return {
+      get passes() {
+        return passes;
+      },
+      reached(n: number): Promise<void> {
+        return new Promise((done) => {
+          if (passes >= n) done();
+          else waiters.push({ at: n, done });
+        });
+      },
+      activities: {
+        notifyHandoffs: async () => {
+          passes++;
+          for (const w of waiters.filter((w) => w.at <= passes)) w.done();
+          return {};
+        },
+        recordNotifyFailure: async () => ({ status: "recorded" as const }),
+      },
+    };
+  }
+  // Resolves after `ms` real milliseconds with "timed out", for a race.
+  const timedOut = (ms: number) =>
+    new Promise<"timed out">((done) => setTimeout(() => done("timed out"), ms));
+
+  it(
+    "runs its next pass at once when woken, not an hour later",
+    async () => {
+      const notifier = countedNotifier();
+      const worker = await Worker.create({
+        connection: env.nativeConnection,
+        taskQueue: PIPELINE_QUEUE,
+        workflowBundle: bundle,
+        maxCachedWorkflows: 0,
+        activities: notifier.activities,
+      });
+      const outcome = await worker.runUntil(
+        (async () => {
+          const handle = await env.client.workflow.start("handoffNotifyWorkflow", {
+            taskQueue: PIPELINE_QUEUE,
+            workflowId: "ns-602-notifier-wake",
+            args: [{ candidateIds: [CANDIDATE], intervalMinutes: 60 }],
+          });
+          await notifier.reached(1);
+          await handle.signal("notifyWake");
+          const second = await Promise.race([notifier.reached(2), timedOut(20_000)]);
+          await handle.terminate("test over");
+          return second;
+        })(),
+      );
+      expect([outcome, notifier.passes]).toEqual([undefined, 2]);
+    },
+    LONG,
+  );
+
+  it(
+    "is woken by a submission that stopped at a check only Paul can pass",
+    async () => {
+      const notifier = countedNotifier();
+      const pipeline = await Worker.create({
+        connection: env.nativeConnection,
+        taskQueue: PIPELINE_QUEUE,
+        workflowBundle: bundle,
+        maxCachedWorkflows: 0,
+        activities: {
+          ...notifier.activities,
+          recordSubmissionEnding: async () => ({ status: "recorded" as const }),
+        },
+      });
+      const browser = await Worker.create({
+        connection: env.nativeConnection,
+        taskQueue: APPLY_BROWSER_QUEUE,
+        activities: {
+          submitApplication: async (): Promise<SubmitStep> => ({
+            kind: "done",
+            outcome: "needs_human",
+            submissionId: "submission-captcha",
+            reason: "captcha",
+            replayed: false,
+          }),
+        },
+        shutdownGraceTime: "1 second",
+      });
+      const done = (async () => {
+        const notify = await env.client.workflow.start("handoffNotifyWorkflow", {
+          taskQueue: PIPELINE_QUEUE,
+          workflowId: "handoff-push-notifier",
+          args: [{ candidateIds: [CANDIDATE], intervalMinutes: 60 }],
+        });
+        await notifier.reached(1);
+        const submission = await startApproved(7);
+        // Its end, polled by status: awaiting its result would let the test server skip the
+        // notifier's hour, and the second pass would come without any wake.
+        for (;;) {
+          const { status } = await submission.describe();
+          if (status.name !== "RUNNING") break;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        const second = await Promise.race([notifier.reached(2), timedOut(20_000)]);
+        await notify.terminate("test over");
+        return second;
+      })();
+      const both = await Promise.allSettled([pipeline.runUntil(done), browser.runUntil(done)]);
+      for (const one of both) if (one.status === "rejected") throw one.reason;
+      expect([await done, notifier.passes]).toEqual([undefined, 2]);
+    },
+    LONG,
+  );
+});
+
 const noop = () => undefined;
 const quiet = { log: noop, trace: noop, debug: noop, info: noop, warn: noop, error: noop };

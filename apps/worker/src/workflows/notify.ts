@@ -1,13 +1,17 @@
 import {
   ApplicationFailure,
+  condition,
   continueAsNew,
   isCancellation,
+  patched,
   proxyActivities,
+  setHandler,
   sleep,
   workflowInfo,
 } from "@temporalio/workflow";
 import type { NotifyActivities } from "../activities/notify.js";
 import { PIPELINE_QUEUE } from "../queues.js";
+import { NOTIFY_WAKE_PATCH, notifyWakeSignal } from "./notify-wake.js";
 import { notifyFailureKey, planSweep } from "./sweep-plan.js";
 import { NOTIFY_ATTEMPTS } from "./types.js";
 
@@ -55,6 +59,12 @@ export async function handoffNotifyWorkflow(input: NotifyInput): Promise<never> 
   const plan = planSweep(input, DEFAULT_NOTIFY_INTERVAL_MINUTES);
   if (!plan.ok) throw ApplicationFailure.nonRetryable(plan.problem, "InvalidInput");
   const { runId } = workflowInfo();
+  // NS-602: a stop for a person's check wakes the next pass at once. A wake during a pass makes
+  // one more pass right after it, for a handoff the pass may have read too early.
+  let woken = false;
+  setHandler(notifyWakeSignal, () => {
+    woken = true;
+  });
   for (let pass = 0; pass < NOTIFY_PASSES_PER_RUN; pass++) {
     for (const candidateId of plan.candidateIds) {
       try {
@@ -66,7 +76,12 @@ export async function handoffNotifyWorkflow(input: NotifyInput): Promise<never> 
         await recordNotifyFailure({ candidateId, key: notifyFailureKey(runId) });
       }
     }
-    await sleep(`${plan.minutes} minutes`);
+    if (patched(NOTIFY_WAKE_PATCH)) {
+      await condition(() => woken, `${plan.minutes} minutes`);
+      woken = false;
+    } else {
+      await sleep(`${plan.minutes} minutes`);
+    }
   }
   return continueAsNew<typeof handoffNotifyWorkflow>(input);
 }
