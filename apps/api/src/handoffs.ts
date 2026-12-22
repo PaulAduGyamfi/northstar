@@ -6,7 +6,12 @@ import type {
   ResolveError,
   RetryHandoffRefusal,
 } from "@northstar/db";
-import { DIAGNOSTIC_OUTCOMES, DIAGNOSTIC_STEPS, type Result } from "@northstar/domain";
+import {
+  DIAGNOSTIC_OUTCOMES,
+  DIAGNOSTIC_STEPS,
+  type Result,
+  SITE_ANSWERS,
+} from "@northstar/domain";
 import { z } from "zod";
 import { postingText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -86,6 +91,9 @@ const Handoffs = z.object({
       diagnosticSteps: z
         .array(z.object({ step: z.enum(DIAGNOSTIC_STEPS), outcome: z.enum(DIAGNOSTIC_OUTCOMES) }))
         .optional(),
+      // What the job site answered (NS-562), a fixed code, for the card of a stop that may have
+      // gone out (NS-602 slice 2). `unreadable` for a stored value off the list; absent with none.
+      siteAnswer: z.enum([...SITE_ANSWERS, "unreadable"]).optional(),
       // Only on a handoff for required fields (NS-361): the labels shown, and how many more.
       missing: z
         .object({
@@ -182,6 +190,7 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
                     })),
                   }
                 : {}),
+              ...(h.siteAnswer ? { siteAnswer: h.siteAnswer } : {}),
               ...(m === undefined ? {} : { missing: missingView(m) }),
             };
           }),

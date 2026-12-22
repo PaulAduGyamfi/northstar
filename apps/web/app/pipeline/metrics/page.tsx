@@ -23,6 +23,7 @@ import { SESSION_COOKIE } from "../../../src/session";
 import { SetupBody } from "../../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { BackfillSection } from "./backfill-section";
+import { CheckTimeSection } from "./check-time-section";
 import { DiagnosticsSection } from "./diagnostics-section";
 import { LatencySection } from "./latency-section";
 import styles from "./metrics.module.css";
@@ -76,6 +77,7 @@ export default async function MetricsPage() {
         </div>
         <DiagnosticsSection />
         <TimeToApplySection />
+        <CheckTimeSection />
         <LatencySection />
         <TrackerSection />
         <BackfillSection />
@@ -163,6 +165,7 @@ export default async function MetricsPage() {
         </section>
         <DiagnosticsSection />
         <TimeToApplySection />
+        <CheckTimeSection />
         <LatencySection />
         <TrackerSection />
         <BackfillSection />

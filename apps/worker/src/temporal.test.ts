@@ -422,9 +422,13 @@ describe("the handoff notifier's wake on a real Temporal server (NS-602)", () =>
     LONG,
   );
 
-  it(
-    "is woken by a submission that stopped at a check only Paul can pass",
-    async () => {
+  // A check only Paul can pass (slice 1), and since slice 2 a send that failed in the browser.
+  it.each([
+    ["a check only Paul can pass", "captcha", 7],
+    ["a send that failed in the browser", "driver_error", 8],
+  ] as const)(
+    "is woken by a submission that stopped at %s",
+    async (_name, reason, n) => {
       const notifier = countedNotifier();
       const pipeline = await Worker.create({
         connection: env.nativeConnection,
@@ -443,8 +447,8 @@ describe("the handoff notifier's wake on a real Temporal server (NS-602)", () =>
           submitApplication: async (): Promise<SubmitStep> => ({
             kind: "done",
             outcome: "needs_human",
-            submissionId: "submission-captcha",
-            reason: "captcha",
+            submissionId: `submission-${reason}`,
+            reason,
             replayed: false,
           }),
         },
@@ -457,7 +461,7 @@ describe("the handoff notifier's wake on a real Temporal server (NS-602)", () =>
           args: [{ candidateIds: [CANDIDATE], intervalMinutes: 60 }],
         });
         await notifier.reached(1);
-        const submission = await startApproved(7);
+        const submission = await startApproved(n);
         // Its end, polled by status: awaiting its result would let the test server skip the
         // notifier's hour, and the second pass would come without any wake.
         for (;;) {

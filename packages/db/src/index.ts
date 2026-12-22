@@ -299,6 +299,7 @@ export {
   type StoredCareerDna,
   saveCareerDnaReport,
 } from "./career-dna-write.js";
+export { readCheckStopRows } from "./check-time-read.js";
 // Suggested company domains Paul answers (NS-404, #313's decision).
 export {
   type AnswerRefusal,

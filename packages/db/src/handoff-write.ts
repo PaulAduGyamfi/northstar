@@ -130,6 +130,9 @@ export type HandoffView = {
   // Fixed step/outcome codes from submission_diagnostic (never a screenshot or page text), so the
   // UI can distinguish a timeout from a page read failure and name which step stopped.
   diagnosticSteps?: SubmissionTrace["steps"] | null;
+  // What the job site answered (NS-562), for the card of a stop that may have gone out (NS-602
+  // slice 2): a listed code, `unreadable` for anything else on the stop's event, absent with none.
+  siteAnswer?: SiteAnswer | "unreadable";
 };
 
 // Fixed step/outcome codes parsed safely from a diagnostic row, or null when missing/malformed.
@@ -258,6 +261,13 @@ export async function listOpenHandoffs(db: Db, candidateId: CandidateId): Promis
       jobTitle: job.title,
       company: company.name,
       diagnosticSteps: submissionDiagnostic.steps,
+      // The stop event's code (NS-562), by that event's own idempotency key, as readApplicationStops.
+      siteAnswer: sql<unknown>`(
+        select e.payload -> 'siteAnswer' from ${domainEvent} e
+          where e.candidate_id = ${applySubmission.candidateId}
+            and e.idempotency_key = 'apply_submission:' || ${applySubmission.id}::text || ':needs_human'
+          limit 1
+      )`,
     })
     .from(applyHandoff)
     .innerJoin(applySubmission, eq(applySubmission.id, applyHandoff.submissionId))
@@ -293,6 +303,7 @@ export async function listOpenHandoffs(db: Db, candidateId: CandidateId): Promis
     jobTitle: r.jobTitle,
     company: r.company,
     diagnosticSteps: parseDiagnosticSteps(r.diagnosticSteps),
+    ...siteAnswerOf(r.siteAnswer),
   }));
 }
 

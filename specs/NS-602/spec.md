@@ -1,6 +1,6 @@
 # NS-602: Make the challenge handoff fast
 
-Status: slice 1 approved by Paul (2026-12-22)
+Status: slice 1 merged (#1538); slice 2 approved by Paul (2026-12-22, keeping "It didn't go through")
 Issue: #1537 (`agent-filed`, Parent: #794)
 Requirements: OBS-001, VER-*, RES-*
 Rules that apply: ADR-0003, ADR-0029, ADR-0030, ADR-0032, ADR-0061, ADR-0080, `.claude/rules/gateways.md`,
@@ -55,10 +55,63 @@ Ranked by time lost, with where each happens:
    browser may block a tab opened after the arm's answer, so the note after it says to use "Open the
    site" if no tab opened.
 
-## Behavior (slice 2, after slice 1 merges)
-5. **Challenge-to-done time.** A read-only measure, as NS-568 did: for challenge handoffs, the time from
-   the stop to the handoff closing, and how many closed as sent, by usual time and nine in ten, "too
-   few yet" below the minimum. It is shown on the metrics page, with nothing stored.
+## Behavior (slice 2)
+Paul's added scope (relayed 2026-12-22): a stopped send, not just a check, gets the same fast card
+and push. **This is a handoff to Paul, never a fallback:** no retry by machine, no second send, no
+HTTP resend. A clear stop (nothing went out) may offer finishing by hand; an unclear stop (it may
+have gone out) only asks Paul to check (NS-436, NS-446, NS-452, NS-453).
+
+Today every stop after the browser was reached already opens a card and already pushes (NS-383).
+What changes:
+
+5. **Every stop for Paul pushes at once.** The notifier wake from item 3 covers every handoff reason,
+   not only the checks. The claim keeps it at most once.
+6. **A clear stop offers finishing by hand.** A stop where nothing was pressed (`pressed` false:
+   `unmapped_required`, `form_changed`, `driver_error` before the press, `outcome_unknown` from a
+   claim the sweep closed before any press) leads with "Fill it and open the site" (one-click on and
+   `prefill` allowed) or "Open the site", then "Try again now" and "I submitted it" (a questions
+   card keeps "Answer it" first and "Try again now" in view, the site under Other options). Today a
+   `form_changed` or early `driver_error` card has no way to the site at all.
+7. **An unclear stop only asks Paul to check.** A stop that may have gone out (`checkSubmission`:
+   `no_confirmation`, `driver_error` or `outcome_unknown` with a press, or a press the server can't
+   rule out) never offers fill or "Fill it and open the site", and now shows on the card what the
+   site answered (NS-562's words, then "This isn't proof"). Its lead says to look for a receipt or an
+   email first. Its push already says "check before you send it again".
+8. **Challenge-to-done time.** A read-only measure, as NS-568 did: for check handoffs (`captcha`,
+   `mfa`, `login`, `account`), the time from the stop to the card closing, and how many closed as
+   sent, the usual time and nine in ten, "too few yet" below the minimum. On the metrics page; nothing
+   stored.
+
+The stop-to-actions table (form stage, extension ready, one-click on; held by
+`handoff-recovery.test.ts`; "retry!" is Paul's "It didn't go through", warned and asked once more):
+
+| Stop | Pressed | Steps, in order |
+|---|---|---|
+| `captcha` | no | Fill it and open the site, Open the site, Try again now, I submitted it |
+| `captcha` | yes | Open the site, retry!, I submitted it (never fill after a press) |
+| `mfa` | no | I've verified it, Open the site, I submitted it |
+| `mfa`, `login` | yes | Open the site, retry!, I submitted it |
+| `login` | no | Open the site, Try again now, I submitted it |
+| `unmapped_required` | no | Answer it, Fill it and open the site, Open the site, Try again now, I submitted it |
+| `unmapped_required` | yes | Answer it, retry!, I submitted it |
+| `form_changed`, `driver_error`, `no_confirmation`, `outcome_unknown` | no | Fill it and open the site, Open the site, Try again now, I submitted it |
+| `form_changed` | yes | retry!, I submitted it |
+| `driver_error`, `no_confirmation`, `outcome_unknown` | yes, or unknown | Mark as sent, retry! (the site's answer and "This isn't proof" above) |
+
+With one-click off, "Fill it and open the site" is left out; everything else is the same.
+
+Stops that are not handoffs stay as they are: `not_a_form` is a read before approval (nothing was
+sent, and the job's page already says why); a closed posting withdraws the application; a
+`status_conflict` tried nothing.
+
+## Acceptance criteria (slice 2)
+- [x] Each handoff reason wakes the notifier; a second wake pushes nothing more (test).
+- [x] The stop-to-actions table below holds for every reason and `pressed` value (test over all).
+- [x] No card that may have gone out offers fill, "Fill it and open the site" or a step that sends
+      without Paul's second confirmation (test over all).
+- [x] An unclear card shows the site's answer with "This isn't proof", and nothing when there is none.
+- [x] The measure reads only stored rows, words every number, and says "too few yet" below the minimum.
+- [ ] `/verify` green in every package touched.
 
 ## Acceptance criteria (slice 1)
 - [x] A live check sends one `live_check` push at once, and a second offer for the same submission
@@ -71,7 +124,7 @@ Ranked by time lost, with where each happens:
 - [x] The card's main step arms and opens the site only from the click, and only where `prefill` was
       already allowed and one-click filling is on (test). The grant, arm and window constants are
       unchanged (tests pin `GRANT_TTL_MS`, `ARM_TTL_MS` and `LIVE_CHECK_MS`).
-- [ ] `/verify` green in domain, db, gateways, worker, api and web.
+- [x] `/verify` green in domain, db, gateways, worker, api and web.
 
 ## Out of scope
 Solving, skipping or hiding from any check; filling after a press; changing which sites withdraw on a
@@ -84,3 +137,6 @@ CAPTCHA; the grant, arm or window lengths; the phone (the extension is desktop o
 2. The `live_check` claim may need the push claim's key check widened, which is a migration. If so, it
    is recorded as a decision in the PR. **Answered:** it did; migration 0201 adds the `live_check`
    prefix to `push_notification_item_key_shape`, recorded under the PR's decisions.
+3. (slice 2) An unclear card keeps today's "It didn't go through, prepare it again" (NS-420): Paul's
+   own word, warned and asked once more, never a tap that sends. Keep it, or take it off so the card
+   only offers "It went through" and checking? **Answered (Paul, 2026-12-22): keep it.**

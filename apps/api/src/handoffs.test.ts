@@ -209,6 +209,15 @@ describe("GET /handoffs", () => {
     expect([off, on, await read()]).toEqual([false, true, false]);
   });
 
+  // NS-602 slice 2: an unclear stop's card shows what the job site answered, a code only.
+  it("passes on the site's answer as a code, and nothing for a stop without one", async () => {
+    open = [{ ...OPEN, reason: "no_confirmation", siteAnswer: "lever_guard_refused" }];
+    const withAnswer = JSON.parse((await list()).body).items[0]?.siteAnswer;
+    open = [{ ...OPEN, reason: "no_confirmation" }];
+    const without = JSON.parse((await list()).body).items[0];
+    expect([withAnswer, "siteAnswer" in without]).toEqual(["lever_guard_refused", false]);
+  });
+
   it("says when submit was never pressed, so the form can't have gone out", async () => {
     open = [{ ...OPEN, reason: "outcome_unknown", pressed: false }];
     expect(JSON.parse((await list()).body).items[0].pressed).toBe(false);

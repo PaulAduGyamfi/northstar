@@ -783,3 +783,14 @@ push now names its application and opens `/pipeline/<id>`. (3) A stop at a perso
 next minute (`notifyWakeSignal`, behind `patched`). (4) A person-check card that may be filled leads
 with "Fill it and open the site" (`FillAndOpen`): one click arms the fill (ADR-0080) and only then
 opens the site in a new tab. Nothing answers or skips a check, and no window or grant changed.
+
+## NS-602 slice 2: a stopped send reaches Paul as fast as a check, and how long checks take
+
+Paul's added scope: a failed send gets the same fast card and push as a check, as a handoff and
+never a fallback. Every stop that opens a card now wakes the notifier at once (`WAKE_REASONS`). A
+clear stop (nothing pressed) offers finishing on the site, which a changed page or an early browser
+failure had no way to before. A stop that may have gone out never offers filling or a plain retry;
+its card in the lists shows what the job site answered and "This isn't proof", and keeps Paul's own
+"It didn't go through, prepare it again" (his choice, 2026-12-22). The metrics page has "Checks you
+passed yourself": the time from a check stop to its card closing, read-only, nothing stored. No
+migration.
