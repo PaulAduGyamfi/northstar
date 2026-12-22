@@ -35,6 +35,8 @@ const OPEN: HandoffView = {
 };
 
 let extensionReady = false;
+// NS-602: the one-click switch as the port reads it; a throw stands for a failed read.
+let oneClick: boolean | "fails" = false;
 let server: Server;
 let cookie: string;
 let stored: Map<string, HandoffOutcome>;
@@ -73,7 +75,12 @@ beforeEach(async () => {
   wakeWorks = true;
   retryRefusal = null;
   extensionReady = false;
+  oneClick = false;
   const ports: HandoffPorts = {
+    oneClickOn: async () => {
+      if (oneClick === "fails") throw new Error("database down");
+      return oneClick;
+    },
     // Read when the list is served, so a test can turn it on after setup.
     get extensionReady() {
       return extensionReady;
@@ -171,6 +178,7 @@ describe("GET /handoffs", () => {
     expect(res.status).toBe(200);
     expect(JSON.parse(res.body)).toEqual({
       extensionReady: false,
+      oneClickOn: false,
       items: [
         {
           handoffId: HANDOFF,
@@ -190,6 +198,15 @@ describe("GET /handoffs", () => {
     const before = JSON.parse((await list()).body).extensionReady;
     extensionReady = true;
     expect([before, JSON.parse((await list()).body).extensionReady]).toEqual([false, true]);
+  });
+
+  it("says whether one-click filling is on, and off when the switch can't be read (NS-602)", async () => {
+    const read = async () => JSON.parse((await list()).body).oneClickOn;
+    const off = await read();
+    oneClick = true;
+    const on = await read();
+    oneClick = "fails";
+    expect([off, on, await read()]).toEqual([false, true, false]);
   });
 
   it("says when submit was never pressed, so the form can't have gone out", async () => {

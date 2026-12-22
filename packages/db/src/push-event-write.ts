@@ -309,6 +309,43 @@ export async function claimConfirmedNotification(
   );
 }
 
+// A live check's one push (NS-602 item 1): claimed under the waiting submission's own id, so each
+// submission whose browser waits for Paul's check pushes once, ever, and a later round's
+// submission (a new row) may push again.
+export const liveCheckNotifyKey = (submissionId: string): string =>
+  `live_check:${submissionId}:notify`;
+
+// Claims the push for a check the browser is showing now (NS-602 item 1): only while the
+// candidate's own application has a submission in progress, and once for that submission. The
+// application id comes from the worker's own binding, never a page; nothing about the site or
+// the check is read or kept here.
+export async function claimLiveCheckNotification(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<EventClaimResult> {
+  if (!UUID.test(applicationId)) return { kind: "not_found" };
+  return inSpan("db.push.claim_live_check", {}, (span) =>
+    db.transaction(async (tx) => {
+      // At most one submission per application is in progress (apply_submission_one_per_application).
+      const { rows } = (await tx.execute(sql`
+        select s.id as id
+        from apply_submission s
+        where s.candidate_id = ${candidateId}
+          and s.application_id = ${applicationId}
+          and s.status = 'in_progress'
+        limit 1
+      `)) as unknown as Rows<{ id: string }>;
+      const [row] = rows;
+      if (!row) {
+        span.setAttribute("northstar.push.claim", "not_found");
+        return { kind: "not_found" as const };
+      }
+      return insertClaim(tx, span, candidateId, liveCheckNotifyKey(row.id));
+    }),
+  );
+}
+
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Span = { setAttribute: (key: string, value: string) => unknown };
 

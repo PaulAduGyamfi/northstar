@@ -768,3 +768,18 @@ migration). `readApplicationStops` reads it back, the API's stop returns it (`un
 anything off the list), and the page words it (`src/site-answer.ts`). It decides nothing: the
 verdict, the handoff, Status and retries are the same for every code. Paul accepted ADR-0094 with
 the plan.
+
+## NS-602 a person's check reaches Paul faster (slice 1)
+
+Four changes, all about the two minutes a live check waits for Paul. (1) When the general filler
+offers a check in the app (Ashby's or hosted Lever's puzzle, Ashby's emailed code), the gateway
+tells the binding's `onLive` the check's kind, fire and forget, and the worker's send path pushes
+at once (`pushLiveCheck`, `src/live-check-push.ts`): a new `live_check` push (the application's id
+and `captcha` or `email_code`, nothing else), claimed once per submission under
+`live_check:<submission id>:notify` (migration 0201 widens the claim key's CHECK), through the
+same switch, breaker and sender as the notifier. A tap opens the application's page. (2) A handoff
+push now names its application and opens `/pipeline/<id>`. (3) A stop at a person's check
+(`captcha`, `mfa`, `login`, `account`) signals the notifier, which wakes at once instead of at its
+next minute (`notifyWakeSignal`, behind `patched`). (4) A person-check card that may be filled leads
+with "Fill it and open the site" (`FillAndOpen`): one click arms the fill (ADR-0080) and only then
+opens the site in a new tab. Nothing answers or skips a check, and no window or grant changed.

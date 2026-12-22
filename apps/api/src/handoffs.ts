@@ -47,6 +47,9 @@ export type HandoffPorts = {
   // Whether the browser extension can work at all (NS-432): an extension key is set. The card
   // offers Pre-fill only then. Unset reads as no.
   extensionReady?: boolean;
+  // Whether one-click filling is on (NS-602 item 4, ADR-0080's switch): the card leads with "Fill
+  // it and open the site" only then. Unset or a failed read reads as off.
+  oneClickOn?: () => Promise<boolean>;
 };
 
 // The key for Paul's "I submitted it": one per handoff, so a retried click never moves twice.
@@ -59,6 +62,8 @@ const HttpsUrl = z.string().regex(/^https:\/\/[^\s]+$/);
 const Handoffs = z.object({
   // A yes or no only (NS-432): whether Pre-fill can work here, never the key.
   extensionReady: z.boolean(),
+  // A yes or no only (NS-602): whether one-click filling is on.
+  oneClickOn: z.boolean(),
   items: z.array(
     z.object({
       handoffId: z.string(),
@@ -145,10 +150,13 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
           missing = new Map();
         }
       }
+      // Off unless the switch says on: a failed read never offers a button that would refuse.
+      const oneClickOn = ports.oneClickOn ? await ports.oneClickOn().catch(() => false) : false;
       return {
         ok: true,
         body: {
           extensionReady: ports.extensionReady === true,
+          oneClickOn: oneClickOn === true,
           items: open.map((h) => {
             const m = h.reason === "unmapped_required" ? missing.get(h.handoffId) : undefined;
             return {

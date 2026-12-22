@@ -11,6 +11,7 @@ import {
   type GuardWebSocket,
   genericChoose,
   genericValueOf,
+  LIVE_CHECK_MS,
 } from "./generic-browser.js";
 import { LOAD_SETTLE_MS } from "./navigation.js";
 import { doc, el, type FakeElement } from "./test/dom.js";
@@ -1492,4 +1493,9 @@ describe("Lever's application form", () => {
     await handler(route);
     expect(result.aborted).toBe("blockedbyclient");
   });
+});
+
+// NS-602 pushes the check sooner but never lengthens it: the live window stays two minutes.
+it("keeps the live check's window at two minutes", () => {
+  expect(LIVE_CHECK_MS).toBe(120_000);
 });

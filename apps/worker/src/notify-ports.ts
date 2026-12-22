@@ -9,6 +9,7 @@ import {
   claimEveningDigest,
   claimFreshJobNotification,
   claimHandoffNotification,
+  claimLiveCheckNotification,
   claimReplyNotification,
   type Db,
   isSubsystemOn,
@@ -34,26 +35,51 @@ import type { CandidateId } from "@northstar/domain";
 import { createPushSender, PUSH_SUBSYSTEM, type VapidConfig } from "@northstar/gateways";
 import { ApplicationFailure } from "@temporalio/common";
 import type { NotifyPorts } from "./activities/notify.js";
+import type { LiveCheckPushPorts } from "./live-check-push.js";
 
 // The notifier's ports bound to the database and the push sender (NS-193 slice 3; fresh-job
 // alerts since NS-199 item 1 slice 2; requests waiting in the Queue since NS-204 slice 2). The sender is built per push with the candidate's own
 // stored switch and breaker (ADR-0007), so a flip on /health takes effect on the next push. No VAPID settings: no sender, and the pass does
 // nothing.
 
+// The push sender for one candidate, with that candidate's own stored switch and breaker.
+function pushSender(db: Db, vapid: VapidConfig, candidateId: CandidateId) {
+  return createPushSender({
+    vapid,
+    guard: {
+      isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+      acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+      report: async (dependency, outcome, probeToken) => {
+        await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+      },
+    },
+  });
+}
+
+// The live check's push (NS-602 item 1), bound to the same database rows, switch, breaker and
+// sender as the notifier. Null without VAPID settings: then no check pushes anything.
+export function dbLiveCheckPushPorts(db: Db, vapid: VapidConfig | null): LiveCheckPushPorts | null {
+  if (vapid === null) return null;
+  return {
+    isOn: (candidateId) => isSubsystemOn(db, candidateId, PUSH_SUBSYSTEM),
+    live: (candidateId) => readLivePushSubscriptions(db, candidateId),
+    claim: (candidateId, applicationId) =>
+      claimLiveCheckNotification(db, candidateId, applicationId),
+    // The sender opens its own `push.send` span: the host, status and result only.
+    send: (candidateId, subscription, payload) =>
+      pushSender(db, vapid, candidateId).send(subscription, payload),
+    removeGone: async (candidateId, subscriptionId) => {
+      await removePushSubscription(db, candidateId, { subscriptionId }, "gone");
+    },
+    record: async (candidateId, input) => {
+      await recordPushResult(db, { candidateId, ...input });
+    },
+  };
+}
+
 export function dbNotifyPorts(db: Db, vapid: VapidConfig | null, digestZone?: string): NotifyPorts {
   const senderFor = (candidateId: CandidateId) =>
-    vapid === null
-      ? null
-      : createPushSender({
-          vapid,
-          guard: {
-            isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
-            acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
-            report: async (dependency, outcome, probeToken) => {
-              await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
-            },
-          },
-        });
+    vapid === null ? null : pushSender(db, vapid, candidateId);
   return {
     send:
       vapid === null

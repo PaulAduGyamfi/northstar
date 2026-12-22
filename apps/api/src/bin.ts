@@ -745,6 +745,8 @@ try {
     wake: wakeApplicationNow,
     // Pre-fill needs the extension, which needs its key (NS-432).
     extensionReady: extensionTokenSha256 !== null,
+    // The card's "Fill it and open the site" needs one-click filling on (NS-602 item 4).
+    oneClickOn: async () => isSubsystemOn(db, await candidateId(), ONE_CLICK_SWITCH),
   });
   const commonAnswers = commonAnswerPorts(db, candidateId, wakeApplicationNow);
   const eligibility = eligibilityEndpoint({

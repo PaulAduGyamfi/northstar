@@ -164,6 +164,7 @@ export default async function ActivityPage({
           handoffs.body.items,
           handoffs.body.extensionReady === true,
           applications.kind === "ok" ? applications.body.items : [],
+          handoffs.body.oneClickOn === true,
         )
       : [];
   // What's left to set up (NS-296, from NS-297's GET /setup).

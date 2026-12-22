@@ -88,6 +88,7 @@ import {
   isPackageRule,
   type PolicyRule,
   PROFILE_SEND_SWITCH,
+  type PushLiveCheck,
 } from "@northstar/domain";
 import {
   type ApprovedDraft,
@@ -291,7 +292,8 @@ import {
   discoverySeedOn,
   jobPipelineSetting,
 } from "./features.js";
-import { dbNotifyPorts } from "./notify-ports.js";
+import { pushLiveCheck } from "./live-check-push.js";
+import { dbLiveCheckPushPorts, dbNotifyPorts } from "./notify-ports.js";
 import { isRequestRefusal } from "./permanent.js";
 import { createVerificationPort, type VerificationPortDeps } from "./verification-port.js";
 
@@ -447,6 +449,7 @@ export function workerActivities(
   const pick = verificationPickFor(db, config.draftingLlm);
   const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access, pick);
   const oracleSteps = boundOracleSteps(db, config.googleReads ?? null, google.access, pick);
+  const liveCheckPush = dbLiveCheckPushPorts(db, config.push);
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -463,6 +466,14 @@ export function workerActivities(
             checks: genericAddressChecks(caresResolve),
             // Only a send asks for a window (NS-597); the page read below never does.
             visibleCheck: config.visibleCheckBrowser === true,
+            // Only a send pushes a live check at once (NS-602 item 1); without VAPID settings,
+            // nothing is bound.
+            ...(liveCheckPush === null
+              ? {}
+              : {
+                  onLive: (candidateId: CandidateId, applicationId: string, check: PushLiveCheck) =>
+                    pushLiveCheck(liveCheckPush, candidateId, applicationId, check),
+                }),
             onLeftRunning: leftRunning,
           }),
           onStep,
@@ -723,6 +734,9 @@ export function browserPorts(
     // Paul's WORKER_VISIBLE_CHECK_BROWSER (NS-597, ADR-0098), given only by the send path: the
     // gateway opens a window only for a send on a site whose check a person answers.
     visibleCheck?: boolean;
+    // A check offered to Paul in the app now (NS-602 item 1), given only by the send path: it
+    // pushes at once, claimed once per submission. Never awaited by the gateway.
+    onLive?: (candidateId: CandidateId, applicationId: string, check: PushLiveCheck) => unknown;
     // A browser that wouldn't close (NS-346; the Greenhouse driver's too since the robustness
     // pass's wording sweep), by its error's class only.
     onLeftRunning?: (
@@ -752,7 +766,16 @@ export function browserPorts(
     openGenericDriver: (host, applicationId) =>
       deferredGenericDriver(() =>
         deps.launchGeneric({
-          ...(applicationId && { verification: { candidateId, applicationId } }),
+          ...(applicationId && {
+            verification: {
+              candidateId,
+              applicationId,
+              ...(deps.onLive !== undefined && {
+                // Returned, so the gateway's catch covers it too (never awaited there).
+                onLive: (check: PushLiveCheck) => deps.onLive?.(candidateId, applicationId, check),
+              }),
+            },
+          }),
           host,
           executablePath: chromiumPath,
           checks: deps.checks,

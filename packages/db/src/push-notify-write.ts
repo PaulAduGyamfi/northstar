@@ -46,7 +46,13 @@ export const FRESH_PUSH_WINDOW_MINUTES = 60;
 // Paul already has their cards, and a backlog would arrive all at once. A challenge has no window.
 export const ENDING_PUSH_WINDOW_HOURS = 24;
 
-export type HandoffToNotify = { handoffId: string; ats: SubmissionAts; reason: NeedsHumanReason };
+export type HandoffToNotify = {
+  handoffId: string;
+  // The stopped application, so the push opens its page (NS-602).
+  applicationId: string;
+  ats: SubmissionAts;
+  reason: NeedsHumanReason;
+};
 
 // Paul's open handoffs with no claim yet, oldest first. A handoff he already resolved is never
 // listed, and one already claimed (sent or not) never again. Every reason a handoff opens for is
@@ -59,6 +65,7 @@ export async function readHandoffsToNotify(
   const rows = await db
     .select({
       handoffId: applyHandoff.id,
+      applicationId: applySubmission.applicationId,
       ats: applySubmission.ats,
       reason: applySubmission.reason,
     })
@@ -91,6 +98,7 @@ export async function readHandoffsToNotify(
     .limit(MAX_NOTIFY_PER_PASS);
   return rows.map((r) => ({
     handoffId: r.handoffId,
+    applicationId: r.applicationId,
     ats: r.ats as SubmissionAts,
     reason: r.reason as NeedsHumanReason,
   }));
@@ -274,6 +282,8 @@ export type PushSubject =
   | { jobId: string }
   | { appliedApplicationId: string }
   | { confirmedApplicationId: string }
+  // A check the browser waited on for Paul (NS-602 item 1): the application's own aggregate.
+  | { liveCheckApplicationId: string }
   | { replyId: string };
 
 const RESULT_WORDS = {
@@ -297,6 +307,10 @@ const RESULT_WORDS = {
     sent: "Sent you a notification: a company got your application",
     failed: "Couldn't deliver a notification about a company getting your application",
   },
+  live_check: {
+    sent: "Sent you a notification: a job site's check was waiting for you",
+    failed: "Couldn't deliver a notification about a job site's check waiting for you",
+  },
 } as const;
 
 // The event's aggregate and words for what a claim was for.
@@ -314,6 +328,11 @@ function subjectOf(input: PushSubject): {
     return {
       aggregate: `application:${input.confirmedApplicationId}`,
       words: RESULT_WORDS.confirmed,
+    };
+  if ("liveCheckApplicationId" in input)
+    return {
+      aggregate: `application:${input.liveCheckApplicationId}`,
+      words: RESULT_WORDS.live_check,
     };
   if ("replyId" in input)
     return { aggregate: `mail_classification:${input.replyId}`, words: RESULT_WORDS.reply };

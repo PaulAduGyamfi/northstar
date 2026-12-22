@@ -6,7 +6,9 @@ import {
   type LivePushSubscription,
   listOpenDeadLetters,
   listOpenHandoffs,
+  liveCheckNotifyKey,
   moveByMail,
+  pushSchema,
   readEventsAfter,
   readLivePushSubscriptions,
   readRepliesToNotify,
@@ -59,6 +61,9 @@ beforeEach(async () => {
 });
 afterEach(() => close());
 
+// Each open handoff's application (NS-602: its push opens that application's page).
+const applicationOf = new Map<string, string>();
+
 // An open handoff: a CAPTCHA stopped a claimed Greenhouse submission. Its id.
 async function openHandoff(reason: NeedsHumanReason = "captcha"): Promise<string> {
   // Two minutes on per handoff: the Apply ledger keeps 90 s between submissions (Paced).
@@ -108,6 +113,7 @@ async function openHandoff(reason: NeedsHumanReason = "captcha"): Promise<string
   await recordNeedsHuman(db, candidateId, submissionId, reason, APPLY_URL);
   const h = (await listOpenHandoffs(db, candidateId)).find((o) => o.submissionId === submissionId);
   if (!h) throw new Error("no handoff");
+  applicationOf.set(h.handoffId, h.applicationId);
   return h.handoffId;
 }
 
@@ -171,6 +177,7 @@ describe("notifyPass (NS-193 slice 3)", () => {
       v: 1,
       kind: "handoff",
       id: handoffId,
+      application: applicationOf.get(handoffId),
       ats: "greenhouse",
       reason: "captcha",
     });
@@ -185,7 +192,14 @@ describe("notifyPass (NS-193 slice 3)", () => {
     const second = await notifyPass(p, candidateId);
     expect([first.notified, second.notified]).toEqual([1, 0]);
     expect(sent.map((s) => s.payload)).toEqual([
-      { v: 1, kind: "handoff", id: handoffId, ats: "greenhouse", reason: "driver_error" },
+      {
+        v: 1,
+        kind: "handoff",
+        id: handoffId,
+        application: applicationOf.get(handoffId),
+        ats: "greenhouse",
+        reason: "driver_error",
+      },
     ]);
   });
 
@@ -619,6 +633,26 @@ describe("notifyPass: a company confirming an application (#794)", () => {
     await notifyPass(p, candidateId);
     expect([await letterSubjects(), sent]).toEqual([
       [["outcome_unknown", `application:${applicationId}`]],
+      [],
+    ]);
+  });
+});
+
+describe("notifyPass: a live check's push (NS-602 item 1)", () => {
+  it("reports a live check's claim left without a result as outcome_unknown on its submission, never re-sent", async () => {
+    await subscribe();
+    // The send path took this claim, then died before recording what came of it.
+    const submissionId = randomUUID();
+    await db
+      .insert(pushSchema.pushNotification)
+      .values({ candidateId, itemKey: liveCheckNotifyKey(submissionId) });
+    const { ports: p, sent } = ports();
+    // Twenty minutes later by the Gate's clock: past the 15-minute lease.
+    await setGateClock(db, new Date(Date.now() + 20 * 60_000));
+    await notifyPass(p, candidateId);
+    await notifyPass(p, candidateId);
+    expect([await letterSubjects(), sent]).toEqual([
+      [["outcome_unknown", `apply_submission:${submissionId}`]],
       [],
     ]);
   });

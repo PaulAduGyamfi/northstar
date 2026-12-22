@@ -48,6 +48,8 @@ const payload: PushPayload = {
   v: 1,
   kind: "handoff",
   id: "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
+  // NS-602: a handoff push names its application, so a tap opens that application's page.
+  application: "2c8e7a10-3f4b-4d5c-8e6f-7a8b9c0d1e2f",
   ats: "lever",
   reason: "login",
 };

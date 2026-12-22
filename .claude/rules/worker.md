@@ -415,3 +415,13 @@ for Paul prints the saved answers it waits on by key and how many questions the 
 offers (`questionsCause`): keys and a count only, never a label. Since NS-487 it also counts the
 required fields the page lists but can't offer by reason code (`unavailable:no_option=1`; a
 non-code prints `other`), and a failed read of the cause prints `read_failed:<error class>` (`stopCause`).
+
+NS-602: the send path's `browserPorts` binds `onLive` to `pushLiveCheck` (`src/live-check-push.ts`,
+ports `dbLiveCheckPushPorts` in `notify-ports.ts`, only with VAPID settings): asked switch and
+browsers first, claimed once per submission (`claimLiveCheckNotification`), sent through the
+notifier's sender, recorded once; its outcome is a code on its `push.live_check` span and it never
+throws into the check. A stale `live_check` claim is the notifier's letter on `apply_submission:<id>`.
+Never bind `onLive` on the page read or `fill-only`. A submission that stops at a person's check
+(`wakesNotifier`) signals the notifier (`notifyWakeSignal`, `notify-wake.ts`, behind
+`SUBMISSION_WAKE_PATCH`), whose wait is a `condition` on that signal behind `NOTIFY_WAKE_PATCH`; a
+wake only runs the same pass sooner, and its claims keep it at most once.

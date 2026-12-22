@@ -126,8 +126,8 @@ export type NotifyCounts = {
 
 const HANDOFF_REASONS: ReadonlySet<string> = new Set(PUSH_HANDOFF_REASONS);
 // A claim's key names what it was for (PUSH_ITEM_KEY_PATTERN in packages/db): the dead letter's
-// subject is that entity, `apply_handoff:<id>`, `job:<id>`, `approval:<id>`, `application:<id>`
-// or `mail_classification:<id>`. An attention claim names an event, not an entity Paul knows: its
+// subject is that entity, `apply_handoff:<id>`, `job:<id>`, `approval:<id>`, `application:<id>`,
+// `mail_classification:<id>` or `apply_submission:<id>`. An attention claim names an event, not an entity Paul knows: its
 // letter is on Paul's own aggregate, `candidate:<id>`, as the push itself was.
 const STALE_SUBJECT: ReadonlyArray<readonly [RegExp, string]> = [
   [/^apply_handoff:([0-9a-f-]{36}):notify$/, "apply_handoff"],
@@ -136,6 +136,8 @@ const STALE_SUBJECT: ReadonlyArray<readonly [RegExp, string]> = [
   [/^application_submitted:([0-9a-f-]{36}):notify$/, "application"],
   [/^mail_reply:([0-9a-f-]{36}):notify$/, "mail_classification"],
   [/^application_confirmed:([0-9a-f-]{36}):notify$/, "application"],
+  // A live check's push (NS-602 item 1) is claimed under its submission's own id.
+  [/^live_check:([0-9a-f-]{36}):notify$/, "apply_submission"],
 ];
 
 const ATTENTION_KEY = /^attention_event:[0-9a-f-]{36}:notify$/;
@@ -273,6 +275,7 @@ export async function notifyPass(
         v: 1,
         kind: "handoff",
         id: handoff.handoffId,
+        application: handoff.applicationId,
         ats: handoff.ats,
         reason: handoff.reason as PushHandoffReason,
       },

@@ -104,6 +104,36 @@ describe("handoffCards", () => {
     ]);
   });
 
+  // NS-602: "Fill it and open the site" only where filling was already allowed, and one-click is on.
+  it.each<[string, object, boolean, boolean]>([
+    ["the extension isn't ready", { ats: "lever" }, false, true],
+    ["a general filler form after a press", { ats: "generic", pressed: true }, true, true],
+    [
+      "an account step",
+      { ats: "generic", reason: "account", stage: "account", pressed: false },
+      true,
+      true,
+    ],
+    [
+      "a stop that may have gone out",
+      { ats: "lever", reason: "no_confirmation", pressed: true },
+      true,
+      true,
+    ],
+    ["one-click filling being off", { ats: "lever", pressed: false }, true, false],
+  ])("never leads with fill and open for %s", (_name, over, ready, oneClick) => {
+    const [card] = handoffCards([item(over as never)], ready, [], oneClick);
+    expect(card?.actions.some((a) => a.kind === "fill_open")).toBe(false);
+  });
+
+  it("leads a fillable person check with fill and open, keeping Open the site as an option (NS-602)", () => {
+    const [card] = handoffCards([item({ ats: "lever", pressed: false })], true, [], true);
+    expect([card?.prefill, card?.actions.map((a) => a.kind)]).toEqual([
+      true,
+      ["fill_open", "link", "retry", "submitted"],
+    ]);
+  });
+
   it("offers pre-fill on a general filler form and a known site's, but never at an account step", () => {
     expect(
       handoffCards(

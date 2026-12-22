@@ -9,6 +9,7 @@ import {
   MAX_FRESH_AGE_MINUTES,
   MAX_WAITING_MORE,
   PUSH_HANDOFF_REASONS,
+  PUSH_LIVE_CHECKS,
   PUSH_REPLY_ABOUT,
   PUSH_REQUEST_KINDS,
   PushPayload,
@@ -64,6 +65,7 @@ function serviceWorker(opened: string[] = []): {
 const serviceWorkerWords = () => serviceWorker().words;
 
 const ID = "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed";
+const APP = "2c8e7a10-3f4b-4d5c-8e6f-7a8b9c0d1e2f";
 const GENERIC = {
   title: "Northstar",
   body: "Something needs you. Open Northstar.",
@@ -75,7 +77,7 @@ describe("the service worker's words (NS-193 slice 2)", () => {
     const words = serviceWorkerWords();
     for (const ats of SUBMISSION_ATS) {
       for (const reason of PUSH_HANDOFF_REASONS) {
-        const p = { v: 1, kind: "handoff", id: ID, ats, reason } as const;
+        const p = { v: 1, kind: "handoff", id: ID, application: APP, ats, reason } as const;
         expect(words(p)).toEqual(pushWords(p));
       }
     }
@@ -156,9 +158,32 @@ describe("the service worker and approval pushes (NS-204)", () => {
     }
   });
 
-  it("open Today for a handoff push", () => {
-    const p = { v: 1, kind: "handoff", id: ID, ats: "lever", reason: "login" } as const;
-    expect([serviceWorker().path(p), pushPath(p)]).toEqual(["/", "/"]);
+  it("open the stopped application's page for a handoff push (NS-602)", () => {
+    const p = {
+      v: 1,
+      kind: "handoff",
+      id: ID,
+      application: APP,
+      ats: "lever",
+      reason: "login",
+    } as const;
+    expect([serviceWorker().path(p), pushPath(p)]).toEqual([
+      `/pipeline/${APP}`,
+      `/pipeline/${APP}`,
+    ]);
+  });
+
+  it("open Today for a handoff push without a valid application, never a link from it (NS-602)", () => {
+    const sw = serviceWorker();
+    const base = { v: 1, kind: "handoff", id: ID, ats: "lever", reason: "login" };
+    for (const data of [
+      base,
+      { ...base, application: "https://evil.example.com" },
+      { ...base, application: `${APP}/../../settings` },
+      { ...base, application: APP, extra: "x" },
+    ]) {
+      expect([sw.words(data), sw.path(data)]).toEqual([GENERIC, "/"]);
+    }
   });
 });
 
@@ -297,6 +322,63 @@ describe("the service worker and the confirmed push (#794)", () => {
         { v: 1, kind: "confirmed", id: ID, checked: 1 },
       ].map((p) => PushPayload.safeParse(p).success),
     ).toEqual([true, false, false]);
+  });
+});
+
+describe("the service worker and the live check push (NS-602)", () => {
+  it("matches pushWords and pushPath for every check, opening the application's page", () => {
+    const sw = serviceWorker();
+    for (const check of PUSH_LIVE_CHECKS) {
+      const p = { v: 1, kind: "live_check", id: APP, check } as const;
+      expect([sw.words(p), sw.path(p), sw.actions(p), pushPath(p)]).toEqual([
+        pushWords(p),
+        pushPath(p),
+        pushActions(p),
+        `/pipeline/${APP}`,
+      ]);
+    }
+  });
+
+  it("says the two minutes and never names the job site", () => {
+    expect(
+      PUSH_LIVE_CHECKS.map((check) => pushWords({ v: 1, kind: "live_check", id: APP, check })),
+    ).toEqual([
+      {
+        title: "Finish a check now",
+        body: "A job site wants to see that you're a person. You have 2 minutes. Open Northstar now.",
+        tag: `live_check:${APP}`,
+      },
+      {
+        title: "Finish a check now",
+        body: "A job site emailed you a code to type in. You have 2 minutes. Open Northstar now.",
+        tag: `live_check:${APP}`,
+      },
+    ]);
+  });
+
+  it("opens Today and shows the generic line for a bad live check push, never its text", () => {
+    const sw = serviceWorker();
+    for (const data of [
+      { v: 1, kind: "live_check", id: APP },
+      { v: 1, kind: "live_check", id: APP, check: "puzzle" },
+      { v: 1, kind: "live_check", id: "../../evil", check: "captcha" },
+      { v: 1, kind: "live_check", id: APP, check: "captcha", site: "jobs.example.com" },
+      { v: 1, kind: "live_check", id: APP, check: "email_code", code: "12345678" },
+      { v: 2, kind: "live_check", id: APP, check: "captcha" },
+    ]) {
+      expect([sw.words(data), sw.path(data)]).toEqual([GENERIC, "/"]);
+    }
+  });
+
+  it("is refused by the schema with a site, a code or an unknown check", () => {
+    expect(
+      [
+        { v: 1, kind: "live_check", id: APP, check: "captcha" },
+        { v: 1, kind: "live_check", id: APP, check: "captcha", site: "jobs.example.com" },
+        { v: 1, kind: "live_check", id: APP, check: "email_code", code: "12345678" },
+        { v: 1, kind: "live_check", id: APP, check: "puzzle" },
+      ].map((p) => PushPayload.safeParse(p).success),
+    ).toEqual([true, false, false, false]);
   });
 });
 

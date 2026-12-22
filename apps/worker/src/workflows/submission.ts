@@ -5,6 +5,7 @@ import {
   condition,
   defineQuery,
   defineSignal,
+  getExternalWorkflowHandle,
   isCancellation,
   patched,
   proxyActivities,
@@ -17,6 +18,12 @@ import type { EndingActivities } from "../activities/ending.js";
 import { APPLY_BROWSER_QUEUE, PIPELINE_QUEUE } from "../queues.js";
 import { countAfter, decide, isStartTimeout, notApprovedReason, stillWaiting } from "./decide.js";
 import { endingLetter, failedAttempts, inputProblem, type SubmissionEnding } from "./ending.js";
+import {
+  NOTIFY_WORKFLOW_ID,
+  notifyWakeSignal,
+  SUBMISSION_WAKE_PATCH,
+  wakesNotifier,
+} from "./notify-wake.js";
 import { NOT_APPROVED, SUBMIT_ATTEMPTS, type SubmissionResult } from "./types.js";
 
 // The robustness pass's wording sweep: a status_conflict ending records a letter.
@@ -111,10 +118,22 @@ async function recordEnding(
   });
 }
 
+// Signals the handoff notifier to run now. Best effort: with notifications off it isn't running,
+// and its own interval still pushes the handoff, so a failed signal changes nothing else.
+async function wakeNotifier(): Promise<void> {
+  try {
+    await getExternalWorkflowHandle(NOTIFY_WORKFLOW_ID).signal(notifyWakeSignal);
+  } catch (error) {
+    if (isCancellation(error)) throw error;
+  }
+}
+
 export async function submissionWorkflow(input: SubmissionInput): Promise<SubmissionResult> {
   const problem = inputProblem(input);
   if (problem !== null) throw ApplicationFailure.nonRetryable(problem, "InvalidInput");
   const { result, calls } = await runSubmission(input);
+  // NS-602: a stop at a person's check wakes the notifier, so Paul's push goes out now.
+  if (wakesNotifier(result) && patched(SUBMISSION_WAKE_PATCH)) await wakeNotifier();
   // Every gateway call counts as an attempt.
   await recordEnding(input, result, calls);
   return result;

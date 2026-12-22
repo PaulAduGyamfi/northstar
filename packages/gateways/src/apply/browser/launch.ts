@@ -1,5 +1,5 @@
 import { createSocket } from "node:dgram";
-import type { NetworkSignal, SiteAnswer } from "@northstar/domain";
+import type { NetworkSignal, PushLiveCheck, SiteAnswer } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import {
   chromium,
@@ -362,7 +362,14 @@ async function closeSession(
 }
 
 export type GenericLaunchOptions = Omit<GenericBrowserOptions, "isPublicAddress" | "visible"> & {
-  verification?: { candidateId: string; applicationId: string };
+  verification?: {
+    candidateId: string;
+    applicationId: string;
+    // Told once a check is offered to Paul in the app (NS-602 item 1), so the worker can push at
+    // once. Only the check's kind: never the site, the puzzle or a code. Fire and forget: never
+    // awaited, and a throw or rejection is dropped, so it can't slow or stop the check.
+    onLive?: (check: PushLiveCheck) => unknown;
+  };
   // Paul's setting (NS-597, ADR-0098): open a real window where a person may have to answer the
   // site's check. It asks only; `visibleFor` decides.
   visibleCheck?: boolean;
@@ -869,6 +876,21 @@ export function livePuzzle(page: Page, host: LiveCheckHost) {
   return { frames, one };
 }
 
+// Tells the binding's `onLive` a check is offered now (NS-602 item 1), without waiting for it and
+// without letting it throw into the check.
+export function announceLive(
+  binding: NonNullable<GenericLaunchOptions["verification"]>,
+  check: PushLiveCheck,
+): void {
+  const hook = binding.onLive;
+  if (hook === undefined) return;
+  try {
+    void Promise.resolve(hook(check)).catch(() => undefined);
+  } catch {
+    // A hook that throws at once changes nothing: the check is already offered.
+  }
+}
+
 // APPLY-006. A user can point at the current challenge only. Never inspect the
 // answer, follow a supplied URL or fall back to clicks on the application page.
 export function liveVerification(
@@ -956,6 +978,8 @@ export function liveVerification(
           return snapshot(bytes);
         },
       );
+      // Offered: Paul can pass it in the app now, so the worker may push at once (NS-602).
+      announceLive(binding, "captcha");
       // A brief overlay transition can fail the hit test without ending the
       // challenge. Keep the offer while it settles, with each read and click
       // still subject to the same visibility checks.
@@ -1065,6 +1089,8 @@ async function emailVerification(
         };
       },
     );
+    // Offered: Paul can type the emailed code in the app now (NS-602).
+    announceLive(binding, "email_code");
     while (live() && !ended && (entering || (await current()))) await page.waitForTimeout(350);
   } finally {
     ended = true;
