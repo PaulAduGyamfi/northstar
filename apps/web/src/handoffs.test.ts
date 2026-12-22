@@ -18,6 +18,7 @@ import {
   stopReasonDetail,
   stopReasonSummary,
 } from "./handoffs";
+import { NOT_PROOF, SITE_ANSWER_WORDS, UNREADABLE_ANSWER } from "./site-answer";
 
 // The "Needs your hands" card's plain logic (NS-121). Synthetic ids and example links only.
 const item = (over: Partial<HandoffItem> = {}): HandoffItem => ({
@@ -517,5 +518,60 @@ describe("an account step's handoff (NS-322 slice 3d-2d)", () => {
       "That didn't save. Try again.",
       "That didn't save. Try again.",
     ]);
+  });
+});
+
+// NS-602 slice 2: an unclear card says what the job site answered, never as proof.
+describe("the site's answer on a card", () => {
+  it("shows the answer's words, then that it isn't proof, where it may have gone out", () => {
+    const [card] = handoffCards(
+      [
+        item({
+          ats: "lever",
+          reason: "no_confirmation",
+          pressed: true,
+          siteAnswer: "lever_guard_refused",
+        }),
+      ],
+      true,
+    );
+    expect([card?.checkSubmission, card?.siteAnswer]).toEqual([
+      true,
+      [SITE_ANSWER_WORDS.lever_guard_refused, NOT_PROOF],
+    ]);
+  });
+
+  it("reads an unknown code as unreadable, never shown raw", () => {
+    const [card] = handoffCards(
+      [
+        item({
+          ats: "lever",
+          reason: "no_confirmation",
+          pressed: true,
+          siteAnswer: "<b>200 OK</b>",
+        }),
+      ],
+      true,
+    );
+    expect(card?.siteAnswer).toEqual([UNREADABLE_ANSWER, NOT_PROOF]);
+  });
+
+  it("shows no answer on a clear stop, or where the site gave none", () => {
+    const clear = handoffCards(
+      [
+        item({
+          ats: "lever",
+          reason: "driver_error",
+          pressed: false,
+          siteAnswer: "lever_guard_refused",
+        }),
+      ],
+      true,
+    )[0];
+    const none = handoffCards(
+      [item({ ats: "lever", reason: "no_confirmation", pressed: true })],
+      true,
+    )[0];
+    expect(["siteAnswer" in (clear ?? {}), "siteAnswer" in (none ?? {})]).toEqual([false, false]);
   });
 });

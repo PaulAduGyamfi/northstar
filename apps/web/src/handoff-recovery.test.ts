@@ -109,9 +109,11 @@ describe("the forward steps by kind", () => {
     ]);
   });
 
-  it("offers to answer the questions first, then to prepare it again", () => {
+  // NS-602 slice 2: nothing was pressed, so the site is offered too, after answering in Northstar.
+  it("offers to answer the questions first, then the site, then to prepare it again", () => {
     expect(actions("unmapped_required", false)).toEqual([
       FORWARD_WORDS.answer,
+      FORWARD_WORDS.openSite,
       FORWARD_WORDS.retry,
       FORWARD_WORDS.submitted,
     ]);
@@ -133,9 +135,52 @@ describe("the forward steps by kind", () => {
     ]);
   });
 
-  it("prepares a changed page again", () => {
-    expect(actions("form_changed", false)).toEqual([FORWARD_WORDS.retry, FORWARD_WORDS.submitted]);
+  // NS-602 slice 2: a clear stop leads with finishing on the site (it had no way there before).
+  it("opens the site first for a changed page it never pressed on, then prepares it again", () => {
+    expect(actions("form_changed", false)).toEqual([
+      FORWARD_WORDS.openSite,
+      FORWARD_WORDS.retry,
+      FORWARD_WORDS.submitted,
+    ]);
   });
+
+  // NS-602 slice 2: the safety line. Every stop, at either stage, pressed or not.
+  it.each(cases)(
+    "never offers to fill or a plain retry where $reason may have gone ($stage, pressed $pressed)",
+    ({ reason, stage, pressed }) => {
+      for (const oneClick of [false, true]) {
+        const [card] = handoffCards([item(reason, stage, pressed)], true, [], oneClick);
+        const kinds = (card?.actions ?? []).map((a) => a.kind);
+        const plainRetry = (card?.actions ?? []).some((a) => a.kind === "retry" && !a.notSent);
+        if (
+          card?.checkSubmission ||
+          (pressed && stage === "form" && MAY_HAVE_GONE.includes(reason))
+        ) {
+          expect([card?.prefill, kinds.includes("fill_open"), plainRetry]).toEqual([
+            false,
+            false,
+            false,
+          ]);
+        }
+      }
+    },
+  );
+
+  it.each([
+    ["form_changed", false],
+    ["driver_error", false],
+    ["outcome_unknown", false],
+    ["unmapped_required", false],
+  ] as const)(
+    "offers to fill and open the site on a clear %s stop (pressed %s)",
+    (reason, pressed) => {
+      const [card] = handoffCards([item(reason, "form", pressed)], true, [], true);
+      expect([card?.checkSubmission, card?.actions.some((a) => a.kind === "fill_open")]).toEqual([
+        undefined,
+        true,
+      ]);
+    },
+  );
 
   it("offers My account is ready alone at an account step", () => {
     expect(actions("account", false, "account")).toEqual(["My account is ready"]);

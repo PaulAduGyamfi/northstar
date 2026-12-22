@@ -31,6 +31,7 @@ import {
 import { JobGrade } from "../src/job-grade";
 import { RetryLabel } from "../src/loading-wire";
 import { REACH_FAILED } from "../src/plain-words";
+import { SITE_ANSWER_HEADING } from "../src/site-answer";
 import { Monogram } from "../src/ui";
 import styles from "./needs-your-hands.module.css";
 import { FillAndOpen, PrefillCode } from "./prefill-code";
@@ -330,6 +331,15 @@ export function NeedsYourHands({
                   {!noReceipt ? <CircleAlert aria-hidden="true" size={16} /> : null}
                   <span>{FORWARD_WORDS.notSentWarning}</span>
                 </p>
+              ) : null}
+              {/* NS-602 slice 2: what the job site answered, never proof. The application page shows
+                  it in its own section, so only the lists show it here. */}
+              {card.siteAnswer && card.siteAnswer.length > 0 && !onApplicationPage ? (
+                <div className={styles.reason} aria-label={SITE_ANSWER_HEADING}>
+                  {card.siteAnswer.map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                </div>
               ) : null}
               {needsWarning ? null : checks}
             </div>

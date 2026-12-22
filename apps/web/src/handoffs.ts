@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ApplicationView } from "./pipeline";
+import { siteAnswerLines } from "./site-answer";
 
 // "Finish it yourself" ("Needs your hands" before NS-328 slice 4l) on Activity (NS-121, APPLY-006,
 // ACC-007): the applications a CAPTCHA, sign-in or verification step stopped, and since NS-383 any
@@ -23,6 +24,9 @@ const Item = z.object({
   company: z.string().nullable().optional(),
   // Fixed diagnostic step/outcome codes so the card can tell a timeout from a page read failure.
   diagnosticSteps: z.array(z.object({ step: z.string(), outcome: z.string() })).optional(),
+  // What the job site answered (NS-562), a code the page words itself; on a stop that may have gone
+  // out (NS-602 slice 2). Read as text: an unknown code reads as unreadable, never shown raw.
+  siteAnswer: z.string().optional(),
   // Only on a stop for required fields (NS-361): the labels the form still needs, and how many more.
   missing: z.object({ labels: z.array(z.string()), others: z.number().int().min(0) }).optional(),
 });
@@ -77,6 +81,9 @@ export type HandoffCard = {
   // and "My account is ready" sends it back to be prepared once Paul has made the account.
   account?: boolean;
   checkSubmission?: boolean;
+  // NS-602 slice 2: on a card that may have gone out, what the job site answered, in fixed words,
+  // always ending with "This isn't proof" (`siteAnswerLines`). Absent when the site gave none.
+  siteAnswer?: string[];
   // The buttons and links that move it forward (NS-420), the first one the card's own next step.
   // "I gave up" and "See what the browser saw" are on every card besides.
   actions: CardAction[];
@@ -249,10 +256,20 @@ export function cardActions(input: {
   }
   const openSite: CardAction[] =
     href === null ? [] : [{ kind: "link", label: FORWARD_WORDS.openSite, href }];
+  // NS-602 slice 2: finishing on the site by hand. "Fill it and open the site" only where filling
+  // is allowed (`fill`, which is never true where the form may have gone), else "Open the site".
+  const bySite: CardAction[] =
+    input.fill === true && href !== null
+      ? [{ kind: "fill_open", label: FORWARD_WORDS.fillOpen, href }, ...openSite]
+      : openSite;
+  // A clear stop: nothing was pressed, so nothing went out, and finishing by hand is safe.
+  const clear = !pressed;
   switch (kind) {
     case "answers":
+      // Answering in Northstar stays first; a clear stop may also be finished on the site.
       return [
         { kind: "link", label: FORWARD_WORDS.answer, href: answersHref(input.applicationId) },
+        ...(clear ? bySite : []),
         retryAction(pressed),
         submitted,
       ];
@@ -267,18 +284,14 @@ export function cardActions(input: {
           ];
     case "person_check":
       // Fill and open first where filling is allowed (NS-602); "Open the site" stays as an option.
-      return input.fill === true && href !== null
-        ? [
-            { kind: "fill_open", label: FORWARD_WORDS.fillOpen, href },
-            ...openSite,
-            retryAction(pressed),
-            submitted,
-          ]
-        : [...openSite, retryAction(pressed), submitted];
+      return [...bySite, retryAction(pressed), submitted];
     case "account":
       return [...openSite, retryAction(pressed), submitted];
     default:
-      return [retryAction(pressed), submitted];
+      // A changed page, an early browser failure, or a claim closed before any press (NS-602
+      // slice 2): a clear stop leads with finishing on the site. One that may have gone out never
+      // reaches here (`checkSubmission` above), and any other keeps its steps.
+      return [...(clear ? bySite : []), retryAction(pressed), submitted];
   }
 }
 
@@ -305,10 +318,13 @@ export function cardSteps(card: HandoffCard): ReturnType<typeof splitActions> {
   const split = splitActions(card.actions);
   // Missing answers are usually supplied in Northstar first. Keep the next step visible when
   // Paul comes back, instead of hiding Try again now under Other options.
+  // Finishing on the site (NS-602 slice 2) sits under Other options there, beside the rest.
   if (card.kind === "answers" && !split.checkFirst) {
+    const main = (action: CardAction) =>
+      (action.kind === "link" && action.label === FORWARD_WORDS.answer) || action.kind === "retry";
     return {
-      main: card.actions.filter((action) => action.kind === "link" || action.kind === "retry"),
-      others: card.actions.filter((action) => action.kind !== "link" && action.kind !== "retry"),
+      main: card.actions.filter(main),
+      others: card.actions.filter((action) => !main(action)),
       checkFirst: false,
     };
   }
@@ -489,6 +505,10 @@ export function handoffCards(
           : (detail.lead ?? KIND_LEADS[kind]),
       ...(account ? { account: true } : {}),
       ...(checkSubmission ? { checkSubmission } : {}),
+      // Only where it may have gone out: a clear stop sent nothing, so there is no answer to weigh.
+      ...(checkSubmission && h.siteAnswer !== undefined
+        ? { siteAnswer: siteAnswerLines(h.siteAnswer) }
+        : {}),
       actions: cardActions({
         kind,
         applicationId: h.applicationId,

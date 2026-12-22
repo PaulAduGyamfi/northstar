@@ -815,6 +815,30 @@ describe("the site's answer on a stop", () => {
     ]).toEqual([false, false]);
   });
 
+  // NS-602 slice 2: the open card carries the same answer, read the same way.
+  it("gives an open handoff the stop's answer, and none for a stop without one", async () => {
+    const answered = await inProgress();
+    await recordNeedsHuman(
+      db,
+      candidateId,
+      answered.submissionId,
+      "no_confirmation",
+      APPLY_URL,
+      undefined,
+      "form",
+      true,
+      "lever_guard_refused",
+    );
+    const plain = await inProgress();
+    await recordNeedsHuman(db, candidateId, plain.submissionId, "no_confirmation", APPLY_URL);
+    const open = await listOpenHandoffs(db, candidateId);
+    const of = (submissionId: string) => open.find((h) => h.submissionId === submissionId);
+    expect([
+      of(answered.submissionId)?.siteAnswer,
+      "siteAnswer" in (of(plain.submissionId) ?? {}),
+    ]).toEqual(["lever_guard_refused", false]);
+  });
+
   it("never writes a URL, status or page text a caller passes as the answer", async () => {
     const { submissionId } = await inProgress();
     const forged = "https://jobs.example.com/examplecorp/apply?status=200 Thank you" as never;
