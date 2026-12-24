@@ -1,5 +1,14 @@
-import type { DomDocument } from "../browser/collect.js";
+import {
+  challengeOf,
+  collectPage,
+  type DomDocument,
+  FORM_PROBLEMS,
+  type FormProblem,
+  formProblem,
+  pickForm,
+} from "../browser/collect.js";
 import { doc, el, type FakeElement } from "../browser/test/dom.js";
+import type { Challenge } from "../driver.js";
 
 // RECORDED form structures (NS-142 slice 2, #76), fetched 2026-11-27 with plain GET requests of
 // public application pages. Only the form's STRUCTURE is kept: each control's tag, type, name, id,
@@ -640,4 +649,136 @@ export function recordedPage(r: RecordedForm): DomDocument {
   // A page with no form element: its controls are loose on the page.
   if (r.formAttrs === null) return doc([], { others: [...controls, ...captcha] });
   return doc([controls], { others: captcha, formAttrs: r.formAttrs });
+}
+
+// NS-605 (VECTRA Phase 4, item 10): an OFFLINE replay corpus of the synthetic shapes above, plus a
+// test-time "replay corpus coverage" metric. Each shape is replayed through the same in-page readers
+// `recorded.test.ts` and `refuse.test.ts` use — no browser, no network, no files — so this is test
+// infrastructure only. It adds nothing to the live submit path (ADR-0078 freeze, ADR-0003).
+
+// The deterministic verdict a page yields to the readers, as a discriminated union. It mirrors the
+// branches of the browser driver's `open` (`driver.ts`), in the order the driver applies them.
+export type ReplayVerdict =
+  | { readonly kind: "form_openable" }
+  | { readonly kind: "no_form" }
+  | { readonly kind: "challenge"; readonly challenge: Challenge }
+  | { readonly kind: "form_problem"; readonly reason: FormProblem };
+
+// Classify any stand-in-DOM page by the readers alone, in the driver's own precedence (NS-255,
+// NS-316): a challenge Paul's hands must clear wins first (`challengeOf`); then a form the driver can
+// open and fill (`pickForm` finds fields and `formProblem` finds nothing wrong); then a form it must
+// refuse (`formProblem` names why); else no fillable form at all, which is a handoff.
+export function pageVerdict(page: DomDocument): ReplayVerdict {
+  const collected = collectPage(null, page);
+  const challenge = challengeOf(collected.signals);
+  if (challenge !== null) return { kind: "challenge", challenge };
+  const picked = pickForm(collected.forms);
+  if (picked === null) return { kind: "no_form" };
+  // One facts entry per form (`collectPage`), so this is defined; a guard keeps the types honest.
+  const facts = collected.facts[picked.index];
+  if (facts === undefined) return { kind: "no_form" };
+  const problem = formProblem(facts);
+  if (problem !== null) return { kind: "form_problem", reason: problem };
+  return { kind: "form_openable" };
+}
+
+// The same classification for a recorded shape, built into its stand-in page first.
+export function replayVerdict(shape: RecordedForm): ReplayVerdict {
+  return pageVerdict(recordedPage(shape));
+}
+
+// The ATS each shape was recorded from (the adapter code, NS-142/NS-316/NS-373); the two Greenhouse
+// and two Ashby recordings share one adapter each.
+export type CorpusAts = "greenhouse" | "lever" | "smartrecruiters" | "ashby";
+
+// One corpus entry per synthetic recorded shape: a stable id (its `RECORDED` key), the ATS it came
+// from, and the verdict the readers are known to produce for it. `corpusCoverage` checks the live
+// readers still produce exactly this, so a shape whose reader behaviour drifts fails by name.
+export type CorpusEntry = {
+  readonly id: keyof typeof RECORDED;
+  readonly ats: CorpusAts;
+  readonly expectedVerdict: ReplayVerdict;
+};
+
+export const CORPUS: readonly CorpusEntry[] = [
+  // The 2026-11-27 board has an unmarked, name-less react-select stand-in, so the driver refuses it.
+  {
+    id: "greenhouse",
+    ats: "greenhouse",
+    expectedVerdict: { kind: "form_problem", reason: "unnamed_fields" },
+  },
+  // The 2026-12-02 board marks its stand-ins and gives every field an id, so the driver can open it.
+  { id: "greenhouseBoard2026", ats: "greenhouse", expectedVerdict: { kind: "form_openable" } },
+  // Lever's script-sized hCaptcha reads as a visible CAPTCHA, so the application is Paul's hands.
+  { id: "lever", ats: "lever", expectedVerdict: { kind: "challenge", challenge: "captcha" } },
+  // The posting page has no form (the apply step met a bot check), so it is a handoff.
+  { id: "smartrecruiters", ats: "smartrecruiters", expectedVerdict: { kind: "no_form" } },
+  // Ashby builds its controls with no form element, so the driver opens no form: a handoff.
+  { id: "ashby", ats: "ashby", expectedVerdict: { kind: "no_form" } },
+  { id: "ashby2026", ats: "ashby", expectedVerdict: { kind: "no_form" } },
+];
+
+// A verdict's class label: the dimension the coverage metric counts. Injective over `ReplayVerdict`,
+// so two verdicts are equal exactly when their labels match.
+export function verdictClass(v: ReplayVerdict): string {
+  switch (v.kind) {
+    case "challenge":
+      return `challenge:${v.challenge}`;
+    case "form_problem":
+      return `form_problem:${v.reason}`;
+    default:
+      return v.kind;
+  }
+}
+
+// Corpus coverage: of every shape in `RECORDED`, how many are registered in `CORPUS` and still replay
+// to their registered verdict. `missing` names the rest. The test enforces this at exactly 100%, so
+// a shape added to `RECORDED` but not registered (or one whose verdict drifts) fails by name.
+export function corpusCoverage(): {
+  readonly exercised: number;
+  readonly total: number;
+  readonly missing: readonly string[];
+} {
+  const keys = Object.keys(RECORDED) as (keyof typeof RECORDED)[];
+  const missing: string[] = [];
+  let exercised = 0;
+  for (const key of keys) {
+    const entry = CORPUS.find((e) => e.id === key);
+    // Registered and still matching the live readers' verdict, else it counts as missing.
+    if (
+      entry &&
+      verdictClass(entry.expectedVerdict) === verdictClass(replayVerdict(RECORDED[key]))
+    ) {
+      exercised++;
+    } else {
+      missing.push(key);
+    }
+  }
+  return { exercised, total: keys.length, missing };
+}
+
+// The enumerated universe of reader verdict classes a synthetic apply page can land in (the spec's
+// branch-coverage universe): an openable form, a handoff with no form, a CAPTCHA handoff, and each
+// `formProblem` refusal reason. `get_method` is deliberately absent: it is a submit-time form fact
+// the driver acts on, never a verdict `formProblem`/`open` returns. login/mfa/account challenges are
+// account-page states, not outcomes a synthetic ATS application page here produces, so the universe
+// names only the CAPTCHA handoff.
+export const VERDICT_CLASSES: readonly string[] = [
+  "form_openable",
+  "no_form",
+  "challenge:captcha",
+  ...FORM_PROBLEMS.map((reason) => `form_problem:${reason}`),
+];
+
+// Branch coverage: which verdict classes a set of synthetic pages exercises, and which none does.
+// Reported as explicit named sets (never a percentage), so a class can never be quietly dropped.
+export function branchCoverage(pages: readonly DomDocument[]): {
+  readonly covered: readonly string[];
+  readonly uncovered: readonly string[];
+} {
+  const seen = new Set(pages.map((p) => verdictClass(pageVerdict(p))));
+  return {
+    covered: VERDICT_CLASSES.filter((c) => seen.has(c)),
+    uncovered: VERDICT_CLASSES.filter((c) => !seen.has(c)),
+  };
 }
