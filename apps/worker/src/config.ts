@@ -1,10 +1,12 @@
 import { isAbsolute } from "node:path";
 import { type ApplyLimits, loadApplyLimits } from "@northstar/db";
 import {
+  DEFAULT_RECEIPT_CONFIRM_MINUTES,
   type FeatureKey,
   featureEnvText,
   loadGoogleReadsClient,
   loadGoogleWritesClient,
+  MAX_RECEIPT_CONFIRM_MINUTES,
 } from "@northstar/domain";
 import { loadPrepConfig, type PrepConfig } from "@northstar/funnel";
 import { loadVapidConfig, type VapidConfig } from "@northstar/gateways";
@@ -41,6 +43,11 @@ export type WorkerConfig = {
   // Web push (NS-193, ADR-0032): Paul's VAPID key pair, or null while push is off (unset).
   push: VapidConfig | null;
   pushZone?: string;
+  // How long a pressed may-have-gone submission waits for its mail receipt before its handoff is
+  // escalated to a pushed needs_human (NS-604, ADR-0101): WORKER_RECEIPT_CONFIRM_MINUTES, default
+  // DEFAULT_RECEIPT_CONFIRM_MINUTES, capped at the ending push window. A bad value stops the worker
+  // at start, naming the setting. 0 disables the grace (escalate at once).
+  receiptConfirmMinutes: number;
   // The job pipeline's starter (NS-280 slice 3): on by default since NS-398. On, it queues ready
   // jobs in the queue band (at most dailyCap a UTC day, never over APPLY-007's 25) and starts a
   // pipeline run per queued application. Nothing is submitted without the Gate's approval.
@@ -184,6 +191,21 @@ function jobPipeline(env: Record<string, string | undefined>): WorkerConfig["job
     throw new Error("WORKER_QUEUE_DAILY_CAP: a whole number from 1 to 25");
   }
   return { on: true, dailyCap };
+}
+
+// The mail-receipt confirmation window (NS-604, ADR-0101): a whole number of minutes from 0 to the
+// ceiling, the default when unset. A bad or over-cap value stops the worker at start, naming the
+// setting, never its value, as the other WORKER_* numbers do.
+function receiptConfirmMinutes(env: Record<string, string | undefined>): number {
+  const text = raw(env, "WORKER_RECEIPT_CONFIRM_MINUTES");
+  if (text === undefined) return DEFAULT_RECEIPT_CONFIRM_MINUTES;
+  const minutes = Number(text);
+  if (!/^[0-9]{1,4}$/.test(text) || minutes > MAX_RECEIPT_CONFIRM_MINUTES) {
+    throw new Error(
+      `WORKER_RECEIPT_CONFIRM_MINUTES: a whole number of minutes from 0 to ${MAX_RECEIPT_CONFIRM_MINUTES}`,
+    );
+  }
+  return minutes;
 }
 
 // The board poll's settings (NS-294; NS-351). WORKER_BOARD_POLL must still read on or off: a bad
@@ -344,6 +366,7 @@ export function loadWorkerConfig(
     pools: loadPoolLimits(env),
     applyLimits: loadApplyLimits(env),
     push: loadVapidConfig(env),
+    receiptConfirmMinutes: receiptConfirmMinutes(env),
     ...(raw(env, "ALERT_TIME_ZONE")
       ? { pushZone: boardPoll(env, machineZone).alerts?.timeZone ?? "UTC" }
       : {}),

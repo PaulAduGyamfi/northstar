@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId, PUSH_HANDOFF_REASONS, PUSH_MAY_HAVE_GONE } from "@northstar/domain";
+import {
+  CandidateId,
+  MAX_RECEIPT_CONFIRM_MINUTES,
+  type NeedsHumanReason,
+  PUSH_HANDOFF_REASONS,
+  PUSH_MAY_HAVE_GONE,
+} from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { recordAlertHeld, recordFreshAlert } from "./alert-write.js";
-import { claimSubmission, recordNeedsHuman } from "./apply-write.js";
+import { claimSubmission, recordNeedsHuman, recordSubmitPressed } from "./apply-write.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { recordDeadLetter } from "./dead-letter-write.js";
@@ -231,6 +237,80 @@ describe("claimHandoffNotification (NS-193 slice 3)", () => {
     const handoffId = await openHandoff();
     const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
     expect(await claimHandoffNotification(db, other, handoffId)).toEqual({ kind: "not_found" });
+  });
+});
+
+// The post-submit mail-receipt grace window (NS-604, ADR-0101): a pressed may-have-gone stop is
+// held back from the push until T+N after its latest press, so the receipt reconciliation (NS-427)
+// can clear it silently first; at the deadline it is escalated. Status is never advanced here.
+describe("the receipt-confirmation grace window (NS-604)", () => {
+  const GRACE = 120;
+  // A pressed stop at NOW: inProgress claims, recordSubmitPressed stamps the press at the Gate's
+  // clock (NOW), then recordNeedsHuman ends it may-have-gone. Its handoff id and application.
+  async function pressedStop(
+    reason: NeedsHumanReason,
+  ): Promise<{ handoffId: string; applicationId: string }> {
+    const { submissionId } = await inProgress();
+    const pressed = await recordSubmitPressed(db, candidateId, submissionId);
+    if (!pressed.ok) throw new Error("press not recorded");
+    const r = await recordNeedsHuman(db, candidateId, submissionId, reason, APPLY_URL);
+    if (!r.ok) throw new Error("needs_human not recorded");
+    const h = (await listOpenHandoffs(db, candidateId)).find(
+      (o) => o.submissionId === submissionId,
+    );
+    if (!h) throw new Error("no handoff");
+    return { handoffId: h.handoffId, applicationId: h.applicationId };
+  }
+  // The Gate's clock `minutes` after NOW.
+  const advance = (minutes: number) =>
+    db.execute(
+      sql`select set_config('northstar.gate_test_now', ${new Date(NOW.getTime() + minutes * 60_000).toISOString()}, false)`,
+    );
+  const statusOf = async (applicationId: string) =>
+    (
+      await db
+        .select({ status: application.status })
+        .from(application)
+        .where(eq(application.id, applicationId))
+    )[0]?.status;
+
+  it("holds back a pressed may-have-gone handoff within its grace window, then surfaces it", async () => {
+    const { handoffId } = await pressedStop("no_confirmation");
+    expect(await readHandoffsToNotify(db, candidateId, GRACE)).toEqual([]);
+    await advance(GRACE + 1);
+    expect((await readHandoffsToNotify(db, candidateId, GRACE)).map((h) => h.handoffId)).toEqual([
+      handoffId,
+    ]);
+  });
+
+  it("claims a pressed may-have-gone handoff only once its grace window has elapsed", async () => {
+    const { handoffId } = await pressedStop("driver_error");
+    expect((await claimHandoffNotification(db, candidateId, handoffId, GRACE)).kind).toBe(
+      "not_found",
+    );
+    await advance(GRACE + 1);
+    expect((await claimHandoffNotification(db, candidateId, handoffId, GRACE)).kind).toBe(
+      "claimed",
+    );
+  });
+
+  it("never advances the application's status while a pressed stop waits, and not at the deadline (NS-436)", async () => {
+    const { applicationId } = await pressedStop("no_confirmation");
+    const held = await statusOf(applicationId);
+    await advance(GRACE + 1);
+    expect([held, await statusOf(applicationId)]).toEqual(["needs_human", "needs_human"]);
+  });
+
+  it("surfaces only ids and codes for a may-have-gone stop, never mail text", async () => {
+    const { handoffId, applicationId } = await pressedStop("no_confirmation");
+    await advance(GRACE + 1);
+    expect(await readHandoffsToNotify(db, candidateId, GRACE)).toEqual([
+      { handoffId, applicationId, ats: "greenhouse", reason: "no_confirmation" },
+    ]);
+  });
+
+  it("caps the grace window at the ending push window", () => {
+    expect(MAX_RECEIPT_CONFIRM_MINUTES).toBe(ENDING_PUSH_WINDOW_HOURS * 60);
   });
 });
 

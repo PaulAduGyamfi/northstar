@@ -146,3 +146,14 @@ Where the two disagree, AGENTS.md and the code win.
   where the tap lands, also points to the two kinds other pages decide (`elsewhereLines`,
   `apps/web/src/status-elsewhere.ts`): applications stopped for Paul and emails to decide in the
   Inbox, each counted from that page's own list.
+
+NS-604 (ADR-0101, Proposed): the handoff push waits for a submission's mail receipt before it
+escalates. A pressed may-have-gone stop (`no_confirmation` / `driver_error` / `outcome_unknown`) is
+held back from the push for `WORKER_RECEIPT_CONFIRM_MINUTES` (default 120, capped at
+`ENDING_PUSH_WINDOW_HOURS`) from its latest `apply_submission_press`, so the NS-427 reconciliation
+can clear it to `submitted` silently first; at the deadline with no receipt it is surfaced.
+`readHandoffsToNotify` and `claimHandoffNotification` (`packages/db`) take the window (the Gate's
+clock in SQL, `receiptGraceElapsed` in the claim); the notifier passes `config.receiptConfirmMinutes`.
+The card stays visible in the Queue throughout (`listOpenHandoffs` unchanged); only the push waits. A
+stop with no press never went out, so nothing holds it back. The receipt is the second NS-549 proof
+signal (`proof: "mail"`, unchanged); a network 2xx never advances status (NS-436, ADR-0059).

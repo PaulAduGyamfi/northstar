@@ -1,3 +1,4 @@
+import { DEFAULT_RECEIPT_CONFIRM_MINUTES, MAX_RECEIPT_CONFIRM_MINUTES } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { loadWorkerConfig } from "./config.js";
 
@@ -405,4 +406,24 @@ describe("drafted cover letters (NS-390)", () => {
       "WORKER_COVER_LETTERS: on or off",
     );
   });
+
+  // NS-604 (ADR-0101): the mail-receipt confirmation window.
+  it("defaults the receipt confirmation window to two hours", () => {
+    expect(loadWorkerConfig({}, "UTC").receiptConfirmMinutes).toBe(DEFAULT_RECEIPT_CONFIRM_MINUTES);
+  });
+
+  it("takes a whole-minute receipt confirmation window", () => {
+    expect(
+      loadWorkerConfig({ WORKER_RECEIPT_CONFIRM_MINUTES: "30" }, "UTC").receiptConfirmMinutes,
+    ).toBe(30);
+  });
+
+  it.each(["-5", "2.5", "x", String(MAX_RECEIPT_CONFIRM_MINUTES + 1)])(
+    "stops the worker at start on a receipt confirmation window that isn't 0 to the cap (%s)",
+    (WORKER_RECEIPT_CONFIRM_MINUTES) => {
+      expect(() => loadWorkerConfig({ WORKER_RECEIPT_CONFIRM_MINUTES }, "UTC")).toThrow(
+        `WORKER_RECEIPT_CONFIRM_MINUTES: a whole number of minutes from 0 to ${MAX_RECEIPT_CONFIRM_MINUTES}`,
+      );
+    },
+  );
 });

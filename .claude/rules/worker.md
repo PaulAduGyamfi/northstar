@@ -427,3 +427,11 @@ Never bind `onLive` on the page read or `fill-only`. A submission that stops at 
 wake only runs the same pass sooner, and its claims keep it at most once.
 Since NS-602 slice 2 `wakesNotifier` covers every reason a card opens for (`WAKE_REASONS`, a copy
 of `HANDOFF_REASONS` held by a test), never `status_conflict`. A wake only runs the pass sooner.
+
+NS-604 (ADR-0101, Proposed): the notifier holds a pressed may-have-gone handoff
+(`no_confirmation`/`driver_error`/`outcome_unknown`) back from the push for
+`WORKER_RECEIPT_CONFIRM_MINUTES` (`config.receiptConfirmMinutes`, default 120, capped at
+`ENDING_PUSH_WINDOW_HOURS`) after its latest press, so the NS-427 read-only reconciliation can
+clear it to `submitted` first; at the deadline it escalates. `dbNotifyPorts` passes the window to
+`readHandoffsToNotify`/`claimHandoffNotification`. The card stays visible in the Queue; only the
+push waits. No new workflow, scope or status (Design A). A network 2xx never advances status (NS-436).

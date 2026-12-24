@@ -31,7 +31,7 @@ import {
   removePushSubscription,
   routineRequests,
 } from "@northstar/db";
-import type { CandidateId } from "@northstar/domain";
+import { type CandidateId, DEFAULT_RECEIPT_CONFIRM_MINUTES } from "@northstar/domain";
 import { createPushSender, PUSH_SUBSYSTEM, type VapidConfig } from "@northstar/gateways";
 import { ApplicationFailure } from "@temporalio/common";
 import type { NotifyPorts } from "./activities/notify.js";
@@ -77,7 +77,14 @@ export function dbLiveCheckPushPorts(db: Db, vapid: VapidConfig | null): LiveChe
   };
 }
 
-export function dbNotifyPorts(db: Db, vapid: VapidConfig | null, digestZone?: string): NotifyPorts {
+export function dbNotifyPorts(
+  db: Db,
+  vapid: VapidConfig | null,
+  digestZone?: string,
+  // NS-604 (ADR-0101): the mail-receipt grace window, so a pressed may-have-gone stop's push is
+  // held back until T+N after its latest press. The default keeps callers that pass none safe.
+  graceMinutes: number = DEFAULT_RECEIPT_CONFIRM_MINUTES,
+): NotifyPorts {
   const senderFor = (candidateId: CandidateId) =>
     vapid === null ? null : pushSender(db, vapid, candidateId);
   return {
@@ -92,8 +99,9 @@ export function dbNotifyPorts(db: Db, vapid: VapidConfig | null, digestZone?: st
           },
     isOn: (candidateId) => isSubsystemOn(db, candidateId, PUSH_SUBSYSTEM),
     live: (candidateId) => readLivePushSubscriptions(db, candidateId),
-    toNotify: (candidateId) => readHandoffsToNotify(db, candidateId),
-    claim: (candidateId, handoffId) => claimHandoffNotification(db, candidateId, handoffId),
+    toNotify: (candidateId) => readHandoffsToNotify(db, candidateId, graceMinutes),
+    claim: (candidateId, handoffId) =>
+      claimHandoffNotification(db, candidateId, handoffId, graceMinutes),
     freshToNotify: (candidateId) => readFreshAlertsToNotify(db, candidateId),
     claimFresh: (candidateId, jobId) => claimFreshJobNotification(db, candidateId, jobId),
     repliesToNotify: (candidateId) => readRepliesToNotify(db, candidateId),
