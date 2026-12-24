@@ -240,7 +240,7 @@ describe("claimHandoffNotification (NS-193 slice 3)", () => {
   });
 });
 
-// The post-submit mail-receipt grace window (NS-604, ADR-0101): a pressed may-have-gone stop is
+// The post-submit mail-receipt grace window (NS-604, ADR-0102): a pressed may-have-gone stop is
 // held back from the push until T+N after its latest press, so the receipt reconciliation (NS-427)
 // can clear it silently first; at the deadline it is escalated. Status is never advanced here.
 describe("the receipt-confirmation grace window (NS-604)", () => {

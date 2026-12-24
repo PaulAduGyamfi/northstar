@@ -428,7 +428,7 @@ wake only runs the same pass sooner, and its claims keep it at most once.
 Since NS-602 slice 2 `wakesNotifier` covers every reason a card opens for (`WAKE_REASONS`, a copy
 of `HANDOFF_REASONS` held by a test), never `status_conflict`. A wake only runs the pass sooner.
 
-NS-604 (ADR-0101, Proposed): the notifier holds a pressed may-have-gone handoff
+NS-604 (ADR-0102, Proposed): the notifier holds a pressed may-have-gone handoff
 (`no_confirmation`/`driver_error`/`outcome_unknown`) back from the push for
 `WORKER_RECEIPT_CONFIRM_MINUTES` (`config.receiptConfirmMinutes`, default 120, capped at
 `ENDING_PUSH_WINDOW_HOURS`) after its latest press, so the NS-427 read-only reconciliation can

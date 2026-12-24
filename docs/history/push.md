@@ -147,7 +147,7 @@ Where the two disagree, AGENTS.md and the code win.
   `apps/web/src/status-elsewhere.ts`): applications stopped for Paul and emails to decide in the
   Inbox, each counted from that page's own list.
 
-NS-604 (ADR-0101, Proposed): the handoff push waits for a submission's mail receipt before it
+NS-604 (ADR-0102, Proposed): the handoff push waits for a submission's mail receipt before it
 escalates. A pressed may-have-gone stop (`no_confirmation` / `driver_error` / `outcome_unknown`) is
 held back from the push for `WORKER_RECEIPT_CONFIRM_MINUTES` (default 120, capped at
 `ENDING_PUSH_WINDOW_HOURS`) from its latest `apply_submission_press`, so the NS-427 reconciliation

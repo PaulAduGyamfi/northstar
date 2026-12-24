@@ -1,4 +1,4 @@
-# ADR-0101 — Bound the wait for a submission's confirmation email before asking you
+# ADR-0102 — Bound the wait for a submission's confirmation email before asking you
 
 **Status:** Proposed · **Date:** 2026-12-24 ·
 **Builds on:** ADR-0040 (stored read-only Google grant), ADR-0088 (two-signal proof verdict),

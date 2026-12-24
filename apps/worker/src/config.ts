@@ -44,7 +44,7 @@ export type WorkerConfig = {
   push: VapidConfig | null;
   pushZone?: string;
   // How long a pressed may-have-gone submission waits for its mail receipt before its handoff is
-  // escalated to a pushed needs_human (NS-604, ADR-0101): WORKER_RECEIPT_CONFIRM_MINUTES, default
+  // escalated to a pushed needs_human (NS-604, ADR-0102): WORKER_RECEIPT_CONFIRM_MINUTES, default
   // DEFAULT_RECEIPT_CONFIRM_MINUTES, capped at the ending push window. A bad value stops the worker
   // at start, naming the setting. 0 disables the grace (escalate at once).
   receiptConfirmMinutes: number;
@@ -193,7 +193,7 @@ function jobPipeline(env: Record<string, string | undefined>): WorkerConfig["job
   return { on: true, dailyCap };
 }
 
-// The mail-receipt confirmation window (NS-604, ADR-0101): a whole number of minutes from 0 to the
+// The mail-receipt confirmation window (NS-604, ADR-0102): a whole number of minutes from 0 to the
 // ceiling, the default when unset. A bad or over-cap value stops the worker at start, naming the
 // setting, never its value, as the other WORKER_* numbers do.
 function receiptConfirmMinutes(env: Record<string, string | undefined>): number {

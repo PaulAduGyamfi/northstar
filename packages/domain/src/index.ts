@@ -134,7 +134,7 @@ export {
   reuseStrength,
   weakerReuse,
 } from "./question-reuse.js";
-// The post-submit mail-receipt confirmation window (NS-604, ADR-0101).
+// The post-submit mail-receipt confirmation window (NS-604, ADR-0102).
 export * from "./receipt-confirm.js";
 export * from "./recruiter-grade.js";
 export * from "./recruiter-learn.js";

@@ -81,7 +81,7 @@ export function dbNotifyPorts(
   db: Db,
   vapid: VapidConfig | null,
   digestZone?: string,
-  // NS-604 (ADR-0101): the mail-receipt grace window, so a pressed may-have-gone stop's push is
+  // NS-604 (ADR-0102): the mail-receipt grace window, so a pressed may-have-gone stop's push is
   // held back until T+N after its latest press. The default keeps callers that pass none safe.
   graceMinutes: number = DEFAULT_RECEIPT_CONFIRM_MINUTES,
 ): NotifyPorts {

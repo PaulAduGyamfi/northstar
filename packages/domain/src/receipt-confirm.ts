@@ -1,4 +1,4 @@
-// The post-submit mail-receipt confirmation window (NS-604, ADR-0101, Proposed; VECTRA audit §6-4).
+// The post-submit mail-receipt confirmation window (NS-604, ADR-0102, Proposed; VECTRA audit §6-4).
 // A submission that presses submit but reads no on-page confirmation stops in a "may-have-gone"
 // needs_human; the NS-427 reconciliation (read-only, ADR-0040) usually clears it to `submitted`
 // from the ATS's receipt email. NS-604 bounds that wait: for T+N minutes from the latest press the
