@@ -1,16 +1,18 @@
 import {
   type CandidateId,
+  DEFAULT_RECEIPT_CONFIRM_MINUTES,
   MAX_FRESH_AGE_MINUTES,
   type NeedsHumanReason,
+  receiptGraceElapsed,
   type SubmissionAts,
 } from "@northstar/domain";
 import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { FRESH_ALERT } from "./alert-write.js";
-import { applySubmission } from "./apply-schema.js";
+import { applySubmission, applySubmissionPress } from "./apply-schema.js";
 import { gateNow } from "./apply-write.js";
 import type { Db } from "./db.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
-import { CHALLENGE_REASONS, HANDOFF_REASONS } from "./handoff-write.js";
+import { CHALLENGE_REASONS, HANDOFF_REASONS, MAY_HAVE_GONE_REASONS } from "./handoff-write.js";
 import { pushNotification, pushNotificationResult } from "./push-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { deadLetter } from "./resilience-schema.js";
@@ -58,9 +60,15 @@ export type HandoffToNotify = {
 // listed, and one already claimed (sent or not) never again. Every reason a handoff opens for is
 // pushed (NS-383 slice 2), but one that isn't a challenge only within ENDING_PUSH_WINDOW_HOURS of
 // opening: an older one is left out before the limit, so it never holds back a newer push.
+// NS-604 (ADR-0101): a may-have-gone stop that pressed submit is also held back until its latest
+// press is at least `graceMinutes` ago, so the receipt reconciliation (NS-427) can clear it
+// silently first; at the deadline it is surfaced for the escalation push. A stop with no press
+// never went out, so nothing holds it back. The window is the worker's setting, derived from the
+// durable press time (not this reader's clock), so a restart never loses or double-escalates it.
 export async function readHandoffsToNotify(
   db: Db,
   candidateId: CandidateId,
+  graceMinutes: number = DEFAULT_RECEIPT_CONFIRM_MINUTES,
 ): Promise<HandoffToNotify[]> {
   const rows = await db
     .select({
@@ -90,6 +98,16 @@ export async function readHandoffsToNotify(
           inArray(applySubmission.reason, [...CHALLENGE_REASONS]),
           sql`${applyHandoff.createdAt} > northstar_gate_now() - make_interval(hours => ${ENDING_PUSH_WINDOW_HOURS})`,
         ),
+        // NS-604: hold back a pressed may-have-gone stop until its grace window elapses. With no
+        // press `max(...)` is null, so coalesce keeps the branch false and the stop is still listed.
+        sql`not (
+          ${applySubmission.reason} in ('no_confirmation','driver_error','outcome_unknown')
+          and coalesce(
+            (select max(p.pressed_at) from apply_submission_press p where p.submission_id = ${applySubmission.id})
+              > northstar_gate_now() - make_interval(mins => ${graceMinutes}),
+            false
+          )
+        )`,
         isNull(applyHandoffDone.id),
         isNull(pushNotification.id),
       ),
@@ -182,6 +200,7 @@ export async function claimHandoffNotification(
   db: Db,
   candidateId: CandidateId,
   handoffId: string,
+  graceMinutes: number = DEFAULT_RECEIPT_CONFIRM_MINUTES,
 ): Promise<ClaimResult> {
   return inSpan("db.push.claim", {}, (span) =>
     db.transaction(async (tx) => {
@@ -194,7 +213,13 @@ export async function claimHandoffNotification(
       // The reader's rule again, under the lock (NS-383 slice 2): a stop that isn't a challenge is
       // pushed only within its window, so no caller can push an old card whatever id it passes.
       const [sub] = await tx
-        .select({ reason: applySubmission.reason })
+        .select({
+          reason: applySubmission.reason,
+          // NS-604: the latest press, so the grace check below matches the reader's SQL.
+          latestPress: sql<
+            string | null
+          >`(select max(p.pressed_at) from ${applySubmissionPress} p where p.submission_id = ${applySubmission.id})`,
+        })
         .from(applySubmission)
         .innerJoin(applyHandoff, eq(applyHandoff.submissionId, applySubmission.id))
         .where(eq(applyHandoff.id, handoffId));
@@ -208,6 +233,18 @@ export async function claimHandoffNotification(
           HANDOFF_REASONS.includes(reason as NeedsHumanReason) &&
           h.createdAt.getTime() > since;
         if (!inWindow) {
+          span.setAttribute("northstar.push.claim", "not_found");
+          return { kind: "not_found" as const };
+        }
+        // NS-604: a pressed may-have-gone stop is held back until its grace window elapses, as the
+        // reader does, so no caller can push it early whatever id it passes. No press: nothing to
+        // wait for, so it is claimed as usual.
+        if (
+          reason !== null &&
+          MAY_HAVE_GONE_REASONS.includes(reason as NeedsHumanReason) &&
+          sub?.latestPress != null &&
+          !receiptGraceElapsed(new Date(sub.latestPress), graceMinutes, now)
+        ) {
           span.setAttribute("northstar.push.claim", "not_found");
           return { kind: "not_found" as const };
         }
