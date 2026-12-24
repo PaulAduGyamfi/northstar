@@ -60,7 +60,7 @@ export type HandoffToNotify = {
 // listed, and one already claimed (sent or not) never again. Every reason a handoff opens for is
 // pushed (NS-383 slice 2), but one that isn't a challenge only within ENDING_PUSH_WINDOW_HOURS of
 // opening: an older one is left out before the limit, so it never holds back a newer push.
-// NS-604 (ADR-0101): a may-have-gone stop that pressed submit is also held back until its latest
+// NS-604 (ADR-0102): a may-have-gone stop that pressed submit is also held back until its latest
 // press is at least `graceMinutes` ago, so the receipt reconciliation (NS-427) can clear it
 // silently first; at the deadline it is surfaced for the escalation push. A stop with no press
 // never went out, so nothing holds it back. The window is the worker's setting, derived from the

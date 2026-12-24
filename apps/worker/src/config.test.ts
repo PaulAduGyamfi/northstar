@@ -407,7 +407,7 @@ describe("drafted cover letters (NS-390)", () => {
     );
   });
 
-  // NS-604 (ADR-0101): the mail-receipt confirmation window.
+  // NS-604 (ADR-0102): the mail-receipt confirmation window.
   it("defaults the receipt confirmation window to two hours", () => {
     expect(loadWorkerConfig({}, "UTC").receiptConfirmMinutes).toBe(DEFAULT_RECEIPT_CONFIRM_MINUTES);
   });

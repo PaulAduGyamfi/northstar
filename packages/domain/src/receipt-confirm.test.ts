@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_RECEIPT_CONFIRM_MINUTES, receiptGraceElapsed } from "./receipt-confirm.js";
 
-// The post-submit mail-receipt confirmation window (NS-604, ADR-0101). Plain code, no I/O.
+// The post-submit mail-receipt confirmation window (NS-604, ADR-0102). Plain code, no I/O.
 
 const PRESS = new Date("2026-12-23T12:00:00Z");
 
