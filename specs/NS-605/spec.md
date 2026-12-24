@@ -1,6 +1,6 @@
 # NS-605: Offline replay corpus of synthetic ATS shapes + a "replay corpus coverage" metric
 
-Status: draft (SPEC + PLAN ONLY — stops for Paul's approval before any code)
+Status: approved (Paul, "start", 2026-12-24); implemented in PR #1543.
 Requirements: VECTRA audit §4 Phase 4 item 10 (`specs/vectra-architecture.md` on
 `origin/vectra-step1-audit`); AGENTS.md "Tests and evals" (recorded fixtures, synthetic only);
 OBV-008 named only to scope it OUT (that is item 11, not this ticket).
@@ -46,10 +46,15 @@ After this ticket:
      corpus (or replayed without an assertion) fails the test, and vice versa.
    - **Branch coverage** — of the enumerated universe of reader verdict classes (form openable;
      no-form handoff; captcha handoff; and each `formProblem` refusal reason: `unnamed_fields`,
-     `comboboxes`, `ambiguous_ids`, `get_method`, `submit_overrides`, hidden/CAPTCHA submit, no
-     single submit), which classes have at least one synthetic fixture exercising them. Reported,
-     and asserted against an explicit expected set of covered classes (not a loosenable percentage),
-     with any uncovered class listed by name.
+     `combobox`, `ambiguous_ids`, `submit_overrides`, `no_submit`, `several_submits`,
+     `hidden_submit`, `captcha_submit`), which classes have at least one synthetic fixture
+     exercising them. `get_method` is deliberately NOT a class: `formProblem` never returns it — a
+     `method="get"` form is a submit-time fact the driver aborts, not an open-time verdict. login,
+     mfa and account challenges are account-page states, not ATS application-page outcomes, so the
+     universe names only the captcha handoff and surfaces any other challenge as "unexpected".
+     Reported, and asserted against an explicit expected set of covered classes written as an
+     independent literal (never a loosenable percentage, and never the universe list itself), with
+     any uncovered class, or any verdict observed outside the universe, listed by name.
 
 4. Nothing about the live submit path, the adapters, the gateways' runtime, the DB, spans, events
    or the funnel changes. The metric exists only when the test suite runs.
@@ -105,21 +110,31 @@ is VECTRA Phase 1 (items 1–4), not this ticket.
   folding them in widens scope and adds flakiness. Scoped to the stand-in-DOM `recorded.ts` shapes.
 - **No stored coverage artifact** (no DB table, no committed generated report, no dashboard). The
   "store vs derive" telemetry question (VECTRA decision 5) is about live SLIs, not this test metric.
-- No production code, no commit, no push, no GitHub action in this slice: spec + plan only.
+- The corpus and metric are test-only: no change to production code, the live submit path or any
+  GitHub action behaviour. (The original "spec + plan only, no commit/push" applied before Paul's
+  "start"; build, commit and PR #1543 followed that approval.)
 
-## Open questions
+## Open questions (resolved — Paul approved all four with "start", 2026-12-24)
 
 1. **Corpus scope.** Proposed: only the six stand-in-DOM shapes in `RECORDED` (pure code, no
    Chromium). Should Oracle/Workday/worker-stub synthetic shapes also count toward "replay corpus
-   coverage"? They need a browser and other readers; proposed OUT for now. (Paul to confirm.)
+   coverage"? They need a browser and other readers; proposed OUT for now.
+   **Answer (Paul): corpus is the six pure-DOM shapes only; Oracle/Workday/worker Chromium stubs
+   stay OUT.**
 2. **Inventing new shapes.** `.claude/rules/gateways.md` says "change its shapes only with a new
    recording." So raising *branch* coverage by fabricating brand-new ATS page structures is not
    something an agent should do alone. Proposed: reuse the existing recordings plus the already
    synthetic generic forms in `refuse.test.ts` for branch coverage, and do not invent new ATS
    shapes. If Paul wants genuinely new shapes (iCIMS/Taleo/etc.), each needs a recording = his
-   decision and likely its own ticket. (Flagged — see "needs Paul".)
+   decision and likely its own ticket.
+   **Answer (Paul): do NOT invent new ATS page shapes. Reuse the existing recordings and generic
+   synthetic forms (built as in `refuse.test.ts`/`combobox.test.ts`) only.**
 3. **Surface.** Proposed: a test assertion plus an optional printed summary line; no committed
    coverage file. Confirm Paul does not want a generated coverage table checked into `docs/history`.
+   **Answer (Paul): the metric is TEST-ONLY — an assertion plus at most an optional printed line;
+   no stored artifact, DB row, span or funnel SLI.**
 4. **Threshold wording.** Proposed: corpus coverage enforced at exactly 100%; branch coverage
    asserted as an explicit named set rather than a percentage (so it can never be quietly loosened,
-   per `tests.md`). Confirm this is the "metric" Paul means.
+   per `tests.md`).
+   **Answer (Paul): corpus coverage enforced at exactly 100%; branch coverage asserted as an
+   explicit named set, never a loosenable `>=` percentage.**

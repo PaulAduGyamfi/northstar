@@ -376,3 +376,24 @@ pick, settled check and read-back before the press now take them too, as Lever's
 `pickPlace` reads a list that shows rows but not the place exactly once again for about 2 s, then
 types the place once more, before it stops at a handoff as before. The match rule is unchanged:
 exactly one row with equal words, a plain row, and a pick that reads back.
+
+## NS-605 an offline replay corpus of synthetic ATS shapes + a replay-coverage metric
+
+VECTRA Phase 4 item 10 (child of #1388). Test infrastructure only, in
+`packages/gateways/src/apply/test/`. `recorded.ts` now declares a `CORPUS` of the six synthetic
+(`example.com`) shapes it already holds (`greenhouse`, `greenhouseBoard2026`, `lever`,
+`smartrecruiters`, `ashby`, `ashby2026`), each with a stable id, its ATS and the deterministic
+`ReplayVerdict` the readers give it. `replayVerdict`/`pageVerdict` run each shape through the
+existing in-page readers only — `collectPage`/`pickForm`/`formProblem`/`challengeOf` — in the
+driver's own `open()` precedence (challenge, then an openable form, then a refused form, else a
+no-form handoff), with no browser and no network. The known verdicts: `greenhouse` →
+`form_problem:unnamed_fields`, `greenhouseBoard2026` → `form_openable`, `lever` →
+`challenge:captcha`, and `smartrecruiters`/`ashby`/`ashby2026` → `no_form`.
+`replay-coverage.test.ts` asserts three things: each shape's verdict is its known value;
+`corpusCoverage()` is exactly `{ exercised: 6, total: 6, missing: [] }` (100%, so an unregistered
+shape or a drifted verdict fails by name); and `branchCoverage()` covers the enumerated universe of
+reader verdict classes, checked against an independent literal (never the universe list itself) with
+`uncovered` and `unexpected` both empty, so a dropped class or a verdict outside the universe (e.g. a
+login challenge) fails rather than being quietly absorbed. The metric is test-only: no stored
+artifact, DB row, span, event or funnel SLI (ADR-0078 freeze and ADR-0003 untouched). `get_method`
+is not a verdict class — `formProblem` never returns it.

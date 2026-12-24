@@ -770,15 +770,22 @@ export const VERDICT_CLASSES: readonly string[] = [
   ...FORM_PROBLEMS.map((reason) => `form_problem:${reason}`),
 ];
 
-// Branch coverage: which verdict classes a set of synthetic pages exercises, and which none does.
-// Reported as explicit named sets (never a percentage), so a class can never be quietly dropped.
+// Branch coverage over a set of synthetic pages, as three named sets. `covered`/`uncovered` split
+// the universe by whether a fixture reached each class; `unexpected` lists verdicts a fixture
+// produced that the universe does NOT name (e.g. a login/mfa/account challenge). The test asserts
+// `covered` against an independent literal (not `VERDICT_CLASSES` itself) and both `uncovered` and
+// `unexpected` empty, so a class can never be quietly dropped: deleting one from `VERDICT_CLASSES`
+// makes `covered` fall short of the literal, and an unlisted verdict surfaces in `unexpected`.
 export function branchCoverage(pages: readonly DomDocument[]): {
   readonly covered: readonly string[];
   readonly uncovered: readonly string[];
+  readonly unexpected: readonly string[];
 } {
   const seen = new Set(pages.map((p) => verdictClass(pageVerdict(p))));
+  const universe = new Set(VERDICT_CLASSES);
   return {
     covered: VERDICT_CLASSES.filter((c) => seen.has(c)),
     uncovered: VERDICT_CLASSES.filter((c) => !seen.has(c)),
+    unexpected: [...seen].filter((c) => !universe.has(c)).sort(),
   };
 }
