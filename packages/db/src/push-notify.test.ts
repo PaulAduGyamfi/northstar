@@ -298,7 +298,12 @@ describe("the receipt-confirmation grace window (NS-604)", () => {
     const { applicationId } = await pressedStop("no_confirmation");
     const held = await statusOf(applicationId);
     await advance(GRACE + 1);
-    expect([held, await statusOf(applicationId)]).toEqual(["needs_human", "needs_human"]);
+    const atDeadline = await statusOf(applicationId);
+    // recordNeedsHuman marks the submission row needs_human and opens the handoff; it never
+    // transitions the application (that is transitionApplication's job, not called here), so the
+    // row stays awaiting_approval. The guarantee: a pressed stop with no receipt is never submitted.
+    expect([held, atDeadline]).toEqual(["awaiting_approval", "awaiting_approval"]);
+    expect([held, atDeadline]).not.toContain("submitted");
   });
 
   it("surfaces only ids and codes for a may-have-gone stop, never mail text", async () => {

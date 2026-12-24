@@ -100,8 +100,12 @@ export async function readHandoffsToNotify(
         ),
         // NS-604: hold back a pressed may-have-gone stop until its grace window elapses. With no
         // press `max(...)` is null, so coalesce keeps the branch false and the stop is still listed.
+        // The reason list is built from MAY_HAVE_GONE_REASONS so it can't drift from the claim path.
         sql`not (
-          ${applySubmission.reason} in ('no_confirmation','driver_error','outcome_unknown')
+          ${applySubmission.reason} in (${sql.join(
+            MAY_HAVE_GONE_REASONS.map((r) => sql`${r}`),
+            sql`, `,
+          )})
           and coalesce(
             (select max(p.pressed_at) from apply_submission_press p where p.submission_id = ${applySubmission.id})
               > northstar_gate_now() - make_interval(mins => ${graceMinutes}),
