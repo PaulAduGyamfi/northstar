@@ -54,8 +54,11 @@ describe("the corpus registry stays in lockstep with RECORDED", () => {
 
 // Slice 3: branch coverage over the enumerated reader verdict classes. The six corpus shapes cover
 // form-openable, no-form, the CAPTCHA handoff and `unnamed_fields`; one synthetic generic form per
-// remaining `formProblem` reason covers the rest. These are generic synthetic forms built the way
-// `refuse.test.ts` builds them — not new ATS page shapes, so no recording is invented (Paul's term 2).
+// remaining `formProblem` reason covers the rest. These generic forms are newly written here, not
+// reused: `combobox`, `no_submit`, `hidden_submit` and `captcha_submit` match forms in
+// `refuse.test.ts`; `ambiguous_ids` and `submit_overrides` follow patterns in `combobox.test.ts`;
+// `several_submits` is new as a page (`refuse.test.ts` has it only as a `FormFacts` object). None
+// imitates an ATS page, so no recording is invented (Paul's term 2).
 const SUBMIT = el("button", { type: "submit" });
 
 const genericForm = (...extra: FakeElement[]): DomDocument =>
@@ -70,25 +73,42 @@ const genericForm = (...extra: FakeElement[]): DomDocument =>
 // One fixture per refusal reason the corpus doesn't already exercise. first_name/email keep each
 // form pickable, so `formProblem` (not a no-form handoff) is what the reader returns.
 const PROBLEM_FIXTURES: Record<string, DomDocument> = {
-  // A react-select dropdown on a non-input the driver can't type into.
+  // A react-select dropdown on a non-input the driver can't type into (as `refuse.test.ts`).
   combobox: genericForm(el("button", { name: "country", role: "combobox" }), SUBMIT),
-  // Two controls share one id, so filling by id could land in the wrong one.
+  // Two controls share one id, so filling by id could land in the wrong one (as `combobox.test.ts`).
   ambiguous_ids: genericForm(
     el("input", { id: "dup", type: "text" }),
     el("input", { id: "dup", type: "text" }),
     SUBMIT,
   ),
-  // A submit that overrides how the form is sent (`formaction`), so its method no longer says how.
+  // A submit that overrides how the form is sent (`formaction`), as `combobox.test.ts`.
   submit_overrides: genericForm(el("button", { type: "submit", formaction: "/elsewhere" })),
-  // No visible submit control at all.
+  // No visible submit control at all (as `refuse.test.ts`).
   no_submit: genericForm(el("button", { type: "button" })),
-  // More than one submit, so the driver can't tell which one sends the form.
+  // More than one submit, so the driver can't tell which sends the form (new as a page here).
   several_submits: genericForm(SUBMIT, el("button", { type: "submit" })),
-  // The one submit is hidden from sight.
+  // The one submit is hidden from sight (as `refuse.test.ts`).
   hidden_submit: genericForm(el("button", { type: "submit", hidden: "" })),
-  // The one submit is tied to a CAPTCHA script (its id names hCaptcha).
+  // The one submit is tied to a CAPTCHA script, its id names hCaptcha (as `refuse.test.ts`).
   captcha_submit: genericForm(el("button", { type: "submit", id: "hcaptchaSubmitBtn" })),
 };
+
+// The 11 verdict classes written out as an INDEPENDENT literal, so the branch assertion never
+// compares the metric with itself: deleting a class from `VERDICT_CLASSES` (recorded.ts) makes
+// `covered` fall short of this list and fail, rather than both sides shrinking together.
+const EXPECTED_CLASSES: readonly string[] = [
+  "form_openable",
+  "no_form",
+  "challenge:captcha",
+  "form_problem:unnamed_fields",
+  "form_problem:combobox",
+  "form_problem:ambiguous_ids",
+  "form_problem:submit_overrides",
+  "form_problem:no_submit",
+  "form_problem:several_submits",
+  "form_problem:hidden_submit",
+  "form_problem:captcha_submit",
+];
 
 describe("branch coverage names every reader verdict class with a synthetic fixture", () => {
   // The six corpus shapes plus one generic form per remaining refusal reason.
@@ -97,14 +117,29 @@ describe("branch coverage names every reader verdict class with a synthetic fixt
     ...Object.values(PROBLEM_FIXTURES),
   ];
 
-  it("covers exactly the enumerated universe of verdict classes, leaving none uncovered", () => {
-    const { covered, uncovered } = branchCoverage(fixtures);
-    // An explicit named set, so a class can never be quietly dropped (`uncovered` names any gap).
-    expect({ covered, uncovered }).toEqual({ covered: [...VERDICT_CLASSES], uncovered: [] });
+  it("declares exactly the known universe of verdict classes by name", () => {
+    expect([...VERDICT_CLASSES]).toEqual(EXPECTED_CLASSES);
+  });
+
+  it("covers exactly the enumerated universe, with none uncovered and nothing unlisted", () => {
+    // `covered` is checked against the independent literal, never `VERDICT_CLASSES` itself, so a
+    // dropped class fails here; `unexpected` catches any verdict a fixture produces off the list.
+    expect(branchCoverage(fixtures)).toEqual({
+      covered: EXPECTED_CLASSES,
+      uncovered: [],
+      unexpected: [],
+    });
     // Optional test-time summary line; the metric is never stored, logged or emitted as a span.
     console.info(
       `NS-605 replay coverage: corpus ${corpusCoverage().exercised}/${corpusCoverage().total}, ` +
-        `branches ${covered.length}/${VERDICT_CLASSES.length}`,
+        `branches ${branchCoverage(fixtures).covered.length}/${VERDICT_CLASSES.length}`,
     );
+  });
+
+  it("surfaces a verdict outside the universe as unexpected, never silently discarded", () => {
+    // A lone password field reads as a login challenge — a real reader verdict deliberately left out
+    // of the ATS application-page universe. If one ever reaches the corpus it must fail, not vanish.
+    const loginPage = doc([], { others: [el("input", { type: "password" })] });
+    expect(branchCoverage([loginPage]).unexpected).toEqual(["challenge:login"]);
   });
 });
