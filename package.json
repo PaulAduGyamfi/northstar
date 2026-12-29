@@ -20,8 +20,8 @@
     "stop": "pnpm --silent turbo run build --filter=@northstar/worker --output-logs=errors-only >/dev/null 2>&1 || { echo \"Northstar couldn't get ready. To see the details, run: pnpm build\"; exit 1; }; exec node apps/worker/dist/bin.js stop"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "@types/node": "25.9.12",
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "25.9.13",
     "turbo": "2.11.14",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

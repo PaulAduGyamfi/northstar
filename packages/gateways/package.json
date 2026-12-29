@@ -19,7 +19,7 @@
     "@northstar/db": "workspace:*",
     "@northstar/domain": "workspace:*",
     "@opentelemetry/api": "1.10.0",
-    "playwright-core": "1.65.2"
+    "playwright-core": "1.66.0"
   },
   "devDependencies": {
     "@opentelemetry/sdk-trace-base": "2.12.1"
